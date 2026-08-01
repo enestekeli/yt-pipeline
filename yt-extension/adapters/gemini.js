@@ -1,0 +1,331 @@
+// Bölüm 2 — gemini.google.com iç API'si (StreamGenerate) üzerinden mesajlaşma.
+// Yol A: token'lar sayfadan okunur, istek SAYFA BAĞLAMINDA atılır (chrome.scripting
+// world:"MAIN"). Böylece cookie + origin + CSRF token doğal olarak yerine oturur.
+//
+// DOĞRULAMA KAPISI: Bu adapter'ın gerçekten çalışması, "iç API yaklaşımı işliyor mu"
+// sorusunun cevabıdır. İlk denemede parse tam oturmayabilir; sayfadaGonder ham cevabı
+// da döndürür, ona bakıp gerekirse metin çıkarma yolunu düzeltiriz.
+
+import * as state from "../lib/state.js";
+import * as promptlar from "../lib/promptlar.js";
+
+const HAZIRLIK_TIMEOUT = 12000;
+
+export async function kontrolEt(senaryo) {
+  // Yayın öncesi kalite kontrolü. Prompt merkezi şablondan (promptlar.geminiKontrol) — editörden düzenlenebilir.
+  const soru = promptlar.doldur(await promptlar.al("geminiKontrol"), { senaryo });
+  return gonder(soru);
+}
+
+// Config: ayarlardan gemini seçimlerini oku.
+// gemini.modelHeader → belirli bir model için yakalanmış x-goog-ext header (opsiyonel)
+// gemini.gemUrl      → belirli bir Gem/proje sayfasının URL'si (opsiyonel)
+async function secim() {
+  const a = await state.ayarlar();
+  return (a.gemini) || {};
+}
+
+// Genel amaçlı: bir mesaj gönder, metin cevabı al.
+export async function gonder(mesaj, lang = "tr") {
+  const cfg = await secim();
+  // Not defteri bağlamı: dev/karmaşık payload yerine DOM üzerinden gönder.
+  // (Mimari kuralı: "önce API, mecbur kalırsan DOM" — not defteri bu istisna.)
+  if (cfg.gemUrl && cfg.gemUrl.includes("/notebook/")) {
+    return notebookGonderDom(mesaj, cfg.gemUrl);
+  }
+  const tabId = await geminiTabHazirla(cfg.gemUrl);
+  const [enjekte] = await chrome.scripting.executeScript({
+    target: { tabId },
+    world: "MAIN",
+    args: [mesaj, lang, cfg.modelHeader || null],
+    func: sayfadaGonder
+  });
+  const r = enjekte?.result;
+  if (!r) throw new Error("gemini: enjeksiyon sonucu boş");
+  if (!r.ok) {
+    const ipucu = r.ham ? ` | ham(ilk 300): ${r.ham.slice(0, 300)}` : "";
+    throw new Error(`gemini: ${r.hata}${ipucu}`);
+  }
+  return r.metin;
+}
+
+// Keşif: kullanıcının Gem'lerini ve modellerini sayfadan okumayı dener.
+// Best-effort — bulamazsa 'tani' ile ne gördüğünü raporlar (bir sonraki adım için ipucu).
+export async function kesfet() {
+  const cfg = await secim();
+  const tabId = await geminiTabHazirla(cfg.gemUrl);
+  const [enjekte] = await chrome.scripting.executeScript({
+    target: { tabId },
+    world: "MAIN",
+    func: sayfadaKesfet
+  });
+  return enjekte?.result || { gemler: [], modeller: [], tani: "sonuç yok" };
+}
+
+function sayfadaKesfet() {
+  const gemler = [];
+  const modeller = [];
+  let tani = "";
+  try {
+    // Sayfadaki linklerden Gem URL'lerini topla (sidebar açıksa görünür).
+    document.querySelectorAll('a[href*="/gem/"]').forEach((a) => {
+      const url = a.href.split("?")[0];
+      const ad = (a.textContent || "").trim() || url.split("/gem/")[1];
+      if (url && !gemler.some((g) => g.url === url)) gemler.push({ ad, url });
+    });
+    // Model adlarını menü öğelerinden dene.
+    document.querySelectorAll('[data-test-id*="model"], [aria-label*="model" i]').forEach((el) => {
+      const ad = (el.textContent || el.getAttribute("aria-label") || "").trim();
+      if (ad && ad.length < 60 && !modeller.includes(ad)) modeller.push(ad);
+    });
+    const wgd = window.WIZ_global_data || {};
+    tani = `Gem link: ${gemler.length}, model ipucu: ${modeller.length}, WIZ anahtar: ${Object.keys(wgd).length}`;
+  } catch (e) {
+    tani = "hata: " + (e && e.message || e);
+  }
+  return { gemler, modeller, tani };
+}
+
+// gemini.google.com sekmesi bul; yoksa arka planda aç ve yüklenmesini bekle.
+// gemUrl verilirse (belirli bir proje/Gem sayfası) onu kullanır.
+async function geminiTabHazirla(gemUrl) {
+  const mevcut = await chrome.tabs.query({ url: "https://gemini.google.com/*" });
+  if (mevcut.length) return mevcut[0].id;
+
+  const yeni = await chrome.tabs.create({
+    url: gemUrl || "https://gemini.google.com/app",
+    active: false
+  });
+  await new Promise((resolve, reject) => {
+    const t = setTimeout(() => {
+      chrome.tabs.onUpdated.removeListener(dinle);
+      reject(new Error("gemini sekmesi zamanında yüklenmedi (giriş yapılmamış olabilir)"));
+    }, HAZIRLIK_TIMEOUT);
+    function dinle(id, info) {
+      if (id === yeni.id && info.status === "complete") {
+        clearTimeout(t);
+        chrome.tabs.onUpdated.removeListener(dinle);
+        setTimeout(resolve, 800); // WIZ_global_data'nın yerleşmesi için küçük pay
+      }
+    }
+    chrome.tabs.onUpdated.addListener(dinle);
+  });
+  return yeni.id;
+}
+
+// ===== NOT DEFTERİ MODU (DOM) =====
+
+function notebookId(url) {
+  return (url.match(/notebook\/([^/?#]+)/) || [])[1] || "";
+}
+
+// Not defteri sekmesini hazırla: ÖNCE o not defteri zaten açık mı bak; değilse
+// bir gemini sekmesini oraya götür (ya da yeni aç). Normal sohbet sekmesini kullanmaz.
+async function notebookTabHazirla(url) {
+  const id = notebookId(url);
+  // 1) Bu not defteri hâlihazırda açık mı?
+  const nbTablar = await chrome.tabs.query({ url: "https://gemini.google.com/notebook/*" });
+  let tab = nbTablar.find((t) => (t.url || "").includes(id));
+  if (tab) {
+    await new Promise((r) => setTimeout(r, 500));
+    return tab.id;
+  }
+  // 2) Değilse: bir gemini sekmesini bu not defterine götür, yoksa yeni sekme aç.
+  const geminiTablar = await chrome.tabs.query({ url: "https://gemini.google.com/*" });
+  tab = geminiTablar[0];
+  if (!tab) tab = await chrome.tabs.create({ url, active: false });
+  else await chrome.tabs.update(tab.id, { url });
+  await tamYuklenmeyiBekle(tab.id, 2500);
+  return tab.id;
+}
+
+function tamYuklenmeyiBekle(tabId, ekMs = 1800) {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => {
+      chrome.tabs.onUpdated.removeListener(dinle);
+      reject(new Error("not defteri sekmesi zamanında yüklenmedi"));
+    }, 15000);
+    function dinle(id, info) {
+      if (id === tabId && info.status === "complete") {
+        clearTimeout(t);
+        chrome.tabs.onUpdated.removeListener(dinle);
+        setTimeout(resolve, ekMs); // SPA'nın kutuları yerleştirmesi için pay
+      }
+    }
+    chrome.tabs.onUpdated.addListener(dinle);
+  });
+}
+
+async function notebookGonderDom(mesaj, url) {
+  const tabId = await notebookTabHazirla(url);
+  const [res] = await chrome.scripting.executeScript({
+    target: { tabId },
+    args: [mesaj, notebookId(url)],
+    func: sayfadaDomGonder // ISOLATED world — DOM erişimi yeterli
+  });
+  const r = res?.result;
+  if (!r) throw new Error("gemini notebook: enjeksiyon sonucu boş");
+  if (!r.ok) throw new Error(`gemini notebook: ${r.hata}`);
+  return r.metin;
+}
+
+// Sayfa DOM'unda çalışır: kutuya yaz, gönder, yanıtı oku.
+function sayfadaDomGonder(mesaj, notebookId) {
+  return (async () => {
+    const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
+    // Güvenlik: gerçekten not defteri sayfasında mıyız? Değilsek normal sohbeti kirletme.
+    if (notebookId && !location.href.includes(notebookId)) {
+      return { ok: false, hata: "sekme not defterinde değil (url: " + location.href + ")" };
+    }
+    const inputBul = () =>
+      // Gemini not defterinin mesaj kutusu (başlık gibi görünür ama sohbet başlatır)
+      document.querySelector('#project-name-input') ||
+      document.querySelector('input.project-name-input') ||
+      document.querySelector('input[aria-label="Not defterinin adı"]') ||
+      // Klasik composer'lar (yedek)
+      document.querySelector('rich-textarea .ql-editor') ||
+      document.querySelector('.ql-editor[contenteditable="true"]') ||
+      document.querySelector('[contenteditable="true"][role="textbox"]') ||
+      document.querySelector('textarea');
+    const gonderBtnBul = () => {
+      const secs = [
+        'button.send-button',
+        'button[aria-label*="Gönder" i]',
+        'button[aria-label*="Send" i]',
+        '[data-test-id="send-button"]'
+      ];
+      for (const s of secs) { const el = document.querySelector(s); if (el) return el; }
+      const icons = document.querySelectorAll('button mat-icon, button .material-symbols-outlined');
+      for (const ic of icons) { if ((ic.textContent || '').trim() === 'send') return ic.closest('button'); }
+      return null;
+    };
+    const yanitlar = () =>
+      document.querySelectorAll('message-content, .model-response-text, .response-content');
+
+    try {
+      const input = inputBul();
+      if (!input) return { ok: false, hata: 'giriş kutusu bulunamadı (selector değişmiş olabilir)' };
+      input.focus();
+      const oncekiSayi = yanitlar().length;
+
+      if (input.tagName === 'INPUT' || input.tagName === 'TEXTAREA') {
+        // Angular Material'in değişimi görmesi için native value setter + input eventi
+        const proto = input.tagName === 'INPUT' ? window.HTMLInputElement.prototype : window.HTMLTextAreaElement.prototype;
+        const setter = Object.getOwnPropertyDescriptor(proto, 'value')?.set;
+        try { setter.call(input, mesaj); } catch (e) { input.value = mesaj; }
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      } else {
+        try { document.execCommand('selectAll', false, null); document.execCommand('insertText', false, mesaj); }
+        catch (e) { input.textContent = mesaj; }
+        input.dispatchEvent(new InputEvent('input', { bubbles: true, cancelable: true, inputType: 'insertText', data: mesaj }));
+      }
+      await bekle(500);
+
+      // Gönder: önce buton, yoksa Enter. (Not defteri kutusu genelde Enter ile başlatır.)
+      const btn = gonderBtnBul();
+      if (btn && !btn.disabled) btn.click();
+      else {
+        input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+        input.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
+      }
+
+      // Yeni yanıt belirip kararlı hale gelene kadar bekle (metin 2.4sn değişmezse bitti say).
+      const bitis = Date.now() + 90000;
+      let sonMetin = '', kararli = 0, yeniGorundu = false;
+      while (Date.now() < bitis) {
+        await bekle(800);
+        const yl = yanitlar();
+        if (yl.length > oncekiSayi) yeniGorundu = true;
+        if (yeniGorundu && yl.length) {
+          const metin = (yl[yl.length - 1]?.innerText || '').trim();
+          if (metin && metin === sonMetin) { if (++kararli >= 3) return { ok: true, metin }; }
+          else { kararli = 0; sonMetin = metin; }
+        }
+      }
+      if (sonMetin) return { ok: true, metin: sonMetin };
+      return { ok: false, hata: 'yanıt zamanında gelmedi (gönder butonu/yanıt selector değişmiş olabilir)' };
+    } catch (e) {
+      return { ok: false, hata: String(e && e.message || e) };
+    }
+  })();
+}
+
+// --- Sayfa bağlamında çalışır (MAIN world). Dış değişkene erişemez, her şey içeride. ---
+function sayfadaGonder(mesaj, lang, modelHeader) {
+  return (async () => {
+    try {
+      const wgd = window.WIZ_global_data || {};
+      const at = wgd.SNlM0e;   // CSRF token
+      const bl = wgd.cfb2h;    // backend sürüm etiketi
+      const fsid = wgd.FdrFJe; // f.sid oturum kimliği
+      if (!at) return { ok: false, hata: "oturum: Gemini girişi yok (token bulunamadı)" };
+
+      // Legacy-uyumlu minimal yük: [[mesaj], null, [conv, resp, choice]] (yeni sohbet = boş)
+      const inner = [[mesaj], null, ["", "", ""]];
+      const freq = JSON.stringify([null, JSON.stringify(inner)]);
+
+      const params = new URLSearchParams({ bl, hl: lang, _reqid: String(Math.floor(Math.random() * 900000) + 100000), rt: "c" });
+      if (fsid) params.set("f.sid", fsid);
+      const url = "https://gemini.google.com/_/BardChatUi/data/assistant.lamda.BardFrontendService/StreamGenerate?" + params;
+
+      const body = new URLSearchParams({ "f.req": freq, at });
+      const headers = { "content-type": "application/x-www-form-urlencoded;charset=UTF-8", "x-same-domain": "1" };
+      // Model seçimi: config'te yakalanmış model header'ı varsa ekle (yoksa sekmenin varsayılanı).
+      if (modelHeader) headers["x-goog-ext-525001261-jspb"] = modelHeader;
+      const res = await fetch(url, {
+        method: "POST",
+        credentials: "include",
+        headers,
+        body: body.toString()
+      });
+      const ham = await res.text();
+      if (res.status === 401 || res.status === 403) return { ok: false, hata: "oturum: Gemini yetki hatası (" + res.status + ")" };
+      if (!res.ok) return { ok: false, hata: `HTTP ${res.status}`, ham };
+
+      // Cevap )]}' ile başlar; ardından uzunluk-önekli JSON chunk'lar gelir.
+      const metin = cevaptanMetin(ham);
+      if (metin == null) return { ok: false, hata: "metin çıkarılamadı (format değişmiş olabilir)", ham };
+      return { ok: true, metin };
+
+      function cevaptanMetin(raw) {
+        const temiz = raw.replace(/^\)\]\}'/, "");
+        // Cevap streaming'dir: her "wrb.fr" parçası biraz daha uzun snapshot taşır.
+        // Hepsini gez, EN UZUN (yani en tam) metni döndür.
+        let enIyi = null;
+        for (const parca of kabaChunklar(temiz)) {
+          let dis;
+          try { dis = JSON.parse(parca); } catch { continue; }
+          if (!Array.isArray(dis)) continue;
+          for (const satir of dis) {
+            if (Array.isArray(satir) && satir[0] === "wrb.fr" && typeof satir[2] === "string") {
+              let ic;
+              try { ic = JSON.parse(satir[2]); } catch { continue; }
+              const t = derinMetinBul(ic);
+              if (t && (!enIyi || t.length > enIyi.length)) enIyi = t;
+            }
+          }
+        }
+        return enIyi;
+      }
+      function* kabaChunklar(s) {
+        // Satırlar: sayı / json / sayı / json ... Sadece '[' ile başlayanları dene.
+        for (const line of s.split("\n")) {
+          const l = line.trim();
+          if (l.startsWith("[")) yield l;
+        }
+      }
+      function derinMetinBul(ic) {
+        // Bilinen konum: ic[4][0][1][0]. Değişmişse geniş taramayla en uzun metni al.
+        try { const t = ic[4][0][1][0]; if (typeof t === "string" && t.length) return t; } catch {}
+        let enUzun = "";
+        (function tara(x) {
+          if (typeof x === "string") { if (x.length > enUzun.length) enUzun = x; }
+          else if (Array.isArray(x)) x.forEach(tara);
+        })(ic);
+        return enUzun || null;
+      }
+    } catch (e) {
+      return { ok: false, hata: String(e && e.message || e) };
+    }
+  })();
+}

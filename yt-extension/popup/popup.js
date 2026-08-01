@@ -1,0 +1,424 @@
+const DURUM_BILGI = {
+  SIRADA:               ["Sırada", "gri"],
+  KONU_BULMA:           ["Konu", "mavi"],
+  ONAY_BEKLIYOR_KONU:   ["Konu seç", "sari"],
+  SENARYO_YAZILIYOR:    ["Senaryo", "mavi"],
+  GEMINI_KONTROL:       ["Kontrol", "mavi"],
+  BASLIK_VE_PAKET:      ["Başlık", "mavi"],
+  GORSEL_PROMPT:        ["Prompt", "mavi"],
+  ONAY_BEKLIYOR_PROMPT: ["Onay", "sari"],
+  FLOW_URETIM:          ["Üretim", "mavi"],
+  SESLENDIRME:          ["Seslendirme", "mavi"],
+  ONAY_BEKLIYOR_VIDEO:  ["Onay", "sari"],
+  CAPCUT_MONTAJ:        ["Montaj", "mavi"],
+  CAPCUT_EXPORT:        ["Dışa aktarma", "mavi"],
+  TAMAM:                ["Tamam", "yesil"],
+  HATA:                 ["Hata", "kirmizi"],
+  IPTAL:                ["İptal", "gri"]
+};
+const BITMIS = ["TAMAM", "HATA", "IPTAL"];
+const iki = (n) => String(n).padStart(2, "0");
+
+// Aşama adlarını kısa ve okunur etikete çevir (akış listesi için)
+const ASAMA_KISA = {
+  SIRADA: "sırada", KONU_BULMA: "konu", ONAY_BEKLIYOR_KONU: "konu seç", SENARYO_YAZILIYOR: "senaryo", GEMINI_KONTROL: "kontrol",
+  BASLIK_VE_PAKET: "başlık", GORSEL_PROMPT: "prompt", ONAY_BEKLIYOR_PROMPT: "onay",
+  FLOW_URETIM: "görsel", SESLENDIRME: "ses", ONAY_BEKLIYOR_VIDEO: "onay",
+  CAPCUT_MONTAJ: "montaj", CAPCUT_EXPORT: "export", TAMAM: "tamam", HATA: "hata"
+};
+const sureYaz = (ms) => {
+  if (!ms || ms < 900) return "";
+  const s = Math.round(ms / 1000);
+  return s < 60 ? s + "sn" : Math.floor(s / 60) + "dk" + (s % 60 ? iki(s % 60) : "");
+};
+
+async function akisYenile() {
+  const { loglar = [] } = await chrome.storage.local.get("loglar");
+  const ul = document.getElementById("akis");
+  if (!ul) return;
+  const son = loglar.slice(-120).reverse(); // en yeni üstte
+  document.getElementById("akisSayac").textContent = loglar.length ? loglar.length + " kayıt" : "";
+  ul.innerHTML = "";
+  if (!son.length) {
+    const li = document.createElement("li");
+    li.innerHTML = '<span class="ms">— henüz kayıt yok —</span>';
+    ul.appendChild(li);
+    return;
+  }
+  for (const k of son) {
+    const li = document.createElement("li");
+    li.className = k.seviye || "bilgi";
+    const d = new Date(k.zaman);
+    const saat = `${iki(d.getHours())}:${iki(d.getMinutes())}:${iki(d.getSeconds())}`;
+    const asama = ASAMA_KISA[k.asama] || (k.asama || "").toLowerCase().slice(0, 12);
+    li.innerHTML =
+      `<span class="sa">${saat}</span><span class="as">${asama}</span>` +
+      `<span class="ms"></span><span class="sr">${sureYaz(k.sure)}</span>`;
+    li.querySelector(".ms").textContent = k.mesaj || "";
+    ul.appendChild(li);
+  }
+}
+
+async function yenile() {
+  const { jobs = [] } = await chrome.storage.local.get("jobs");
+  const ul = document.getElementById("jobListesi");
+  ul.innerHTML = "";
+
+  const aktif = jobs.filter((j) => !BITMIS.includes(j.durum)).length;
+  document.getElementById("ustSayac").textContent =
+    jobs.length ? `${iki(aktif)} aktif · ${iki(jobs.length)} toplam` : "boş";
+
+  if (!jobs.length) {
+    const li = document.createElement("li");
+    li.className = "bos";
+    li.textContent = "— kuyruk boş —";
+    ul.appendChild(li);
+    return;
+  }
+  jobs.forEach((j, i) => {
+    const [etiket, renk] = DURUM_BILGI[j.durum] || [j.durum, "gri"];
+    const li = document.createElement("li");
+    li.className = "job";
+
+    const top = document.createElement("div");
+    top.className = "job-top";
+    const idx = document.createElement("span");
+    idx.className = "idx";
+    idx.textContent = iki(i + 1);
+    const konu = document.createElement("div");
+    konu.className = "job-konu";
+    konu.textContent = j.konu || "(konu Claude tarafından seçilecek)";
+    konu.title = j.konu || "";
+    const pill = document.createElement("span");
+    pill.className = "pill " + renk;
+    pill.textContent = etiket;
+    top.append(idx, konu, pill);
+
+    // Hataya düşen işi kaldığı adımdan yeniden başlat (↻)
+    if (j.durum === "HATA") {
+      const tekrar = document.createElement("button");
+      tekrar.className = "job-x";
+      tekrar.textContent = "↻";
+      tekrar.title = "Kaldığı adımdan yeniden dene";
+      tekrar.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        await chrome.runtime.sendMessage({ tip: "yenidenDene", id: j.id });
+        yenile();
+      });
+      top.append(tekrar);
+    }
+
+    // Aktif işlerde durdur (×) düğmesi
+    if (!BITMIS.includes(j.durum)) {
+      const kapat = document.createElement("button");
+      kapat.className = "job-x";
+      kapat.textContent = "×";
+      kapat.title = "Durdur ve sil";
+      kapat.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        await chrome.runtime.sendMessage({ tip: "jobIptal", id: j.id });
+        yenile();
+      });
+      top.append(kapat);
+    }
+    li.appendChild(top);
+
+    // Yayın paketi: başlık, açıklama, topluluk gönderisi, kapak promptu — tıklayınca panoya kopyalanır.
+    const kopyaSatiri = (etiket, deger, baslikMi) => {
+      if (!deger) return;
+      const el = document.createElement("div");
+      el.className = "job-alt";
+      el.textContent = baslikMi ? deger : etiket;
+      el.title = deger.slice(0, 300) + (deger.length > 300 ? "…" : "");
+      el.style.cursor = "pointer";
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        navigator.clipboard.writeText(deger).then(() => {
+          const eski = el.textContent;
+          el.textContent = "kopyalandı";
+          setTimeout(() => { el.textContent = eski; }, 900);
+        }).catch(() => {});
+      });
+      li.appendChild(el);
+    };
+    kopyaSatiri("", j.baslik, true);
+    kopyaSatiri("↓ açıklama", j.aciklama);
+    kopyaSatiri("↓ topluluk gönderisi", j.post);
+    kopyaSatiri("↓ kapak görseli promptu", j.kapak_prompt);
+
+    // Konu seçim kapısı: 7 fikri göster, operatör birini seçsin (müşteri akışındaki seçim noktası)
+    if (j.durum === "ONAY_BEKLIYOR_KONU" && j.konu_onerileri && j.konu_onerileri.length) {
+      const kutu = document.createElement("div");
+      kutu.className = "konu-sec";
+      const bas = document.createElement("div");
+      bas.className = "konu-sec-bas";
+      bas.textContent = "Bir konu seç:";
+      kutu.appendChild(bas);
+      j.konu_onerileri.forEach((o, ix) => {
+        const btn = document.createElement("button");
+        btn.className = "konu-oge" + (j.secilen_konu && j.secilen_konu.baslik === o.baslik ? " secili" : "");
+        btn.innerHTML = `<b>${(ix + 1)}. ${(o.baslik || "").replace(/</g, "&lt;")}</b>` +
+          (o.aciklama ? `<span>${(o.aciklama || "").replace(/</g, "&lt;")}</span>` : "");
+        btn.title = o.neden || "";
+        btn.addEventListener("click", async (e) => {
+          e.stopPropagation();
+          await chrome.runtime.sendMessage({ tip: "konuSec", id: j.id, indeks: ix });
+          yenile();
+        });
+        kutu.appendChild(btn);
+      });
+      // Farklı fikirler iste (öncekilerden farklı 7 yeni öneri)
+      const yeniBtn = document.createElement("button");
+      yeniBtn.className = "konu-yenile";
+      yeniBtn.textContent = "↻ Farklı fikirler";
+      yeniBtn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        yeniBtn.disabled = true;
+        yeniBtn.textContent = "↻ yeni fikirler geliyor…";
+        const r = await chrome.runtime.sendMessage({ tip: "konuYenile", id: j.id });
+        if (r && !r.ok) { yeniBtn.textContent = "↻ hata, tekrar dene"; yeniBtn.disabled = false; }
+        else yenile();
+      });
+      kutu.appendChild(yeniBtn);
+      li.appendChild(kutu);
+    }
+
+    // Onay kapıları (prompt / video) — Telegram olmadan popup'tan onayla
+    if (j.durum === "ONAY_BEKLIYOR_PROMPT" || j.durum === "ONAY_BEKLIYOR_VIDEO") {
+      const kutu = document.createElement("div");
+      kutu.className = "onay-kutu";
+      const bilgi = document.createElement("div");
+      bilgi.className = "onay-bilgi";
+      bilgi.textContent = j.durum === "ONAY_BEKLIYOR_PROMPT"
+        ? `${(j.gorsel_promptlar || []).length} görsel promptu hazır — üretime başlansın mı?`
+        : `Görseller + ses hazır — CapCut montajına geçilsin mi?`;
+      const btn = document.createElement("button");
+      btn.className = "onay-btn";
+      btn.textContent = "✓ Onayla ve devam et";
+      btn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        btn.disabled = true; btn.textContent = "✓ devam ediliyor…";
+        await chrome.runtime.sendMessage({ tip: "onayVer", id: j.id });
+        yenile();
+      });
+      kutu.append(bilgi, btn);
+      li.appendChild(kutu);
+    }
+
+    if (j.durum === "FLOW_URETIM" && j.gorsel_promptlar && j.gorsel_promptlar.length) {
+      const toplam = j.gorsel_promptlar.length;
+      const yapilan = j.flow_index || 0;
+      const alt = document.createElement("div");
+      alt.className = "job-alt";
+      const bar = document.createElement("div");
+      bar.className = "bar";
+      const fill = document.createElement("i");
+      fill.style.width = Math.round((yapilan / toplam) * 100) + "%";
+      bar.appendChild(fill);
+      const num = document.createElement("span");
+      num.className = "num";
+      num.textContent = `${iki(yapilan)} / ${iki(toplam)}`;
+      alt.append(bar, num);
+      li.appendChild(alt);
+    }
+
+    if (j.hata && j.durum === "HATA") {
+      const hata = document.createElement("div");
+      hata.className = "job-hata";
+      hata.textContent = j.hata;
+      li.appendChild(hata);
+    } else if (j.hata && !BITMIS.includes(j.durum)) {
+      // Aktif ama beklemede (oturum düştü ya da otomatik tekrar turunda) — sarı uyarı notu
+      const not = document.createElement("div");
+      not.className = "job-not";
+      const tur = j.buyukDeneme ? `↻ otomatik tekrar (tur ${j.buyukDeneme}/6) · ` : "";
+      not.textContent = tur + j.hata;
+      li.appendChild(not);
+    }
+    ul.appendChild(li);
+  });
+}
+
+async function ayarlariYukle() {
+  const { ayarlar = {} } = await chrome.storage.local.get("ayarlar");
+  document.getElementById("botToken").value = ayarlar.botToken || "";
+  document.getElementById("chatId").value = ayarlar.chatId || "";
+  document.getElementById("otoOnay").checked = ayarlar.otoOnay === true;
+
+  const g = ayarlar.gemini || {};
+  document.getElementById("gemModelMod").value = g.modelHeader ? "ozel" : "miras";
+  document.getElementById("gemModelHeader").value = g.modelHeader || "";
+  document.getElementById("gemProjeUrl").value = g.gemUrl || "";
+  modelModGuncelle();
+  // Daha önce keşfedilen Gem listesini doldur
+  gemListesiDoldur(g.gemListesi || [], g.gemUrl || "");
+
+  const c = ayarlar.claude || {};
+  document.getElementById("claudeProjeUrl").value = c.projectUrl || "";
+  document.getElementById("claudeModel").value = c.model || "";
+
+  const f = ayarlar.flow || {};
+  document.getElementById("flowProjeUrl").value = f.projectUrl || "";
+  document.getElementById("flowReferansId").value = f.referansMediaId || "";
+
+  const t = ayarlar.genaipro || {};
+  document.getElementById("ttsApiKey").value = t.apiKey || "";
+  document.getElementById("ttsVoiceId").value = t.voiceId || "";
+  document.getElementById("ttsModel").value = t.modelId || "";
+
+  const y = ayarlar.youtube || {};
+  document.getElementById("kanalUrl").value = y.kanalUrl || "";
+
+  const fm = ayarlar.format || {};
+  document.getElementById("gorselAdet").value = fm.gorselAdet || "";
+  document.getElementById("kelimeMin").value = fm.kelimeMin || "";
+  formatOzetGuncelle();
+}
+
+function projeUuidCikar(url) {
+  return (String(url).match(/project\/([0-9a-f-]{36})/i) || [])[1] || "";
+}
+
+function modelModGuncelle() {
+  const ozel = document.getElementById("gemModelMod").value === "ozel";
+  document.getElementById("gemModelHeader").style.display = ozel ? "block" : "none";
+}
+
+function gemListesiDoldur(liste, seciliUrl) {
+  const sel = document.getElementById("gemProje");
+  sel.innerHTML = '<option value="">Proje/Gem: normal Gemini</option>';
+  for (const gem of liste) {
+    const o = document.createElement("option");
+    o.value = gem.url;
+    o.textContent = "Gem: " + gem.ad;
+    if (gem.url === seciliUrl) o.selected = true;
+    sel.appendChild(o);
+  }
+}
+
+document.getElementById("gemModelMod").addEventListener("change", modelModGuncelle);
+document.getElementById("gemProje").addEventListener("change", (e) => {
+  if (e.target.value) document.getElementById("gemProjeUrl").value = e.target.value;
+});
+
+document.getElementById("gemKesfetBtn").addEventListener("click", async () => {
+  const not = document.getElementById("gemKesfetNotu");
+  not.textContent = "Aranıyor… (Gemini sekmesi açık ve girişli olmalı)";
+  const cevap = await chrome.runtime.sendMessage({ tip: "geminiKesfet" });
+  if (cevap?.ok) {
+    const { ayarlar = {} } = await chrome.storage.local.get("ayarlar");
+    ayarlar.gemini = { ...(ayarlar.gemini || {}), gemListesi: cevap.gemler || [] };
+    await chrome.storage.local.set({ ayarlar });
+    gemListesiDoldur(cevap.gemler || [], document.getElementById("gemProjeUrl").value);
+    not.textContent = `Bulundu: ${(cevap.gemler || []).length} Gem, ${(cevap.modeller || []).length} model. ${cevap.tani || ""}`;
+  } else {
+    not.textContent = "Bulunamadı: " + (cevap?.hata || "bilinmeyen") + " — şimdilik 'miras' modunu kullan.";
+  }
+});
+
+document.getElementById("ekleBtn").addEventListener("click", async () => {
+  // Konu boş bırakılabilir: Claude kanalı analiz edip yeni bir konu seçer.
+  const kutu = document.getElementById("konu");
+  const konu = kutu.value.trim();
+  await chrome.runtime.sendMessage({ tip: "konuEkle", konu });
+  kutu.value = "";
+  yenile();
+});
+
+document.getElementById("konu").addEventListener("keydown", (e) => {
+  if (e.key === "Enter") document.getElementById("ekleBtn").click();
+});
+
+document.getElementById("tikBtn").addEventListener("click", async () => {
+  await chrome.runtime.sendMessage({ tip: "tik" });
+  yenile();
+});
+
+document.getElementById("temizleBtn").addEventListener("click", async () => {
+  await chrome.runtime.sendMessage({ tip: "gecmisiTemizle" });
+  yenile();
+});
+
+document.getElementById("promptEditor").addEventListener("click", () => {
+  chrome.tabs.create({ url: chrome.runtime.getURL("popup/promptlar.html") });
+});
+
+document.getElementById("kaydetBtn").addEventListener("click", async () => {
+  const { ayarlar: eski = {} } = await chrome.storage.local.get("ayarlar");
+  const modelOzel = document.getElementById("gemModelMod").value === "ozel";
+  const ayarlar = {
+    botToken: document.getElementById("botToken").value.trim(),
+    chatId: document.getElementById("chatId").value.trim(),
+    otoOnay: document.getElementById("otoOnay").checked,
+    gemini: {
+      ...(eski.gemini || {}),
+      modelHeader: modelOzel ? document.getElementById("gemModelHeader").value.trim() : "",
+      gemUrl: document.getElementById("gemProjeUrl").value.trim()
+    },
+    claude: {
+      ...(eski.claude || {}),
+      projectUrl: document.getElementById("claudeProjeUrl").value.trim(),
+      projectUuid: projeUuidCikar(document.getElementById("claudeProjeUrl").value.trim()),
+      model: document.getElementById("claudeModel").value.trim() || "claude-sonnet-5"
+    },
+    flow: {
+      ...(eski.flow || {}),
+      projectUrl: document.getElementById("flowProjeUrl").value.trim(),
+      projectId: projeUuidCikar(document.getElementById("flowProjeUrl").value.trim()),
+      referansMediaId: document.getElementById("flowReferansId").value.trim()
+    },
+    genaipro: {
+      ...(eski.genaipro || {}),
+      apiKey: document.getElementById("ttsApiKey").value.trim(),
+      voiceId: document.getElementById("ttsVoiceId").value.trim(),
+      modelId: document.getElementById("ttsModel").value.trim() || "eleven_multilingual_v2"
+    },
+    youtube: {
+      ...(eski.youtube || {}),
+      kanalUrl: document.getElementById("kanalUrl").value.trim() || "https://www.youtube.com/@ZwischendenLeben"
+    },
+    format: {
+      ...(eski.format || {}),
+      gorselAdet: Number(document.getElementById("gorselAdet").value) || 45,
+      kelimeMin: Number(document.getElementById("kelimeMin").value) || 3400
+    }
+  };
+  await chrome.storage.local.set({ ayarlar });
+  const not = document.getElementById("kayitNotu");
+  not.textContent = "Kaydedildi ✓";
+  setTimeout(() => (not.textContent = ""), 2000);
+});
+
+// Format ayarlarının ne anlama geldiğini canlı göster (Almanca ~140 kelime/dk konuşma hızı).
+function formatOzetGuncelle() {
+  const el = document.getElementById("formatOzet");
+  if (!el) return;
+  const kelime = Number(document.getElementById("kelimeMin").value) || 3400;
+  const gorsel = Number(document.getElementById("gorselAdet").value) || 45;
+  const dakika = kelime / 140;
+  const sahneSn = Math.round((dakika * 60) / gorsel);
+  el.textContent = `≈ ${Math.round(dakika)} dk video · her görsel ~${sahneSn} sn ekranda · ~${Math.round(kelime * 5.9 / 1000)}k kredi`;
+}
+["gorselAdet", "kelimeMin"].forEach((id) => {
+  const el = document.getElementById(id);
+  if (el) el.addEventListener("input", formatOzetGuncelle);
+});
+
+document.getElementById("krediBtn").addEventListener("click", async (e) => {
+  e.preventDefault();
+  const el = document.getElementById("krediDeger");
+  el.textContent = "…";
+  const r = await chrome.runtime.sendMessage({ tip: "kredi" });
+  el.textContent = r && r.ok ? Number(r.kalan).toLocaleString("tr-TR") + " kredi" : "hata";
+});
+
+document.getElementById("akisTemizle").addEventListener("click", async (e) => {
+  e.preventDefault();
+  await chrome.storage.local.set({ loglar: [] });
+  akisYenile();
+});
+
+yenile();
+akisYenile();
+ayarlariYukle();
+setInterval(() => { yenile(); akisYenile(); }, 2000);

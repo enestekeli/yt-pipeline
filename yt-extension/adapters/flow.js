@@ -1,0 +1,248 @@
+// Bölüm 4 — Google Flow (labs.google) üzerinden görsel üretimi (Nano Banana 2 / NARWHAL).
+// Saf API (DOM'suz): Flow sekmesine world:MAIN enjekte olur, sayfanın grecaptcha'sıyla
+// token üretir, session'dan bearer alır, XHR ile batchGenerateImages'e POST atar.
+// Canlı doğrulandı (status 200). Ayrıntı: memory/flow-image-api.md.
+
+import * as state from "../lib/state.js";
+
+const RECAPTCHA_SITE_KEY = "6LdsFiUsAAAAAIjVDZcuLhaHiDn5nnHVXVRQGeMV";
+const HAZIRLIK_TIMEOUT = 15000;
+
+async function secim() {
+  const a = await state.ayarlar();
+  return (a.flow) || {};
+}
+
+// TEK görsel üretir (geriye dönük uyumluluk için; orkestratör artık uretCoklu kullanıyor).
+export async function uretTek(prompt) {
+  const urller = await uretCoklu([prompt]);
+  return urller[0];
+}
+
+// ÇOKLU görsel: Flow'un batchGenerateImages endpoint'i zaten requests[] dizisi alıyor.
+// Tek istekte birden fazla prompt göndermek üretimi kat kat hızlandırır (22 istek yerine ~6).
+export async function uretCoklu(promptlar) {
+  const cfg = await secim();
+  if (!cfg.projectId) throw new Error("flow: proje seçilmedi (popup'tan Flow proje URL'si gir)");
+
+  // "Frame removed" gibi sekme dengesizliklerine karşı bir kez yeniden dene.
+  for (let deneme = 0; deneme < 2; deneme++) {
+    const tabId = await flowTabHazirla(cfg.projectUrl, cfg.projectId);
+    try {
+      // Referans görsel ID'leri (Flow media name'leri) — her prompta STİL referansı olarak eklenir.
+      // DİNAMİK: manuel ID girilmediyse gömülü A1A.png seçili projeye BİR KEZ yüklenir, ID proje
+      // başına cache'lenir. Böylece hangi projede olursa olsun otomatik çalışır.
+      const referanslar = await referanslariHazirla(tabId, cfg);
+      const [enjekte] = await chrome.scripting.executeScript({
+        target: { tabId },
+        world: "MAIN",
+        args: [promptlar, cfg.projectId, RECAPTCHA_SITE_KEY, referanslar],
+        func: sayfadaGorselUret
+      });
+      const r = enjekte?.result;
+      if (!r) throw new Error("enjeksiyon sonucu boş");
+      if (!r.ok) throw new Error(r.hata);
+      return r.urller;
+    } catch (e) {
+      const msg = String((e && e.message) || e);
+      // Sekme kaybolduysa/navige olduysa bir kez daha dene
+      if (deneme === 0 && /Frame|removed|No tab|No frame/i.test(msg)) {
+        await new Promise((r) => setTimeout(r, 1500));
+        continue;
+      }
+      throw new Error(`flow: ${msg}`);
+    }
+  }
+  throw new Error("flow: sekme kararsız (tekrar denendi)");
+}
+
+// Geriye dönük: tüm promptları sırayla üret (artık orkestratör uretTek kullanıyor).
+export async function uret(gorselPromptlar) {
+  const urller = [];
+  for (const p of gorselPromptlar) urller.push(await uretTek(p));
+  return urller;
+}
+
+// Referans media ID'lerini çöz. Öncelik: (1) manuel girilen ID(ler), (2) proje-başına cache,
+// (3) gömülü A1A.png'yi seçili projeye yükle + cache'le. Otomatik kapatmak için ayarlarda
+// flow.referansMediaId'ye "-" ya da "yok" yaz.
+async function referanslariHazirla(tabId, cfg) {
+  const manuel = String(cfg.referansMediaId || "").trim();
+  if (/^(-|yok|none|kapali|kapalı)$/i.test(manuel)) return []; // otomatik referans kapalı
+  if (manuel) return manuel.split(/[\s,]+/).filter(Boolean); // elle verilen ID(ler) aynen kullanılır
+
+  const projectId = cfg.projectId;
+  const { ayarlar = {} } = await chrome.storage.local.get("ayarlar");
+  const cache = (ayarlar.flow && ayarlar.flow.referansCache) || {};
+  if (cache[projectId]) return [cache[projectId]]; // bu projeye daha önce yüklendi
+
+  const b64 = await gomuluReferansB64();
+  if (!b64) return []; // gömülü görsel yoksa referanssız devam et
+  const [r] = await chrome.scripting.executeScript({
+    target: { tabId }, world: "MAIN",
+    args: [projectId, b64, "image/png", "A1A.png"],
+    func: sayfadaReferansYukle
+  });
+  const sonuc = r && r.result;
+  if (!sonuc || !sonuc.ok || !sonuc.name) throw new Error("referans yüklenemedi: " + ((sonuc && sonuc.hata) || "sonuç yok"));
+
+  // cache'e yaz (proje başına)
+  const yeni = Object.assign({}, ayarlar);
+  yeni.flow = Object.assign({}, yeni.flow, { referansCache: Object.assign({}, cache, { [projectId]: sonuc.name }) });
+  await chrome.storage.local.set({ ayarlar: yeni });
+  return [sonuc.name];
+}
+
+// Uzantıya gömülü referans görseli (referans/A1A.png) base64'e çevir.
+async function gomuluReferansB64() {
+  try {
+    const url = chrome.runtime.getURL("referans/A1A.png");
+    const buf = await (await fetch(url)).arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    let bin = "";
+    const CH = 0x8000;
+    for (let i = 0; i < bytes.length; i += CH) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
+    return btoa(bin);
+  } catch (e) { return null; }
+}
+
+// Flow sayfa bağlamında referans görseli yükle → media.name döndür (canlı doğrulandı).
+function sayfadaReferansYukle(projectId, base64, mimeType, fileName) {
+  return (async () => {
+    try {
+      const sess = await fetch("/fx/api/auth/session", { credentials: "include" }).then((r) => r.json());
+      const bearer = sess && sess.access_token;
+      if (!bearer) return { ok: false, hata: "oturum: Flow girişi düşmüş (access_token yok)" };
+      const body = JSON.stringify({
+        clientContext: { projectId, tool: "PINHOLE" },
+        imageBytes: base64,
+        isUserUploaded: true,
+        isHidden: false,
+        mimeType,
+        fileName
+      });
+      const cevap = await new Promise((resolve) => {
+        const x = new XMLHttpRequest();
+        x.open("POST", "https://aisandbox-pa.googleapis.com/v1/flow/uploadImage");
+        x.setRequestHeader("content-type", "application/json");
+        x.setRequestHeader("authorization", "Bearer " + bearer);
+        x.onload = () => resolve({ status: x.status, text: x.responseText });
+        x.onerror = () => resolve({ status: 0, text: "" });
+        x.send(body);
+      });
+      if (cevap.status !== 200) {
+        if (cevap.status === 401 || cevap.status === 403) return { ok: false, hata: "oturum: Flow yetki hatası (" + cevap.status + ")" };
+        return { ok: false, hata: "HTTP " + cevap.status };
+      }
+      const j = JSON.parse(cevap.text);
+      const name = j && j.media && j.media.name;
+      if (!name) return { ok: false, hata: "cevapta media.name yok" };
+      return { ok: true, name };
+    } catch (e) {
+      return { ok: false, hata: String((e && e.message) || e) };
+    }
+  })();
+}
+
+async function flowTabHazirla(projectUrl, projectId) {
+  const hedef = `https://labs.google/fx`;
+  const mevcut = await chrome.tabs.query({ url: "https://labs.google/*" });
+  let tab = mevcut.find((t) => (t.url || "").includes(projectId)) || mevcut[0];
+  let navige = false;
+  const url = projectUrl || `https://labs.google/fx/tools/flow/project/${projectId}`;
+  if (!tab) { tab = await chrome.tabs.create({ url, active: false }); navige = true; }
+  else if (!(tab.url || "").includes(projectId)) { await chrome.tabs.update(tab.id, { url }); navige = true; }
+  if (navige) await tamYuklenmeyiBekle(tab.id);
+  else await new Promise((r) => setTimeout(r, 500));
+  return tab.id;
+}
+
+function tamYuklenmeyiBekle(tabId, ekMs = 2500) {
+  return new Promise((resolve, reject) => {
+    const t = setTimeout(() => {
+      chrome.tabs.onUpdated.removeListener(dinle);
+      reject(new Error("flow sekmesi zamanında yüklenmedi (giriş yapılmamış olabilir)"));
+    }, HAZIRLIK_TIMEOUT);
+    function dinle(id, info) {
+      if (id === tabId && info.status === "complete") {
+        clearTimeout(t);
+        chrome.tabs.onUpdated.removeListener(dinle);
+        setTimeout(resolve, ekMs); // grecaptcha + SPA yerleşsin
+      }
+    }
+    chrome.tabs.onUpdated.addListener(dinle);
+  });
+}
+
+// --- Flow sayfa bağlamında çalışır (MAIN world). ---
+function sayfadaGorselUret(promptlar, projectId, siteKey, referanslar) {
+  const liste = Array.isArray(promptlar) ? promptlar : [promptlar];
+  const refler = Array.isArray(referanslar) ? referanslar : [];
+  const zamanAsimi = new Promise((resolve) =>
+    setTimeout(() => resolve({ ok: false, hata: "zaman aşımı (90sn) — sekme arka planda olabilir, öne getir" }), 90000)
+  );
+  const is = (async () => {
+    try {
+      // 1) Bearer token
+      const sess = await fetch("/fx/api/auth/session", { credentials: "include" }).then((r) => r.json());
+      const bearer = sess && sess.access_token;
+      if (!bearer) return { ok: false, hata: "oturum: Flow girişi düşmüş (access_token yok)" };
+
+      // 2) reCAPTCHA token (sayfanın grecaptcha'sı)
+      if (!(window.grecaptcha && window.grecaptcha.enterprise)) return { ok: false, hata: "grecaptcha yüklü değil" };
+      const rc = await window.grecaptcha.enterprise.execute(siteKey, { action: "IMAGE_GENERATION" });
+      if (!rc) return { ok: false, hata: "recaptcha token üretilemedi" };
+
+      // 3) Payload
+      const uuid = () => crypto.randomUUID();
+      const cc = {
+        recaptchaContext: { token: rc, applicationType: "RECAPTCHA_APPLICATION_TYPE_WEB" },
+        projectId,
+        tool: "PINHOLE",
+        sessionId: ";" + Date.now()
+      };
+      // Her prompt için ayrı bir request nesnesi — tek çağrıda toplu üretim.
+      const body = JSON.stringify({
+        clientContext: cc,
+        mediaGenerationContext: { batchId: uuid() },
+        useNewMedia: true,
+        requests: liste.map((p) => ({
+          clientContext: cc,
+          imageModelName: "NARWHAL",
+          imageAspectRatio: "IMAGE_ASPECT_RATIO_LANDSCAPE",
+          structuredPrompt: { parts: [{ text: p }] },
+          seed: Math.floor(Math.random() * 900000) + 1,
+          // Referans görseller (canlı doğrulandı): stil referansı olarak her isteğe eklenir.
+          imageInputs: refler.map((id) => ({ imageInputType: "IMAGE_INPUT_TYPE_REFERENCE", name: id }))
+        }))
+      });
+
+      // 4) XHR POST (fetch CORS'a takılıyor, XHR geçiyor)
+      const url = `https://aisandbox-pa.googleapis.com/v1/projects/${projectId}/flowMedia:batchGenerateImages`;
+      const cevap = await new Promise((resolve) => {
+        const x = new XMLHttpRequest();
+        x.open("POST", url);
+        x.setRequestHeader("content-type", "application/json");
+        x.setRequestHeader("authorization", "Bearer " + bearer);
+        x.onload = () => resolve({ status: x.status, text: x.responseText });
+        x.onerror = () => resolve({ status: 0, text: "" });
+        x.send(body);
+      });
+      if (cevap.status !== 200) {
+        if (cevap.status === 401 || cevap.status === 403)
+          return { ok: false, hata: "oturum: Flow yetki hatası (" + cevap.status + ")" };
+        const msg = (cevap.text.match(/"message"\s*:\s*"([^"]{0,140})"/) || [])[1] || `HTTP ${cevap.status}`;
+        return { ok: false, hata: msg };
+      }
+      const j = JSON.parse(cevap.text);
+      const urller = (j.media || [])
+        .map((m) => m && m.image && m.image.generatedImage && m.image.generatedImage.fifeUrl)
+        .filter(Boolean);
+      if (!urller.length) return { ok: false, hata: "cevapta fifeUrl yok" };
+      return { ok: true, urller };
+    } catch (e) {
+      return { ok: false, hata: String((e && e.message) || e) };
+    }
+  })();
+  return Promise.race([is, zamanAsimi]);
+}

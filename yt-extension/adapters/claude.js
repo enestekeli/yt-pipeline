@@ -1,0 +1,380 @@
+// Bölüm 1 & 3 — claude.ai iç API'si üzerinden senaryo ve görsel prompt üretimi.
+// Saf fetch (Yol A, DOM'suz): sayfa bağlamında istek atılır, cookie'ler otomatik gider.
+// Proje bağlamı create_conversation_params.project_uuid ile sağlanır.
+
+import * as state from "../lib/state.js";
+import * as promptlar from "../lib/promptlar.js";
+
+const HAZIRLIK_TIMEOUT = 12000;
+
+// --- Kanal formatı (uzun-form Almanca anlatı videosu). Ayarlardan geçersiz kılınabilir. ---
+const VARSAYILAN = {
+  dil: "Almanca",
+  kelimeMin: 3400,
+  kelimeMax: 4000,
+  gorselAdet: 45 // ~24 dk metin için: her görsel ~30-35 sn ekranda (22 görselde 65 sn çok uzun kalıyordu)
+};
+
+async function format() {
+  const a = await state.ayarlar();
+  return Object.assign({}, VARSAYILAN, (a.format || {}));
+}
+
+// Konu bulma — MÜŞTERİNİN BİREBİR PROMPTU (mehmet). Kanalı analiz edip 7 video fikri önerir;
+// operatör popup'tan BİRİNİ seçer. Prompt, claude.ai PROJESİNE dayanır (projede geçmiş video
+// başlıkları/metinleri ekli) → sistem MUTLAKA o projede koşmalı (ayarlarda Claude Proje URL).
+// Sadece arayüzde seçim yapılabilsin diye SONA parse-edilebilir ###FIKIR### blokları eklendi;
+// analitik talimat metni müşterinin yazdığıyla aynı. Dönen: { oneriler:[{baslik,aciklama,neden}], oturum }.
+export async function konuOnerileri(mevcutBasliklar, oturum) {
+  const liste = (mevcutBasliklar || []).slice(0, 150).map((b) => "- " + b).join("\n");
+  const yasak = liste
+    ? `\n\nÇOK ÖNEMLİ: Aşağıdaki videolar kanalda ZATEN VAR. Bunlarla aynı ya da bunlara çok benzer bir fikir ÖNERME; sadece henüz işlenmemiş, gerçekten YENİ açılar bul:\n${liste}`
+    : `\n\nÇOK ÖNEMLİ: Projede zaten var olan videolarla aynı ya da çok benzer fikir ÖNERME; sadece henüz işlenmemiş, gerçekten YENİ açılar bul.`;
+  const istek = promptlar.doldur(await promptlar.al("konu"), { yasak });
+  const r = await gonder(istek, oturum);
+  return { oneriler: fikirAyikla(r.metin), oturum: r.oturum, ham: r.metin };
+}
+
+// ###FIKIR### bloklarından fikir listesi çıkar: [{baslik, aciklama, neden}]
+function fikirAyikla(metin) {
+  const oneriler = [];
+  const re = /###\s*FIKIR\s*###([\s\S]*?)(?:###\s*BITIS\s*###|###\s*FIKIR\s*###|$)/gi;
+  let m;
+  while ((m = re.exec(metin)) && oneriler.length < 12) {
+    const blok = m[1];
+    const al = (et) => { const x = blok.match(new RegExp(et + "\\s*:?\\s*(.+)", "i")); return x ? x[1].trim().replace(/^["'“”*\-\s]+|["'“”*\s]+$/g, "") : ""; };
+    const baslik = al("BASLIK");
+    if (baslik) oneriler.push({ baslik, aciklama: al("ACIKLAMA"), neden: al("NEDEN") });
+  }
+  return oneriler;
+}
+
+// Farklı 7 fikir daha iste (operatör "↻ Farklı fikirler"e bastığında). Aynı sohbette devam
+// eder → Claude öncekileri zaten biliyor; ayrıca tekrarı kesin önlemek için önceki başlıkları
+// da açıkça yasaklarız. Dönen: { oneriler:[{baslik,aciklama,neden}], oturum }.
+export async function konuYenile(oncekiBasliklar, oturum) {
+  const liste = (oncekiBasliklar || []).slice(-300).map((b) => "- " + b).join("\n") || "(önceki liste alınamadı, yine de daha önce önerdiklerini tekrar etme)";
+  const istek = promptlar.doldur(await promptlar.al("konuYenile"), { liste });
+  const r = await gonder(istek, oturum);
+  const oneriler = fikirAyikla(r.metin);
+  return { oneriler, oturum: r.oturum, ham: r.metin };
+}
+
+// Senaryo — MÜŞTERİNİN BİREBİR PROMPTU (mehmet). secim: operatörün seçtiği fikir
+// {baslik, aciklama} ya da düz konu metni. Talimat müşterinin yazdığıyla birebir; sadece
+// otomasyon için çıktı işaretleri (###METIN###/###BITIS###) ve TTS güvenliği notu eklendi.
+// oturum = { convId, parentId } | null. Aynı sohbette devam için background bunu job'da saklar.
+export async function senaryoYaz(secim, oturum) {
+  const f = await format();
+  const baslik = (secim && typeof secim === "object") ? (secim.baslik || "") : String(secim || "");
+  const aciklama = (secim && typeof secim === "object") ? (secim.aciklama || "") : "";
+  const konuBasi = aciklama ? `"${baslik}"\n${aciklama}` : `"${baslik}"`;
+  const istek = promptlar.doldur(await promptlar.al("senaryo"), { konuBasi, dil: f.dil, kelimeMin: f.kelimeMin });
+  const r = await gonder(istek, oturum);
+  const m = r.metin.match(/###\s*METIN\s*###([\s\S]*?)(?:###\s*BITIS\s*###|$)/i);
+  return { metin: temizle(m ? m[1] : r.metin), oturum: r.oturum };
+}
+
+// (ESKİ mühendislik promptu — referans için korunuyor, artık kullanılmıyor. Müşteri birebir
+// kendi promptunu istedi; kanal formülü bilgisi Claude PROJESİNDE mevcut.)
+async function _senaryoYazEski(konu, oturum) {
+  const f = await format();
+  const istek =
+`Sen "Zwischen den Leben" adlı ${f.dil} YouTube kanalı için uzun-form anlatı videosu metni yazan profesyonel bir senaristsin.
+
+KANAL KİMLİĞİ (kanalın kendi tanımı):
+"Zwischen den Leben ist ein Zufluchtsort für alle, die ahnen, dass unsere Geschichte nicht mit der Geburt beginnt und nicht mit dem Tod endet. Für jene, die in einem Déjà-vu mehr sehen als einen Zufall und die spüren, dass sie Teil einer viel größeren Reise sind."
+Kanalda 119 video var, videolar 15 ile 29 dakika arası, ortalama 22 dakika.
+Hedef kitle: 30 yaş üstü, kayıp yaşamış ya da maneviyata ilgi duyan, bilimin yetersiz kaldığını hisseden izleyiciler.
+
+KANALIN EN ÇOK İZLENEN VİDEOLARI (ton ve başlık kalıbı için örnek, konularını TEKRARLAMA):
+- Was Notaufnahme-Ärzte nach dem Tod sehen und warum sie es NIEMALS sagen dürfen (41 bin)
+- Was du NIEMALS tun darfst, bevor deine Eltern sterben (18 bin)
+- Was du NIEMALS in ein Sterbezimmer mitbringen solltest, Pflegepersonal schweigt (13 bin)
+- Was Pathologen im Obduktionsraum erleben und warum viele danach den Beruf wechseln
+- Was Leichenwäscher in der Dunkelheit hören und niemals erzählen
+- Die Seele hört noch 40 Tage, was du in dieser Zeit NIEMALS sagen solltest
+- Der schönste Tod, den eine Seele sterben kann, was die Nahtodforschung enthüllt
+- Können Verstorbene unsere Gedanken hören, die Antwort, die alles verändert
+
+Bu başlıklardan çıkan kalıplar: (1) bir meslek grubunun sakladığı bilgi, (2) NIEMALS gibi yasaklayıcı bir kelime, (3) somut bir sayı ya da zaman dilimi, (4) "die Antwort/Erkenntnis, die..." biçiminde vaat.
+Sık kullanılan kelimeler: NIEMALS, wirklich, Wahrheit, Antwort, Erkenntnis, erschütternd, verstörend, schweigen, Seele.
+Meslek grubu havuzu: Bestatter, Leichenwäscher, Pathologen, Notaufnahme-Ärzte, Pflegepersonal, Palliativpfleger, Hospizmitarbeiter, Friedhofswärter, Notfallsanitäter.
+
+ANLATIM İSKELETİ (kanalın çalışan formülü, sırayla uygula):
+1. Açılış: iki yoldan birini seç. Ya 2-3 çok kısa çarpıcı cümlelik bir aforizma, ya da izleyiciyi doğrudan sahnenin içine koyan evrensel bir an (örnek kalıp: Es gibt einen Moment, den jede Familie kennt).
+2. Sinematik sahne: somut mekan, bir kişi, duyusal detay. İçinde tırnaksız, düz yazılmış bir iç konuşma ya da replik olsun.
+3. Tehlike ya da vaat beyanı: sahnedeki kişinin bilmediği şeyi söyle. Kısa ve keskin.
+4. Otorite ve suskunluk çerçevesi: Elisabeth Kübler-Ross'u konuya bağla, sonra meslek gruplarının bunu bildiğini ama açıkça konuşmadığını vurgula.
+5. Soru bombardımanı: arka arkaya 3 retorik soru.
+6. Şematik model: konuyu numaralı ve kesin zaman dilimli bir yapıya oturt. Örnek kalıp: birinci faz sıfır ile 7 dakika, ikinci faz 7 dakika ile 72 saat, üçüncü faz sonrası. Sayılar somut olsun.
+7. Kültürler arası kanıt turu: birbiriyle teması olmayan en az 4 gelenekten örnek ver. Her biri için üçünü de yaz: geleneğin kendi terimi, kuralın ne olduğu ve gerekçesi. Sonra hepsinin aynı noktaya çıkmasını vurgula. Bu bölüm metnin inandırıcılık omurgasıdır, kısa tutma.
+8. ANA GÖVDE, numaralı kategoriler: 4 kategori kur. Her kategoride şu sabit şablonu izle:
+   a) kategori adı ve kuralı,
+   b) somut örnek cümleler (tırnaksız, düz),
+   c) "Warum ist das gefährlich?" gibi bir soru ve mekanizma açıklaması,
+   d) "Das Resultat?" sorusu ve sonucu,
+   e) bir vaka anlatısı. Vakayı şöyle aç: şehir ve mevsim ya da yıl, sonra takma isimle kişi. Örnek kalıp: München, Herbst 2019. Eine Frau, nennen wir sie Anna. Detaylar somut olsun: kaç yıllık evlilik, kaç hafta sonra, hangi belirti.
+9. Sonuçların katmanları: etkiyi numaralı olarak ayır. Birincisi izleyicinin kendisine, ikincisi ölen kişiye, üçüncüsü aileye ne olduğu. Her katmanı zaman ölçeğine yay: ilk 48 saat, 3 ile 6 ay arası orta vade, ve yıllar süren uzun vade.
+10. Çözüm ve doğru yol: aynı şablonla iyileştirici karşılıklar ve başarı vakaları.
+11. İstisnalar: en az 2 özel durum. Hassas konularda şefkatli ve yargısız dil kullan.
+12. Uyarı işaretleri: numaralı 4 ya da 5 işaret, her biri kısa.
+13. Somut ritüel ve alternatifler: birinci adım, ikinci adım diye ilerleyen eylemler. Ucuz ve herkesin yapabileceği somut nesneler kullan (mum yakmak, mektup yazıp yakmak, beyaz bir çiçek koymak gibi).
+14. Bilimsel meşruiyet: gerçek araştırmacı, kurum ve teknik isimleri kullan. Bulguyu abartma, sınırını belirt. Mümkünse bulgudan çıkan sayıyı 7. maddedeki kültürel sayıyla kesiştir ve bu örtüşmeyi tesadüf mü diye sor.
+15. Kurumsal suskunluğun sebebi: bu bilgi neden yaygın değil? Sistemik ve ekonomik nedenleri göster (kurumların zaman baskısı, maliyet, verimlilik, itibar kaygısı). Komplo dili kurma, gözlem dilinde kal.
+16. Suçluluk giderme: izleyici bunu zaten yapmış olabilir. Onu doğrudan rahatlat. Örnek yaklaşım: belki sen de yaptın, kendini suçlama, bilmiyordun, ama artık biliyorsun ve bir dahakine farklı davranabilirsin. Bu paragraf metnin duygusal olarak en önemli anıdır, atlama.
+17. İzleyiciye dönüş: konuyu izleyicinin kendi hayatına bağla. Arka arkaya sorular sor. Örnek kalıp: Bunu bilseydin hâlâ erteler miydin? Hâlâ beklerdin miydin? Sorular kısa ve art arda olsun.
+18. Final gerçek: konunun özünü 3 ya da 4 kısa cümlede topla. Mümkünse otoriteyi kendi hayatıyla mühürle: Elisabeth Kübler-Ross'un kendi ölümü, yaşı ve son sözleri, kendi öğrettiğinin kanıtı olarak. Bu kapanışa büyük güç veriyor.
+19. Kapanış çağrısı: videoyu paylaşma daveti, yoruma yazılacak 2 ya da 3 somut soru, kanal adıyla abone çağrısı ve son bir vurucu paragraf.
+
+ÜSLUP (kanalın imzası, birebir uygula):
+- Hitap: izleyiciye "du" biçimiyle seslen. Kanalın başlıkları da bu biçimi kullanıyor. Metnin BAŞINDAN SONUNA kadar aynı hitap biçiminde kal, araya "Sie" karıştırma.
+- ÇOK KISA cümleler kur, noktayı bol kullan. Örnek ritim: Die Seele hört alles. Sie fühlt die Emotionen der Lebenden. Sie ist präsent, aber unsichtbar.
+- Soru ve cevap ritmi: kısa soru sor, hemen cevapla. Metin boyunca en az 2 kez TEK KELİMELİK soru satırı kullan; satırda sadece o kelime olsun, örneğin: Warum? Bu, ritmi keser ve dikkati toplar.
+- Tırnak işareti KULLANMA. Replikleri ve alıntıları düz yaz.
+- Numaralandırmayı bol kullan (birinci faz, ikinci kategori, üçüncü adım gibi) ama bunları başlık olarak değil, akan cümle içinde ver.
+- Anonim tanıklık tekniğini kullan: anlatıcı olarak bir meslek mensubunun sana anlattığını aktar. Örnek kalıp: Ein Sanitäter sagte mir unter der Bedingung der Anonymität. Bu, metne birinci elden tanıklık hissi katıyor.
+- İzleyici simülasyonu: "Stell dir vor" kalıbıyla izleyiciyi senaryonun içine sok. Metin boyunca en az 3 kez kullan.
+- Soyut kavramları somut günlük benzetmelerle açıkla. Kanalın sevdiği benzetmeler okul ve mezuniyet, yolculuk ve varış gibi herkesin bildiği şeylerdir.
+- Anafora kullan: aynı kalıbı üç kez üst üste tekrarla. Örnek ritim: 20.000 Interviews, 20.000 letzte Gespräche, 20.000 Fenster. Aynı şeyi soru dizilerinde de yap: Was, wenn...? Was, wenn...? Was, wenn...?
+- Karşı argümanı karşıla: metnin ortasında bir yerde DURUP izleyicinin aklına gelecek en güçlü itirazı sen sor, sonra cevapla. İtiraz gerçekten güçlü olsun, kolay hedef seçme. Örnek düzey: madem bu böyle, o zaman özgür irademiz var mı? Bu bölüm metnin güvenilirliğini en çok artıran yerdir, atlama.
+- Alanın gerçek teknik terimlerini kullan (örneğin Elektroenzephalogramm, Zirbeldrüse gibi) ki uzmanlık hissi doğsun.
+- Spesifik sayı, yüzde ve süre ver; belgesel hissi bundan doğuyor.
+- Elisabeth Kübler-Ross bu kanalın MERKEZÎ otoritesi. Metnin omurgasında yer alsın, bulgularına düzenli atıf yap.
+
+KATI KURALLAR (metin doğrudan seslendirme yapay zekasına gidecek):
+- Metnin tamamı ${f.dil} olacak.
+- Yazım ve dilbilgisi hatası yapma, artikellere dikkat et.
+- Tire, uzun çizgi, yıldız, madde imi, emoji, tırnak işareti ya da özel karakter kullanma.
+- Sayıları rakamla yaz (72, 20, 80 gibi). Saatleri de rakamla ver ama iki nokta üst üste kullanma, seslendirmede net okunacak biçimde yaz: 2 Uhr 47 gibi. Yılları da rakamla yaz.
+- Sahne etiketi, bölüm başlığı, köşeli parantez, yönerge yazma. Metin baştan sona akan düz metin olsun.
+- Çocuk konusu ya da çocuk örneği geçmesin.
+- YouTube politikalarına aykırı ifade kullanma.
+- Hedef uzunluk ${f.kelimeMin} ile ${f.kelimeMax} kelime arası. ${f.kelimeMin} kelimenin ALTINA düşme, bu alt sınırdır. TEK PARÇA yaz, bölümlere ayırma.
+
+ÇIKTI BİÇİMİ (tam olarak bu iki işareti kullan, dışına hiçbir şey yazma):
+###METIN###
+(seslendirilecek tam metin)
+###BITIS###
+
+Konu: ${konu}`;
+  const r = await gonder(istek, oturum);
+  const m = r.metin.match(/###\s*METIN\s*###([\s\S]*?)(?:###\s*BITIS\s*###|$)/i);
+  return { metin: temizle(m ? m[1] : r.metin), oturum: r.oturum };
+}
+
+// Başlık METİN YAZILDIKTAN SONRA üretilir (aynı sohbette): Claude metni görerek başlık kurar,
+// böylece başlık metinle birebir uyumlu olur. Kanal kalıbı + 95 karakter sınırı promptta.
+export async function baslikYaz(oturum) {
+  const istek = await promptlar.al("baslik");
+  const r = await gonder(istek, oturum);
+  const b = r.metin.match(/###\s*BASLIK\s*###([\s\S]*?)(?:###\s*ALTERNATIFLER\s*###|###\s*BITIS\s*###|$)/i);
+  const a = r.metin.match(/###\s*ALTERNATIFLER\s*###([\s\S]*?)(?:###\s*BITIS\s*###|$)/i);
+  const temiz = (s) => String(s || "").trim().replace(/^["'“”«»\-–—*\d.)\s]+/, "").replace(/["'“”«»\s]+$/, "").trim();
+  return {
+    baslik: temiz((b ? b[1] : r.metin).split("\n").filter((x) => x.trim())[0]),
+    alternatifler: (a ? a[1] : "").split("\n").map(temiz).filter(Boolean).slice(0, 4),
+    oturum: r.oturum
+  };
+}
+
+// Yayın paketi: kapak (thumbnail) görsel promptu, video açıklaması ve topluluk gönderisi.
+export async function yayinPaketi(oturum) {
+  const istek = await promptlar.al("yayinPaketi");
+  const r = await gonder(istek, oturum);
+  const al = (ad, son) => {
+    const m = r.metin.match(new RegExp("###\\s*" + ad + "\\s*###([\\s\\S]*?)(?:###\\s*" + son + "\\s*###|$)", "i"));
+    return m ? m[1].trim() : "";
+  };
+  return {
+    kapakPrompt: al("KAPAK", "ACIKLAMA"),
+    aciklama: al("ACIKLAMA", "POST"),
+    post: al("POST", "BITIS"),
+    oturum: r.oturum
+  };
+}
+
+export async function gorselPromptYaz(senaryo, geminiNotu, oturum) {
+  const f = await format();
+  const istek = promptlar.doldur(await promptlar.al("gorsel"), {
+    adet: f.gorselAdet,
+    geminiNotu: geminiNotu ? `\n\nEditör notu (dikkate al): ${geminiNotu}` : ""
+  });
+  const r = await gonder(istek, oturum);
+  const satirlar = r.metin
+    .split("\n")
+    .map((s) => s.trim())
+    .filter((s) => /^\d+[.)]/.test(s))
+    .map((s) => s.replace(/^\d+[.)]\s*/, ""));
+  return { promptlar: satirlar.length ? satirlar : [r.metin.trim()], oturum: r.oturum };
+}
+
+// TTS'e gidecek metni temizle: işaretler, madde imleri, süs karakterleri.
+function temizle(s) {
+  return String(s || "")
+    .replace(/^\s*[\*\-–—•#]+\s*/gm, "")
+    .replace(/[*_#`]/g, "")
+    .replace(/[–—]/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+// Seslendirilecek TEMİZ anlatım metni. Claude metni iki işaret arasına yazar;
+// biz sadece arayı alırız — önsöz/başlık ne olursa olsun dışarıda kalır, atılır.
+export async function anlatimYaz(oturum) {
+  const istek =
+    "Yukarıdaki senaryonun seslendirilecek anlatım metnini üret. Sahne etiketleri, başlıklar, " +
+    "köşeli parantezler ve yönergeler OLMASIN; akıcı, doğal, düz konuşma metni olsun. " +
+    "Metni AYNEN aşağıdaki iki işaretin arasına yaz; işaretlerin dışına HİÇBİR şey (giriş, açıklama) yazma:\n" +
+    "###ANLATIM_BASLA###\n(sadece seslendirilecek metin)\n###ANLATIM_BITIS###";
+  const r = await gonder(istek, oturum);
+  return { metin: anlatimAyikla(r.metin), oturum: r.oturum };
+}
+
+function anlatimAyikla(s) {
+  const t = String(s || "");
+  const m = t.match(/###\s*ANLATIM_BASLA\s*###([\s\S]*?)###\s*ANLATIM_BITIS\s*###/i);
+  let icerik = m ? m[1] : t; // işaret yoksa tüm metne düş
+  return icerik
+    .trim()
+    .replace(/^["'“”«\*#\s]+/, "")
+    .replace(/["'“”»\*\s]+$/, "")
+    .split("\n").filter((l) => !/^\s*[\[(].*[\])]\s*$/.test(l)).join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+// Config: ayarlardan claude seçimlerini oku.
+// claude.projectUuid → belirli bir projede üret (opsiyonel)
+// claude.model       → model kimliği (varsayılan claude-sonnet-5)
+async function secim() {
+  const a = await state.ayarlar();
+  return (a.claude) || {};
+}
+
+async function gonder(mesaj, oturum) {
+  const cfg = await secim();
+  const tabId = await claudeTabHazirla();
+  const [enjekte] = await chrome.scripting.executeScript({
+    target: { tabId },
+    world: "MAIN",
+    args: [mesaj, cfg.projectUuid || null, cfg.model || "claude-sonnet-5",
+           (oturum && oturum.convId) || null, (oturum && oturum.parentId) || null],
+    func: sayfadaClaudeGonder
+  });
+  const r = enjekte?.result;
+  if (!r) throw new Error("claude: enjeksiyon sonucu boş");
+  if (!r.ok) {
+    const ipucu = r.ham ? ` | ham(ilk 300): ${r.ham.slice(0, 300)}` : "";
+    throw new Error(`claude: ${r.hata}${ipucu}`);
+  }
+  return { metin: r.metin, oturum: { convId: r.convId, parentId: r.parentId } };
+}
+
+async function claudeTabHazirla() {
+  const mevcut = await chrome.tabs.query({ url: "https://claude.ai/*" });
+  if (mevcut.length) return mevcut[0].id;
+  const yeni = await chrome.tabs.create({ url: "https://claude.ai/new", active: false });
+  await new Promise((resolve, reject) => {
+    const t = setTimeout(() => {
+      chrome.tabs.onUpdated.removeListener(dinle);
+      reject(new Error("claude sekmesi zamanında yüklenmedi (giriş yapılmamış olabilir)"));
+    }, HAZIRLIK_TIMEOUT);
+    function dinle(id, info) {
+      if (id === yeni.id && info.status === "complete") {
+        clearTimeout(t);
+        chrome.tabs.onUpdated.removeListener(dinle);
+        setTimeout(resolve, 600);
+      }
+    }
+    chrome.tabs.onUpdated.addListener(dinle);
+  });
+  return yeni.id;
+}
+
+// --- Sayfa bağlamında çalışır (MAIN world). ---
+// convIdIn/parentIdIn verilirse AYNI sohbette devam eder; yoksa yeni sohbet açar.
+function sayfadaClaudeGonder(mesaj, projectUuid, model, convIdIn, parentIdIn) {
+  return (async () => {
+    try {
+      const ck = document.cookie;
+      const cookieOku = (ad) => {
+        const m = ck.match(new RegExp("(?:^|; )" + ad + "=([^;]+)"));
+        return m ? decodeURIComponent(m[1]) : "";
+      };
+      const org = cookieOku("lastActiveOrg");
+      const dev = cookieOku("anthropic-device-id");
+      if (!org) return { ok: false, hata: "oturum: Claude girişi bulunamadı (org yok)" };
+
+      const uuid = () => crypto.randomUUID();
+      const convId = convIdIn || uuid();
+      const asstId = uuid();
+
+      const body = {
+        prompt: mesaj,
+        timezone: "Europe/Istanbul",
+        locale: "en-US",
+        model: model,
+        effort: "medium",
+        thinking_mode: "auto",
+        tools: [],
+        turn_message_uuids: { human_message_uuid: uuid(), assistant_message_uuid: asstId },
+        attachments: [],
+        files: [],
+        sync_sources: [],
+        rendering_mode: "messages"
+      };
+      if (convIdIn) {
+        // Var olan sohbete devam
+        body.parent_message_uuid = parentIdIn;
+      } else {
+        // Yeni sohbet (proje bağlamıyla)
+        const ccp = {
+          name: "", model: model, include_conversation_preferences: true,
+          paprika_mode: null, compass_mode: null, tool_search_mode: "auto", is_temporary: false
+        };
+        if (projectUuid) ccp.project_uuid = projectUuid;
+        body.create_conversation_params = ccp;
+      }
+
+      const url = `https://claude.ai/api/organizations/${org}/chat_conversations/${convId}/completion`;
+      const headers = {
+        "content-type": "application/json",
+        "accept": "text/event-stream",
+        "anthropic-client-platform": "web_claude_ai"
+      };
+      if (dev) headers["anthropic-device-id"] = dev;
+
+      const res = await fetch(url, { method: "POST", credentials: "include", headers, body: JSON.stringify(body) });
+      const ham = await res.text();
+      if (res.status === 401 || res.status === 403) return { ok: false, hata: "oturum: Claude yetki hatası (" + res.status + ")" };
+      if (!res.ok) return { ok: false, hata: `HTTP ${res.status}`, ham };
+
+      const metin = sseMetin(ham);
+      if (!metin) return { ok: false, hata: "metin çıkarılamadı (SSE formatı beklenenden farklı)", ham };
+      return { ok: true, metin, convId, parentId: asstId };
+
+      // SSE stream'inden metni topla. Olası şekilleri savunmacı biçimde dener.
+      function sseMetin(raw) {
+        let out = "";
+        for (const line of raw.split("\n")) {
+          const t = line.trim();
+          if (!t.startsWith("data:")) continue;
+          const js = t.slice(5).trim();
+          if (!js || js === "[DONE]") continue;
+          let o;
+          try { o = JSON.parse(js); } catch { continue; }
+          if (typeof o.completion === "string") out += o.completion;
+          else if (o.delta && typeof o.delta.text === "string") out += o.delta.text;
+          else if (o.type === "content_block_delta" && o.delta && typeof o.delta.text === "string") out += o.delta.text;
+          else if (Array.isArray(o.content)) {
+            for (const c of o.content) if (c && typeof c.text === "string") out += c.text;
+          }
+        }
+        return out.trim();
+      }
+    } catch (e) {
+      return { ok: false, hata: String((e && e.message) || e) };
+    }
+  })();
+}

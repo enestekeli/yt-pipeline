@@ -1,0 +1,195 @@
+// Bölüm 4.5 — GenAIPro (genaipro.io) ile seslendirme (TTS). Resmi API + Bearer key.
+// İstek SAYFA BAĞLAMINDAN atılır (arka plan fetch'i Cloudflare'a 403 takılıyor).
+// Ayrıntı: memory/genaipro-tts-api.md
+
+import * as state from "../lib/state.js";
+
+const HAZIRLIK_TIMEOUT = 12000;
+
+async function cfg() {
+  return (await state.ayarlar()).genaipro || {};
+}
+
+// Kalan kredi (karakter başına 1 kredi). Üretimden önce kontrol için.
+export async function kredi() {
+  const c = await cfg();
+  if (!c.apiKey) throw new Error("oturum: GenAIPro API key girilmedi (ayarlardan gir)");
+  const tabId = await genaiproTabHazirla();
+  const [enj] = await chrome.scripting.executeScript({
+    target: { tabId }, world: "MAIN", args: [c.apiKey], func: sayfadaKredi
+  });
+  const r = enj?.result;
+  if (!r || !r.ok) throw new Error(r ? r.hata : "genaipro: kredi okunamadı");
+  return r.kalan;
+}
+
+// AŞAMA 1 — üretim işini BAŞLAT, task_id döndür. Kredi burada harcanır.
+// Orkestratör task_id'yi HEMEN kaydeder; böylece bir hata olursa aynı iş beklenir,
+// ikinci kez kredi harcanmaz.
+export async function baslat(metin) {
+  const c = await cfg();
+  if (!c.apiKey) throw new Error("oturum: GenAIPro API key girilmedi (ayarlardan gir)");
+  if (!c.voiceId) throw new Error("GenAIPro sesi seçilmedi (voice_id)");
+  const model = c.modelId || "eleven_multilingual_v2";
+  const ayar = {
+    speed: clamp(c.speed, 0.7, 1.2, 1.0),
+    stability: clamp(c.stability, 0, 1, 0.5),
+    similarity: clamp(c.similarity, 0, 1, 0.75),
+    style: clamp(c.style, 0, 1, 0),
+    use_speaker_boost: c.speakerBoost !== false
+  };
+  const tabId = await genaiproTabHazirla();
+  const [enj] = await chrome.scripting.executeScript({
+    target: { tabId }, world: "MAIN",
+    args: [metin, c.apiKey, c.voiceId, model, ayar],
+    func: sayfadaSesBaslat
+  });
+  const r = enj?.result;
+  if (!r) throw new Error("genaipro: enjeksiyon sonucu boş");
+  if (!r.ok) throw new Error(r.hata);
+  return r.taskId;
+}
+
+// AŞAMA 2 — var olan işi bekle (kredi harcanmaz, tekrar tekrar çağrılabilir).
+export async function bekle(taskId) {
+  const c = await cfg();
+  if (!c.apiKey) throw new Error("oturum: GenAIPro API key girilmedi (ayarlardan gir)");
+  const tabId = await genaiproTabHazirla();
+  const [enj] = await chrome.scripting.executeScript({
+    target: { tabId }, world: "MAIN", args: [taskId, c.apiKey], func: sayfadaSesBekle
+  });
+  const r = enj?.result;
+  if (!r) throw new Error("genaipro: enjeksiyon sonucu boş");
+  if (!r.ok) throw new Error(r.hata);
+  return { url: r.url, altyaziUrl: r.altyaziUrl || null, hazir: r.hazir };
+}
+
+// Geriye dönük tek adımlı kullanım (artık orkestratör baslat+bekle kullanıyor).
+export async function uret(metin) {
+  const taskId = await baslat(metin);
+  for (let i = 0; i < 60; i++) {
+    const s = await bekle(taskId);
+    if (s.hazir) return s;
+    await new Promise((r) => setTimeout(r, 3000));
+  }
+  throw new Error("genaipro: zaman aşımı");
+}
+
+function clamp(v, min, max, def) {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return def;
+  return Math.min(max, Math.max(min, n));
+}
+
+async function genaiproTabHazirla() {
+  const mevcut = await chrome.tabs.query({ url: "https://genaipro.io/*" });
+  if (mevcut.length) return mevcut[0].id;
+  const yeni = await chrome.tabs.create({ url: "https://genaipro.io/labs", active: false });
+  await new Promise((resolve, reject) => {
+    const t = setTimeout(() => {
+      chrome.tabs.onUpdated.removeListener(d);
+      reject(new Error("oturum: genaipro sekmesi yüklenmedi (giriş yok?)"));
+    }, HAZIRLIK_TIMEOUT);
+    function d(id, info) {
+      if (id === yeni.id && info.status === "complete") {
+        clearTimeout(t);
+        chrome.tabs.onUpdated.removeListener(d);
+        setTimeout(resolve, 500);
+      }
+    }
+    chrome.tabs.onUpdated.addListener(d);
+  });
+  return yeni.id;
+}
+
+// --- Sayfa bağlamında (MAIN world). Tarayıcı isteği olduğu için WAF geçer. ---
+
+// Kalan krediyi oku.
+function sayfadaKredi(apiKey) {
+  return (async () => {
+    try {
+      const r = await fetch("/api/v1/labs/credits", { headers: { "Authorization": "Bearer " + apiKey } });
+      if (r.status === 401 || r.status === 403) return { ok: false, hata: "oturum: GenAIPro API key geçersiz (" + r.status + ")" };
+      if (!r.ok) return { ok: false, hata: "genaipro kredi " + r.status };
+      const j = await r.json();
+      // Gerçek şekil: [{amount, expire_at}] — süresi dolmamış kredi paketlerinin toplamı.
+      let kalan = NaN;
+      if (Array.isArray(j)) {
+        const simdi = Date.now();
+        kalan = j.reduce((t, p) => {
+          const gecerli = !p.expire_at || new Date(p.expire_at).getTime() > simdi;
+          return t + (gecerli ? (Number(p.amount) || 0) : 0);
+        }, 0);
+      } else {
+        kalan = Number(j.credits ?? j.credit ?? j.remaining ?? j.balance ?? j.amount);
+      }
+      return { ok: Number.isFinite(kalan), kalan, hata: Number.isFinite(kalan) ? null : "kredi alanı bulunamadı: " + JSON.stringify(j).slice(0, 120) };
+    } catch (e) { return { ok: false, hata: String((e && e.message) || e) }; }
+  })();
+}
+
+// Üretimi başlat → task_id. (KREDİ BURADA HARCANIR — bir kez çağrılmalı.)
+function sayfadaSesBaslat(metin, apiKey, voiceId, model, ayar) {
+  return (async () => {
+    try {
+      const h = { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" };
+      const govde = Object.assign({ input: metin, voice_id: voiceId, model_id: model }, ayar);
+      const cr = await fetch("/api/v1/labs/task", { method: "POST", headers: h, body: JSON.stringify(govde) });
+      if (cr.status === 401 || cr.status === 403) return { ok: false, hata: "oturum: GenAIPro API key geçersiz (" + cr.status + ")" };
+      if (!cr.ok) return { ok: false, hata: "genaipro create " + cr.status + ": " + (await cr.text()).slice(0, 160) };
+      const task_id = (await cr.json()).task_id;
+      if (!task_id) return { ok: false, hata: "task_id dönmedi" };
+      return { ok: true, taskId: task_id };
+    } catch (e) {
+      return { ok: false, hata: String((e && e.message) || e) };
+    }
+  })();
+}
+
+// Var olan işi kontrol et / bekle. Kredi harcamaz; tekrar tekrar çağrılabilir.
+function sayfadaSesBekle(taskId, apiKey) {
+  return (async () => {
+    try {
+      const h = { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" };
+      // 1) Ses hazır mı?
+      let sesUrl = null;
+      const bitis = Date.now() + 120000;
+      while (Date.now() < bitis) {
+        const gr = await fetch("/api/v1/labs/task/" + taskId, { headers: h });
+        if (gr.ok) {
+          const t = await gr.json();
+          if (t.status === "completed" && t.result) { sesUrl = t.result; break; }
+          if (t.status === "failed") return { ok: false, hata: "genaipro: seslendirme başarısız (task " + taskId + ")" };
+        }
+        await new Promise((r) => setTimeout(r, 2500));
+      }
+      // Henüz hazır değil → hata değil; çağıran tekrar deneyecek (kredi harcanmaz).
+      if (!sesUrl) return { ok: true, hazir: false, url: null, altyaziUrl: null };
+
+      // 2) Altyazı (best-effort). Zaten varsa tekrar istemez.
+      let altyaziUrl = null;
+      try {
+        const mevcut = await (await fetch("/api/v1/labs/task/" + taskId, { headers: h })).json();
+        if (mevcut && mevcut.subtitle) altyaziUrl = mevcut.subtitle;
+        if (!altyaziUrl) {
+          await fetch("/api/v1/labs/task/subtitle/" + taskId, {
+            method: "POST", headers: h,
+            body: JSON.stringify({ max_characters_per_line: 42, max_lines_per_cue: 2, max_seconds_per_cue: 7 })
+          });
+          const abitis = Date.now() + 60000;
+          while (Date.now() < abitis) {
+            await new Promise((r) => setTimeout(r, 2500));
+            const gr = await fetch("/api/v1/labs/task/" + taskId, { headers: h });
+            if (!gr.ok) continue;
+            const t = await gr.json();
+            if (t.subtitle) { altyaziUrl = t.subtitle; break; }
+          }
+        }
+      } catch (e) { /* altyazı zorunlu değil */ }
+
+      return { ok: true, hazir: true, url: sesUrl, altyaziUrl };
+    } catch (e) {
+      return { ok: false, hata: String((e && e.message) || e) };
+    }
+  })();
+}
