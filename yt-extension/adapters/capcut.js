@@ -20,6 +20,7 @@ export async function montajla(jobId, altyaziSrt) {
   const gorseller = kayitlar.filter((x) => x.tur !== "ses");
   const sesler = kayitlar.filter((x) => x.tur === "ses");
   if (!gorseller.length) throw new Error("capcut: dizecek görsel yok (IndexedDB boş)");
+  if (!sesler.length) throw new Error("capcut: ses dosyası yok — sessiz montaj engellendi");
 
   // 0) Draft'ı TEMİZLE — aynı sekme/draft yeniden kullanıldığında önceki job'un görsel/ses/altyazısı
   //    karışmasın. resetDraft() tüm track'leri boşaltır (canlı doğrulandı: [video,audio]→[]).
@@ -220,11 +221,17 @@ export async function disaAktar(tabId, disBasZamani) {
   // B) Render bitince completion 'İndir' butonuna bas. Render dakikalar sürebilir → background'dan
   //    periyodik yokla (her yoklama SW'yi canlı tutar; tek uzun enjeksiyon SW'yi öldürebilirdi).
   const tiklandi = await completionIndirBekle(tabId, 600000);
-  if (!tiklandi) return "render tetiklendi ama indirme butonu çıkmadı — CapCut sekmesinde 'İndir'e bas";
+  if (!tiklandi) {
+    throw new Error("capcut export: 10 dakika içinde indirme butonu görünmedi — CapCut sekmesini kontrol et");
+  }
 
   // C) MP4'ün inmesini bekle. 20+ dakikalık video birkaç yüz MB olabiliyor; indirme uzun sürer
   //    (120sn yetmiyordu, "render sürüyor" mesajına düşüyordu) → 10 dakika bekle.
-  return await indirmeyiBekle(basZamani, 600000);
+  const dosya = await indirmeyiBekle(basZamani, 600000);
+  if (!dosya) {
+    throw new Error("capcut export: indirme başlatıldı ancak 10 dakika içinde tamamlanmış MP4 bulunamadı");
+  }
+  return dosya;
 }
 
 // Render bitişini (completion 'İndir' butonu) periyodik yokla; belirince tıkla.
@@ -278,7 +285,7 @@ async function indirmeyiBekle(baslangicMs, timeoutMs) {
     if (dosya) return dosya;
     await bekle(2000);
   }
-  return "render sürüyor — bitince MP4 İndirilenler klasörüne inecek";
+  return null;
 }
 
 // --- Export akışını başlat (sayfa bağlamı): toolbar React onClick → popover → İndir → ayar panelinde Dışa Aktar ---

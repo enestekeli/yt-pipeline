@@ -238,6 +238,26 @@ function vttToSrt(vtt) {
   return cikti.join("\n\n") + "\n";
 }
 
+// İmzalı medya URL'lerini kısa ağ hatalarına karşı birkaç kez dene. Boş/bozuk blob hiçbir zaman
+// başarılı kabul edilmez; çağıran adım hata verip aynı kalıcı durumdan devam eder.
+async function blobIndir(url, tur) {
+  if (!url) throw new Error(`${tur}: indirme URL'si yok`);
+  let sonHata = null;
+  for (let deneme = 1; deneme <= 3; deneme++) {
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      if (!blob || !blob.size) throw new Error("boş dosya döndü");
+      return blob;
+    } catch (e) {
+      sonHata = e;
+      if (deneme < 3) await new Promise((resolve) => setTimeout(resolve, deneme * 1000));
+    }
+  }
+  throw new Error(`${tur}: indirme başarısız (3 deneme): ${String((sonHata && sonHata.message) || sonHata)}`);
+}
+
 async function adimIlerlet(job) {
   switch (job.durum) {
     case "SIRADA":
@@ -336,7 +356,8 @@ async function adimIlerlet(job) {
 
     case "FLOW_URETIM": {
       // Her tik'te BİR GRUP görsel üret (Flow'un batch endpoint'i tek çağrıda birden fazla üretiyor).
-      // İlerleme her grupta kaydedilir → worker ölse bile kaldığı yerden devam eder.
+      // Üretilen imzalı URL grubu indirmeden ÖNCE kaydedilir. İndirme yarıda kalırsa aynı URL'ler
+      // yeniden denenir; yeni Flow isteği/kredi harcaması yapılmaz ve flow_index ilerlemez.
       job.video_urller = job.video_urller || [];
       const idx = job.flow_index || 0;
       if (idx >= job.gorsel_promptlar.length) {
@@ -344,21 +365,30 @@ async function adimIlerlet(job) {
         break;
       }
       const grup = job.gorsel_promptlar.slice(idx, idx + FLOW_GRUP);
-      await log.bilgi("FLOW_URETIM", `görsel ${idx + 1}-${idx + grup.length} / ${job.gorsel_promptlar.length} üretiliyor`, { jobId: job.id });
-      const urller = await flow.uretCoklu(grup);
-      // İmzalı URL süreli → görselleri hemen indir, Blob olarak sakla (Telegram + CapCut için).
-      for (let i = 0; i < urller.length; i++) {
-        job.video_urller.push(urller[i]);
-        try {
-          const res = await fetch(urller[i]);
-          if (!res.ok) throw new Error("HTTP " + res.status);
-          await gorseldb.ekle(job.id, idx + i, await res.blob());
-        } catch (e) {
-          await log.yaz("gorsel-indir", job.id, "indirme hatası: " + e);
-        }
+      let bekleyen = job.flow_bekleyen;
+      if (!bekleyen || bekleyen.idx !== idx || !Array.isArray(bekleyen.urller) || !bekleyen.urller.length) {
+        await log.bilgi("FLOW_URETIM", `görsel ${idx + 1}-${idx + grup.length} / ${job.gorsel_promptlar.length} üretiliyor`, { jobId: job.id });
+        const urller = await flow.uretCoklu(grup);
+        if (!urller.length) throw new Error("flow: üretim URL'si dönmedi");
+        bekleyen = { idx, urller };
+        job.flow_bekleyen = bekleyen;
+        await state.kaydet(job); // KRİTİK: indirme hatasında aynı üretilmiş grubu yeniden kullan
       }
+
+      const urller = bekleyen.urller;
+      await log.bilgi("FLOW_URETIM", `${urller.length} görsel indiriliyor`, { jobId: job.id });
+      // Önce grubun tamamını indir. Tek dosya bile eksikse hiçbir ilerleme kaydetme.
+      const bloblar = [];
+      for (let i = 0; i < urller.length; i++) {
+        bloblar.push(await blobIndir(urller[i], `görsel ${idx + i + 1}`));
+      }
+
+      // IndexedDB yazımları mantıksal anahtarla idempotenttir; worker ölürse aynı kayıtlar güncellenir.
+      for (let i = 0; i < bloblar.length; i++) await gorseldb.ekle(job.id, idx + i, bloblar[i]);
+      for (const url of urller) if (!job.video_urller.includes(url)) job.video_urller.push(url);
       // Dönen görsel sayısı istenenden az olabilir; sadece üretilenler kadar ilerle (kalanı tekrar denenir).
-      job.flow_index = idx + Math.max(1, urller.length);
+      job.flow_index = idx + urller.length;
+      delete job.flow_bekleyen;
       await log.basari("FLOW_URETIM", `${urller.length} görsel indirildi (toplam ${job.flow_index}/${job.gorsel_promptlar.length})`, { jobId: job.id });
       break;
     }
@@ -393,16 +423,13 @@ async function adimIlerlet(job) {
         await log.bilgi("SESLENDIRME", "ses hazırlanıyor, bekleniyor...", { jobId: job.id });
         break; // durum SESLENDIRME'de kalır, sonraki tik tekrar bakar
       }
+      await log.basari("SESLENDIRME", "ses hazır" + (s.altyaziUrl ? " + altyazı" : " (altyazı yok)"), { jobId: job.id });
+      // MP3 zorunludur. İndirme/saklama başarısızsa SESLENDIRME durumunda kal ve aynı task'ı
+      // yeniden kontrol et; ikinci kez kredi harcanmaz, sessiz montaja kesinlikle geçilmez.
+      const sesBlob = await blobIndir(s.url, "ses");
+      await gorseldb.sesEkle(job.id, sesBlob);
       job.ses_url = s.url;
       job.altyazi_url = s.altyaziUrl || null;
-      await log.basari("SESLENDIRME", "ses hazır" + (s.altyaziUrl ? " + altyazı" : " (altyazı yok)"), { jobId: job.id });
-      // mp3'ü indir, Blob olarak sakla (Telegram önizleme + CapCut için)
-      try {
-        const r = await fetch(s.url);
-        if (r.ok) await gorseldb.sesEkle(job.id, await r.blob());
-      } catch (e) {
-        await log.yaz("ses-indir", job.id, "indirme hatası: " + e);
-      }
       // altyazı: VTT indir → SRT'ye çevir → sakla (CapCut .srt ister)
       if (s.altyaziUrl) {
         try {
@@ -438,6 +465,11 @@ async function adimIlerlet(job) {
       }
       await log.bilgi("CAPCUT_EXPORT", "render başlatılıyor (uzun sürebilir)", { jobId: job.id });
       const dosya = await capcut.disaAktarJob(job.export_bas);
+      // Savunma katmanı: adapter yalnızca gerçekten tamamlanmış bir MP4 yolu döndürmüşse bitir.
+      // Durum/açıklama metinleri veya boş sonuçlar hiçbir zaman TAMAM sayılmasın.
+      if (typeof dosya !== "string" || !/\.mp4$/i.test(dosya.trim())) {
+        throw new Error("capcut export: tamamlanmış MP4 dosyası doğrulanamadı");
+      }
       job.final_video = (job.montaj_ozet || "capcut") + ". Çıktı: " + dosya;
       const toplamSure = job.olusturuldu ? Date.now() - new Date(job.olusturuldu).getTime() : 0;
       await log.basari("CAPCUT_EXPORT", "video hazır: " + dosya, { jobId: job.id, sure: toplamSure });

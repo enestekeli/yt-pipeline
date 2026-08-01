@@ -3,6 +3,8 @@
 
 const DB = "yt_gorseller";
 const STORE = "gorseller";
+const gorselId = (jobId, idx) => `gorsel:${jobId}:${idx}`;
+const sesId = (jobId) => `ses:${jobId}`;
 
 function ac() {
   return new Promise((resolve, reject) => {
@@ -19,26 +21,27 @@ function ac() {
   });
 }
 
-// Bir görseli ekle (Blob doğrudan saklanır — base64 yok).
+// Bir görseli yaz (Blob doğrudan saklanır — base64 yok). Kararlı ID + put sayesinde aynı
+// job/index yeniden denenirse kopya eklenmez, mevcut kayıt güvenle güncellenir.
 export async function ekle(jobId, idx, blob) {
   const db = await ac();
   try {
     await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE, "readwrite");
-      tx.objectStore(STORE).add({ jobId, idx, blob, mime: blob.type || "image/jpeg", boyut: blob.size });
+      tx.objectStore(STORE).put({ id: gorselId(jobId, idx), jobId, idx, tur: "gorsel", blob, mime: blob.type || "image/jpeg", boyut: blob.size });
       tx.oncomplete = resolve;
       tx.onerror = () => reject(tx.error);
     });
   } finally { db.close(); }
 }
 
-// Seslendirme (mp3) blob'unu sakla (idx:-1, tur:"ses").
+// Seslendirme (mp3) blob'unu sakla (idx:-1, tur:"ses"). Aynı job için tek ses kaydı tutulur.
 export async function sesEkle(jobId, blob) {
   const db = await ac();
   try {
     await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE, "readwrite");
-      tx.objectStore(STORE).add({ jobId, idx: -1, tur: "ses", blob, mime: blob.type || "audio/mpeg", boyut: blob.size });
+      tx.objectStore(STORE).put({ id: sesId(jobId), jobId, idx: -1, tur: "ses", blob, mime: blob.type || "audio/mpeg", boyut: blob.size });
       tx.oncomplete = resolve;
       tx.onerror = () => reject(tx.error);
     });
@@ -55,7 +58,14 @@ export async function jobGorselleri(jobId) {
       req.onsuccess = () => resolve(req.result || []);
       req.onerror = () => reject(req.error);
     });
-    return liste.sort((a, b) => a.idx - b.idx);
+    // v1'den kalmış autoIncrement kayıtları bulunabilir. Mantıksal medya anahtarına göre son
+    // kaydı seçerek eski kopyaların montaja birden fazla girmesini de engelle.
+    const tekil = new Map();
+    for (const kayit of liste) {
+      const anahtar = kayit.tur === "ses" ? "ses" : `gorsel:${kayit.idx}`;
+      tekil.set(anahtar, kayit);
+    }
+    return [...tekil.values()].sort((a, b) => a.idx - b.idx);
   } finally { db.close(); }
 }
 
