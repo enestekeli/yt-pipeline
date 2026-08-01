@@ -66,6 +66,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         j.buyukDeneme = 0;
         j.hata = null;
         j.oturumBildirildi = false;
+        j.flow_belirsiz = false;
         await state.kaydet(j);
         await log.bilgi(hedef, "elle yeniden denendi", { jobId: j.id });
         sendResponse({ ok: true, durum: hedef });
@@ -155,7 +156,17 @@ async function tik() {
       else await log.bilgi(oncekiDurum, "devam ediyor", { jobId: job.id, sure });
     } catch (e) {
       const mesaj = String(e);
-      if (/oturum/i.test(mesaj)) {
+      if (/FLOW_BELIRSIZ/i.test(mesaj)) {
+        // Flow isteği tarayıcıda zaman aşımına uğradıysa sunucunun üretimi tamamlayıp tamamlamadığı
+        // bilinemez. Otomatik retry yeni kredi harcayabileceğinden işi hemen durdur ve insan kontrolü iste.
+        job.deneme = 0;
+        job.hata = mesaj.replace(/(?:flow:\s*)?FLOW_BELIRSIZ:\s*/i, "");
+        job.hata_durum = oncekiDurum;
+        job.flow_belirsiz = true;
+        job.durum = "HATA";
+        await log.hata(oncekiDurum, "Flow sonucu belirsiz — otomatik tekrar durduruldu: " + job.hata, { jobId: job.id, sure: Date.now() - t0 });
+        await telegram.hataBildir(job).catch(() => {});
+      } else if (/oturum/i.test(mesaj)) {
         // Oturum düştü: ölümcül sayma. Beklet, kalp atışıyla tekrar dene; iş kaybolmaz.
         oturumHatasi = true;
         job.hata = mesaj;

@@ -7,6 +7,7 @@ import * as state from "../lib/state.js";
 
 const RECAPTCHA_SITE_KEY = "6LdsFiUsAAAAAIjVDZcuLhaHiDn5nnHVXVRQGeMV";
 const HAZIRLIK_TIMEOUT = 15000;
+const URETIM_TIMEOUT = 180000; // 6'lı batch için 3 dk; aşılırsa sonuç belirsiz kabul edilir
 
 async function secim() {
   const a = await state.ayarlar();
@@ -36,7 +37,7 @@ export async function uretCoklu(promptlar) {
       const [enjekte] = await chrome.scripting.executeScript({
         target: { tabId },
         world: "MAIN",
-        args: [promptlar, cfg.projectId, RECAPTCHA_SITE_KEY, referanslar],
+        args: [promptlar, cfg.projectId, RECAPTCHA_SITE_KEY, referanslar, URETIM_TIMEOUT],
         func: sayfadaGorselUret
       });
       const r = enjekte?.result;
@@ -175,13 +176,10 @@ function tamYuklenmeyiBekle(tabId, ekMs = 2500) {
 }
 
 // --- Flow sayfa bağlamında çalışır (MAIN world). ---
-function sayfadaGorselUret(promptlar, projectId, siteKey, referanslar) {
+function sayfadaGorselUret(promptlar, projectId, siteKey, referanslar, timeoutMs) {
   const liste = Array.isArray(promptlar) ? promptlar : [promptlar];
   const refler = Array.isArray(referanslar) ? referanslar : [];
-  const zamanAsimi = new Promise((resolve) =>
-    setTimeout(() => resolve({ ok: false, hata: "zaman aşımı (90sn) — sekme arka planda olabilir, öne getir" }), 90000)
-  );
-  const is = (async () => {
+  return (async () => {
     try {
       // 1) Bearer token
       const sess = await fetch("/fx/api/auth/session", { credentials: "include" }).then((r) => r.json());
@@ -221,13 +219,42 @@ function sayfadaGorselUret(promptlar, projectId, siteKey, referanslar) {
       const url = `https://aisandbox-pa.googleapis.com/v1/projects/${projectId}/flowMedia:batchGenerateImages`;
       const cevap = await new Promise((resolve) => {
         const x = new XMLHttpRequest();
+        let tamamlandi = false;
+        let zamanDoldu = false;
+        let zamanlayici = null;
+        const bitir = (sonuc) => {
+          if (tamamlandi) return;
+          tamamlandi = true;
+          if (zamanlayici) clearTimeout(zamanlayici);
+          resolve(sonuc);
+        };
         x.open("POST", url);
         x.setRequestHeader("content-type", "application/json");
         x.setRequestHeader("authorization", "Bearer " + bearer);
-        x.onload = () => resolve({ status: x.status, text: x.responseText });
-        x.onerror = () => resolve({ status: 0, text: "" });
+        x.onload = () => bitir({ status: x.status, text: x.responseText });
+        x.onerror = () => bitir({ status: 0, text: "" });
+        x.onabort = () => bitir({ status: 0, text: "", iptal: true, zamanAsimi: zamanDoldu });
+        zamanlayici = setTimeout(() => {
+          zamanDoldu = true;
+          try { x.abort(); } catch (e) {}
+          bitir({ status: 0, text: "", iptal: true, zamanAsimi: true });
+        }, Number(timeoutMs) || 180000);
         x.send(body);
       });
+      if (cevap.zamanAsimi) {
+        // İstemci isteği abort etti; fakat sunucunun üretimi durdurduğu garanti edilemez. Bu özel
+        // hata orkestratörde otomatik retry'ı keser ve operatörün Flow projesini kontrol etmesini ister.
+        return {
+          ok: false,
+          hata: "FLOW_BELIRSIZ: üretim isteği 180 saniyede yanıt vermedi ve bağlantı iptal edildi — Flow projesini kontrol etmeden yeniden deneme"
+        };
+      }
+      if (cevap.status === 0) {
+        return {
+          ok: false,
+          hata: "FLOW_BELIRSIZ: üretim isteğinde ağ bağlantısı koptu; sunucu sonucu bilinmiyor — Flow projesini kontrol etmeden yeniden deneme"
+        };
+      }
       if (cevap.status !== 200) {
         if (cevap.status === 401 || cevap.status === 403)
           return { ok: false, hata: "oturum: Flow yetki hatası (" + cevap.status + ")" };
@@ -244,5 +271,4 @@ function sayfadaGorselUret(promptlar, projectId, siteKey, referanslar) {
       return { ok: false, hata: String((e && e.message) || e) };
     }
   })();
-  return Promise.race([is, zamanAsimi]);
 }
