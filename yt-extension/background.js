@@ -46,15 +46,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         sendResponse({ ok: false, hata: String(e && e.message || e) });
       }
     } else if (msg.tip === "gecmisiTemizle") {
-      const jobs = await state.tumJoblar();
-      const bitmis = ["TAMAM", "HATA", "IPTAL"];
-      const kalan = [];
-      for (const j of jobs) {
-        if (bitmis.includes(j.durum)) { try { await gorseldb.jobSil(j.id); } catch (e) {} }
-        else kalan.push(j);
+      const silinenler = await state.bitmisleriSil(["TAMAM", "HATA", "IPTAL"]);
+      for (const j of silinenler) {
+        try { await gorseldb.jobSil(j.id); } catch (e) {}
+        try { await capcut.exportKaydiniSil(j.id); } catch (e) {}
       }
-      await chrome.storage.local.set({ jobs: kalan });
-      sendResponse({ ok: true, silinen: jobs.length - kalan.length });
+      sendResponse({ ok: true, silinen: silinenler.length });
     } else if (msg.tip === "yenidenDene") {
       // Hataya düşen işi kaldığı adımdan devam ettir. Üretilmiş içerik (senaryo, görseller,
       // ses task'ı) korunur — baştan başlamaz, kredi/emek boşa gitmez.
@@ -117,9 +114,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       try { sendResponse({ ok: true, kalan: await ses.kredi() }); }
       catch (e) { sendResponse({ ok: false, hata: String(e && e.message || e) }); }
     } else if (msg.tip === "jobIptal") {
-      const jobs = await state.tumJoblar();
-      await chrome.storage.local.set({ jobs: jobs.filter((j) => j.id !== msg.id) });
+      await state.sil(msg.id);
       try { await gorseldb.jobSil(msg.id); } catch (e) {}
+      try { await capcut.exportKaydiniSil(msg.id); } catch (e) {}
       sendResponse({ ok: true });
     } else {
       sendResponse({ ok: false, hata: "bilinmeyen mesaj tipi" });
@@ -130,12 +127,34 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
 let calisiyor = false;
 
+// TAMAM durumu önce kalıcı yazılır, medya temizliği sonra yapılır. Worker arada kapanırsa kayıt
+// sonraki alarmda tekrar denenir; başarılı olana kadar IndexedDB blob'ları sessizce birikmez.
+async function tamamlananMedyayiTemizle(sadeceJobId = null) {
+  const jobs = await state.tumJoblar();
+  // medya_temizlendi alanı eski sürümlerde yoktu; böylece önceden tamamlanmış işler de ilk tikte temizlenir.
+  const hedefler = jobs.filter((j) => j.durum === "TAMAM" && !j.medya_temizlendi
+    && (!sadeceJobId || j.id === sadeceJobId));
+  for (const j of hedefler) {
+    try {
+      await gorseldb.jobSil(j.id);
+      await capcut.exportKaydiniSil(j.id);
+      j.medya_temizlenecek = false;
+      j.medya_temizlendi = new Date().toISOString();
+      await state.kaydet(j);
+      await log.bilgi("TEMIZLIK", "tamamlanan işin geçici medya blob'ları silindi", { jobId: j.id });
+    } catch (e) {
+      await log.uyari("TEMIZLIK", "medya temizliği sonraki alarmda yeniden denenecek: " + String(e), { jobId: j.id });
+    }
+  }
+}
+
 async function tik() {
   if (calisiyor) return;
   calisiyor = true;
   let zincirle = false;
   try {
     await telegram.guncellemeleriIsle().catch((e) => log.yaz("telegram", null, String(e)));
+    await tamamlananMedyayiTemizle().catch((e) => log.yaz("temizlik", null, String(e)));
 
     const job = await state.aktifJob();
     if (!job) return;
@@ -475,7 +494,7 @@ async function adimIlerlet(job) {
         await state.kaydet(job);
       }
       await log.bilgi("CAPCUT_EXPORT", "render başlatılıyor (uzun sürebilir)", { jobId: job.id });
-      const dosya = await capcut.disaAktarJob(job.export_bas);
+      const dosya = await capcut.disaAktarJob(job.export_bas, job.id);
       // Savunma katmanı: adapter yalnızca gerçekten tamamlanmış bir MP4 yolu döndürmüşse bitir.
       // Durum/açıklama metinleri veya boş sonuçlar hiçbir zaman TAMAM sayılmasın.
       if (typeof dosya !== "string" || !/\.mp4$/i.test(dosya.trim())) {
@@ -485,6 +504,11 @@ async function adimIlerlet(job) {
       const toplamSure = job.olusturuldu ? Date.now() - new Date(job.olusturuldu).getTime() : 0;
       await log.basari("CAPCUT_EXPORT", "video hazır: " + dosya, { jobId: job.id, sure: toplamSure });
       job.durum = "TAMAM";
+      job.medya_temizlenecek = true;
+      // Bitiş ve temizlik niyeti atomik job güncellemesiyle önce kalıcılaşır. Temizlik başarısız olursa
+      // sonraki alarm bayrağı görür; buna rağmen doğrulanmış MP4 işi başarıyla tamamlamıştır.
+      await state.kaydet(job);
+      await tamamlananMedyayiTemizle(job.id);
       await telegram.tamamBildir(job).catch(() => {});
       break;
     }

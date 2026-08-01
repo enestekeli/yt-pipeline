@@ -13,6 +13,66 @@ const GECIS_ADI = "Karıştır"; // klipler arası geçiş efekti (Geçişler > 
 const ALTYAZI_PRESET = 3; // altyazı stili: Ön ayarlar > Stiller gridinde 4. kutu (0-tabanlı)
 const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
 const uzanti = (m) => (m && m.includes("png") ? "png" : m && m.includes("webp") ? "webp" : "jpg");
+const EXPORT_INDIRME_ON_EKI = "capcut_export_indirme_";
+let indirmeKayitKuyrugu = Promise.resolve();
+
+const exportIndirmeAnahtari = (jobId) => EXPORT_INDIRME_ON_EKI + String(jobId || "");
+
+async function exportIndirmeId(jobId) {
+  const anahtar = exportIndirmeAnahtari(jobId);
+  return (await chrome.storage.local.get(anahtar))[anahtar] || null;
+}
+
+function exportIndirmeIdKaydet(jobId, downloadId) {
+  const islem = indirmeKayitKuyrugu.then(() => chrome.storage.local.set({
+    [exportIndirmeAnahtari(jobId)]: downloadId
+  }));
+  indirmeKayitKuyrugu = islem.catch(() => {});
+  return islem;
+}
+
+export async function exportKaydiniSil(jobId) {
+  await chrome.storage.local.remove(exportIndirmeAnahtari(jobId));
+}
+
+function downloadBul(id) {
+  return new Promise((resolve) => {
+    if (!Number.isInteger(id)) { resolve(null); return; }
+    chrome.downloads.search({ id }, (items) => {
+      if (chrome.runtime.lastError) { resolve(null); return; }
+      resolve((items || [])[0] || null);
+    });
+  });
+}
+
+async function jobMp4Bul(jobId, anlikId = null) {
+  const id = Number.isInteger(anlikId) ? anlikId : await exportIndirmeId(jobId);
+  const item = await downloadBul(id);
+  if (!item || item.state !== "complete") return null;
+  const ad = String(item.filename || item.finalUrl || "").toLowerCase();
+  const mp4 = /\.mp4($|\?)/.test(ad) || String(item.mime || "").toLowerCase().includes("mp4");
+  return mp4 ? item.filename : null;
+}
+
+// Completion butonuna basmadan hemen önce kurulur. Böylece klasörde zamana göre MP4 aramak yerine,
+// bu job'un tıklamasının oluşturduğu chrome.downloads kimliği kalıcı olarak izlenir.
+function exportIndirmeIzle(jobId) {
+  let downloadId = null;
+  const dinle = (item) => {
+    if (downloadId !== null) return;
+    const bilgi = String(item.filename || item.finalUrl || item.url || "").toLowerCase();
+    const mp4 = /\.mp4($|\?)/.test(bilgi) || String(item.mime || "").toLowerCase().includes("mp4");
+    if (!mp4) return;
+    downloadId = item.id;
+    chrome.downloads.onCreated.removeListener(dinle);
+    exportIndirmeIdKaydet(jobId, downloadId).catch(() => {});
+  };
+  chrome.downloads.onCreated.addListener(dinle);
+  return {
+    id: () => downloadId,
+    durdur: () => chrome.downloads.onCreated.removeListener(dinle)
+  };
+}
 
 export async function montajla(jobId, altyaziSrt) {
   const tabId = await capcutTabHazirla();
@@ -134,30 +194,13 @@ export async function montajla(jobId, altyaziSrt) {
 
 // Export ayrı adım: montaj (dizme) bittikten SONRA orkestratör bunu çağırır. Böylece render/indirme
 // sırasında service worker ölse bile dizme baştan tekrarlanmaz (job durumu CAPCUT_EXPORT'ta kalır).
-export async function disaAktarJob(basZamani) {
-  const bas = basZamani || Date.now();
-  // Adım tekrarlanmış olabilir (SW ölümü): bu job için MP4 zaten indiyse yeniden export etme.
-  const mevcut = await inmisMp4Bul(bas);
+export async function disaAktarJob(basZamani, jobId) {
+  if (!jobId) throw new Error("capcut export: job kimliği yok");
+  // Adım tekrarlanmış olabilir (SW ölümü): yalnızca bu job'un kaydedilmiş download ID'sine bak.
+  const mevcut = await jobMp4Bul(jobId);
   if (mevcut) return mevcut;
   const tabId = await capcutTabHazirla();
-  return await disaAktar(tabId, bas);
-}
-
-// Verilen zamandan sonra tamamlanmış MP4 indirmesi var mı? (chrome.downloads geçmişinden)
-function inmisMp4Bul(basZamani) {
-  return new Promise((resolve) => {
-    try {
-      chrome.downloads.search({ limit: 25, orderBy: ["-startTime"] }, (items) => {
-        const m = (items || []).find((i) => {
-          const ad = (i.filename || i.finalUrl || "").toLowerCase();
-          const mp4 = /\.mp4($|\?)/.test(ad) || (i.mime || "").includes("mp4");
-          const yeni = i.startTime && new Date(i.startTime).getTime() >= basZamani - 5000;
-          return mp4 && yeni && i.state === "complete";
-        });
-        resolve(m ? m.filename : null);
-      });
-    } catch (e) { resolve(null); }
-  });
+  return await disaAktar(tabId, basZamani || Date.now(), jobId);
 }
 
 // --- Altyazı (SRT) import: file input'a DataTransfer ile ver (canlı doğrulandı: CapCut kendi parse eder) ---
@@ -209,8 +252,7 @@ function sayfadaAltyaziEkle(srt) {
 // (3) 'Dışa Aktar' (lv-btn-long) → render, (4) render bitince '✓ Dışa aktarıldı' ekranında 'İndir' (downloadBtn)
 // → MP4 tarayıcının İndirilenler klasörüne iner. lv-btn'ler sentetik tık kabul eder; sadece toolbar butonu
 // trusted ister — o yüzden 1. adım motor metoduyla açılır.
-export async function disaAktar(tabId, disBasZamani) {
-  const basZamani = disBasZamani || Date.now();
+export async function disaAktar(tabId, _disBasZamani, jobId) {
   // Export RENDER'ı WebGL — arka plan sekmesinde throttle olur. Sekmeyi öne getir ki render ilerlesin.
   try { await chrome.tabs.update(tabId, { active: true }); await bekle(600); } catch (e) {}
   // A) Export akışını başlat (kısa enjeksiyon: popover → İndir → final Dışa Aktar)
@@ -218,20 +260,32 @@ export async function disaAktar(tabId, disBasZamani) {
   const r = a?.result;
   if (!r || !r.ok) throw new Error("capcut export: " + (r ? r.hata : "başlatılamadı"));
 
-  // B) Render bitince completion 'İndir' butonuna bas. Render dakikalar sürebilir → background'dan
+  // B) Render bitince completion 'İndir' butonunun hazır olmasını bekle. Render dakikalar sürebilir → background'dan
   //    periyodik yokla (her yoklama SW'yi canlı tutar; tek uzun enjeksiyon SW'yi öldürebilirdi).
-  const tiklandi = await completionIndirBekle(tabId, 600000);
-  if (!tiklandi) {
+  const hazir = await completionIndirBekle(tabId, 600000);
+  if (!hazir) {
     throw new Error("capcut export: 10 dakika içinde indirme butonu görünmedi — CapCut sekmesini kontrol et");
   }
 
-  // C) MP4'ün inmesini bekle. 20+ dakikalık video birkaç yüz MB olabiliyor; indirme uzun sürer
-  //    (120sn yetmiyordu, "render sürüyor" mesajına düşüyordu) → 10 dakika bekle.
-  const dosya = await indirmeyiBekle(basZamani, 600000);
-  if (!dosya) {
-    throw new Error("capcut export: indirme başlatıldı ancak 10 dakika içinde tamamlanmış MP4 bulunamadı");
+  // C) Dinleyiciyi tıklamadan ÖNCE kur. Tetiklenen download ID'si job'a yazılır; klasördeki başka
+  //    bir MP4 bu exportun sonucu sanılamaz.
+  const izleyici = exportIndirmeIzle(jobId);
+  try {
+    const [tik] = await chrome.scripting.executeScript({
+      target: { tabId }, world: "MAIN", args: [true], func: sayfadaCompletionIndir
+    });
+    if (!tik?.result?.tiklandi) {
+      throw new Error("capcut export: completion indirme butonuna basılamadı");
+    }
+    // 20+ dakikalık video birkaç yüz MB olabiliyor; 10 dakika bekle.
+    const dosya = await indirmeyiBekle(jobId, izleyici, 600000);
+    if (!dosya) {
+      throw new Error("capcut export: bu işe ait indirme 10 dakika içinde tamamlanmadı");
+    }
+    return dosya;
+  } finally {
+    izleyici.durdur();
   }
-  return dosya;
 }
 
 // Render bitişini (completion 'İndir' butonu) periyodik yokla; belirince tıkla.
@@ -239,9 +293,9 @@ async function completionIndirBekle(tabId, timeoutMs) {
   const bitis = Date.now() + timeoutMs;
   let retrySayisi = 0, bastanSayisi = 0;
   while (Date.now() < bitis) {
-    const [r] = await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", func: sayfadaCompletionIndir });
+    const [r] = await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", args: [false], func: sayfadaCompletionIndir });
     const res = r?.result;
-    if (res?.tiklandi) return true;
+    if (res?.hazir) return true;
     if (res?.hata) throw new Error("capcut export: " + res.hata);
 
     // CapCut render'ı arada kendi hatasını veriyor (WebGL/WASM ağır iş). Otomatik toparlan:
@@ -278,10 +332,10 @@ function sayfadaExportKapat() {
 // Tetikten sonra oluşan MP4 indirmesini bekle; tamamlanınca dosya yolunu döndür.
 // NOT: Event dinlemek yerine YOKLAMA — MV3 service worker event beklerken ölebiliyor (ölünce durum
 // kaydedilmiyor → adım tekrarlanıp aynı video defalarca iniyordu). Yoklama SW'yi de canlı tutar.
-async function indirmeyiBekle(baslangicMs, timeoutMs) {
+async function indirmeyiBekle(jobId, izleyici, timeoutMs) {
   const bitis = Date.now() + timeoutMs;
   while (Date.now() < bitis) {
-    const dosya = await inmisMp4Bul(baslangicMs);
+    const dosya = await jobMp4Bul(jobId, izleyici.id());
     if (dosya) return dosya;
     await bekle(2000);
   }
@@ -354,7 +408,7 @@ function sayfadaExportBaslat() {
 }
 
 // --- Render bitişini yokla (sayfa bağlamı): '✓ Dışa aktarıldı' ekranındaki 'İndir' (downloadBtn) belirdiyse tıkla ---
-function sayfadaCompletionIndir() {
+function sayfadaCompletionIndir(tikla) {
   try {
     const metin = (el) => (el.textContent || "").trim();
     const gorunur = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden"; };
@@ -387,8 +441,11 @@ function sayfadaCompletionIndir() {
       // yedek: ortadaki geniş 'İndir' (masaüstü-promo bannerındaki küçük olan değil)
       btn = [...document.querySelectorAll('div,button,[role="button"]')].find((b) => gorunur(b) && /ndir/i.test(metin(b)) && metin(b).length < 8 && b.getBoundingClientRect().width > 100 && b.getBoundingClientRect().y > 200);
     }
-    if (btn && gorunur(btn)) { reactOnClickTikla(btn); return { tiklandi: true }; }
-    return { tiklandi: false };
+    if (btn && gorunur(btn)) {
+      if (tikla) { reactOnClickTikla(btn); return { tiklandi: true }; }
+      return { hazir: true, tiklandi: false };
+    }
+    return { hazir: false, tiklandi: false };
   } catch (e) {
     return { hata: String((e && e.message) || e) };
   }

@@ -125,12 +125,16 @@ function sayfadaReferansYukle(projectId, base64, mimeType, fileName) {
       const cevap = await new Promise((resolve) => {
         const x = new XMLHttpRequest();
         x.open("POST", "https://aisandbox-pa.googleapis.com/v1/flow/uploadImage");
+        x.timeout = 60000;
         x.setRequestHeader("content-type", "application/json");
         x.setRequestHeader("authorization", "Bearer " + bearer);
         x.onload = () => resolve({ status: x.status, text: x.responseText });
         x.onerror = () => resolve({ status: 0, text: "" });
+        x.ontimeout = () => resolve({ status: 0, text: "", zamanAsimi: true });
+        x.onabort = () => resolve({ status: 0, text: "", iptal: true });
         x.send(body);
       });
+      if (cevap.zamanAsimi) return { ok: false, hata: "referans yükleme zaman aşımı (60 sn) — istek iptal edildi" };
       if (cevap.status !== 200) {
         if (cevap.status === 401 || cevap.status === 403) return { ok: false, hata: "oturum: Flow yetki hatası (" + cevap.status + ")" };
         return { ok: false, hata: "HTTP " + cevap.status };
