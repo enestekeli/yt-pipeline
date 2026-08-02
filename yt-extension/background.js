@@ -9,6 +9,7 @@ import * as gemini from "./adapters/gemini.js";
 import * as flow from "./adapters/flow.js";
 import * as ses from "./adapters/ses.js";
 import * as capcut from "./adapters/capcut.js";
+import * as ffmpeg from "./adapters/ffmpeg.js";
 import * as youtube from "./adapters/youtube.js";
 import * as gorseldb from "./lib/gorseldb.js";
 
@@ -17,7 +18,7 @@ const MAX_BUYUK = 6;    // soğuma süreli tur sayısı (her tur MAX_DENEME hız
 const FLOW_GRUP = 6; // tek Flow isteğinde üretilecek görsel sayısı (45 görsel → ~8 istek)
 
 // Sürüm izi: SW konsolunda hangi kodun çalıştığını görmek için (bayat-kod şüphesinde ilk bakılacak yer).
-console.log("[YT Pipeline] sürüm:", chrome.runtime.getManifest().version, "- Flow referans: A1A.png otomatik yükleme + proje-başına cache (dinamik)");
+console.log("[YT Pipeline] sürüm:", chrome.runtime.getManifest().version, "- YENİ MONTAJ YOLU: yerel FFmpeg yardımcısı (CapCut opsiyon kaldı)");
 
 function alarmKur() {
   chrome.alarms.create("tik", { periodInMinutes: 1 });
@@ -80,6 +81,20 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         sendResponse({ ok: true, secilen: j.secilen_konu });
         tik();
       } else sendResponse({ ok: false, hata: "fikir bulunamadı" });
+    } else if (msg.tip === "montajaDon") {
+      // Montaj draft'ı kaybolduysa (export boşlukta takılır) montajı sıfırdan kur — görseller/ses
+      // IndexedDB'de saklı olduğundan KREDİ HARCAMAZ, sadece CapCut'ta yeniden dizer.
+      const j = await state.bul(msg.id);
+      if (j) {
+        const a2 = await state.ayarlar();
+        j.durum = (a2.montajYolu === "capcut") ? "CAPCUT_MONTAJ" : "FFMPEG_MONTAJ";
+        j.deneme = 0; j.buyukDeneme = 0; j.hata = null; j.hata_durum = null; j.export_bas = null; j.oturumBildirildi = false;
+        try { await capcut.exportKaydiniSil(j.id); } catch (e) {}
+        await state.kaydet(j);
+        await log.bilgi("CAPCUT_MONTAJ", "montaj elle yeniden kuruluyor (görsel/ses korunur, kredi harcanmaz)", { jobId: j.id });
+        sendResponse({ ok: true });
+        tik();
+      } else sendResponse({ ok: false, hata: "iş bulunamadı" });
     } else if (msg.tip === "onayVer") {
       // Popup'tan onay: prompt onayı ya da video onayı adımını geçir (Telegram gerekmez).
       const j = await state.bul(msg.id);
@@ -96,9 +111,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       const j = await state.bul(msg.id);
       if (!j || !j.konu_onerileri) { sendResponse({ ok: false, hata: "iş bulunamadı" }); return; }
       try {
-        const gosterilen = (j.gosterilen_konular || []).concat(j.konu_onerileri.map((o) => o.baslik));
+        // Dışla: bu işte gösterilenler + KALICI global öneri listesi (tüm joblardan) → gerçekten farklı gelsin.
+        const global = await state.onerilmisKonular();
+        const gosterilen = [...new Set((j.gosterilen_konular || []).concat(j.konu_onerileri.map((o) => o.baslik)).concat(global))];
         const r = await claude.konuYenile(gosterilen, j.claudeOturum);
         if (!r.oneriler || !r.oneriler.length) throw new Error("yeni fikir boş döndü");
+        await state.onerileriEkle(r.oneriler.map((o) => o.baslik)); // kalıcı listeye ekle
         j.gosterilen_konular = gosterilen;
         j.konu_onerileri = r.oneriler;
         j.secilen_konu = null;
@@ -303,10 +321,14 @@ async function adimIlerlet(job) {
       const uretilenler = (await state.tumJoblar())
         .filter((j) => j.id !== job.id && (j.baslik || j.konu))
         .map((j) => j.baslik || j.konu);
-      const yasakli = [...mevcut, ...uretilenler].filter(Boolean);
-      await log.bilgi("KONU_BULMA", `Claude'dan 7 fikir isteniyor (kanalda ${mevcut.length} video hariç tutuluyor)`, { jobId: job.id });
+      // KALICI: şimdiye dek ÖNERİLEN (seçilmemişler dahil) tüm fikirleri de yasakla → aynı fikirler
+      // her yeni videoda tekrar gelmesin (her job yeni Claude sohbeti açtığı için tek başına yetmiyordu).
+      const oncekiOneriler = await state.onerilmisKonular();
+      const yasakli = [...mevcut, ...uretilenler, ...oncekiOneriler].filter(Boolean);
+      await log.bilgi("KONU_BULMA", `Claude'dan 7 fikir isteniyor (${mevcut.length} kanal videosu + ${oncekiOneriler.length} önceki öneri hariç)`, { jobId: job.id });
       const r = await claude.konuOnerileri(yasakli, job.claudeOturum);
       if (!r.oneriler || !r.oneriler.length) throw new Error("claude: fikir önerisi boş döndü (proje bağlamı/URL doğru mu?)");
+      await state.onerileriEkle(r.oneriler.map((o) => o.baslik)); // yeni önerileri kalıcı listeye ekle
       job.konu_onerileri = r.oneriler;
       job.gosterilen_konular = yasakli; // yenilemede de bunları + gösterilenleri dışla
       job.claudeOturum = r.oturum; // aynı sohbette senaryoya devam
@@ -475,8 +497,29 @@ async function adimIlerlet(job) {
     }
 
     case "ONAY_BEKLIYOR_VIDEO":
-      if (await onayKapisi(job, telegram.videoOnayIste)) job.durum = "CAPCUT_MONTAJ";
+      if (await onayKapisi(job, telegram.videoOnayIste)) {
+        // Montaj yolu: varsayılan ffmpeg (yerel, güvenilir). CapCut opsiyon (ayarlarda montajYolu="capcut").
+        const a = await state.ayarlar();
+        job.durum = (a.montajYolu === "capcut") ? "CAPCUT_MONTAJ" : "FFMPEG_MONTAJ";
+      }
       break;
+
+    case "FFMPEG_MONTAJ": {
+      // Yerel ffmpeg yardımcısı: görseller + zoom + altyazı + ses → MP4 (tek adım, arka planda, sağlam).
+      await log.bilgi("FFMPEG_MONTAJ", "yerel ffmpeg ile montaj başladı (görseller yardımcıya gönderiliyor)", { jobId: job.id });
+      const r = await ffmpeg.montajla(job.id, job.altyazi_srt);
+      if (!r || typeof r.dosya !== "string" || !/\.mp4$/i.test(r.dosya)) throw new Error("ffmpeg: geçerli MP4 dönmedi");
+      job.final_video = "ffmpeg. Çıktı: " + r.dosya;
+      job.montaj_ozet = "ffmpeg montaj";
+      const toplamSureF = job.olusturuldu ? Date.now() - new Date(job.olusturuldu).getTime() : 0;
+      await log.basari("FFMPEG_MONTAJ", "video hazır: " + r.dosya + " (" + Math.round((r.sure_ms || 0) / 1000) + " sn render)", { jobId: job.id, sure: toplamSureF });
+      job.durum = "TAMAM";
+      job.medya_temizlenecek = true;
+      await state.kaydet(job);
+      await tamamlananMedyayiTemizle(job.id);
+      await telegram.tamamBildir(job).catch(() => {});
+      break;
+    }
 
     case "CAPCUT_MONTAJ":
       // Dizme: görseller + zoom + ses + altyazı. Export AYRI adım — render/indirme dakikalarca sürüyor

@@ -79,20 +79,14 @@ tamamdır metin 3 4 bin kelime arası olsun. yazım hatası yapma. yazım kurall
     ad: "Görsel promptları",
     sira: "6", hedef: "Claude",
     nezaman: "Yayın paketinden sonra, aynı Claude sohbetinde çalışır. Gemini'nin kalite raporu {geminiNotu} olarak buraya eklenir. Çıktı promptlar Flow'a gidip görselleri üretir.",
-    aciklama: "Sahne görselleri için promptlar. Projedeki referans görselleri STİL kaynağı olarak kullanır. {adet} = istenen görsel sayısı, {geminiNotu} = editör notu (varsa eklenir).",
+    aciklama: "Görsel promptları — MÜŞTERİNİN BİREBİR promptu. Projedeki referans görsellere dayanır (\"Bütün görselleri analiz et\"). {adet} = istenen görsel sayısı (format ayarından), {geminiNotu} = editör notu (varsa eklenir). NOT: müşteri hem 'ingilizce' hem 'almanca olacak' yazmış — çelişki birebir korunuyor.",
     yerTutucular: ["{adet}", "{geminiNotu}"],
     metin:
-`Projeye eklediğim referans görselleri analiz et. Bunlar STİL referansıdır: eskitilmiş arşiv fotoğrafı estetiği, grainy film texture, soft natural light, soluk ve sepiye çalan renk paleti, yaklaşık 1960 ile 1980 arası dönem. Renk paletini, dokuyu ve o eskiliği iyice incele; üreteceğin promptlara bu stili birebir yansıt.
+`Bütün görselleri analiz et. Bana buna benzer görsel oluşturma promptu ver {adet} tane. HEM benzerleri olsun hem de bu tarz özgün görsel oluşturma promptu ver. renk paletlerini içeriği o görselin eskiliğini bile iyice incele ve prompta bunu yansıt. Görsellerde çocuk olmayacak. Altyazıyı katma. Promptlar ingilizce olacak. Saçmasapan görsel promptu verme. Gerçekçi olacak. Fotoğraf gibi durmasın kenarlarda beyazlık olmasın. Promptlar almanca olacak.
+grainy film texture, soft natural light, bunları özellikle kullanarak.
+Bir de her 5 promptun sadece 1 inde kadın olsun. Yani 4 tane kadın olmadan konu ve mekan odaklı, 1 tane de kadınlı olsun.
 
-Yukarıdaki video metni için sahne sahne görsel üretim promptu yaz, tam olarak {adet} tane. Promptlar İNGİLİZCE olacak (görsel motorları İngilizceyi doğru anlıyor; Almanca yazma). Her promptu "1. ", "2. " diye numaralandır, her biri tek satır olsun; başka hiçbir açıklama yazma.
-
-KURALLAR:
-- Promptlar videonun metnini BAŞTAN SONA sırayla takip etsin: açılış sahnesinden kapanışa doğru ilerle, aynı mekanı ya da kompozisyonu arka arkaya tekrarlama.
-- İlk 5 prompt videonun açılışını ve hook'unu görselleştirsin; en çarpıcı, en atmosferik olanlar bunlar olsun.
-- Gerçekçi fotoğraf olsun: çizim, illüstrasyon, 3D render ya da fantastik öğe yok. Fotoğraf gibi dursun ama kenarlarda beyaz boşluk olmasın, doku kenara kadar sürsün (full bleed).
-- Görselde yazı, altyazı, pano yazısı olmasın. Çocuk ya da çocuk örneği olmasın.
-- Her 5 promptun 4'ü kadınsız olsun (mekan, obje ya da konu odaklı), yalnızca 1'inde kadın olsun.
-- Her promptun sonunda mutlaka şu ifadeler geçsin: grainy film texture, soft natural light, aged archival photograph, full bleed image, no white border, photorealistic.{geminiNotu}`
+(Arayüz için: promptları "1. ", "2. " diye numaralandır, her biri tek satır; başka açıklama yazma.){geminiNotu}`
   },
 
   yayinPaketi: {

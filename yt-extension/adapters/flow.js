@@ -4,9 +4,11 @@
 // Canlı doğrulandı (status 200). Ayrıntı: memory/flow-image-api.md.
 
 import * as state from "../lib/state.js";
+import * as log from "../lib/log.js";
 
 const RECAPTCHA_SITE_KEY = "6LdsFiUsAAAAAIjVDZcuLhaHiDn5nnHVXVRQGeMV";
 const HAZIRLIK_TIMEOUT = 15000;
+let referansLoglandi = false; // referans uygulaması worker başına bir kez log'lanır (gürültü olmasın)
 const URETIM_TIMEOUT = 180000; // 6'lı batch için 3 dk; aşılırsa sonuç belirsiz kabul edilir
 
 async function secim() {
@@ -34,6 +36,11 @@ export async function uretCoklu(promptlar) {
       // DİNAMİK: manuel ID girilmediyse gömülü A1A.png seçili projeye BİR KEZ yüklenir, ID proje
       // başına cache'lenir. Böylece hangi projede olursa olsun otomatik çalışır.
       const referanslar = await referanslariHazirla(tabId, cfg);
+      if (!referansLoglandi) {
+        referansLoglandi = true;
+        if (referanslar.length) await log.basari("FLOW_URETIM", `referans görsel aktif: ${referanslar.length} adet, her prompta ekleniyor (id: ${referanslar[0].slice(0, 12)}…)`);
+        else await log.uyari("FLOW_URETIM", "referans görsel YOK — üretim referanssız yapılıyor");
+      }
       const [enjekte] = await chrome.scripting.executeScript({
         target: { tabId },
         world: "MAIN",
@@ -86,6 +93,7 @@ async function referanslariHazirla(tabId, cfg) {
   });
   const sonuc = r && r.result;
   if (!sonuc || !sonuc.ok || !sonuc.name) throw new Error("referans yüklenemedi: " + ((sonuc && sonuc.hata) || "sonuç yok"));
+  await log.basari("FLOW_URETIM", `referans A1A.png projeye yüklendi (media id: ${String(sonuc.name).slice(0, 12)}…) — bu projeye bir daha yüklenmeyecek`);
 
   // cache'e yaz (proje başına)
   const yeni = Object.assign({}, ayarlar);

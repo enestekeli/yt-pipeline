@@ -10,6 +10,7 @@ const DURUM_BILGI = {
   FLOW_URETIM:          ["Üretim", "mavi"],
   SESLENDIRME:          ["Seslendirme", "mavi"],
   ONAY_BEKLIYOR_VIDEO:  ["Onay", "sari"],
+  FFMPEG_MONTAJ:        ["Montaj (ffmpeg)", "mavi"],
   CAPCUT_MONTAJ:        ["Montaj", "mavi"],
   CAPCUT_EXPORT:        ["Dışa aktarma", "mavi"],
   TAMAM:                ["Tamam", "yesil"],
@@ -24,7 +25,7 @@ const ASAMA_KISA = {
   SIRADA: "sırada", KONU_BULMA: "konu", ONAY_BEKLIYOR_KONU: "konu seç", SENARYO_YAZILIYOR: "senaryo", GEMINI_KONTROL: "kontrol",
   BASLIK_VE_PAKET: "başlık", GORSEL_PROMPT: "prompt", ONAY_BEKLIYOR_PROMPT: "onay",
   FLOW_URETIM: "görsel", SESLENDIRME: "ses", ONAY_BEKLIYOR_VIDEO: "onay",
-  CAPCUT_MONTAJ: "montaj", CAPCUT_EXPORT: "export", TAMAM: "tamam", HATA: "hata"
+  FFMPEG_MONTAJ: "montaj", CAPCUT_MONTAJ: "montaj", CAPCUT_EXPORT: "export", TAMAM: "tamam", HATA: "hata"
 };
 const sureYaz = (ms) => {
   if (!ms || ms < 900) return "";
@@ -106,6 +107,21 @@ async function yenile() {
         yenile();
       });
       top.append(tekrar);
+    }
+
+    // Montaj/export aşamasındaki (ya da hataya düşen) işte: montajı sıfırdan kur (↺). Draft kaybolduysa
+    // (CapCut'ta proje yoksa) export boşlukta takılır; bu buton görsel/ses'ten montajı KREDİSİZ yeniden kurar.
+    if (["FFMPEG_MONTAJ", "CAPCUT_MONTAJ", "CAPCUT_EXPORT", "ONAY_BEKLIYOR_VIDEO", "HATA"].includes(j.durum)) {
+      const montaj = document.createElement("button");
+      montaj.className = "job-x";
+      montaj.textContent = "↺";
+      montaj.title = "Montajı sıfırdan kur (görsel/ses korunur, kredi harcanmaz)";
+      montaj.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        await chrome.runtime.sendMessage({ tip: "montajaDon", id: j.id });
+        yenile();
+      });
+      top.append(montaj);
     }
 
     // Aktif işlerde durdur (×) düğmesi
@@ -257,6 +273,8 @@ async function ayarlariYukle() {
   document.getElementById("claudeProjeUrl").value = c.projectUrl || "";
   document.getElementById("claudeModel").value = c.model || "";
 
+  document.getElementById("montajYolu").value = ayarlar.montajYolu || "ffmpeg";
+
   const f = ayarlar.flow || {};
   document.getElementById("flowProjeUrl").value = f.projectUrl || "";
   document.getElementById("flowReferansId").value = f.referansMediaId || "";
@@ -343,6 +361,22 @@ document.getElementById("promptEditor").addEventListener("click", () => {
   chrome.tabs.create({ url: chrome.runtime.getURL("popup/promptlar.html") });
 });
 
+document.getElementById("ffmpegKontrolBtn").addEventListener("click", async () => {
+  const el = document.getElementById("ffmpegDurum");
+  el.textContent = "kontrol ediliyor…";
+  const { ayarlar = {} } = await chrome.storage.local.get("ayarlar");
+  const port = (ayarlar.ffmpeg && ayarlar.ffmpeg.port) || 8765;
+  try {
+    const r = await fetch("http://127.0.0.1:" + port + "/health", { method: "GET" });
+    const j = await r.json();
+    if (j.ok && j.ffmpeg) el.textContent = "✓ çalışıyor — " + (j.surum || "ffmpeg");
+    else if (j.ok && !j.ffmpeg) el.textContent = "⚠ yardımcı açık ama FFmpeg kurulu değil";
+    else el.textContent = "⚠ yanıt bozuk";
+  } catch (e) {
+    el.textContent = "✗ kapalı — node server.js çalıştır";
+  }
+});
+
 document.getElementById("kaydetBtn").addEventListener("click", async () => {
   const { ayarlar: eski = {} } = await chrome.storage.local.get("ayarlar");
   const modelOzel = document.getElementById("gemModelMod").value === "ozel";
@@ -350,6 +384,7 @@ document.getElementById("kaydetBtn").addEventListener("click", async () => {
     botToken: document.getElementById("botToken").value.trim(),
     chatId: document.getElementById("chatId").value.trim(),
     otoOnay: document.getElementById("otoOnay").checked,
+    montajYolu: document.getElementById("montajYolu").value,
     gemini: {
       ...(eski.gemini || {}),
       modelHeader: modelOzel ? document.getElementById("gemModelHeader").value.trim() : "",

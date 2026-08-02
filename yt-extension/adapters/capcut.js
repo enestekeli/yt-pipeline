@@ -58,34 +58,58 @@ async function jobMp4Bul(jobId, anlikId = null) {
 // bu job'un tıklamasının oluşturduğu chrome.downloads kimliği kalıcı olarak izlenir.
 function exportIndirmeIzle(jobId) {
   let downloadId = null;
-  const dinle = (item) => {
+  const yakala = (id, kaynak) => {
     if (downloadId !== null) return;
-    const bilgi = String(item.filename || item.finalUrl || item.url || "").toLowerCase();
-    const mp4 = /\.mp4($|\?)/.test(bilgi) || String(item.mime || "").toLowerCase().includes("mp4");
-    if (!mp4) return;
-    downloadId = item.id;
-    chrome.downloads.onCreated.removeListener(dinle);
+    downloadId = id;
+    chrome.downloads.onCreated.removeListener(onCreated);
+    chrome.downloads.onChanged.removeListener(onChanged);
     exportIndirmeIdKaydet(jobId, downloadId).catch(() => {});
+    log.bilgi("CAPCUT_EXPORT", "indirme yakalandı (download id: " + downloadId + ", " + kaynak + ")", { jobId }).catch(() => {});
   };
-  chrome.downloads.onCreated.addListener(dinle);
+  const mp4Mi = (s) => /\.mp4($|\?)/.test(String(s || "").toLowerCase());
+  // onCreated: dosya adı ÇOĞU ZAMAN henüz boş ya da .crdownload olur (bu yüzden eski .mp4 filtresi
+  // hiç yakalayamıyordu). Export bağlamında bu tıklamadan sonra oluşan İLK indirme bizimkidir →
+  // adı boş/geçici/mp4 ise ya da mime mp4 ise yakala; açıkça başka bir dosya türüyse (jpg vb.) atla.
+  const onCreated = (item) => {
+    if (downloadId !== null) return;
+    const ad = String(item.filename || item.finalUrl || item.url || "").toLowerCase();
+    const mimeMp4 = String(item.mime || "").toLowerCase().includes("mp4");
+    const digerTur = /\.(jpe?g|png|webp|gif|srt|txt|json|zip|pdf|mp3|wav)($|\?)/.test(ad);
+    if (digerTur && !mimeMp4) return;
+    yakala(item.id, "onCreated");
+  };
+  // onChanged: indirme başlarken adı sonradan .mp4'e çözülürse burada yakalanır (yedek).
+  const onChanged = (delta) => {
+    if (downloadId !== null) return;
+    const ad = delta && delta.filename && delta.filename.current;
+    if (ad && mp4Mi(ad)) yakala(delta.id, "onChanged");
+  };
+  chrome.downloads.onCreated.addListener(onCreated);
+  chrome.downloads.onChanged.addListener(onChanged);
   return {
     id: () => downloadId,
-    durdur: () => chrome.downloads.onCreated.removeListener(dinle)
+    durdur: () => { chrome.downloads.onCreated.removeListener(onCreated); chrome.downloads.onChanged.removeListener(onChanged); }
   };
 }
 
 export async function montajla(jobId, altyaziSrt) {
-  const tabId = await capcutTabHazirla();
+  // TAZE boş draft iste (eski içerikli sekme yakalanıp çift-katman olmasın).
+  const tabId = await capcutTabHazirla(true);
   const kayitlar = await gorseldb.jobGorselleri(jobId);
   const gorseller = kayitlar.filter((x) => x.tur !== "ses");
   const sesler = kayitlar.filter((x) => x.tur === "ses");
   if (!gorseller.length) throw new Error("capcut: dizecek görsel yok (IndexedDB boş)");
   if (!sesler.length) throw new Error("capcut: ses dosyası yok — sessiz montaj engellendi");
 
-  // 0) Draft'ı TEMİZLE — aynı sekme/draft yeniden kullanıldığında önceki job'un görsel/ses/altyazısı
-  //    karışmasın. resetDraft() tüm track'leri boşaltır (canlı doğrulandı: [video,audio]→[]).
-  await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", func: () => { try { window.__timelineManager._dataSdk.resetDraft(); } catch (e) {} } });
-  await bekle(1200);
+  // 0) Draft'ı TEMİZLE — KRİTİK: eski kod fire-and-forget resetDraft çağırıyordu; editör daha
+  //    yeni açılırken __timelineManager HAZIR olmadan çalışıp sessizce patlıyordu (try/catch yutuyor).
+  //    Temizlenmeyen draft'a her montaj bir kat daha ekleniyordu → 2 video + 2 ses + 30 dk canavar →
+  //    export "Kaydedilemedi/%20 donma". Artık: motoru bekle, resetle, tracks===0 DOĞRULA, olmazsa DUR.
+  const [tr0] = await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", func: sayfadaDraftTemizle });
+  const temiz = tr0?.result;
+  if (!temiz || !temiz.ok) throw new Error("capcut: draft temizlenemedi — " + (temiz ? temiz.hata : "sonuç yok") + " (kirli draft'a dizme engellendi)");
+  await log.bilgi("CAPCUT_MONTAJ", `draft temizlendi (${temiz.once} track → 0)`);
+  await bekle(800);
   // Job-benzersiz dosya adı öneki: medya kütüphanesi (everCloud) joblar arası ortak; aynı isimli eski
   // asset seçilmesin diye her job'un dosyaları benzersiz olmalı (asset retrieval filename ile eşleşiyor).
   const jt = String(jobId || "").replace(/[^a-z0-9]/gi, "").slice(-8) || Date.now().toString(36);
@@ -278,7 +302,7 @@ export async function disaAktar(tabId, _disBasZamani, jobId) {
       throw new Error("capcut export: completion indirme butonuna basılamadı");
     }
     // 20+ dakikalık video birkaç yüz MB olabiliyor; 10 dakika bekle.
-    const dosya = await indirmeyiBekle(jobId, izleyici, 600000);
+    const dosya = await indirmeyiBekle(tabId, jobId, izleyici, 600000);
     if (!dosya) {
       throw new Error("capcut export: bu işe ait indirme 10 dakika içinde tamamlanmadı");
     }
@@ -292,11 +316,30 @@ export async function disaAktar(tabId, _disBasZamani, jobId) {
 async function completionIndirBekle(tabId, timeoutMs) {
   const bitis = Date.now() + timeoutMs;
   let retrySayisi = 0, bastanSayisi = 0;
+  let sonYuzde = null, yuzdeDegismezSayac = 0, foregroundUyari = false;
   while (Date.now() < bitis) {
     const [r] = await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", args: [false], func: sayfadaCompletionIndir });
     const res = r?.result;
     if (res?.hazir) return true;
     if (res?.hata) throw new Error("capcut export: " + res.hata);
+
+    // KÖK NEDEN (canlı doğrulandı): render WebGL — sekme arka plandayken throttle olup %20 gibi bir
+    // yerde DONUYOR, CapCut bunu "Kaydedilemedi" sanıyor. Karşı önlem: yüzde ilerlemiyorsa (ya da
+    // sekme gizliyse) sekmeyi öne getir; render kaldığı yerden devam eder.
+    if (res && (res.yuzde != null || res.gizli)) {
+      if (res.yuzde === sonYuzde) yuzdeDegismezSayac++;
+      else { yuzdeDegismezSayac = 0; sonYuzde = res.yuzde; }
+      if (res.gizli || yuzdeDegismezSayac >= 4) {
+        try {
+          const t = await chrome.tabs.update(tabId, { active: true });
+          // Sekmeyi öne almak YETMEZ: Chrome penceresi başka pencere arkasındaysa sekme hâlâ "gizli"
+          // sayılıp WebGL throttle devam eder. Pencereyi de odakla (render ancak öyle ilerler).
+          if (t && t.windowId != null) await chrome.windows.update(t.windowId, { focused: true });
+        } catch (e) {}
+        yuzdeDegismezSayac = 0;
+        if (!foregroundUyari) { foregroundUyari = true; await log.uyari("CAPCUT_EXPORT", "render donmuş (arka plan throttle) — CapCut penceresi öne getirildi; export bitene kadar başka pencereye/uygulamaya GEÇME", {}).catch(() => {}); }
+      }
+    }
 
     // CapCut render'ı arada kendi hatasını veriyor (WebGL/WASM ağır iş). Otomatik toparlan:
     // önce sekmeyi öne getir (arka planda WebGL kısılıyor) + "tekrar dene"ye bas; olmazsa akışı baştan kur.
@@ -332,14 +375,37 @@ function sayfadaExportKapat() {
 // Tetikten sonra oluşan MP4 indirmesini bekle; tamamlanınca dosya yolunu döndür.
 // NOT: Event dinlemek yerine YOKLAMA — MV3 service worker event beklerken ölebiliyor (ölünce durum
 // kaydedilmiyor → adım tekrarlanıp aynı video defalarca iniyordu). Yoklama SW'yi de canlı tutar.
-async function indirmeyiBekle(jobId, izleyici, timeoutMs) {
+async function indirmeyiBekle(tabId, jobId, izleyici, timeoutMs) {
   const bitis = Date.now() + timeoutMs;
+  let tur = 0;
   while (Date.now() < bitis) {
     const dosya = await jobMp4Bul(jobId, izleyici.id());
     if (dosya) return dosya;
+    // CapCut export "Kaydedilemedi" hatası: canlı doğrulandı — "Tekrar dene" İŞE YARAMIYOR; ama
+    // SIFIRDAN yeni export sorunsuz render oluyor. O yüzden hatayı görünce HEMEN abort et →
+    // orkestratör adımı baştan çalıştırır (disaAktar modalı kapatıp yeniden başlatır).
+    if (tabId && izleyici.id() == null && (tur % 3 === 0)) {
+      let hataVar = false;
+      try { const [r] = await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", func: sayfadaExportHataVar }); hataVar = !!(r?.result?.hataVar); } catch (e) {}
+      if (hataVar) {
+        await log.uyari("CAPCUT_EXPORT", "CapCut 'Kaydedilemedi' hatası — sıfırdan yeni export denenecek ('Tekrar dene' işe yaramıyor)", { jobId });
+        throw new Error("capcut export: CapCut kaydetme hatası (Kaydedilemedi) — sıfırdan yeniden deneniyor");
+      }
+    }
+    tur++;
     await bekle(2000);
   }
   return null;
+}
+
+// CapCut export sonrası "Kaydedilemedi / Ters giden bir şey var" hata ekranı var mı? (sadece tespit)
+function sayfadaExportHataVar() {
+  try {
+    const gorunur = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden"; };
+    const metin = (el) => (el.textContent || "").trim();
+    const hataVar = [...document.querySelectorAll("*")].some((e) => gorunur(e) && e.children.length === 0 && /Kaydedilemedi|Ters giden|went wrong|Something went|failed/i.test(metin(e)));
+    return { hataVar };
+  } catch (e) { return { hataVar: false, hata: String((e && e.message) || e) }; }
 }
 
 // --- Export akışını başlat (sayfa bağlamı): toolbar React onClick → popover → İndir → ayar panelinde Dışa Aktar ---
@@ -377,6 +443,15 @@ function sayfadaExportBaslat() {
       const govde = document.body.textContent || "";
       if (document.querySelector('button[class*="downloadBtn"]')) return { ok: true, asama: "render zaten bitmiş" };
       if (/Dışa aktarılıyor|aktarılıyor\.\.\./i.test(govde)) return { ok: true, asama: "render zaten sürüyor" };
+
+      // 0b) Önceki denemenin "Kaydedilemedi" hata modalı açık kalmış olabilir → kapat (yoksa yeni
+      //     export başlatılamaz). "Tekrar dene" İŞE YARAMIYOR; modalı kapatıp SIFIRDAN başlatıyoruz.
+      if (/Kaydedilemedi|Ters giden bir şey|went wrong/i.test(govde)) {
+        const kapat = [...document.querySelectorAll('button,[role="button"],[aria-label],svg,i')].find((b) => gorunur(b) && (/^(Çık|Kapat|Close|İptal|Vazgeç)$/i.test(metin(b)) || /close|kapat/i.test(b.getAttribute && (b.getAttribute("aria-label") || b.getAttribute("class") || ""))));
+        if (kapat) reactOnClickTikla(kapat);
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", keyCode: 27, which: 27, bubbles: true }));
+        await bekle(900);
+      }
 
       // 1) Export popover'ı AÇ — toolbar "Dışa Aktar" butonunun React onClick'ini çağır.
       //    (onTriggerVideoExport() UI açmıyor; sentetik .click() de bu butonda tutmuyor — canlı doğrulandı.)
@@ -445,7 +520,9 @@ function sayfadaCompletionIndir(tikla) {
       if (tikla) { reactOnClickTikla(btn); return { tiklandi: true }; }
       return { hazir: true, tiklandi: false };
     }
-    return { hazir: false, tiklandi: false };
+    // Render yüzdesi (ör. "20.2 %") — çağıran ilerleme donduysa (throttle) sekmeyi öne getirir.
+    const govdeYuzde = (govde.match(/(\d{1,3}(?:[.,]\d)?)\s*%/) || [])[1] || null;
+    return { hazir: false, tiklandi: false, yuzde: govdeYuzde, gizli: document.hidden };
   } catch (e) {
     return { hata: String((e && e.message) || e) };
   }
@@ -466,9 +543,13 @@ async function blobB64(blob) {
   return btoa(bin);
 }
 
-async function capcutTabHazirla() {
+async function capcutTabHazirla(tazeIste = false) {
   // Editör sekmesini bul; yoksa eklenti KENDİSİ açsın (arka planda) — kullanıcının elle açmasına gerek yok.
   // (Tam sekmesiz olmaz: CapCut motoru __timelineManager sadece editör sayfasında var.)
+  // tazeIste=true (MONTAJ): mevcut editör sekmesi ESKİ İÇERİKLİ bir draft olabilir (çift-katman kaynağı).
+  //   O yüzden montajda HER ZAMAN taze boş draft'a (scenario=custom) yönlen. Medya kütüphanesi hesap-ortak
+  //   (everCloud) olduğundan görseller yeniden yüklenmez; sadece timeline tertemiz başlar.
+  const YENI_DRAFT = "https://www.capcut.com/editor?scenario=custom";
   const capcutSekmeler = await chrome.tabs.query({ url: ["https://*.capcut.com/*", "https://capcut.com/*"] });
   let editorTab = capcutSekmeler.find((t) => /\/editor(\/|\?|$)/i.test(t.url || ""));
   let taze = false;
@@ -476,10 +557,14 @@ async function capcutTabHazirla() {
     // Editör sekmesi yok. Varsa bir capcut sekmesini editöre yönlendir, yoksa yeni arka plan sekmesi aç.
     if (capcutSekmeler.length) {
       editorTab = capcutSekmeler[0];
-      await chrome.tabs.update(editorTab.id, { url: "https://www.capcut.com/editor?scenario=custom" });
+      await chrome.tabs.update(editorTab.id, { url: YENI_DRAFT });
     } else {
-      editorTab = await chrome.tabs.create({ url: "https://www.capcut.com/editor?scenario=custom", active: false });
+      editorTab = await chrome.tabs.create({ url: YENI_DRAFT, active: false });
     }
+    taze = true;
+  } else if (tazeIste) {
+    // Montaj: mevcut editör sekmesini TAZE boş draft'a yönlendir (eski içerik kalmasın → çift-katman biter).
+    await chrome.tabs.update(editorTab.id, { url: YENI_DRAFT });
     taze = true;
   }
   const tabId = editorTab.id;
@@ -525,6 +610,34 @@ function sayfadaSesSuresi(b64) {
   })();
 }
 
+// --- Draft'ı GÜVENLE temizle (sayfa bağlamı): motoru bekle, resetle, tracks===0 doğrula ---
+// Eski fire-and-forget resetDraft motor hazır olmadan patlıyordu → montaj kirli draft'a yığıyordu.
+function sayfadaDraftTemizle() {
+  return (async () => {
+    const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
+    // Editör yeni açılmış olabilir → motor + _dataSdk hazır olana kadar bekle (en çok ~20 sn).
+    let tm = null;
+    const bitis = Date.now() + 20000;
+    while (Date.now() < bitis) {
+      tm = window.__timelineManager;
+      if (tm && tm._dataSdk && typeof tm._dataSdk.resetDraft === "function") break;
+      await bekle(400);
+    }
+    if (!tm || !tm._dataSdk || typeof tm._dataSdk.resetDraft !== "function") return { ok: false, hata: "motor hazır değil (editör yüklenmedi)" };
+    const ds = tm._dataSdk;
+    const say = () => { try { return (ds.getDraftJsonData().tracks || []).length; } catch (e) { return -1; } };
+    const once = say();
+    if (once === 0) return { ok: true, once: 0, sonra: 0 }; // zaten boş
+    // Birkaç kez dene: tek çağrı bazen tam boşaltmayabilir; tracks===0 olana kadar.
+    for (let i = 0; i < 5; i++) {
+      try { ds.resetDraft(); } catch (e) {}
+      await bekle(600);
+      if (say() === 0) return { ok: true, once, sonra: 0 };
+    }
+    return { ok: false, once, sonra: say(), hata: "resetDraft sonrası track kaldı" };
+  })();
+}
+
 // --- Bir medyayı yükle + timeline'a ekle (sayfa bağlamı, in-page motor) ---
 function sayfadaEkle(veri) {
   return (async () => {
@@ -552,12 +665,36 @@ function sayfadaEkle(veri) {
       await new Promise((r) => setTimeout(r, 300));
       const zatenVar = assetBulReactFiber(veri.ad);
       if (!zatenVar) {
-        // Drop ile yükle (kanıtlı teknik) — CapCut asset'i kendi oluşturur
         const dt = new DataTransfer(); dt.items.add(file);
-        const dz = document.querySelector('[class*="workspace-and-upload-list-section" i]') || document.querySelector('[class*="upload-list" i]') || document.querySelector('[class*="upload" i]') || document.body;
-        for (const t of ["dragenter", "dragover", "drop"]) dz.dispatchEvent(new DragEvent(t, { dataTransfer: dt, bubbles: true, cancelable: true }));
-        const bos = new DataTransfer();
-        for (const t of ["dragleave", "dragend"]) dz.dispatchEvent(new DragEvent(t, { dataTransfer: bos, bubbles: true, cancelable: true }));
+        // TERCİH: gizli file input (drop navigasyonu → "Frame removed" riskini önler).
+        let yuklendi = false;
+        const inputlar = [...document.querySelectorAll('input[type="file"]')];
+        const fileInput = inputlar.find((i) => {
+          const acc = (i.accept || "").toLowerCase();
+          if (/srt|ass|vtt|lrc|text|application\//.test(acc)) return false;
+          return /audio|image|video/.test(acc) || (i.multiple && acc === "") || acc === "";
+        });
+        if (fileInput) {
+          try {
+            fileInput.files = dt.files;
+            fileInput.dispatchEvent(new Event("input", { bubbles: true }));
+            fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+            yuklendi = true;
+          } catch (e) { yuklendi = false; }
+        }
+        if (!yuklendi) {
+          const engelle = (ev) => { ev.preventDefault(); };
+          window.addEventListener("dragover", engelle, true);
+          window.addEventListener("drop", engelle, true);
+          try {
+            const dz = document.querySelector('[class*="upload" i]') || document.querySelector('[class*="workspace" i]') || document.querySelector('[class*="media" i]') || document.body;
+            for (const t of ["dragenter", "dragover", "drop"]) dz.dispatchEvent(new DragEvent(t, { dataTransfer: dt, bubbles: true, cancelable: true }));
+            const bos = new DataTransfer();
+            for (const t of ["dragleave", "dragend"]) dz.dispatchEvent(new DragEvent(t, { dataTransfer: bos, bubbles: true, cancelable: true }));
+          } finally {
+            setTimeout(() => { window.removeEventListener("dragover", engelle, true); window.removeEventListener("drop", engelle, true); }, 3000);
+          }
+        }
       }
 
       // 3) Asset'i bekle (React fiber'dan, status:"Success"). Ses (mp3) yükleme+transcoding uzun sürebilir → geniş timeout.
@@ -764,10 +901,58 @@ function sayfadaTopluEkle(dosyalar) {
           const bytes = Uint8Array.from(atob(d.b64), (c) => c.charCodeAt(0));
           dt.items.add(new File([bytes], d.ad, { type: d.mime }));
         }
-        const dz = document.querySelector('[class*="workspace-and-upload-list-section" i]') || document.querySelector('[class*="upload-list" i]') || document.querySelector('[class*="upload" i]') || document.body;
-        for (const t of ["dragenter", "dragover", "drop"]) dz.dispatchEvent(new DragEvent(t, { dataTransfer: dt, bubbles: true, cancelable: true }));
-        const bos = new DataTransfer();
-        for (const t of ["dragleave", "dragend"]) dz.dispatchEvent(new DragEvent(t, { dataTransfer: bos, bubbles: true, cancelable: true }));
+        // TERCİH: gizli <input type=file>'a yükle. Sentetik DROP, hedef CapCut'ın drop handler'ına
+        // düşmezse (CapCut UI güncellemesinde class'lar değişti) tarayıcı dosyayı AÇMAYA navige edip
+        // "Frame with ID 0 was removed" veriyordu. File input'ta bu risk yok.
+        let yuklendi = false;
+        const inputlar = [...document.querySelectorAll('input[type="file"]')];
+        const medyaInput = (i) => {
+          const acc = (i.accept || "").toLowerCase();
+          if (/srt|ass|vtt|lrc|text|application\//.test(acc)) return false; // altyazı/dosya input'u DEĞİL
+          return /image|video/.test(acc) || (i.multiple && acc === "") || acc === "";
+        };
+        const fileInput = inputlar.find(medyaInput);
+        if (fileInput) {
+          try {
+            fileInput.files = dt.files;
+            fileInput.dispatchEvent(new Event("input", { bubbles: true }));
+            fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+            yuklendi = true;
+          } catch (e) { yuklendi = false; }
+        }
+        // YEDEK: drop — ama tarayıcının dosyayı açıp sekmeyi navige etmesini ENGELLE (capture guard).
+        if (!yuklendi) {
+          const engelle = (ev) => { ev.preventDefault(); };
+          window.addEventListener("dragover", engelle, true);
+          window.addEventListener("drop", engelle, true);
+          try {
+            const dz = document.querySelector('[class*="upload" i]') || document.querySelector('[class*="workspace" i]') || document.querySelector('[class*="media" i]') || document.body;
+            for (const t of ["dragenter", "dragover", "drop"]) dz.dispatchEvent(new DragEvent(t, { dataTransfer: dt, bubbles: true, cancelable: true }));
+            const bos = new DataTransfer();
+            for (const t of ["dragleave", "dragend"]) dz.dispatchEvent(new DragEvent(t, { dataTransfer: bos, bubbles: true, cancelable: true }));
+          } finally {
+            setTimeout(() => { window.removeEventListener("dragover", engelle, true); window.removeEventListener("drop", engelle, true); }, 3000);
+          }
+        }
+      }
+
+      // 2.5) KRİTİK — GEÇ-YÜKLENME TEMİZLİĞİ (çift-katman bug'ının ASIL çözümü):
+      //   Montaj başındaki resetDraft, kaydedilmiş draft HENÜZ BELLEĞE YÜKLENMEDEN çalışmış olabilir
+      //   (log'da "0 track → 0"). Upload 2-4 dk sürerken eski draft (önceki montajın 60+ses+altyazısı)
+      //   belleğe yüklenir; addUserPhoto onun ÜSTÜNE eklerse ÇİFT KATMAN olur (2 video/ses/text track).
+      //   Çözüm: görselleri eklemeden HEMEN ÖNCE (draft artık yüklendi) timeline'ı tekrar temizle.
+      //   resetDraft yalnızca timeline'ı boşaltır; yüklenen medya (eklenecek görseller) SİLİNMEZ.
+      const trkSay = () => { try { return (tm._dataSdk.getDraftJsonData().tracks || []).length; } catch (e) { return 0; } };
+      // STABİL-BOŞ olana kadar resetle: kısmi/kaydedilmiş draft geç yüklenebilir → içerik belirdikçe
+      // resetle, ÜST ÜSTE ~2.5 sn boş kalınca (yükleme bitti) devam et. En çok ~12 sn dene.
+      {
+        const bitis = Date.now() + 12000;
+        let stabilBos = 0;
+        while (Date.now() < bitis) {
+          if (trkSay() > 0) { try { tm._dataSdk.resetDraft(); } catch (e) {} stabilBos = 0; }
+          else if (++stabilBos >= 5) break;
+          await bekle(500);
+        }
       }
 
       // 3) SIRAYLA ekle — KRİTİK: görseller MUTLAKA sıra (001,002,003...) ile eklenmeli.
@@ -783,7 +968,18 @@ function sayfadaTopluEkle(dosyalar) {
           if (!asset) break; // sıradaki hazır değil → bekle (sıra atlamıyoruz)
           let ilkTrack = true;
           try { const tr = (tm._dataSdk.getDraftJsonData().tracks) || []; ilkTrack = !tr.some((t) => t.type === "video"); } catch (e) {}
-          await asm.addUserPhoto(asset, { start: d.start, trackIndex: 0, needInsertTargetTrack: ilkTrack, type: "video", duration: d.duration });
+          // CapCut motoru timerange'leri BigInt (mikrosaniye) tutar; start/duration'ı Number verince
+          // "Cannot mix BigInt and other types" atıyor. BigInt'e çevir (değerler tam sayı mikrosaniye).
+          const bigStart = BigInt(Math.round(d.start));
+          const bigDur = BigInt(Math.round(d.duration));
+          try {
+            await asm.addUserPhoto(asset, { start: bigStart, trackIndex: 0, needInsertTargetTrack: ilkTrack, type: "video", duration: bigDur });
+          } catch (e) {
+            // Eski motor Number beklerse (CapCut geri alırsa) sayı ile son bir deneme.
+            if (/BigInt/i.test(String((e && e.message) || e))) {
+              await asm.addUserPhoto(asset, { start: d.start, trackIndex: 0, needInsertTargetTrack: ilkTrack, type: "video", duration: d.duration });
+            } else throw e;
+          }
           siradaki++;
         }
       };

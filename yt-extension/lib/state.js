@@ -139,3 +139,21 @@ export async function bitmisleriSil(durumlar = BITMIS) {
 export async function ayarlar() {
   return (await chrome.storage.local.get("ayarlar")).ayarlar || {};
 }
+
+// Şimdiye dek Claude'un ÖNERDİĞİ tüm video fikirleri (seçilmemişler dahil). Her yeni öneride bunlar
+// yasaklanır → aynı fikirler tekrar gelmez. Joblar arası kalıcı; son 400 tutulur.
+const ONERI_KEY = "onerilmisKonular";
+export async function onerilmisKonular() {
+  return (await chrome.storage.local.get(ONERI_KEY))[ONERI_KEY] || [];
+}
+export async function onerileriEkle(basliklar) {
+  const mevcut = await onerilmisKonular();
+  const yeni = mevcut.slice();
+  for (const b of (basliklar || [])) {
+    const t = String(b || "").trim();
+    if (t && !yeni.some((x) => x.toLowerCase() === t.toLowerCase())) yeni.push(t);
+  }
+  const kirpik = yeni.slice(-400);
+  await chrome.storage.local.set({ [ONERI_KEY]: kirpik });
+  return kirpik;
+}

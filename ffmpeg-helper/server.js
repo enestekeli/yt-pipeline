@@ -1,0 +1,422 @@
+// YT Pipeline — yerel FFmpeg montaj yardımcısı.
+// Yalnızca Chrome extension origin'lerine oturum anahtarı verir. Medyalar tek büyük base64 JSON
+// yerine ham dosya akışlarıyla ayrı ayrı yüklenir; montaj job başına kilitli ve idempotenttir.
+
+const http = require("http");
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const crypto = require("crypto");
+const { spawn } = require("child_process");
+
+const PORT = parseInt(process.env.PORT || "8765", 10);
+const FFMPEG = process.env.FFMPEG || "ffmpeg";
+const FFPROBE = process.env.FFPROBE || "ffprobe";
+const TOKEN = crypto.randomBytes(32).toString("hex");
+const EXTENSION_ORIGIN = /^chrome-extension:\/\/[a-p]{32}$/;
+const ENV_EXTENSION_ID = String(process.env.EXTENSION_ID || "").trim();
+let bagliOrigin = /^[a-p]{32}$/.test(ENV_EXTENSION_ID) ? "chrome-extension://" + ENV_EXTENSION_ID : null;
+const MAKS_DOSYA = 64 * 1024 * 1024;
+const MAKS_JSON = 2 * 1024 * 1024;
+
+const INDIR = path.join(os.homedir(), "Downloads");
+const CIKTI_DIR = fs.existsSync(INDIR) ? path.join(INDIR, "yt-pipeline") : path.join(__dirname, "cikti");
+const YUKLEME_DIR = path.join(os.tmpdir(), "yt-pipeline-uploads");
+fs.mkdirSync(CIKTI_DIR, { recursive: true });
+fs.mkdirSync(YUKLEME_DIR, { recursive: true });
+
+const aktifRenderlar = new Map();
+const aktifYuklemeler = new Set();
+
+function ffmpegSurum() {
+  return new Promise((resolve) => {
+    try {
+      const p = spawn(FFMPEG, ["-version"]);
+      let out = "";
+      p.stdout.on("data", (d) => (out += d));
+      p.on("error", () => resolve(null));
+      p.on("close", (c) => resolve(c === 0 ? (out.split("\n")[0] || "ffmpeg").trim() : null));
+    } catch (e) { resolve(null); }
+  });
+}
+
+function ffmpegCalistir(args, workdir) {
+  return new Promise((resolve, reject) => {
+    let bitti = false;
+    const p = spawn(FFMPEG, args, { cwd: workdir });
+    let err = "";
+    const zamanlayici = setTimeout(() => {
+      if (bitti) return;
+      try { p.kill(); } catch (e) {}
+      bitir(new Error("ffmpeg 2 saat içinde tamamlanmadı"));
+    }, 2 * 60 * 60 * 1000);
+    const bitir = (hata) => {
+      if (bitti) return;
+      bitti = true;
+      clearTimeout(zamanlayici);
+      hata ? reject(hata) : resolve();
+    };
+    p.stderr.on("data", (d) => { err += d; if (err.length > 20000) err = err.slice(-20000); });
+    p.on("error", (e) => bitir(new Error("ffmpeg başlatılamadı: " + e.message + " (ffmpeg PATH'te mi?)")));
+    p.on("close", (code) => code === 0 ? bitir() : bitir(new Error("ffmpeg hata (" + code + "):\n" + err.slice(-1500))));
+  });
+}
+
+function ffprobeJson(dosya) {
+  return new Promise((resolve) => {
+    try {
+      const p = spawn(FFPROBE, ["-v", "error", "-show_entries", "stream=codec_type:format=duration", "-of", "json", dosya]);
+      let out = "";
+      p.stdout.on("data", (d) => (out += d));
+      p.on("error", () => resolve(null));
+      p.on("close", (code) => {
+        if (code !== 0) { resolve(null); return; }
+        try { resolve(JSON.parse(out)); } catch (e) { resolve(null); }
+      });
+    } catch (e) { resolve(null); }
+  });
+}
+
+async function ciktiDogrula(dosya) {
+  try {
+    const st = fs.statSync(dosya);
+    if (!st.isFile() || st.size < 1024) return false;
+    const j = await ffprobeJson(dosya);
+    const turler = (j && j.streams || []).map((s) => s.codec_type);
+    const sure = Number(j && j.format && j.format.duration);
+    return turler.includes("video") && turler.includes("audio") && Number.isFinite(sure) && sure > 0;
+  } catch (e) { return false; }
+}
+
+function sesSuresiOlc(dosya) {
+  return new Promise((resolve) => {
+    try {
+      const p = spawn(FFPROBE, ["-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", dosya]);
+      let out = "";
+      p.stdout.on("data", (d) => (out += d));
+      p.on("error", () => resolve(0));
+      p.on("close", () => { const s = parseFloat((out || "").trim()); resolve(Number.isFinite(s) && s > 0 ? s : 0); });
+    } catch (e) { resolve(0); }
+  });
+}
+
+function altyaziYolKacis(p) {
+  return p.replace(/\\/g, "/").replace(/:/g, "\\:").replace(/'/g, "\\'");
+}
+
+const metaYolu = (isId) => path.join(YUKLEME_DIR, isId, "meta.json");
+const isKlasoru = (isId) => path.join(YUKLEME_DIR, isId);
+const gorselYolu = (isId, i) => path.join(isKlasoru(isId), "img_" + String(i).padStart(4, "0") + ".bin");
+const sesYolu = (isId) => path.join(isKlasoru(isId), "ses.bin");
+const isIdUret = (jobId) => crypto.createHash("sha256").update(String(jobId)).digest("hex").slice(0, 32);
+const dosyaVar = (p) => { try { return fs.statSync(p).size > 0; } catch (e) { return false; } };
+
+function metaOku(isId) {
+  try { return JSON.parse(fs.readFileSync(metaYolu(isId), "utf8")); } catch (e) { return null; }
+}
+
+function metaYaz(isId, meta) {
+  const klasor = isKlasoru(isId);
+  fs.mkdirSync(klasor, { recursive: true });
+  const gecici = path.join(klasor, "meta." + crypto.randomBytes(6).toString("hex") + ".tmp");
+  fs.writeFileSync(gecici, JSON.stringify(meta), "utf8");
+  const hedef = metaYolu(isId);
+  try { if (fs.existsSync(hedef)) fs.rmSync(hedef, { force: true }); } catch (e) {}
+  fs.renameSync(gecici, hedef);
+}
+
+function yuklemeDurumu(isId, meta) {
+  return {
+    gorseller: Array.from({ length: meta.gorselSayisi }, (_, i) => dosyaVar(gorselYolu(isId, i))),
+    ses: dosyaVar(sesYolu(isId))
+  };
+}
+
+function jsonOku(req, limit = MAKS_JSON) {
+  return new Promise((resolve, reject) => {
+    const parcalar = [];
+    let boyut = 0, bitti = false;
+    const hata = (e) => { if (!bitti) { bitti = true; reject(e); } };
+    req.on("data", (c) => {
+      boyut += c.length;
+      if (boyut > limit) { hata(new Error("JSON gövdesi çok büyük")); req.destroy(); return; }
+      parcalar.push(c);
+    });
+    req.on("end", () => {
+      if (bitti) return;
+      try {
+        const j = JSON.parse(Buffer.concat(parcalar).toString("utf8"));
+        bitti = true;
+        resolve(j);
+      }
+      catch (e) { hata(new Error("geçersiz JSON")); }
+    });
+    req.on("error", hata);
+    req.on("aborted", () => hata(new Error("istek yarıda kesildi")));
+  });
+}
+
+// İstek gövdesini bellekte toplamadan doğrudan geçici dosyaya aktarır ve atomik olarak yerine koyar.
+function akisiDosyayaYaz(req, hedef, limit = MAKS_DOSYA) {
+  return new Promise((resolve, reject) => {
+    const gecici = hedef + "." + crypto.randomBytes(6).toString("hex") + ".upload";
+    const out = fs.createWriteStream(gecici, { flags: "wx" });
+    let boyut = 0, bitti = false;
+    const temizle = () => { try { fs.rmSync(gecici, { force: true }); } catch (e) {} };
+    const hata = (e) => {
+      if (bitti) return;
+      bitti = true;
+      try { req.unpipe(out); } catch (x) {}
+      out.destroy();
+      temizle();
+      reject(e);
+    };
+    req.on("data", (c) => {
+      boyut += c.length;
+      if (boyut > limit) hata(new Error("dosya çok büyük (>64 MB)"));
+    });
+    req.on("aborted", () => hata(new Error("yükleme yarıda kesildi")));
+    req.on("error", hata);
+    out.on("error", hata);
+    out.on("finish", () => {
+      if (bitti) return;
+      if (!boyut) { hata(new Error("boş dosya")); return; }
+      try {
+        if (fs.existsSync(hedef)) fs.rmSync(hedef, { force: true });
+        fs.renameSync(gecici, hedef);
+        bitti = true;
+        resolve(boyut);
+      } catch (e) { hata(e); }
+    });
+    req.pipe(out);
+  });
+}
+
+async function montajYap(isId, meta, geciciCikti) {
+  const workdir = isKlasoru(isId);
+  const ayar = meta.ayar || {};
+  const W = Number(ayar.genislik) || 1280;
+  const H = Number(ayar.yukseklik) || 720;
+  const F = Number(ayar.fps) || 30;
+  const zoomHedef = ayar.zoom === false ? 1.0 : (Number(ayar.zoomHedef) || 1.4);
+  const artis = (zoomHedef - 1).toFixed(4);
+  const sesP = sesYolu(isId);
+  const sesSn = await sesSuresiOlc(sesP);
+  if (!sesSn) throw new Error("ses süresi ölçülemedi");
+
+  const inputArgs = [];
+  const filtreler = [];
+  const perSn = sesSn / meta.gorselSayisi;
+  let toplam = 0;
+  for (let i = 0; i < meta.gorselSayisi; i++) {
+    const sn = i === meta.gorselSayisi - 1 ? Math.max(0.5, sesSn - toplam) : Math.max(0.3, perSn);
+    toplam += sn;
+    const D = Math.max(2, Math.round(sn * F));
+    inputArgs.push("-loop", "1", "-t", sn.toFixed(3), "-i", gorselYolu(isId, i));
+    filtreler.push(
+      "[" + i + ":v]scale=" + (W * 2) + ":" + (H * 2) + ":force_original_aspect_ratio=increase," +
+      "crop=" + (W * 2) + ":" + (H * 2) + "," +
+      "zoompan=z='min(1.0+(" + artis + "*on/" + D + ")," + zoomHedef.toFixed(4) + ")':d=" + D +
+      ":x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=" + W + "x" + H + ":fps=" + F + ",setsar=1[v" + i + "]"
+    );
+  }
+  const sesIdx = meta.gorselSayisi;
+  inputArgs.push("-i", sesP);
+  const concatGiris = Array.from({ length: meta.gorselSayisi }, (_, i) => "[v" + i + "]").join("");
+  filtreler.push(concatGiris + "concat=n=" + meta.gorselSayisi + ":v=1:a=0[vcat]");
+  if (meta.srt && meta.srt.trim()) {
+    const srtP = path.join(workdir, "altyazi.srt");
+    fs.writeFileSync(srtP, meta.srt, "utf8");
+    const stil = ayar.altyaziStil || "FontName=Arial,FontSize=24,Bold=1,PrimaryColour=&H00FFFFFF&,OutlineColour=&H00000000&,BackColour=&H80000000&,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=60";
+    filtreler.push("[vcat]subtitles='" + altyaziYolKacis(srtP) + "':force_style='" + stil + "'[vout]");
+  } else filtreler.push("[vcat]null[vout]");
+
+  const filtreDosya = path.join(workdir, "filtre.txt");
+  fs.writeFileSync(filtreDosya, filtreler.join(";\n"), "utf8");
+  const args = [
+    "-y", ...inputArgs,
+    "-filter_complex_script", filtreDosya,
+    "-map", "[vout]", "-map", sesIdx + ":a",
+    "-c:v", "libx264", "-preset", ayar.preset || "veryfast", "-crf", String(ayar.crf || 23),
+    "-c:a", "aac", "-b:a", "192k", "-pix_fmt", "yuv420p", "-r", String(F), "-shortest",
+    geciciCikti
+  ];
+  const t0 = Date.now();
+  await ffmpegCalistir(args, workdir);
+  return Date.now() - t0;
+}
+
+async function renderla(isId) {
+  if (aktifRenderlar.has(isId)) return aktifRenderlar.get(isId);
+  const islem = (async () => {
+    const meta = metaOku(isId);
+    if (!meta) throw new Error("montaj işi bulunamadı");
+    const durum = yuklemeDurumu(isId, meta);
+    if (!durum.ses || durum.gorseller.some((x) => !x)) throw new Error("medya yüklemeleri eksik");
+    const cikti = path.join(CIKTI_DIR, meta.dosyaAdi);
+    if (await ciktiDogrula(cikti)) return { dosya: cikti, sure_ms: 0, yenidenKullanildi: true };
+
+    const geciciCikti = cikti + "." + isId.slice(0, 8) + ".part.mp4";
+    try { fs.rmSync(geciciCikti, { force: true }); } catch (e) {}
+    const sure = await montajYap(isId, meta, geciciCikti);
+    if (!(await ciktiDogrula(geciciCikti))) throw new Error("ffmpeg çıktı doğrulaması başarısız (video+ses bulunamadı)");
+    try { fs.rmSync(cikti, { force: true }); } catch (e) {}
+    fs.renameSync(geciciCikti, cikti); // doğrulanmış dosyayı tek atomik adımla görünür yap
+    try { fs.rmSync(isKlasoru(isId), { recursive: true, force: true }); } catch (e) {}
+    return { dosya: cikti, sure_ms: sure, yenidenKullanildi: false };
+  })();
+  aktifRenderlar.set(isId, islem);
+  try { return await islem; }
+  finally { aktifRenderlar.delete(isId); }
+}
+
+function izinliOrigin(req) {
+  const origin = String(req.headers.origin || "");
+  if (!EXTENSION_ORIGIN.test(origin)) return null;
+  return !bagliOrigin || origin === bagliOrigin ? origin : null;
+}
+
+function corsAyarla(req, res) {
+  const origin = izinliOrigin(req);
+  if (!origin) return null;
+  res.setHeader("Access-Control-Allow-Origin", origin);
+  res.setHeader("Vary", "Origin");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  res.setHeader("Access-Control-Allow-Private-Network", "true");
+  return origin;
+}
+
+function tokenGecerli(req) {
+  const gelen = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+  if (gelen.length !== TOKEN.length) return false;
+  try { return crypto.timingSafeEqual(Buffer.from(gelen), Buffer.from(TOKEN)); } catch (e) { return false; }
+}
+
+function cevap(res, status, govde) {
+  res.writeHead(status, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
+  res.end(JSON.stringify(govde));
+}
+
+function eskiYuklemeleriTemizle() {
+  const sinir = Date.now() - 48 * 60 * 60 * 1000;
+  try {
+    for (const ad of fs.readdirSync(YUKLEME_DIR)) {
+      if (aktifRenderlar.has(ad)) continue;
+      const p = path.join(YUKLEME_DIR, ad);
+      try { if (fs.statSync(p).mtimeMs < sinir) fs.rmSync(p, { recursive: true, force: true }); } catch (e) {}
+    }
+  } catch (e) {}
+}
+
+const sunucu = http.createServer(async (req, res) => {
+  const origin = corsAyarla(req, res);
+  const url = (req.url || "").split("?")[0];
+  try {
+    if (req.method === "OPTIONS") {
+      if (!origin) { cevap(res, 403, { ok: false, hata: "origin reddedildi" }); return; }
+      res.writeHead(204); res.end(); return;
+    }
+    if (req.method === "GET" && url === "/health") {
+      if (!origin) { cevap(res, 403, { ok: false, hata: "yalnızca Chrome extension erişebilir" }); return; }
+      const surum = await ffmpegSurum();
+      cevap(res, 200, { ok: true, ffmpeg: !!surum, surum, ciktiDir: CIKTI_DIR });
+      return;
+    }
+    if (req.method === "GET" && url === "/session") {
+      if (!origin) { cevap(res, 403, { ok: false, hata: "yalnızca Chrome extension erişebilir" }); return; }
+      // İlk yetkili extension origin'ine süreç boyunca kilitlen. İstenirse EXTENSION_ID ortam
+      // değişkeniyle daha sunucu başlamadan kesin ID'ye sabitlenebilir.
+      if (!bagliOrigin) { bagliOrigin = origin; console.log("Extension origin kilitlendi: " + bagliOrigin); }
+      cevap(res, 200, { ok: true, token: TOKEN });
+      return;
+    }
+    if (url.startsWith("/montaj/")) {
+      if (req.headers.origin && !origin) { cevap(res, 403, { ok: false, hata: "origin reddedildi" }); return; }
+      if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
+    }
+
+    if (req.method === "POST" && url === "/montaj/hazirla") {
+      const veri = await jsonOku(req);
+      const jobId = String(veri.jobId || "").trim();
+      const gorselSayisi = Number(veri.gorselSayisi);
+      if (!jobId || !Number.isInteger(gorselSayisi) || gorselSayisi < 1 || gorselSayisi > 120) throw new Error("jobId/görsel sayısı geçersiz");
+      const isId = isIdUret(jobId);
+      // Çıktı adı job'un SHA-256 kimliğinden gelir; iki farklı job aynı kullanıcı dosya adını verse bile
+      // birbirinin geçerli çıktısını yeniden kullanamaz veya üzerine yazamaz.
+      const dosyaAdi = "yt_" + isId + ".mp4";
+      const cikti = path.join(CIKTI_DIR, dosyaAdi);
+      if (await ciktiDogrula(cikti)) {
+        cevap(res, 200, { ok: true, tamam: true, dosya: cikti, sure_ms: 0, yenidenKullanildi: true });
+        return;
+      }
+      let meta = metaOku(isId);
+      if (meta && meta.gorselSayisi !== gorselSayisi) {
+        if (aktifRenderlar.has(isId)) throw new Error("montaj sürerken görsel sayısı değiştirilemez");
+        fs.rmSync(isKlasoru(isId), { recursive: true, force: true });
+        meta = null;
+      }
+      meta = Object.assign({}, meta || {}, {
+        jobId, gorselSayisi, dosyaAdi,
+        srt: String(veri.srt || ""), ayar: veri.ayar || {}, guncellendi: Date.now()
+      });
+      metaYaz(isId, meta);
+      cevap(res, 200, { ok: true, tamam: false, isId, renderSuruyor: aktifRenderlar.has(isId), ...yuklemeDurumu(isId, meta) });
+      return;
+    }
+
+    let m = url.match(/^\/montaj\/([a-f0-9]{32})\/gorsel\/(\d{1,3})$/);
+    if (req.method === "POST" && m) {
+      const isId = m[1], indeks = Number(m[2]), meta = metaOku(isId);
+      if (!meta || indeks < 0 || indeks >= meta.gorselSayisi) throw new Error("montaj işi/görsel indeksi geçersiz");
+      if (aktifRenderlar.has(isId)) { cevap(res, 409, { ok: false, hata: "render başladı" }); return; }
+      const hedef = gorselYolu(isId, indeks);
+      if (aktifYuklemeler.has(hedef)) { cevap(res, 409, { ok: false, hata: "yükleme zaten sürüyor" }); return; }
+      aktifYuklemeler.add(hedef);
+      try { const boyut = await akisiDosyayaYaz(req, hedef); cevap(res, 200, { ok: true, boyut }); }
+      finally { aktifYuklemeler.delete(hedef); }
+      return;
+    }
+
+    m = url.match(/^\/montaj\/([a-f0-9]{32})\/ses$/);
+    if (req.method === "POST" && m) {
+      const isId = m[1], meta = metaOku(isId);
+      if (!meta) throw new Error("montaj işi bulunamadı");
+      if (aktifRenderlar.has(isId)) { cevap(res, 409, { ok: false, hata: "render başladı" }); return; }
+      const hedef = sesYolu(isId);
+      if (aktifYuklemeler.has(hedef)) { cevap(res, 409, { ok: false, hata: "yükleme zaten sürüyor" }); return; }
+      aktifYuklemeler.add(hedef);
+      try { const boyut = await akisiDosyayaYaz(req, hedef); cevap(res, 200, { ok: true, boyut }); }
+      finally { aktifYuklemeler.delete(hedef); }
+      return;
+    }
+
+    m = url.match(/^\/montaj\/([a-f0-9]{32})\/tamamla$/);
+    if (req.method === "POST" && m) {
+      const sonuc = await renderla(m[1]);
+      cevap(res, 200, { ok: true, ...sonuc });
+      return;
+    }
+
+    cevap(res, 404, { ok: false, hata: "bilinmeyen uç" });
+  } catch (e) {
+    console.error("[hata]", e.message);
+    if (!res.headersSent && !res.destroyed) cevap(res, 500, { ok: false, hata: String((e && e.message) || e) });
+  }
+});
+
+sunucu.on("error", (e) => {
+  console.error("Sunucu başlatılamadı:", e.message);
+  process.exitCode = 1;
+});
+
+sunucu.listen(PORT, "127.0.0.1", async () => {
+  eskiYuklemeleriTemizle();
+  const surum = await ffmpegSurum();
+  console.log("YT Pipeline FFmpeg yardımcısı → http://127.0.0.1:" + PORT);
+  console.log("Güvenlik: " + (bagliOrigin || "ilk chrome-extension origin'ine kilitlenecek") + " + geçici Bearer token");
+  console.log("Çıktı klasörü: " + CIKTI_DIR);
+  console.log(surum ? ("FFmpeg: " + surum) : "⚠️ FFmpeg BULUNAMADI — winget install Gyan.FFmpeg");
+});
+
+setInterval(eskiYuklemeleriTemizle, 60 * 60 * 1000).unref();

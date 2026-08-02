@@ -1,0 +1,126 @@
+// Montaj — yerel FFmpeg yardımcısı.
+// Medyaları tek büyük base64 JSON'a çevirmek yerine Blob olarak birer birer yollar. Helper kısa
+// ömürlü Bearer token'ı yalnızca chrome-extension origin'ine verir; job hazırlama/tamamlama idempotenttir.
+
+import * as gorseldb from "../lib/gorseldb.js";
+import * as state from "../lib/state.js";
+
+let yetkiToken = null;
+
+async function cfg() {
+  const a = await state.ayarlar();
+  return (a.ffmpeg) || {};
+}
+
+function taban(c) {
+  return "http://127.0.0.1:" + ((c && c.port) || 8765);
+}
+
+async function zamanliFetch(url, secenekler, timeoutMs) {
+  const controller = new AbortController();
+  const t = setTimeout(() => controller.abort(), timeoutMs);
+  try { return await fetch(url, { ...(secenekler || {}), signal: controller.signal }); }
+  finally { clearTimeout(t); }
+}
+
+async function tokenAl(c) {
+  let r;
+  try { r = await zamanliFetch(taban(c) + "/session", { method: "GET", cache: "no-store" }, 8000); }
+  catch (e) { throw new Error("oturum: ffmpeg yardımcısına bağlanılamadı (server.js açık mı?)"); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.token) throw new Error("ffmpeg yardımcı yetkilendirmesi başarısız: " + (j.hata || ("HTTP " + r.status)));
+  yetkiToken = j.token;
+  return yetkiToken;
+}
+
+async function api(c, yol, secenekler = {}, timeoutMs = 60000) {
+  for (let deneme = 0; deneme < 2; deneme++) {
+    const token = yetkiToken || await tokenAl(c);
+    const headers = new Headers(secenekler.headers || {});
+    headers.set("Authorization", "Bearer " + token);
+    let r;
+    try { r = await zamanliFetch(taban(c) + yol, { ...secenekler, headers }, timeoutMs); }
+    catch (e) {
+      if (e && e.name === "AbortError") throw new Error("ffmpeg: yardımcı isteği zaman aşımı (iş idempotent olarak tekrar kontrol edilecek)");
+      throw new Error("oturum: ffmpeg yardımcısına bağlantı koptu — " + String((e && e.message) || e));
+    }
+    if (r.status === 401 && deneme === 0) { yetkiToken = null; continue; }
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error("ffmpeg: " + (j.hata || ("HTTP " + r.status)));
+    return j;
+  }
+  throw new Error("ffmpeg: yardımcı yetkilendirmesi yenilenemedi");
+}
+
+export async function saglik() {
+  const c = await cfg();
+  try {
+    const r = await zamanliFetch(taban(c) + "/health", { method: "GET", cache: "no-store" }, 5000);
+    if (!r.ok) return { ok: false, hata: "HTTP " + r.status };
+    return await r.json();
+  } catch (e) {
+    return { ok: false, hata: "yardımcı kapalı (server.js açık mı?)" };
+  }
+}
+
+async function blobYukle(c, isId, yol, blob) {
+  return api(c, "/montaj/" + isId + "/" + yol, {
+    method: "POST",
+    headers: { "Content-Type": blob.type || "application/octet-stream" },
+    body: blob
+  }, 120000);
+}
+
+// jobId'nin görsellerini + sesini + altyazısını yardımcıya aktar → doğrulanmış MP4 dosya yolu.
+export async function montajla(jobId, altyaziSrt, ekAyar) {
+  const c = await cfg();
+  const kayitlar = await gorseldb.jobGorselleri(jobId);
+  const gorseller = kayitlar.filter((x) => x.tur !== "ses");
+  const sesler = kayitlar.filter((x) => x.tur === "ses");
+  if (!gorseller.length) throw new Error("ffmpeg: dizecek görsel yok (IndexedDB boş)");
+  if (!sesler.length) throw new Error("ffmpeg: ses dosyası yok");
+
+  const s = await saglik();
+  if (!s || !s.ok) throw new Error("oturum: ffmpeg yardımcısı çalışmıyor — ffmpeg-helper/start.bat dosyasını çalıştır");
+  if (s.ffmpeg === false) throw new Error("ffmpeg yardımcıda ffmpeg bulunamadı — winget install Gyan.FFmpeg");
+
+  const ayar = Object.assign(
+    { genislik: 1280, yukseklik: 720, fps: 30, zoom: true, zoomHedef: 1.4 },
+    (c.ayar || {}), (ekAyar || {})
+  );
+  const hazirlik = await api(c, "/montaj/hazirla", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      jobId,
+      gorselSayisi: gorseller.length,
+      srt: altyaziSrt || "",
+      ayar
+    })
+  }, 30000);
+
+  // Önceki deneme MP4'ü üretmiş fakat worker cevabı alamamış olabilir.
+  if (hazirlik.tamam) {
+    if (!hazirlik.dosya || !/\.mp4$/i.test(hazirlik.dosya)) throw new Error("ffmpeg: hazır çıktı yolu geçersiz");
+    return { dosya: hazirlik.dosya, sure_ms: hazirlik.sure_ms || 0, yenidenKullanildi: true };
+  }
+  const isId = hazirlik.isId;
+  if (!/^[a-f0-9]{32}$/.test(String(isId || ""))) throw new Error("ffmpeg: geçersiz montaj iş kimliği");
+
+  // Yalnızca eksik parçaları yükle. Her fetch gövdesi tek Blob'dur; toplu base64/JSON kopyası oluşmaz.
+  const yuklu = Array.isArray(hazirlik.gorseller) ? hazirlik.gorseller : [];
+  for (let i = 0; i < gorseller.length; i++) {
+    if (!yuklu[i]) await blobYukle(c, isId, "gorsel/" + i, gorseller[i].blob);
+  }
+  if (!hazirlik.ses) await blobYukle(c, isId, "ses", sesler[0].blob);
+
+  // Render uzun sürebilir. Bağlantı/worker kopsa bile helper job kilidini ve atomik çıktıyı korur;
+  // sonraki tik /hazirla üzerinden tamamlanmış dosyayı bulur veya aynı render'a katılır.
+  const sonuc = await api(c, "/montaj/" + isId + "/tamamla", { method: "POST" }, 2 * 60 * 60 * 1000);
+  if (!sonuc.dosya || !/\.mp4$/i.test(sonuc.dosya)) throw new Error("ffmpeg: geçerli mp4 yolu dönmedi");
+  return {
+    dosya: sonuc.dosya,
+    sure_ms: sonuc.sure_ms || 0,
+    yenidenKullanildi: sonuc.yenidenKullanildi === true
+  };
+}
