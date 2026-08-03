@@ -92,12 +92,11 @@ function exportIndirmeIzle(jobId) {
   };
 }
 
-export async function montajla(jobId, altyaziSrt) {
+export async function montajla(jobId, altyaziSrt, beklenenGorselSayisi) {
   // TAZE boş draft iste (eski içerikli sekme yakalanıp çift-katman olmasın).
   const tabId = await capcutTabHazirla(true);
   const kayitlar = await gorseldb.jobGorselleri(jobId);
-  const gorseller = kayitlar.filter((x) => x.tur !== "ses");
-  const sesler = kayitlar.filter((x) => x.tur === "ses");
+  const { gorseller, sesler } = gorseldb.montajMedyaSeti(kayitlar, beklenenGorselSayisi, "capcut");
   if (!gorseller.length) throw new Error("capcut: dizecek görsel yok (IndexedDB boş)");
   if (!sesler.length) throw new Error("capcut: ses dosyası yok — sessiz montaj engellendi");
 

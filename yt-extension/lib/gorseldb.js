@@ -69,6 +69,33 @@ export async function jobGorselleri(jobId) {
   } finally { db.close(); }
 }
 
+// Montajdan once medya setini sikilastir: gorseller 0..N-1 araliginda, eksiksiz ve sirali olmali.
+// IndexedDB'de eski/bozuk kalinti varsa render yanlis siraya kaymasin; hata verip operatoru durdursun.
+export function montajMedyaSeti(kayitlar, beklenenAdet, kaynak = "montaj") {
+  const gorseller = (kayitlar || []).filter((x) => x && x.tur !== "ses").sort((a, b) => a.idx - b.idx);
+  const sesler = (kayitlar || []).filter((x) => x && x.tur === "ses");
+  const beklenen = Number.isInteger(beklenenAdet) && beklenenAdet > 0
+    ? beklenenAdet
+    : (gorseller.length ? Math.max(...gorseller.map((x) => Number(x.idx))) + 1 : 0);
+
+  if (!gorseller.length) throw new Error(kaynak + ": dizecek gorsel yok (IndexedDB bos)");
+  if (!Number.isInteger(beklenen) || beklenen < 1) throw new Error(kaynak + ": beklenen gorsel sayisi gecersiz");
+
+  const indeksler = new Set(gorseller.map((x) => Number(x.idx)));
+  const eksikler = [];
+  for (let i = 0; i < beklenen; i++) if (!indeksler.has(i)) eksikler.push(i + 1);
+  const fazlalar = gorseller.map((x) => Number(x.idx)).filter((i) => !Number.isInteger(i) || i < 0 || i >= beklenen);
+
+  if (gorseller.length !== beklenen || eksikler.length || fazlalar.length) {
+    const parcalar = ["beklenen " + beklenen, "bulunan " + gorseller.length];
+    if (eksikler.length) parcalar.push("eksik: " + eksikler.slice(0, 8).join(", ") + (eksikler.length > 8 ? " +" + (eksikler.length - 8) : ""));
+    if (fazlalar.length) parcalar.push("fazla/bozuk idx: " + fazlalar.slice(0, 8).join(", ") + (fazlalar.length > 8 ? " +" + (fazlalar.length - 8) : ""));
+    throw new Error(kaynak + ": gorsel sirasi gecersiz (" + parcalar.join("; ") + ")");
+  }
+
+  return { gorseller, sesler };
+}
+
 // Bir job'ın görsellerini sil (montaj bitince temizlik → şişmeyi önler).
 export async function jobSil(jobId) {
   const db = await ac();

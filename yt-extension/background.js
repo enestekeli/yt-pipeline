@@ -509,7 +509,7 @@ async function adimIlerlet(job) {
     case "FFMPEG_MONTAJ": {
       // Yerel ffmpeg yardımcısı: görseller + zoom + altyazı + ses → MP4 (tek adım, arka planda, sağlam).
       await log.bilgi("FFMPEG_MONTAJ", "yerel ffmpeg ile montaj başladı (görseller yardımcıya gönderiliyor)", { jobId: job.id });
-      const r = await ffmpeg.montajla(job.id, job.altyazi_srt);
+      const r = await ffmpeg.montajla(job.id, job.altyazi_srt, undefined, (job.gorsel_promptlar || []).length);
       if (!r || typeof r.dosya !== "string" || !/\.mp4$/i.test(r.dosya)) throw new Error("ffmpeg: geçerli MP4 dönmedi");
       job.final_video = "ffmpeg. Çıktı: " + r.dosya;
       job.montaj_ozet = "ffmpeg montaj";
@@ -526,7 +526,7 @@ async function adimIlerlet(job) {
     case "CAPCUT_MONTAJ":
       // Dizme: görseller + zoom + ses + altyazı. Export AYRI adım — render/indirme dakikalarca sürüyor
       // ve o sırada service worker ölürse durum kaydedilmemiş olur; ayırınca dizme baştan tekrarlanmaz.
-      job.montaj_ozet = await capcut.montajla(job.id, job.altyazi_srt);
+      job.montaj_ozet = await capcut.montajla(job.id, job.altyazi_srt, (job.gorsel_promptlar || []).length);
       await log.basari("CAPCUT_MONTAJ", job.montaj_ozet, { jobId: job.id });
       job.durum = "CAPCUT_EXPORT";
       break;
