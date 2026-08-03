@@ -278,6 +278,11 @@ function sayfadaGorselUret(promptlar, projectId, siteKey, referanslar, timeoutMs
         .map((m) => m && m.image && m.image.generatedImage && m.image.generatedImage.fifeUrl)
         .filter(Boolean);
       if (!urller.length) return { ok: false, hata: "cevapta fifeUrl yok" };
+      // Orkestratör üretimi tek prompt/tek istek yapar. Böylece bu URL'nin hangi prompt sırasına
+      // ait olduğu Flow'un batch cevap sırasına güvenmeden kesinleşir.
+      if (urller.length !== liste.length) {
+        return { ok: false, hata: `Flow yanıt sayısı uyuşmuyor (istenen ${liste.length}, dönen ${urller.length})` };
+      }
       return { ok: true, urller };
     } catch (e) {
       return { ok: false, hata: String((e && e.message) || e) };

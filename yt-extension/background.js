@@ -15,10 +15,12 @@ import * as gorseldb from "./lib/gorseldb.js";
 
 const MAX_DENEME = 3;   // aynı adımda hızlı deneme sayısı
 const MAX_BUYUK = 6;    // soğuma süreli tur sayısı (her tur MAX_DENEME hızlı deneme + ~1 dk bekleme)
-const FLOW_GRUP = 6; // tek Flow isteğinde üretilecek görsel sayısı (45 görsel → ~8 istek)
+// Tek prompt/tek istek: Flow batch yanıtında istek kimliği bulunmadığından çoklu üretimde semantik
+// sıra doğrulanamıyordu. Birer üretim, prompt → görsel eşleşmesini ve render sırasını kesinleştirir.
+const FLOW_GRUP = 1;
 
 // Sürüm izi: SW konsolunda hangi kodun çalıştığını görmek için (bayat-kod şüphesinde ilk bakılacak yer).
-console.log("[YT Pipeline] sürüm:", chrome.runtime.getManifest().version, "- YENİ MONTAJ YOLU: yerel FFmpeg yardımcısı (CapCut opsiyon kaldı)");
+console.log("[YT Pipeline] sürüm:", chrome.runtime.getManifest().version, "- TAMAM işe ↺ (re-montaj) + otomatik medya silme kapalı (görseller korunur)");
 
 function alarmKur() {
   chrome.alarms.create("tik", { periodInMinutes: 1 });
@@ -172,7 +174,8 @@ async function tik() {
   let zincirle = false;
   try {
     await telegram.guncellemeleriIsle().catch((e) => log.yaz("telegram", null, String(e)));
-    await tamamlananMedyayiTemizle().catch((e) => log.yaz("temizlik", null, String(e)));
+    // NOT: tamamlanan işlerin medyası artık OTOMATİK silinmiyor — re-montaj (↺) mümkün olsun diye
+    // görseller/ses korunuyor. Temizlik yalnızca "Biteni temizle" ile (elle) yapılır.
 
     const job = await state.aktifJob();
     if (!job) return;
@@ -407,8 +410,7 @@ async function adimIlerlet(job) {
       break;
 
     case "FLOW_URETIM": {
-      // Her tik'te BİR GRUP görsel üret (Flow'un batch endpoint'i tek çağrıda birden fazla üretiyor).
-      // Üretilen imzalı URL grubu indirmeden ÖNCE kaydedilir. İndirme yarıda kalırsa aynı URL'ler
+      // Her tik'te BİR görsel üret. Üretilen imzalı URL indirmeden ÖNCE kaydedilir. İndirme yarıda kalırsa aynı URL
       // yeniden denenir; yeni Flow isteği/kredi harcaması yapılmaz ve flow_index ilerlemez.
       job.video_urller = job.video_urller || [];
       const idx = job.flow_index || 0;
@@ -429,7 +431,7 @@ async function adimIlerlet(job) {
 
       const urller = bekleyen.urller;
       await log.bilgi("FLOW_URETIM", `${urller.length} görsel indiriliyor`, { jobId: job.id });
-      // Önce grubun tamamını indir. Tek dosya bile eksikse hiçbir ilerleme kaydetme.
+      // Görseli indir; eksikse hiçbir ilerleme kaydetme.
       const bloblar = [];
       for (let i = 0; i < urller.length; i++) {
         bloblar.push(await blobIndir(urller[i], `görsel ${idx + i + 1}`));
@@ -438,7 +440,7 @@ async function adimIlerlet(job) {
       // IndexedDB yazımları mantıksal anahtarla idempotenttir; worker ölürse aynı kayıtlar güncellenir.
       for (let i = 0; i < bloblar.length; i++) await gorseldb.ekle(job.id, idx + i, bloblar[i]);
       for (const url of urller) if (!job.video_urller.includes(url)) job.video_urller.push(url);
-      // Dönen görsel sayısı istenenden az olabilir; sadece üretilenler kadar ilerle (kalanı tekrar denenir).
+      // Tek URL başarıyla saklandıktan sonra sıradaki prompta ilerle.
       job.flow_index = idx + urller.length;
       delete job.flow_bekleyen;
       await log.basari("FLOW_URETIM", `${urller.length} görsel indirildi (toplam ${job.flow_index}/${job.gorsel_promptlar.length})`, { jobId: job.id });
@@ -514,9 +516,9 @@ async function adimIlerlet(job) {
       const toplamSureF = job.olusturuldu ? Date.now() - new Date(job.olusturuldu).getTime() : 0;
       await log.basari("FFMPEG_MONTAJ", "video hazır: " + r.dosya + " (" + Math.round((r.sure_ms || 0) / 1000) + " sn render)", { jobId: job.id, sure: toplamSureF });
       job.durum = "TAMAM";
-      job.medya_temizlenecek = true;
       await state.kaydet(job);
-      await tamamlananMedyayiTemizle(job.id);
+      await ffmpeg.ilerlemeTemizle();
+      // Medya SİLİNMİYOR (re-montaj/↺ için korunuyor; elle "Biteni temizle" ile silinir).
       await telegram.tamamBildir(job).catch(() => {});
       break;
     }
@@ -547,11 +549,8 @@ async function adimIlerlet(job) {
       const toplamSure = job.olusturuldu ? Date.now() - new Date(job.olusturuldu).getTime() : 0;
       await log.basari("CAPCUT_EXPORT", "video hazır: " + dosya, { jobId: job.id, sure: toplamSure });
       job.durum = "TAMAM";
-      job.medya_temizlenecek = true;
-      // Bitiş ve temizlik niyeti atomik job güncellemesiyle önce kalıcılaşır. Temizlik başarısız olursa
-      // sonraki alarm bayrağı görür; buna rağmen doğrulanmış MP4 işi başarıyla tamamlamıştır.
       await state.kaydet(job);
-      await tamamlananMedyayiTemizle(job.id);
+      // Medya SİLİNMİYOR (re-montaj için korunuyor; elle "Biteni temizle" ile silinir).
       await telegram.tamamBildir(job).catch(() => {});
       break;
     }

@@ -4,8 +4,17 @@
 
 import * as gorseldb from "../lib/gorseldb.js";
 import * as state from "../lib/state.js";
+import * as log from "../lib/log.js";
 
 let yetkiToken = null;
+
+// Canlı montaj ilerlemesi — popup bunu okuyup iş kartında gösterir (montaj yapılıyor mu belli olsun).
+async function ilerleme(jobId, obj) {
+  try { await chrome.storage.local.set({ montajDurum: Object.assign({ jobId, ts: Date.now() }, obj) }); } catch (e) {}
+}
+export async function ilerlemeTemizle() {
+  try { await chrome.storage.local.remove("montajDurum"); } catch (e) {}
+}
 
 async function cfg() {
   const a = await state.ayarlar();
@@ -80,12 +89,13 @@ export async function montajla(jobId, altyaziSrt, ekAyar) {
   if (!gorseller.length) throw new Error("ffmpeg: dizecek görsel yok (IndexedDB boş)");
   if (!sesler.length) throw new Error("ffmpeg: ses dosyası yok");
 
+  await ilerleme(jobId, { asama: "hazirlaniyor", toplam: gorseller.length, gonderilen: 0 });
   const s = await saglik();
   if (!s || !s.ok) throw new Error("oturum: ffmpeg yardımcısı çalışmıyor — ffmpeg-helper/start.bat dosyasını çalıştır");
   if (s.ffmpeg === false) throw new Error("ffmpeg yardımcıda ffmpeg bulunamadı — winget install Gyan.FFmpeg");
 
   const ayar = Object.assign(
-    { genislik: 1280, yukseklik: 720, fps: 30, zoom: true, zoomHedef: 1.4 },
+    { genislik: 1280, yukseklik: 720, fps: 30, zoom: true, zoomHedef: 1.4, gecis: true, gecisSuresi: 0.7 },
     (c.ayar || {}), (ekAyar || {})
   );
   const hazirlik = await api(c, "/montaj/hazirla", {
@@ -109,13 +119,22 @@ export async function montajla(jobId, altyaziSrt, ekAyar) {
 
   // Yalnızca eksik parçaları yükle. Her fetch gövdesi tek Blob'dur; toplu base64/JSON kopyası oluşmaz.
   const yuklu = Array.isArray(hazirlik.gorseller) ? hazirlik.gorseller : [];
+  let gonderilen = yuklu.filter(Boolean).length;
+  await ilerleme(jobId, { asama: "yukleniyor", toplam: gorseller.length, gonderilen });
+  await log.bilgi("FFMPEG_MONTAJ", `${gorseller.length} görsel + ses yardımcıya gönderiliyor`, { jobId });
   for (let i = 0; i < gorseller.length; i++) {
-    if (!yuklu[i]) await blobYukle(c, isId, "gorsel/" + i, gorseller[i].blob);
+    if (!yuklu[i]) {
+      await blobYukle(c, isId, "gorsel/" + i, gorseller[i].blob);
+      gonderilen++;
+      if (gonderilen % 5 === 0 || gonderilen === gorseller.length) await ilerleme(jobId, { asama: "yukleniyor", toplam: gorseller.length, gonderilen });
+    }
   }
   if (!hazirlik.ses) await blobYukle(c, isId, "ses", sesler[0].blob);
 
   // Render uzun sürebilir. Bağlantı/worker kopsa bile helper job kilidini ve atomik çıktıyı korur;
   // sonraki tik /hazirla üzerinden tamamlanmış dosyayı bulur veya aynı render'a katılır.
+  await ilerleme(jobId, { asama: "render", toplam: gorseller.length, gonderilen: gorseller.length });
+  await log.bilgi("FFMPEG_MONTAJ", "tüm parçalar gönderildi → ffmpeg render başladı (zoom + 0,7 sn Karıştır geçişi + altyazı + ses, ~1-3 dk)", { jobId });
   const sonuc = await api(c, "/montaj/" + isId + "/tamamla", { method: "POST" }, 2 * 60 * 60 * 1000);
   if (!sonuc.dosya || !/\.mp4$/i.test(sonuc.dosya)) throw new Error("ffmpeg: geçerli mp4 yolu dönmedi");
   return {

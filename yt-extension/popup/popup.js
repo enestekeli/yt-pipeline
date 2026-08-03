@@ -61,7 +61,7 @@ async function akisYenile() {
 }
 
 async function yenile() {
-  const { jobs = [] } = await chrome.storage.local.get("jobs");
+  const { jobs = [], montajDurum } = await chrome.storage.local.get(["jobs", "montajDurum"]);
   const ul = document.getElementById("jobListesi");
   ul.innerHTML = "";
 
@@ -111,7 +111,7 @@ async function yenile() {
 
     // Montaj/export aşamasındaki (ya da hataya düşen) işte: montajı sıfırdan kur (↺). Draft kaybolduysa
     // (CapCut'ta proje yoksa) export boşlukta takılır; bu buton görsel/ses'ten montajı KREDİSİZ yeniden kurar.
-    if (["FFMPEG_MONTAJ", "CAPCUT_MONTAJ", "CAPCUT_EXPORT", "ONAY_BEKLIYOR_VIDEO", "HATA"].includes(j.durum)) {
+    if (["FFMPEG_MONTAJ", "CAPCUT_MONTAJ", "CAPCUT_EXPORT", "ONAY_BEKLIYOR_VIDEO", "HATA", "TAMAM"].includes(j.durum)) {
       const montaj = document.createElement("button");
       montaj.className = "job-x";
       montaj.textContent = "↺";
@@ -236,6 +236,27 @@ async function yenile() {
       num.textContent = `${iki(yapilan)} / ${iki(toplam)}`;
       alt.append(bar, num);
       li.appendChild(alt);
+    }
+
+    // FFmpeg montaj canlı ilerleme (montaj yapılıyor mu net görünsün)
+    if (j.durum === "FFMPEG_MONTAJ") {
+      const d = (montajDurum && montajDurum.jobId === j.id) ? montajDurum : null;
+      const kutu = document.createElement("div");
+      kutu.className = "montaj-ilerleme";
+      if (!d || d.asama === "hazirlaniyor") {
+        kutu.innerHTML = '<span class="spin">◐</span> hazırlanıyor…';
+      } else if (d.asama === "yukleniyor") {
+        const alt = document.createElement("div");
+        alt.className = "job-alt";
+        const bar = document.createElement("div"); bar.className = "bar";
+        const fill = document.createElement("i"); fill.style.width = Math.round((d.gonderilen / (d.toplam || 1)) * 100) + "%"; bar.appendChild(fill);
+        const num = document.createElement("span"); num.className = "num"; num.textContent = `${iki(d.gonderilen)} / ${iki(d.toplam)} görsel`;
+        alt.append(bar, num);
+        kutu.appendChild(alt);
+      } else if (d.asama === "render") {
+        kutu.innerHTML = '<span class="spin">◐</span> ffmpeg render ediliyor… (zoom + altyazı + ses, ~1-3 dk)';
+      }
+      li.appendChild(kutu);
     }
 
     if (j.hata && j.durum === "HATA") {

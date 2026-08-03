@@ -206,28 +206,62 @@ async function montajYap(isId, meta, geciciCikti) {
 
   const inputArgs = [];
   const filtreler = [];
-  const perSn = sesSn / meta.gorselSayisi;
-  let toplam = 0;
+  const gorselSayisi = meta.gorselSayisi;
+  const gecisAcik = ayar.gecis !== false && gorselSayisi > 1;
+  const istenenGecisSn = Math.min(2, Math.max(0.1, Number(ayar.gecisSuresi) || 0.7));
+  const sesKare = Math.max(gorselSayisi * 2, Math.ceil(sesSn * F));
+  // Geçiş, komşu kliplerin üst üste binen bölümüdür. Kare bazında hesaplamak hem xfade
+  // offset'lerini kararlı tutar hem de toplam görüntü süresinin ses süresini aşmamasını sağlar.
+  const azamiGecisKare = Math.max(1, Math.floor((sesKare / gorselSayisi) * 0.4));
+  const gecisKare = gecisAcik ? Math.min(Math.max(1, Math.round(istenenGecisSn * F)), azamiGecisKare) : 0;
+  const gecisSn = gecisKare / F;
+  const toplamKlipKare = sesKare + gecisKare * (gorselSayisi - 1);
+  const tabanKare = Math.floor(toplamKlipKare / gorselSayisi);
+  const fazlaKare = toplamKlipKare % gorselSayisi;
+  const sureler = [];
   for (let i = 0; i < meta.gorselSayisi; i++) {
-    const sn = i === meta.gorselSayisi - 1 ? Math.max(0.5, sesSn - toplam) : Math.max(0.3, perSn);
-    toplam += sn;
-    const D = Math.max(2, Math.round(sn * F));
-    inputArgs.push("-loop", "1", "-t", sn.toFixed(3), "-i", gorselYolu(isId, i));
+    const D = tabanKare + (i < fazlaKare ? 1 : 0);
+    sureler.push(D / F);
+    // KRİTİK: -loop 1 -t KULLANMA. zoompan input'un HER karesi için d kare üretir → -loop 1 -t sn
+    // (25fps × sn kare) × d = yüzlerce saniye → ilk görsel tüm videoyu doldurur ("tek fotoğraf").
+    // Doğru: `-i img` = TEK kare → zoompan d=D → tam D kare = sn saniye (deneysel doğrulandı).
+    inputArgs.push("-i", gorselYolu(isId, i));
+    // Ön-ölçek 4x: zoompan x/y integer piksel yuvarlaması titremeye yol açar; büyük kaynakta adımlar
+    // küçülür. Merkez koordinatlarını çift piksele sabitlemek YUV renk düzlemlerindeki sağ-sol/üst-alt
+    // mikro oynamayı engeller. Doğrusal 1.0→hedef zoom.
     filtreler.push(
-      "[" + i + ":v]scale=" + (W * 2) + ":" + (H * 2) + ":force_original_aspect_ratio=increase," +
-      "crop=" + (W * 2) + ":" + (H * 2) + "," +
-      "zoompan=z='min(1.0+(" + artis + "*on/" + D + ")," + zoomHedef.toFixed(4) + ")':d=" + D +
-      ":x='iw/2-(iw/zoom/2)':y='ih/2-(ih/zoom/2)':s=" + W + "x" + H + ":fps=" + F + ",setsar=1[v" + i + "]"
+      "[" + i + ":v]scale=" + (W * 4) + ":" + (H * 4) + ":force_original_aspect_ratio=increase:flags=lanczos," +
+      "crop=" + (W * 4) + ":" + (H * 4) + ":x='(iw-ow)/2':y='(ih-oh)/2'," +
+      "zoompan=z='min(1.0+(" + artis + "*on/" + Math.max(1, D - 1) + ")," + zoomHedef.toFixed(4) + ")':d=" + D +
+      ":x='2*floor((iw-iw/zoom)/4)':y='2*floor((ih-ih/zoom)/4)':s=" + W + "x" + H + ":fps=" + F +
+      ",setsar=1,format=yuv444p,settb=AVTB,setpts=PTS-STARTPTS[v" + i + "]"
     );
   }
   const sesIdx = meta.gorselSayisi;
   inputArgs.push("-i", sesP);
-  const concatGiris = Array.from({ length: meta.gorselSayisi }, (_, i) => "[v" + i + "]").join("");
-  filtreler.push(concatGiris + "concat=n=" + meta.gorselSayisi + ":v=1:a=0[vcat]");
+  if (gecisKare > 0) {
+    let onceki = "v0";
+    let birikenSn = sureler[0];
+    for (let i = 1; i < gorselSayisi; i++) {
+      const etiket = i === gorselSayisi - 1 ? "vcat" : "xf" + i;
+      const offset = Math.max(0, birikenSn - gecisSn * i);
+      filtreler.push(
+        "[" + onceki + "][v" + i + "]xfade=transition=fade:duration=" + gecisSn.toFixed(6) +
+        ":offset=" + offset.toFixed(6) + "[" + etiket + "]"
+      );
+      onceki = etiket;
+      birikenSn += sureler[i];
+    }
+  } else if (gorselSayisi === 1) {
+    filtreler.push("[v0]null[vcat]");
+  } else {
+    const concatGiris = Array.from({ length: gorselSayisi }, (_, i) => "[v" + i + "]").join("");
+    filtreler.push(concatGiris + "concat=n=" + gorselSayisi + ":v=1:a=0[vcat]");
+  }
   if (meta.srt && meta.srt.trim()) {
     const srtP = path.join(workdir, "altyazi.srt");
     fs.writeFileSync(srtP, meta.srt, "utf8");
-    const stil = ayar.altyaziStil || "FontName=Arial,FontSize=24,Bold=1,PrimaryColour=&H00FFFFFF&,OutlineColour=&H00000000&,BackColour=&H80000000&,BorderStyle=1,Outline=2,Shadow=1,Alignment=2,MarginV=60";
+    const stil = ayar.altyaziStil || "FontName=Arial,FontSize=16,Bold=1,PrimaryColour=&H00FFFFFF&,OutlineColour=&H00000000&,BorderStyle=1,Outline=2,Shadow=0,Alignment=2,MarginV=28";
     filtreler.push("[vcat]subtitles='" + altyaziYolKacis(srtP) + "':force_style='" + stil + "'[vout]");
   } else filtreler.push("[vcat]null[vout]");
 
@@ -272,8 +306,14 @@ async function renderla(isId) {
 
 function izinliOrigin(req) {
   const origin = String(req.headers.origin || "");
+  // Origin YOK: web sayfası DEĞİL (tarayıcı, web fetch'ine cross-origin Origin'i HER ZAMAN ekler).
+  // Extension service worker'ın localhost fetch'i Origin göndermeyebilir → yerel/SW kabul et.
+  if (!origin) return "*";
+  // Origin VAR ama chrome-extension değil → web sayfası → reddet.
   if (!EXTENSION_ORIGIN.test(origin)) return null;
-  return !bagliOrigin || origin === bagliOrigin ? origin : null;
+  // Başka bir extension'a kilitliyse reddet.
+  if (bagliOrigin && origin !== bagliOrigin) return null;
+  return origin;
 }
 
 function corsAyarla(req, res) {
@@ -327,7 +367,8 @@ const sunucu = http.createServer(async (req, res) => {
       if (!origin) { cevap(res, 403, { ok: false, hata: "yalnızca Chrome extension erişebilir" }); return; }
       // İlk yetkili extension origin'ine süreç boyunca kilitlen. İstenirse EXTENSION_ID ortam
       // değişkeniyle daha sunucu başlamadan kesin ID'ye sabitlenebilir.
-      if (!bagliOrigin) { bagliOrigin = origin; console.log("Extension origin kilitlendi: " + bagliOrigin); }
+      // Yalnızca gerçek chrome-extension origin'ine kilitle ("*" = Origin'siz SW isteği, kilitleme).
+      if (!bagliOrigin && origin !== "*") { bagliOrigin = origin; console.log("Extension origin kilitlendi: " + bagliOrigin); }
       cevap(res, 200, { ok: true, token: TOKEN });
       return;
     }
