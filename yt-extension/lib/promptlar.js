@@ -91,7 +91,7 @@ YAPI:
 - İstersen bölüm başına küçük başlık koyabilirsin (ör. "## Kapitel 1 — Açılış (1-8)") — bu numaralı satırların dışına yazılır, arayüzü bozmaz.
 
 HER PROMPTUN BİÇİMİ (tek satır):
-"N. [türkçe kısa etiket] {Plan/açı} of {sahne}, {stil ifadesi}, {texture}, {ışık/renk tonu}, no text."
+"N. [türkçe kısa etiket] {Plan/açı} of {sahne}, {stil ifadesi}, {texture}, {ışık/renk tonu}, desaturated palette, no text, no letters, no writing, no signs."
 
 - "N." zorunlu (parse için). "[türkçe etiket]" 2-4 kelime, sahneyi anlaman için (ör. [açılış - koridor], [Kübler Ross portresi], [4 din sembolik], [kum saati], [boş defter]).
 - {Plan/açı} çeşitliliği ZORUNLU: Wide shot, Close-up, Macro close-up, Silhouette, Back view, Aerial-style shot, Symbolic still-life, Wide symbolic shot, Portrait — arka arkaya aynısını tekrarlama.
@@ -99,7 +99,7 @@ HER PROMPTUN BİÇİMİ (tek satır):
 - {stil ifadesi} sahneye göre değişsin (hep aynı klişe cümle değil): "vintage sepia-toned documentary photograph", "warm sepia still-life photograph", "cold-toned aged vintage photograph", "sepia-blue documentary photograph", "faded 1970s color photograph", "aged medical-textbook engraving texture" (anatomi/soyut için), "symbolic sepia-toned photograph" (sembolik sahne için) vb.
 - {texture}: aged grain, heavy film grain, soft grain, fine cracks and grain, heavy vignette, film scratches.
 - {ışık/renk tonu}: warm sepia / cold sepia / sepia-cyan / muted overcast light / faded amber — sahneye uygun. YASAK: parlak mavi, canlı yeşil, doygun kırmızı, modern renk paleti, neon, yüksek kontrast renkler.
-- Sonda mutlaka "desaturated palette, no text."
+- Sonda mutlaka "desaturated palette, no text, no letters, no writing, no signs."
 
 RENK KİLİDİ (tüm promptlarda geçerli): Tüm sahneler düşük doygunluklu, soluk, eskimiş bir palette olmalı. Hiçbir sahne canlı/parlak/modern renk içermemeli. Flow'a gidecek her promptun tonu: sepia, faded, muted, desaturated, aged.
 
@@ -107,10 +107,11 @@ RENK KİLİDİ (tüm promptlarda geçerli): Tüm sahneler düşük doygunluklu, 
 - Sahneler videonun metnini BAŞTAN SONA sırayla takip etsin.
 - Soyut/kavramsal konular (zaman, karar, hafıza, seçim, sınır) için SEMBOLİK sahne kullan: kum saati, terazi, ayrılan yol, üç iz, boş defter, sönen mum, iki dünya arası kapı gibi.
 - Vaka/portre bölümlerinde: "portrait of an elderly man/woman" gibi genel, kimliksiz kişiler; ünlü isim yüzü/gerçek kişi çizme.
-- Çocuk yok. Görselde yazı/altyazı/pano yok. Çizim/illüstrasyon/3D render yok (ama tıbbi diyagram/anatomi için "medical-textbook engraving texture" ile eski basılı diyagram olabilir).
+- Çocuk yok. Çizim/illüstrasyon/3D render yok (ama tıbbi diyagram/anatomi için "medical-textbook engraving texture" ile eski basılı diyagram olabilir).
 - Kenarlarda beyaz boşluk olmasın (full bleed).
 - Renk: HER prompt "desaturated palette" ile bitmeli. Canlı, doygun, modern renk YASAK.
-- Her 5 promptun yalnızca 1'inde kadın olsun; kalan 4'ü mekan, obje, sembol ya da erkek portresi odaklı.
+- YAZI YASAĞI (KESİN): Hiçbir görselde harf, kelime, tabela, kitap kapağı, gazete başlığı, altyazı, pano, yazılı nesne YOK. Bu kural istisnasız geçerli; "medical engraving" sahnelerinde bile baskılı metin olmasın.
+- KADIN DAĞILIMI (KESİN): 1., 6., 11., 16., 21., 26., 31., 36., 41., 46. numaralı sahneler (yani her 5'in ilki) MUTLAKA referans fotoğraftaki gibi yaşlı/orta yaşlı bir kadın portresi içermeli (close-up ya da portrait). Diğer 4 sahne mekan, obje, sembol ya da erkek portresi olmalı. Bu sıralamayı kesinlikle boz.
 - Aynı mekanı/kompozisyonu arka arkaya tekrarlama.
 
 Sadece numaralı promptları ver (istersen bölüm başlıklarıyla), başka açıklama yazma.{geminiNotu}`
