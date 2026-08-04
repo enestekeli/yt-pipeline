@@ -329,6 +329,20 @@ async function tik() {
           job.oturumBildirildi = true;
         }
         await log.uyari(oncekiDurum, "oturum bekliyor: " + mesaj, { jobId: job.id, sure: Date.now() - t0 });
+      } else if (/quota|exhausted|resource has been exhausted|rate.?limit/i.test(mesaj)) {
+        // API kotası doldu (Flow "Resource has been exhausted"): hızlı retry faydasız, kota
+        // zaten kısa sürede dolmaz. Soğuma turunu say, alarm bekle (~1 dk); MAX_BUYUK dolunca durdur.
+        job.deneme = 0;
+        job.buyukDeneme = (job.buyukDeneme || 0) + 1;
+        job.hata = mesaj;
+        job.hata_durum = oncekiDurum;
+        bekleCooldown = true;
+        await log.uyari(oncekiDurum, `kota doldu → ~1 dk sonra tekrar (tur ${job.buyukDeneme}/${MAX_BUYUK}): ${mesaj}`, { jobId: job.id, sure: Date.now() - t0 });
+        if (job.buyukDeneme >= MAX_BUYUK) {
+          job.durum = "HATA";
+          await log.hata(oncekiDurum, `kota aşımı: ${MAX_BUYUK} tur beklendi, iş durduruldu — ↻ ile elle denenebilir`, { jobId: job.id });
+          await telegram.hataBildir(job).catch(() => {});
+        }
       } else {
         // İki kademeli otomatik tekrar: önce hızlı (aynı adımda MAX_DENEME kez), sonra
         // soğuma süreli tur (MAX_BUYUK kez, her tur alarm bekler). Adım hata verince durum

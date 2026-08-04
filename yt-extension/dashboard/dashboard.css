@@ -68,12 +68,12 @@ button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .pipe-step { position: relative; padding: 15px 8px 0 0; color: #66718a; }.pipe-step::before { content: ""; position: absolute; width: 8px; height: 8px; top: -5px; left: 0; background: var(--night); border: 1px solid #4d5870; border-radius: 50%; }.pipe-step.done { color: #9ba5ba; }.pipe-step.done::before { background: var(--mint); border-color: var(--mint); }.pipe-step.active { color: var(--paper); }.pipe-step.active::before { width: 11px; height: 11px; top: -7px; background: var(--blue); border-color: var(--blue); box-shadow: 0 0 0 6px rgba(133,167,255,.1); }
 .pipe-step span { display: block; font: 9px var(--mono); }.pipe-step b { display: block; margin-top: 5px; font-size: 11px; font-weight: 600; }
 
-.ops-strip { margin: -32px 0 44px; display: flex; flex-wrap: wrap; gap: 8px; }
+.ops-strip { margin: 28px 0 44px; display: flex; flex-wrap: wrap; gap: 8px; }
 .ops-strip button { padding: 9px 11px; color: #aeb7ca; background: rgba(255,255,255,.025); border: 1px solid var(--line); border-radius: 8px; font-size: 10px; cursor: pointer; }
 .ops-strip button:hover:not(:disabled) { color: var(--paper); border-color: rgba(133,167,255,.45); background: rgba(133,167,255,.06); }
 .ops-strip button:disabled { opacity: .35; cursor: default; }
 
-.approval-gate { margin: -24px 0 54px; padding: 20px 22px; display: flex; align-items: center; justify-content: space-between; gap: 28px; background: linear-gradient(100deg, rgba(133,167,255,.14), rgba(133,167,255,.035)); border: 1px solid rgba(133,167,255,.42); border-radius: 14px; box-shadow: 0 16px 45px rgba(4,8,18,.18); }
+.approval-gate { margin: 0 0 54px; padding: 20px 22px; display: flex; align-items: center; justify-content: space-between; gap: 28px; background: linear-gradient(100deg, rgba(133,167,255,.14), rgba(133,167,255,.035)); border: 1px solid rgba(133,167,255,.42); border-radius: 14px; box-shadow: 0 16px 45px rgba(4,8,18,.18); }
 .approval-gate[hidden] { display: none; }
 .approval-copy { display: flex; align-items: center; gap: 15px; }.approval-mark { width: 42px; height: 42px; flex: 0 0 auto; display: grid; place-items: center; color: var(--night); background: var(--blue); border-radius: 50%; font-size: 19px; font-weight: 800; }.approval-copy h2 { margin: 4px 0 3px; font: 21px var(--display); }.approval-copy p { margin: 0; color: var(--muted); font-size: 10.5px; }
 .approval-gate > button { min-width: 230px; padding: 12px 17px; color: var(--ink); background: var(--paper); border: 0; border-radius: 9px; font-size: 11px; font-weight: 750; cursor: pointer; box-shadow: 0 8px 24px rgba(0,0,0,.2); }.approval-gate > button:hover { background: #fff; transform: translateY(-1px); }
