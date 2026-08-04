@@ -200,6 +200,9 @@ async function montajYap(isId, meta, geciciCikti) {
   const F = Number(ayar.fps) || 30;
   const zoomHedef = ayar.zoom === false ? 1.0 : (Number(ayar.zoomHedef) || 1.4);
   const artis = (zoomHedef - 1).toFixed(4);
+  const araCarpan = Math.max(1, Math.min(3, Number(ayar.araCarpan) || 2));
+  const ZW = W * araCarpan;
+  const ZH = H * araCarpan;
   const sesP = sesYolu(isId);
   const sesSn = await sesSuresiOlc(sesP);
   if (!sesSn) throw new Error("ses süresi ölçülemedi");
@@ -226,15 +229,15 @@ async function montajYap(isId, meta, geciciCikti) {
     // (25fps × sn kare) × d = yüzlerce saniye → ilk görsel tüm videoyu doldurur ("tek fotoğraf").
     // Doğru: `-i img` = TEK kare → zoompan d=D → tam D kare = sn saniye (deneysel doğrulandı).
     inputArgs.push("-i", gorselYolu(isId, i));
-    // Ön-ölçek 4x: zoompan x/y integer piksel yuvarlaması titremeye yol açar; büyük kaynakta adımlar
-    // küçülür. Merkez koordinatlarını çift piksele sabitlemek YUV renk düzlemlerindeki sağ-sol/üst-alt
-    // mikro oynamayı engeller. Doğrusal 1.0→hedef zoom.
+    // Titreme önleme: zoompan x/y değerlerini integer piksele yuvarlar. Doğrudan 1280x720 üretmek
+    // merkezde mikro zıplama yapabilir. Önce 2x ara çözünürlükte zoom üretip sonra nihai boyuta
+    // küçültmek bu adımları görünmez hale getirir. x/y çift piksele sabitlenir.
     filtreler.push(
       "[" + i + ":v]scale=" + (W * 4) + ":" + (H * 4) + ":force_original_aspect_ratio=increase:flags=lanczos," +
       "crop=" + (W * 4) + ":" + (H * 4) + ":x='(iw-ow)/2':y='(ih-oh)/2'," +
       "zoompan=z='min(1.0+(" + artis + "*on/" + Math.max(1, D - 1) + ")," + zoomHedef.toFixed(4) + ")':d=" + D +
-      ":x='2*floor((iw-iw/zoom)/4)':y='2*floor((ih-ih/zoom)/4)':s=" + W + "x" + H + ":fps=" + F +
-      ",setsar=1,format=yuv444p,settb=AVTB,setpts=PTS-STARTPTS[v" + i + "]"
+      ":x='2*floor((iw-iw/zoom)/4)':y='2*floor((ih-ih/zoom)/4)':s=" + ZW + "x" + ZH + ":fps=" + F +
+      ",scale=" + W + ":" + H + ":flags=lanczos,setsar=1,format=yuv444p,settb=AVTB,setpts=PTS-STARTPTS[v" + i + "]"
     );
   }
   const sesIdx = meta.gorselSayisi;
@@ -381,7 +384,7 @@ const sunucu = http.createServer(async (req, res) => {
       const veri = await jsonOku(req);
       const jobId = String(veri.jobId || "").trim();
       const gorselSayisi = Number(veri.gorselSayisi);
-      if (!jobId || !Number.isInteger(gorselSayisi) || gorselSayisi < 1 || gorselSayisi > 120) throw new Error("jobId/görsel sayısı geçersiz");
+      if (!jobId || !Number.isInteger(gorselSayisi) || gorselSayisi < 1 || gorselSayisi > 250) throw new Error("jobId/görsel sayısı geçersiz");
       const isId = isIdUret(jobId);
       // Çıktı adı job'un SHA-256 kimliğinden gelir; iki farklı job aynı kullanıcı dosya adını verse bile
       // birbirinin geçerli çıktısını yeniden kullanamaz veya üzerine yazamaz.

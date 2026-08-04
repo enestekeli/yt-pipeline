@@ -47,6 +47,19 @@ export async function videoOnayIste(job) {
   await mesaj(metin, ONAY_BUTONLARI(job.id));
 }
 
+export async function gorselOnayIste(job) {
+  const toplam = (job.gorsel_promptlar || []).length;
+  const haric = (job.gorsel_haric || []).length;
+  const metin = [
+    `\u{1F5BC} ${job.id} — Flow görselleri hazır`,
+    `Toplam: ${toplam} kare`,
+    haric ? `Render dışı: ${haric} kare` : "Render dışı kare yok",
+    "",
+    "Dashboard'da storyboard'u kontrol et. Onay verince ses üretimi başlayacak."
+  ].join("\n");
+  await mesaj(metin, ONAY_BUTONLARI(job.id));
+}
+
 export async function hataBildir(job) {
   await mesaj(`⚠️ ${job.id} HATA durumunda:\n${job.hata}`);
 }
@@ -79,6 +92,8 @@ async function kararIsle(cq) {
   if (job) {
     if (job.durum === "ONAY_BEKLIYOR_PROMPT") {
       job.durum = karar === "onay" ? "FLOW_URETIM" : "GORSEL_PROMPT";
+    } else if (job.durum === "ONAY_BEKLIYOR_GORSEL") {
+      if (karar === "onay") job.durum = "SESLENDIRME";
     } else if (job.durum === "ONAY_BEKLIYOR_VIDEO") {
       job.durum = karar === "onay" ? "CAPCUT_MONTAJ" : "FLOW_URETIM";
     }

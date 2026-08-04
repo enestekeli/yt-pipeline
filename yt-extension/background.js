@@ -15,18 +15,50 @@ import * as gorseldb from "./lib/gorseldb.js";
 
 const MAX_DENEME = 3;   // aynı adımda hızlı deneme sayısı
 const MAX_BUYUK = 6;    // soğuma süreli tur sayısı (her tur MAX_DENEME hızlı deneme + ~1 dk bekleme)
-// Tek prompt/tek istek: Flow batch yanıtında istek kimliği bulunmadığından çoklu üretimde semantik
-// sıra doğrulanamıyordu. Birer üretim, prompt → görsel eşleşmesini ve render sırasını kesinleştirir.
-const FLOW_GRUP = 1;
+// Flow batch üretimi: tek istek içinde en fazla 3 sahne promptu gönderilir. x2 ile 6 request eder;
+// Flow'u fazla zorlamadan paralellik sağlar. Dönen URL'ler
+// Flow cevabındaki sıraya göre aynı indekslere yazılır.
+const FLOW_GRUP = 3;
+// x2 aktif: her sahne promptu Flow'a iki ayrı request olarak gider, iki farklı seed ile iki kare üretir.
+const FLOW_PROMPT_CARPAN = 2;
+const FFMPEG_FILTRE_REV = 2;
 
 // Sürüm izi: SW konsolunda hangi kodun çalıştığını görmek için (bayat-kod şüphesinde ilk bakılacak yer).
 console.log("[YT Pipeline] sürüm:", chrome.runtime.getManifest().version, "- TAMAM işe ↺ (re-montaj) + otomatik medya silme kapalı (görseller korunur)");
 
+function flowPromptlariniCogalt(promptlar) {
+  const liste = (promptlar || []).filter(Boolean);
+  if (FLOW_PROMPT_CARPAN <= 1) return liste;
+  return liste.flatMap((p) => Array.from({ length: FLOW_PROMPT_CARPAN }, () => p));
+}
+
+function flowX2Uygula(job) {
+  if (!job || job.flow_x2 || Number(job.flow_index || 0) > 0 || !Array.isArray(job.gorsel_promptlar)) return false;
+  job.gorsel_promptlar = flowPromptlariniCogalt(job.gorsel_promptlar);
+  job.flow_x2 = true;
+  job.flow_prompt_carpan = FLOW_PROMPT_CARPAN;
+  job.flow_bekleyen = null;
+  return true;
+}
+
 function alarmKur() {
   chrome.alarms.create("tik", { periodInMinutes: 1 });
 }
-chrome.runtime.onInstalled.addListener(alarmKur);
-chrome.runtime.onStartup.addListener(alarmKur);
+
+async function panelAc() {
+  const url = chrome.runtime.getURL("dashboard/index.html");
+  const sekmeler = await chrome.tabs.query({ url });
+  if (sekmeler.length) {
+    await chrome.tabs.update(sekmeler[0].id, { active: true });
+    if (sekmeler[0].windowId) await chrome.windows.update(sekmeler[0].windowId, { focused: true });
+    return;
+  }
+  await chrome.tabs.create({ url });
+}
+
+chrome.runtime.onInstalled.addListener(() => { alarmKur(); panelAc().catch(() => {}); });
+chrome.runtime.onStartup.addListener(() => { alarmKur(); panelAc().catch(() => {}); });
+chrome.action.onClicked.addListener(() => panelAc().catch(() => {}));
 
 chrome.alarms.onAlarm.addListener((a) => {
   if (a.name === "tik") tik();
@@ -100,7 +132,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     } else if (msg.tip === "onayVer") {
       // Popup'tan onay: prompt onayı ya da video onayı adımını geçir (Telegram gerekmez).
       const j = await state.bul(msg.id);
-      if (j && (j.durum === "ONAY_BEKLIYOR_PROMPT" || j.durum === "ONAY_BEKLIYOR_VIDEO")) {
+      if (j && (j.durum === "ONAY_BEKLIYOR_PROMPT" || j.durum === "ONAY_BEKLIYOR_GORSEL" || j.durum === "ONAY_BEKLIYOR_VIDEO")) {
         j.elleOnay = true;
         await state.kaydet(j);
         await log.basari(j.durum, "operatör onayladı (popup)", { jobId: j.id });
@@ -129,6 +161,88 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       } catch (e) {
         await log.hata("ONAY_BEKLIYOR_KONU", "yenileme hatası: " + String(e && e.message || e), { jobId: j.id });
         sendResponse({ ok: false, hata: String(e && e.message || e) });
+      }
+    } else if (msg.tip === "gorselKullanimi") {
+      const j = await state.bul(msg.id);
+      const idx = Number(msg.indeks);
+      const kilitliDurum = ["FFMPEG_MONTAJ", "CAPCUT_MONTAJ", "CAPCUT_EXPORT"].includes(j && j.durum);
+      if (!j || !Number.isInteger(idx) || idx < 0 || idx >= (j.gorsel_promptlar || []).length) {
+        sendResponse({ ok: false, hata: "gorsel bulunamadi" });
+      } else if (calisiyor || kilitliDurum) {
+        sendResponse({ ok: false, hata: "aktif adim biterken storyboard degistirilemez; biraz sonra tekrar dene" });
+      } else {
+        const haric = new Set((j.gorsel_haric || []).map(Number));
+        if (msg.kullan === false) haric.add(idx); else haric.delete(idx);
+        if (haric.size >= j.gorsel_promptlar.length) {
+          sendResponse({ ok: false, hata: "en az bir gorsel render icin secili kalmali" });
+        } else {
+          j.gorsel_haric = [...haric].sort((a, b) => a - b);
+          j.medya_degisti = true;
+          j.montaj_revizyon = Number(j.montaj_revizyon || 0) + 1;
+          if (j.durum === "TAMAM") { j.durum = "ONAY_BEKLIYOR_VIDEO"; j.final_video = null; }
+          await state.kaydet(j);
+          await log.bilgi("STORYBOARD", `gorsel ${idx + 1} ${msg.kullan === false ? "kullanim disi" : "yeniden aktif"}`, { jobId: j.id });
+          sendResponse({ ok: true, haric: j.gorsel_haric });
+        }
+      }
+    } else if (msg.tip === "gorselDegistir") {
+      const j = await state.bul(msg.id);
+      const idx = Number(msg.indeks);
+      const kilitliDurum = ["FFMPEG_MONTAJ", "CAPCUT_MONTAJ", "CAPCUT_EXPORT"].includes(j && j.durum);
+      if (!j || !Number.isInteger(idx) || !j.gorsel_promptlar || !j.gorsel_promptlar[idx]) {
+        sendResponse({ ok: false, hata: "gorsel promptu bulunamadi" });
+      } else if (calisiyor || kilitliDurum || idx >= Number(j.flow_index || 0)) {
+        sendResponse({ ok: false, hata: "bu kare henuz hazir degil veya akis su anda mesgul" });
+      } else {
+        try {
+          await log.bilgi("STORYBOARD", `gorsel ${idx + 1} yeniden uretiliyor`, { jobId: j.id });
+          const urller = await flow.uretCoklu([j.gorsel_promptlar[idx]]);
+          if (!urller.length) throw new Error("flow: yeni gorsel URL'si donmedi");
+          const blob = await blobIndir(urller[0], `gorsel ${idx + 1} revizyon`);
+          await gorseldb.ekle(j.id, idx, blob);
+          j.video_urller = j.video_urller || [];
+          j.video_urller[idx] = urller[0];
+          j.gorsel_revizyonlar = Object.assign({}, j.gorsel_revizyonlar, { [idx]: Number((j.gorsel_revizyonlar || {})[idx] || 0) + 1 });
+          j.medya_degisti = true;
+          j.montaj_revizyon = Number(j.montaj_revizyon || 0) + 1;
+          if (j.durum === "TAMAM") { j.durum = "ONAY_BEKLIYOR_VIDEO"; j.final_video = null; }
+          await state.kaydet(j);
+          await log.basari("STORYBOARD", `gorsel ${idx + 1} degistirildi`, { jobId: j.id });
+          sendResponse({ ok: true, revizyon: j.gorsel_revizyonlar[idx] });
+        } catch (e) {
+          sendResponse({ ok: false, hata: String(e && e.message || e) });
+        }
+      }
+    } else if (msg.tip === "gorselPromptEkle") {
+      const j = await state.bul(msg.id);
+      const kilitliDurum = ["FFMPEG_MONTAJ", "CAPCUT_MONTAJ", "CAPCUT_EXPORT"].includes(j && j.durum);
+      if (!j || !j.senaryo) {
+        sendResponse({ ok: false, hata: "senaryo hazir olmadan yeni sahne eklenemez" });
+      } else if (calisiyor || kilitliDurum) {
+        sendResponse({ ok: false, hata: "akis su anda mesgul; aktif adim bitince tekrar dene" });
+      } else {
+        try {
+          const adet = Math.min(20, Math.max(1, Math.round(Number(msg.adet) || 10)));
+          const oncekiAdet = (j.gorsel_promptlar || []).length;
+          const r = await claude.ekGorselPromptYaz(j.senaryo, j.gorsel_promptlar, adet, j.claudeOturum);
+          const eklenecekPromptlar = flowPromptlariniCogalt(r.promptlar);
+          j.gorsel_promptlar = (j.gorsel_promptlar || []).concat(eklenecekPromptlar);
+          j.flow_x2 = true;
+          j.flow_prompt_carpan = FLOW_PROMPT_CARPAN;
+          j.claudeOturum = r.oturum;
+          j.flow_index = Math.min(Number(j.flow_index || 0), oncekiAdet);
+          j.flow_bekleyen = null;
+          j.durum = j.flow_index < j.gorsel_promptlar.length ? "FLOW_URETIM" : j.durum;
+          j.medya_degisti = true;
+          j.montaj_revizyon = Number(j.montaj_revizyon || 0) + 1;
+          j.final_video = null;
+          await state.kaydet(j);
+          await log.basari("STORYBOARD", `${eklenecekPromptlar.length} yeni görsel kuyruğa eklendi (${r.promptlar.length} prompt x${FLOW_PROMPT_CARPAN})`, { jobId: j.id });
+          sendResponse({ ok: true, eklenen: eklenecekPromptlar.length, toplam: j.gorsel_promptlar.length });
+          tik();
+        } catch (e) {
+          sendResponse({ ok: false, hata: String(e && e.message || e) });
+        }
       }
     } else if (msg.tip === "kredi") {
       try { sendResponse({ ok: true, kalan: await ses.kredi() }); }
@@ -397,25 +511,34 @@ async function adimIlerlet(job) {
 
     case "GORSEL_PROMPT": {
       const r = await claude.gorselPromptYaz(job.senaryo, job.gemini_notu, job.claudeOturum);
-      job.gorsel_promptlar = r.promptlar;
+      job.gorsel_promptlar = flowPromptlariniCogalt(r.promptlar);
+      job.flow_x2 = true;
+      job.flow_prompt_carpan = FLOW_PROMPT_CARPAN;
       job.claudeOturum = r.oturum;
-      await log.basari("GORSEL_PROMPT", `${r.promptlar.length} görsel promptu üretildi`, { jobId: job.id });
+      await log.basari("GORSEL_PROMPT", `${job.gorsel_promptlar.length} görsel kuyruğu hazır (${r.promptlar.length} prompt x${FLOW_PROMPT_CARPAN})`, { jobId: job.id });
       job.onayIstendi = false;
       job.durum = "ONAY_BEKLIYOR_PROMPT";
       break;
     }
 
     case "ONAY_BEKLIYOR_PROMPT":
+      if (flowX2Uygula(job)) {
+        await log.bilgi("ONAY_BEKLIYOR_PROMPT", `x${FLOW_PROMPT_CARPAN} aktif: görsel kuyruğu ${job.gorsel_promptlar.length} kareye çıkarıldı`, { jobId: job.id });
+      }
       if (await onayKapisi(job, telegram.promptOnayIste)) job.durum = "FLOW_URETIM";
       break;
 
     case "FLOW_URETIM": {
-      // Her tik'te BİR görsel üret. Üretilen imzalı URL indirmeden ÖNCE kaydedilir. İndirme yarıda kalırsa aynı URL
+      if (flowX2Uygula(job)) {
+        await log.bilgi("FLOW_URETIM", `x${FLOW_PROMPT_CARPAN} aktif: görsel kuyruğu ${job.gorsel_promptlar.length} kareye çıkarıldı`, { jobId: job.id });
+      }
+      // Her tik'te bir Flow grubu üret. Üretilen imzalı URL'ler indirmeden ÖNCE kaydedilir. İndirme yarıda kalırsa aynı URL'ler
       // yeniden denenir; yeni Flow isteği/kredi harcaması yapılmaz ve flow_index ilerlemez.
       job.video_urller = job.video_urller || [];
       const idx = job.flow_index || 0;
       if (idx >= job.gorsel_promptlar.length) {
-        job.durum = "SESLENDIRME";
+        job.onayIstendi = false;
+        job.durum = "ONAY_BEKLIYOR_GORSEL";
         break;
       }
       const grup = job.gorsel_promptlar.slice(idx, idx + FLOW_GRUP);
@@ -444,6 +567,22 @@ async function adimIlerlet(job) {
       job.flow_index = idx + urller.length;
       delete job.flow_bekleyen;
       await log.basari("FLOW_URETIM", `${urller.length} görsel indirildi (toplam ${job.flow_index}/${job.gorsel_promptlar.length})`, { jobId: job.id });
+      break;
+    }
+
+    case "ONAY_BEKLIYOR_GORSEL": {
+      // Bu kapı özellikle storyboard revizyonu için otomatik geçmez. Operatör dashboard'da kareleri
+      // değiştirip/kullanım dışı bırakabilsin; elle onay verince ses üretimine geçilir.
+      if (job.elleOnay) {
+        job.elleOnay = false;
+        job.onayIstendi = false;
+        job.durum = "SESLENDIRME";
+      } else if (await telegram.hazir()) {
+        if (!job.onayIstendi) {
+          await telegram.gorselOnayIste(job);
+          job.onayIstendi = true;
+        }
+      }
       break;
     }
 
@@ -509,7 +648,8 @@ async function adimIlerlet(job) {
     case "FFMPEG_MONTAJ": {
       // Yerel ffmpeg yardımcısı: görseller + zoom + altyazı + ses → MP4 (tek adım, arka planda, sağlam).
       await log.bilgi("FFMPEG_MONTAJ", "yerel ffmpeg ile montaj başladı (görseller yardımcıya gönderiliyor)", { jobId: job.id });
-      const r = await ffmpeg.montajla(job.id, job.altyazi_srt, undefined, (job.gorsel_promptlar || []).length);
+      const renderAnahtari = `${job.id}_rev${Number(job.montaj_revizyon || 0)}_flt${FFMPEG_FILTRE_REV}`;
+      const r = await ffmpeg.montajla(job.id, job.altyazi_srt, undefined, (job.gorsel_promptlar || []).length, job.gorsel_haric || [], renderAnahtari);
       if (!r || typeof r.dosya !== "string" || !/\.mp4$/i.test(r.dosya)) throw new Error("ffmpeg: geçerli MP4 dönmedi");
       job.final_video = "ffmpeg. Çıktı: " + r.dosya;
       job.montaj_ozet = "ffmpeg montaj";
@@ -526,7 +666,7 @@ async function adimIlerlet(job) {
     case "CAPCUT_MONTAJ":
       // Dizme: görseller + zoom + ses + altyazı. Export AYRI adım — render/indirme dakikalarca sürüyor
       // ve o sırada service worker ölürse durum kaydedilmemiş olur; ayırınca dizme baştan tekrarlanmaz.
-      job.montaj_ozet = await capcut.montajla(job.id, job.altyazi_srt, (job.gorsel_promptlar || []).length);
+      job.montaj_ozet = await capcut.montajla(job.id, job.altyazi_srt, (job.gorsel_promptlar || []).length, job.gorsel_haric || []);
       await log.basari("CAPCUT_MONTAJ", job.montaj_ozet, { jobId: job.id });
       job.durum = "CAPCUT_EXPORT";
       break;

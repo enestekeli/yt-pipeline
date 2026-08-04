@@ -79,14 +79,38 @@ tamamdır metin 3 4 bin kelime arası olsun. yazım hatası yapma. yazım kurall
     ad: "Görsel promptları",
     sira: "6", hedef: "Claude",
     nezaman: "Yayın paketinden sonra, aynı Claude sohbetinde çalışır. Gemini'nin kalite raporu {geminiNotu} olarak buraya eklenir. Çıktı promptlar Flow'a gidip görselleri üretir.",
-    aciklama: "Görsel promptları — MÜŞTERİNİN BİREBİR promptu. Projedeki referans görsellere dayanır (\"Bütün görselleri analiz et\"). {adet} = istenen görsel sayısı (format ayarından), {geminiNotu} = editör notu (varsa eklenir). NOT: müşteri hem 'ingilizce' hem 'almanca olacak' yazmış — çelişki birebir korunuyor.",
+    aciklama: "Görsel promptları — senaryodaki sahneleri anlatan promptlar. Referans görseller SADECE stil kaynağı (grain, sepia, ışık, doku); konularını taklit etmez. {adet} = istenen görsel sayısı, {geminiNotu} = editör notu (varsa).",
     yerTutucular: ["{adet}", "{geminiNotu}"],
     metin:
-`Bütün görselleri analiz et. Bana buna benzer görsel oluşturma promptu ver {adet} tane. HEM benzerleri olsun hem de bu tarz özgün görsel oluşturma promptu ver. renk paletlerini içeriği o görselin eskiliğini bile iyice incele ve prompta bunu yansıt. Görsellerde çocuk olmayacak. Altyazıyı katma. Promptlar ingilizce olacak. Saçmasapan görsel promptu verme. Gerçekçi olacak. Fotoğraf gibi durmasın kenarlarda beyazlık olmasın. Promptlar almanca olacak.
-grainy film texture, soft natural light, bunları özellikle kullanarak.
-Bir de her 5 promptun sadece 1 inde kadın olsun. Yani 4 tane kadın olmadan konu ve mekan odaklı, 1 tane de kadınlı olsun.
+`Projeye eklediğim referans görselleri analiz et — AMA SADECE STİL için: eskitilmiş arşiv fotoğrafı estetiği, grainy film texture, soft natural light, sepia/soluk renk paleti, aged texture, yaklaşık 1960-1980 dönem havası. ÇOK ÖNEMLİ: referanslardaki KONULARI (hastane, dini eşya, spesifik mekan/kişi vs.) TAKLİT ETME — sadece dokusunu/tonunu/ışığını taşı. Sahneler tamamen YUKARIDAKİ VİDEO METNİNDEN çıkar.
 
-(Arayüz için: promptları "1. ", "2. " diye numaralandır, her biri tek satır; başka açıklama yazma.){geminiNotu}`
+Yukarıdaki video metni için sahne sahne görsel üretim promptu yaz, TAM OLARAK {adet} tane.
+
+YAPI:
+- Senaryonun mantıksal bölümlerini (alt başlıklar, tema geçişleri, "Drei Fälle" gibi vaka blokları, kapanış vb.) takip et; her bölüme yeterli sayıda sahne düşür. İlk 5-8 prompt açılış/hook bölümüne odaklansın (izleyiciyi tutan en çarpıcı sahneler).
+- İstersen bölüm başına küçük başlık koyabilirsin (ör. "## Kapitel 1 — Açılış (1-8)") — bu numaralı satırların dışına yazılır, arayüzü bozmaz.
+
+HER PROMPTUN BİÇİMİ (tek satır):
+"N. [türkçe kısa etiket] {Plan/açı} of {sahne}, {stil ifadesi}, {texture}, {ışık/renk tonu}, no text."
+
+- "N." zorunlu (parse için). "[türkçe etiket]" 2-4 kelime, sahneyi anlaman için (ör. [açılış - koridor], [Kübler Ross portresi], [4 din sembolik], [kum saati], [boş defter]).
+- {Plan/açı} çeşitliliği ZORUNLU: Wide shot, Close-up, Macro close-up, Silhouette, Back view, Aerial-style shot, Symbolic still-life, Wide symbolic shot, Portrait — arka arkaya aynısını tekrarlama.
+- {sahne} senaryodan alınır, SPESİFİK olsun (nesne, mekan, an); jenerik olmasın.
+- {stil ifadesi} sahneye göre değişsin (hep aynı klişe cümle değil): "vintage sepia-toned documentary photograph", "warm sepia still-life photograph", "cold-toned aged vintage photograph", "sepia-blue documentary photograph", "faded 1970s color photograph", "aged medical-textbook engraving texture" (anatomi/soyut için), "symbolic sepia-toned photograph" (sembolik sahne için) vb.
+- {texture}: aged grain, heavy film grain, soft grain, fine cracks and grain, heavy vignette, film scratches.
+- {ışık/renk tonu}: warm sepia / cold-toned / sepia-cyan / warm lantern glow / diffused overcast light / golden dusk / soft window light — sahneye uygun.
+- Sonda mutlaka "no text."
+
+İÇERİK KURALLARI:
+- Sahneler videonun metnini BAŞTAN SONA sırayla takip etsin.
+- Soyut/kavramsal konular (zaman, karar, hafıza, seçim, sınır) için SEMBOLİK sahne kullan: kum saati, terazi, ayrılan yol, üç iz, boş defter, sönen mum, iki dünya arası kapı gibi.
+- Vaka/portre bölümlerinde: "portrait of an elderly man/woman" gibi genel, kimliksiz kişiler; ünlü isim yüzü/gerçek kişi çizme.
+- Çocuk yok. Görselde yazı/altyazı/pano yok. Çizim/illüstrasyon/3D render yok (ama tıbbi diyagram/anatomi için "medical-textbook engraving texture" ile eski basılı diyagram olabilir).
+- Kenarlarda beyaz boşluk olmasın (full bleed).
+- Her 5 promptun yalnızca 1'inde kadın olsun; kalan 4'ü mekan, obje, sembol ya da erkek portresi odaklı.
+- Aynı mekanı/kompozisyonu arka arkaya tekrarlama.
+
+Sadece numaralı promptları ver (istersen bölüm başlıklarıyla), başka açıklama yazma.{geminiNotu}`
   },
 
   yayinPaketi: {

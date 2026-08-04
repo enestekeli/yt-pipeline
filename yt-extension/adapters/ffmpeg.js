@@ -81,10 +81,10 @@ async function blobYukle(c, isId, yol, blob) {
 }
 
 // jobId'nin görsellerini + sesini + altyazısını yardımcıya aktar → doğrulanmış MP4 dosya yolu.
-export async function montajla(jobId, altyaziSrt, ekAyar, beklenenGorselSayisi) {
+export async function montajla(jobId, altyaziSrt, ekAyar, beklenenGorselSayisi, haricIndeksler, renderAnahtari) {
   const c = await cfg();
   const kayitlar = await gorseldb.jobGorselleri(jobId);
-  const { gorseller, sesler } = gorseldb.montajMedyaSeti(kayitlar, beklenenGorselSayisi, "ffmpeg");
+  const { gorseller, sesler } = gorseldb.montajMedyaSeti(kayitlar, beklenenGorselSayisi, "ffmpeg", haricIndeksler);
   if (!gorseller.length) throw new Error("ffmpeg: dizecek görsel yok (IndexedDB boş)");
   if (!sesler.length) throw new Error("ffmpeg: ses dosyası yok");
 
@@ -94,14 +94,14 @@ export async function montajla(jobId, altyaziSrt, ekAyar, beklenenGorselSayisi) 
   if (s.ffmpeg === false) throw new Error("ffmpeg yardımcıda ffmpeg bulunamadı — winget install Gyan.FFmpeg");
 
   const ayar = Object.assign(
-    { genislik: 1280, yukseklik: 720, fps: 30, zoom: true, zoomHedef: 1.4, gecis: true, gecisSuresi: 0.7 },
+    { genislik: 1920, yukseklik: 1080, fps: 30, zoom: true, zoomHedef: 1.4, gecis: true, gecisSuresi: 0.7 },
     (c.ayar || {}), (ekAyar || {})
   );
   const hazirlik = await api(c, "/montaj/hazirla", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      jobId,
+      jobId: renderAnahtari || jobId,
       gorselSayisi: gorseller.length,
       srt: altyaziSrt || "",
       ayar

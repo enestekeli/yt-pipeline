@@ -8,6 +8,7 @@ const DURUM_BILGI = {
   GORSEL_PROMPT:        ["Prompt", "mavi"],
   ONAY_BEKLIYOR_PROMPT: ["Onay", "sari"],
   FLOW_URETIM:          ["Üretim", "mavi"],
+  ONAY_BEKLIYOR_GORSEL: ["Görsel onayı", "sari"],
   SESLENDIRME:          ["Seslendirme", "mavi"],
   ONAY_BEKLIYOR_VIDEO:  ["Onay", "sari"],
   FFMPEG_MONTAJ:        ["Montaj (ffmpeg)", "mavi"],
@@ -24,7 +25,7 @@ const iki = (n) => String(n).padStart(2, "0");
 const ASAMA_KISA = {
   SIRADA: "sırada", KONU_BULMA: "konu", ONAY_BEKLIYOR_KONU: "konu seç", SENARYO_YAZILIYOR: "senaryo", GEMINI_KONTROL: "kontrol",
   BASLIK_VE_PAKET: "başlık", GORSEL_PROMPT: "prompt", ONAY_BEKLIYOR_PROMPT: "onay",
-  FLOW_URETIM: "görsel", SESLENDIRME: "ses", ONAY_BEKLIYOR_VIDEO: "onay",
+  FLOW_URETIM: "görsel", ONAY_BEKLIYOR_GORSEL: "görsel onay", SESLENDIRME: "ses", ONAY_BEKLIYOR_VIDEO: "onay",
   FFMPEG_MONTAJ: "montaj", CAPCUT_MONTAJ: "montaj", CAPCUT_EXPORT: "export", TAMAM: "tamam", HATA: "hata"
 };
 const sureYaz = (ms) => {
@@ -61,13 +62,15 @@ async function akisYenile() {
 }
 
 async function yenile() {
-  const { jobs = [], montajDurum } = await chrome.storage.local.get(["jobs", "montajDurum"]);
+  const { jobs = [], montajDurum, ayarlar = {} } = await chrome.storage.local.get(["jobs", "montajDurum", "ayarlar"]);
   const ul = document.getElementById("jobListesi");
   ul.innerHTML = "";
 
   const aktif = jobs.filter((j) => !BITMIS.includes(j.durum)).length;
-  document.getElementById("ustSayac").textContent =
-    jobs.length ? `${iki(aktif)} aktif · ${iki(jobs.length)} toplam` : "boş";
+  const otoAcik = ayarlar.otoOnay === true;
+  document.getElementById("ustSayac").innerHTML =
+    (jobs.length ? `${iki(aktif)} aktif · ${iki(jobs.length)} toplam` : "boş") +
+    (otoAcik ? ' <span class="oto-uyari" title="otoOnay AÇIK — onay adımları otomatik geçer. Kapatmak için: ayarlar → otoOnay">⚠ otoOnay</span>' : '');
 
   if (!jobs.length) {
     const li = document.createElement("li");
@@ -162,6 +165,18 @@ async function yenile() {
     kopyaSatiri("↓ topluluk gönderisi", j.post);
     kopyaSatiri("↓ kapak görseli promptu", j.kapak_prompt);
 
+    // "İçeriği aç" — iş içeriklerini (senaryo, Gemini raporu, görsel promptları, yayın paketi)
+    // ayrı bir tam sayfada göster/düzenle. Popup dar; ayrıntı işleri orada kolay.
+    const icerikBtn = document.createElement("div");
+    icerikBtn.className = "job-alt icerik-ac";
+    icerikBtn.textContent = "📋 İçeriği aç (senaryo · promptlar · paket)";
+    icerikBtn.style.cursor = "pointer";
+    icerikBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      chrome.tabs.create({ url: chrome.runtime.getURL("popup/isler.html") + "?id=" + encodeURIComponent(j.id) });
+    });
+    li.appendChild(icerikBtn);
+
     // Konu seçim kapısı: 7 fikri göster, operatör birini seçsin (müşteri akışındaki seçim noktası)
     if (j.durum === "ONAY_BEKLIYOR_KONU" && j.konu_onerileri && j.konu_onerileri.length) {
       const kutu = document.createElement("div");
@@ -200,14 +215,25 @@ async function yenile() {
     }
 
     // Onay kapıları (prompt / video) — Telegram olmadan popup'tan onayla
-    if (j.durum === "ONAY_BEKLIYOR_PROMPT" || j.durum === "ONAY_BEKLIYOR_VIDEO") {
+    if (j.durum === "ONAY_BEKLIYOR_PROMPT" || j.durum === "ONAY_BEKLIYOR_GORSEL" || j.durum === "ONAY_BEKLIYOR_VIDEO") {
       const kutu = document.createElement("div");
       kutu.className = "onay-kutu";
       const bilgi = document.createElement("div");
       bilgi.className = "onay-bilgi";
       bilgi.textContent = j.durum === "ONAY_BEKLIYOR_PROMPT"
-        ? `${(j.gorsel_promptlar || []).length} görsel promptu hazır — üretime başlansın mı?`
-        : `Görseller + ses hazır — CapCut montajına geçilsin mi?`;
+        ? `⏸ ${(j.gorsel_promptlar || []).length} görsel promptu üretildi — Flow'a göndermeden önce bekliyor. İçeriği aç → gör/düzenle → onayla.`
+        : j.durum === "ONAY_BEKLIYOR_GORSEL"
+          ? `⏸ Flow görselleri hazır — Dashboard'da değiştir/kullanma seçimlerini yap, sonra ses üretimine geç.`
+          : `⏸ Görseller + ses hazır — Montaja başlamadan önce bekliyor.`;
+      const satir = document.createElement("div");
+      satir.className = "onay-satir";
+      const dzn = document.createElement("button");
+      dzn.className = "onay-dzn";
+      dzn.textContent = "📋 İçeriği aç/düzenle";
+      dzn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        chrome.tabs.create({ url: chrome.runtime.getURL("popup/isler.html") + "?id=" + encodeURIComponent(j.id) });
+      });
       const btn = document.createElement("button");
       btn.className = "onay-btn";
       btn.textContent = "✓ Onayla ve devam et";
@@ -217,7 +243,8 @@ async function yenile() {
         await chrome.runtime.sendMessage({ tip: "onayVer", id: j.id });
         yenile();
       });
-      kutu.append(bilgi, btn);
+      satir.append(dzn, btn);
+      kutu.append(bilgi, satir);
       li.appendChild(kutu);
     }
 

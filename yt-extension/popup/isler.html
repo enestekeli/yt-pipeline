@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>İş içeriği — YT Pipeline</title>
+  <style>
+    :root {
+      --bg: #0b0b0c; --panel: #151517; --line: #2a2a2e; --text: #e8e8ea; --muted: #9a9aa2;
+      --faint: #6a6a72; --accent: #e5484d; --run: #6f9dc9; --wait: #d9a441; --ok: #5aa469;
+      --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 13px; line-height: 1.5; }
+    .wrap { max-width: 960px; margin: 0 auto; padding: 26px 22px 80px; }
+    .ust { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; margin-bottom: 20px; }
+    h1 { font-size: 17px; margin: 0 0 4px; letter-spacing: .2px; }
+    .alt { color: var(--muted); font-size: 12px; margin: 0; line-height: 1.55; }
+    .geri { font-size: 12px; color: var(--muted); text-decoration: none; white-space: nowrap; }
+    .geri:hover { color: var(--text); }
+    .kart { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; margin-bottom: 14px; }
+    .kart h2 { font-size: 13px; margin: 0 0 3px; display: flex; align-items: center; gap: 8px; }
+    .kart .meta { color: var(--muted); font-size: 11px; margin: 0 0 10px; font-family: var(--mono); }
+    textarea { width: 100%; min-height: 120px; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 10px 12px; font-family: var(--mono); font-size: 12px; line-height: 1.55; resize: vertical; }
+    textarea:focus { outline: none; border-color: var(--run); }
+    .satir { display: flex; align-items: center; gap: 9px; margin-top: 9px; flex-wrap: wrap; }
+    button { font-family: inherit; font-size: 12px; cursor: pointer; border-radius: 5px; border: 1px solid var(--line); background: none; color: var(--text); padding: 7px 13px; }
+    button.birincil { background: var(--run); border-color: var(--run); color: var(--bg); font-weight: 600; }
+    button.birincil:hover { opacity: .9; }
+    button.sade:hover { border-color: var(--accent); color: var(--accent); }
+    button:disabled { opacity: .5; cursor: default; }
+    .durum { font-size: 11.5px; color: var(--ok); margin-left: auto; opacity: 0; transition: opacity .2s; }
+    .durum.gor { opacity: 1; }
+    .yok { color: var(--faint); font-style: italic; font-size: 11.5px; }
+    .rozet { font-family: var(--mono); font-size: 9.5px; text-transform: uppercase; letter-spacing: .5px; padding: 2px 7px; border-radius: 3px; }
+    .rozet.mavi { background: color-mix(in srgb, var(--run) 22%, transparent); color: var(--run); }
+    .rozet.sari { background: color-mix(in srgb, var(--wait) 22%, transparent); color: var(--wait); }
+    .rozet.yesil { background: color-mix(in srgb, var(--ok) 22%, transparent); color: var(--ok); }
+    .rozet.kirmizi { background: color-mix(in srgb, var(--accent) 22%, transparent); color: var(--accent); }
+    .promptlar { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+    .promptlar li { display: flex; gap: 10px; align-items: flex-start; background: var(--bg); border: 1px solid var(--line); border-radius: 5px; padding: 8px 10px; }
+    .promptlar .n { font-family: var(--mono); font-size: 10.5px; color: var(--faint); min-width: 26px; text-align: right; padding-top: 3px; }
+    .promptlar textarea { min-height: 44px; padding: 5px 8px; font-size: 11.5px; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="ust">
+      <div>
+        <h1 id="baslik">İş içeriği</h1>
+        <p class="alt" id="altBilgi">…</p>
+      </div>
+      <a href="#" class="geri" id="kapat">← kapat</a>
+    </div>
+    <div id="govde"></div>
+  </div>
+  <script src="isler.js"></script>
+</body>
+</html>

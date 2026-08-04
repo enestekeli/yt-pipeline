@@ -25,6 +25,16 @@ export async function uretTek(prompt) {
 // ÇOKLU görsel: Flow'un batchGenerateImages endpoint'i zaten requests[] dizisi alıyor.
 // Tek istekte birden fazla prompt göndermek üretimi kat kat hızlandırır (22 istek yerine ~6).
 export async function uretCoklu(promptlar) {
+  // KRİTİK: promptun başındaki Türkçe etiketi ("[flackernde Lampe]") ve sondaki teknik notu ("no text.")
+  // TEMİZLE — Flow'a saf İngilizce sahne açıklaması gitsin, yoksa etiket harflerini görsele yazmaya
+  // kalkışabilir. Etiket promptlar.js şablonunda operatörün İçeriği aç sayfasında sahneyi anlaması için.
+  const promptTemizle = (p) => String(p || "")
+    .replace(/^\s*\d+[.)]\s*/, "")           // baştaki numara "1." (parse artığı)
+    .replace(/^\s*\[[^\]]{1,60}\]\s*/, "")   // baştaki [türkçe etiket]
+    .replace(/[,\s]+no text\.?\s*$/i, "")    // sondaki "no text" ifadesi
+    .trim();
+  promptlar = (promptlar || []).map(promptTemizle).filter(Boolean);
+
   const cfg = await secim();
   if (!cfg.projectId) throw new Error("flow: proje seçilmedi (popup'tan Flow proje URL'si gir)");
 
@@ -278,8 +288,7 @@ function sayfadaGorselUret(promptlar, projectId, siteKey, referanslar, timeoutMs
         .map((m) => m && m.image && m.image.generatedImage && m.image.generatedImage.fifeUrl)
         .filter(Boolean);
       if (!urller.length) return { ok: false, hata: "cevapta fifeUrl yok" };
-      // Orkestratör üretimi tek prompt/tek istek yapar. Böylece bu URL'nin hangi prompt sırasına
-      // ait olduğu Flow'un batch cevap sırasına güvenmeden kesinleşir.
+      // Orkestratör batch üretimde dönen URL'leri aynı sıra ile ilgili indekslere yazar.
       if (urller.length !== liste.length) {
         return { ok: false, hata: `Flow yanıt sayısı uyuşmuyor (istenen ${liste.length}, dönen ${urller.length})` };
       }

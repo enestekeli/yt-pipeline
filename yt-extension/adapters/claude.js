@@ -209,6 +209,25 @@ export async function gorselPromptYaz(senaryo, geminiNotu, oturum) {
   return { promptlar: satirlar.length ? satirlar : [r.metin.trim()], oturum: r.oturum };
 }
 
+// Storyboard panelinden sonradan sahne eklemek icin mevcut seti bozmadan yeni promptlar uretir.
+export async function ekGorselPromptYaz(senaryo, mevcutPromptlar, adet, oturum) {
+  const sayi = Math.min(20, Math.max(1, Math.round(Number(adet) || 10)));
+  // x2'lenmiş [p1,p1,p2,p2,...] yerine unique sahne listesini göster (her 2. eleman)
+  const benzersiz = (mevcutPromptlar || []).filter((_, i) => i % 2 === 0);
+  const mevcut = benzersiz.slice(-20).map((p, i) => `${i + 1}. ${p}`).join("\n");
+  const istek =
+    `Yukaridaki video senaryosu icin storyboard'un SONUNA eklenecek tam ${sayi} yeni gorsel promptu yaz. ` +
+    "Mevcut kareleri tekrar etme; senaryodaki henuz zayif temsil edilen anlari tamamla. " +
+    "Ayni gorsel dilini, karakter tutarliligini ve 16:9 sinematik kompozisyonu koru. " +
+    "Yalnizca numarali liste don; her satir tek ve kendi basina kullanilabilir bir Ingilizce gorsel promptu olsun.\n\n" +
+    `Mevcut son promptlar:\n${mevcut || "(yok)"}\n\nSenaryo ozeti/baglami:\n${String(senaryo || "").slice(0, 12000)}`;
+  const r = await gonder(istek, oturum);
+  const promptlar = r.metin.split("\n").map((s) => s.trim())
+    .filter((s) => /^\d+[.)]/.test(s)).map((s) => s.replace(/^\d+[.)]\s*/, "").trim()).filter(Boolean);
+  if (!promptlar.length) throw new Error("claude: ek gorsel prompt listesi bos dondu");
+  return { promptlar: promptlar.slice(0, sayi), oturum: r.oturum };
+}
+
 // TTS'e gidecek metni temizle: işaretler, madde imleri, süs karakterleri.
 function temizle(s) {
   return String(s || "")

@@ -71,7 +71,7 @@ export async function jobGorselleri(jobId) {
 
 // Montajdan once medya setini sikilastir: gorseller 0..N-1 araliginda, eksiksiz ve sirali olmali.
 // IndexedDB'de eski/bozuk kalinti varsa render yanlis siraya kaymasin; hata verip operatoru durdursun.
-export function montajMedyaSeti(kayitlar, beklenenAdet, kaynak = "montaj") {
+export function montajMedyaSeti(kayitlar, beklenenAdet, kaynak = "montaj", haricIndeksler = []) {
   const gorseller = (kayitlar || []).filter((x) => x && x.tur !== "ses").sort((a, b) => a.idx - b.idx);
   const sesler = (kayitlar || []).filter((x) => x && x.tur === "ses");
   const beklenen = Number.isInteger(beklenenAdet) && beklenenAdet > 0
@@ -93,7 +93,11 @@ export function montajMedyaSeti(kayitlar, beklenenAdet, kaynak = "montaj") {
     throw new Error(kaynak + ": gorsel sirasi gecersiz (" + parcalar.join("; ") + ")");
   }
 
-  return { gorseller, sesler };
+  const haric = new Set((haricIndeksler || []).map(Number).filter((i) => Number.isInteger(i) && i >= 0 && i < beklenen));
+  const kullanilacak = gorseller.filter((x) => !haric.has(Number(x.idx)));
+  if (!kullanilacak.length) throw new Error(kaynak + ": tum gorseller kullanim disi birakilmis");
+
+  return { gorseller: kullanilacak, sesler, haricAdet: haric.size };
 }
 
 // Bir job'ın görsellerini sil (montaj bitince temizlik → şişmeyi önler).

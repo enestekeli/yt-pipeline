@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>YT Pipeline — Kontrol Masası</title>
+  <link rel="stylesheet" href="dashboard.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar">
+      <header class="brand">
+        <div class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></div>
+        <div>
+          <strong>YT Pipeline</strong>
+          <small>kontrol masası</small>
+        </div>
+      </header>
+
+      <button class="new-job" id="newJob"><span>Yeni yayın</span><b>＋</b></button>
+
+      <div class="side-heading">
+        <span>Yayın kuyruğu</span>
+        <span id="jobCount">00</span>
+      </div>
+      <nav class="job-list" id="jobList" aria-label="Yayın kuyruğu"></nav>
+
+      <footer class="side-footer">
+        <button id="forceTick">Akışı şimdi ilerlet</button>
+        <button id="openSettings">Ayarlar</button>
+      </footer>
+    </aside>
+
+    <main class="workspace">
+      <header class="topbar">
+        <div class="live-state"><i></i><span id="systemState">Sistem hazır</span></div>
+        <nav class="view-tabs" aria-label="Ekranlar">
+          <button class="active" id="tabHome" data-view="home">Kontrol</button>
+          <button id="tabSettings" data-view="settings">Ayarlar</button>
+          <button id="tabPrompts" data-view="prompts">Promptlar</button>
+        </nav>
+        <div class="top-actions">
+          <span id="lastUpdate">—</span>
+          <button id="refresh" aria-label="Yenile">↻</button>
+        </div>
+      </header>
+
+      <section class="empty-state" id="emptyState" hidden>
+        <div class="empty-reel" aria-hidden="true"><i></i><i></i><i></i></div>
+        <p>Yayın masası boş</p>
+        <h1>İlk konuyu kuyruğa bırak.</h1>
+        <button id="emptyNewJob">Yeni yayın oluştur</button>
+      </section>
+
+      <div id="dashboard" hidden>
+        <section class="hero">
+          <div class="hero-copy">
+            <div class="eyebrow"><span id="jobIndex">YAYIN 01</span><span id="jobId">—</span></div>
+            <h1 id="jobTitle">Başlık hazırlanıyor</h1>
+            <p id="jobSummary">Konu seçimi bekleniyor.</p>
+          </div>
+          <div class="hero-status">
+            <div class="status-orbit"><span id="progressValue">0%</span></div>
+            <div><strong id="statusLabel">Sırada</strong><small id="statusDetail">Henüz başlamadı</small></div>
+          </div>
+        </section>
+
+        <section class="ops-strip" aria-label="İş kontrolleri">
+          <button id="retryJob">Yeniden dene</button>
+          <button id="remountJob">Montajı yeniden kur</button>
+          <button id="cancelJob">İşi sil</button>
+          <button id="cleanDone">Biteni temizle</button>
+          <button id="openPromptEditor">Promptlar</button>
+        </section>
+
+        <section class="pipeline" aria-label="Üretim adımları" id="pipeline"></section>
+
+        <section class="approval-gate" id="approvalGate" hidden>
+          <div class="approval-copy">
+            <span class="approval-mark">✓</span>
+            <div><span class="kicker">ONAY BEKLİYOR</span><h2 id="approvalTitle">Görsel promptlarını kontrol et</h2><p id="approvalText">Onay verdiğinde Flow görselleri sırayla üretmeye başlayacak.</p></div>
+          </div>
+          <button id="approveButton">Promptları onayla ve üretime geç</button>
+        </section>
+
+        <section class="ideas-section" id="ideasSection" hidden>
+          <div class="section-title">
+            <div><span class="kicker">KONU MASASI</span><h2>7 fikirden birini seç</h2></div>
+            <button class="quiet-button" id="renewIdeas">Fikirleri yenile</button>
+          </div>
+          <div class="idea-grid" id="ideaGrid"></div>
+        </section>
+
+        <section class="storyboard-section">
+          <div class="section-title storyboard-title">
+            <div>
+              <span class="kicker">CANLI STORYBOARD</span>
+              <h2>Görsel akış</h2>
+            </div>
+            <div class="story-stats">
+              <span><b id="readyCount">0</b> hazır</span>
+              <span><b id="usedCount">0</b> render’da</span>
+              <span><b id="excludedCount">0</b> dışarıda</span>
+            </div>
+          </div>
+
+          <div class="storyboard" id="storyboard"></div>
+
+          <button class="add-scenes" id="addScenes">
+            <span class="add-icon">＋</span>
+            <span><strong>20 görsel ekle</strong><small>Claude 10 sahne yazar, Flow x2 üretir</small></span>
+            <span class="add-arrow">→</span>
+          </button>
+        </section>
+
+        <section class="details-grid">
+          <article class="detail-card">
+            <span class="kicker">SENARYO</span>
+            <h3 id="scriptStat">Henüz hazırlanmadı</h3>
+            <p id="scriptPreview">Senaryo oluştuğunda burada kısa bir önizleme göreceksin.</p>
+            <button id="openContent">İçeriğin tamamını aç</button>
+          </article>
+          <article class="detail-card">
+            <span class="kicker">KALİTE KONTROLÜ</span>
+            <h3 id="qualityStat">Gemini bekleniyor</h3>
+            <p id="qualityPreview">Editör notları burada görünecek.</p>
+          </article>
+          <article class="detail-card render-card">
+            <span class="kicker">ÇIKIŞ</span>
+            <h3 id="renderStat">Montaj bekleniyor</h3>
+            <p id="renderPreview">FFmpeg ilerlemesi ve MP4 yolu burada görünecek.</p>
+          </article>
+        </section>
+
+        <section class="control-grid">
+          <article class="ops-card">
+            <div class="section-title compact">
+              <div><span class="kicker">AKIŞ KAYDI</span><h2>Son hareketler</h2></div>
+              <button class="quiet-button" id="clearLogs">Akışı temizle</button>
+            </div>
+            <ul class="log-list" id="logList"></ul>
+          </article>
+        </section>
+      </div>
+
+      <section class="page-view" id="settingsView" hidden>
+        <article class="ops-card settings-card">
+          <div class="section-title compact">
+            <div><span class="kicker">SİSTEM AYARLARI</span><h2>Bağlantılar ve format</h2></div>
+            <button class="quiet-button" id="saveSettings">Kaydet</button>
+          </div>
+          <div class="settings-grid">
+            <label>Claude proje URL<input id="claudeProjeUrl" type="text" placeholder="https://claude.ai/project/..."></label>
+            <label>Claude model<input id="claudeModel" type="text" placeholder="claude-sonnet-5"></label>
+            <label>Flow proje URL<input id="flowProjeUrl" type="text" placeholder="https://labs.google/fx/tools/flow/project/..."></label>
+            <label>Flow referans ID<input id="flowReferansId" type="text" placeholder="Boş = otomatik A1A.png"></label>
+            <label>Gemini bağlam URL<input id="gemProjeUrl" type="text" placeholder="Gem / Not defteri URL'si"></label>
+            <label>Gemini model modu<select id="gemModelMod"><option value="miras">Sekmeden miras al</option><option value="ozel">Özel header</option></select></label>
+            <label class="wide" id="gemModelHeaderWrap">Gemini özel header<textarea id="gemModelHeader" rows="2"></textarea></label>
+            <label>Montaj yolu<select id="montajYolu"><option value="ffmpeg">FFmpeg yerel</option><option value="capcut">CapCut</option></select></label>
+            <label>GenAIPro API key<input id="ttsApiKey" type="password" placeholder="sk_gap_..."></label>
+            <label>Voice ID<input id="ttsVoiceId" type="text"></label>
+            <label>TTS model<input id="ttsModel" type="text" placeholder="eleven_multilingual_v2"></label>
+            <label>YouTube kanal URL<input id="kanalUrl" type="text" placeholder="youtube.com/@KanalAdi"></label>
+            <label>Metin uzunluğu<input id="kelimeMin" type="number" min="500" max="8000" placeholder="3400"></label>
+            <label>Görsel sayısı<input id="gorselAdet" type="number" min="5" max="120" placeholder="45"></label>
+            <label>Telegram bot token<input id="botToken" type="password"></label>
+            <label>Telegram chat id<input id="chatId" type="text"></label>
+            <label class="check-row"><input id="otoOnay" type="checkbox"> Telegram yoksa onayları otomatik geç</label>
+          </div>
+          <div class="tool-row">
+            <button id="gemKesfetBtn">Gem not defterlerini bul</button>
+            <button id="ffmpegKontrolBtn">FFmpeg helper kontrol</button>
+            <button id="krediBtn">Kredi sorgula</button>
+            <span id="toolStatus">—</span>
+          </div>
+          <p class="format-note" id="formatOzet">—</p>
+        </article>
+      </section>
+
+      <section class="page-view" id="promptsView" hidden>
+        <div class="prompt-head">
+          <div><span class="kicker">PROMPT MERKEZİ</span><h1>Üretim metinleri</h1><p>Claude ve Gemini’ye giden tüm ana promptları buradan düzenle.</p></div>
+          <button id="reloadPrompts">Yenile</button>
+        </div>
+        <article class="ops-card prompt-format-card">
+          <div class="section-title compact">
+            <div><span class="kicker">FORMAT</span><h2>Prompt değişkenleri</h2></div>
+            <button class="quiet-button" id="promptFormatSave">Format kaydet</button>
+          </div>
+          <div class="settings-grid">
+            <label>Dil<input id="promptDil" type="text" placeholder="Almanca"></label>
+            <label>Görsel adedi<input id="promptGorselAdet" type="number" min="1"></label>
+            <label>Min. kelime<input id="promptKelimeMin" type="number" min="0"></label>
+            <label>Maks. kelime<input id="promptKelimeMax" type="number" min="0"></label>
+          </div>
+        </article>
+        <div class="prompt-list" id="promptList"></div>
+      </section>
+    </main>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="dashboard.js"></script>
+</body>
+</html>
