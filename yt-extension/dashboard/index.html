@@ -75,6 +75,23 @@
 
         <section class="pipeline" aria-label="Üretim adımları" id="pipeline"></section>
 
+        <section class="gemini-gate" id="geminiGate" hidden>
+          <div class="gemini-gate-head">
+            <div class="gemini-gate-title">
+              <span class="gemini-icon">⚠</span>
+              <div>
+                <h2>Gemini kritik sorun buldu</h2>
+                <p><span id="geminiKritikSayi">0</span> kritik · <span id="geminiUyariSayi">0</span> uyarı — devam et mi yoksa Claude düzeltsin mi?</p>
+              </div>
+            </div>
+            <div class="gemini-gate-actions">
+              <button id="geminiDuzeltBtn" class="gemini-duzelt-btn">Claude düzeltsin →</button>
+              <button id="geminiOnaylaBtn" class="gemini-onayla-btn">Biliyorum, devam et</button>
+            </div>
+          </div>
+          <div class="gemini-rapor" id="geminiRaporIcerik"></div>
+        </section>
+
         <section class="approval-gate" id="approvalGate" hidden>
           <div class="approval-copy">
             <span class="approval-mark">✓</span>
@@ -158,6 +175,8 @@
             <label>Gemini model modu<select id="gemModelMod"><option value="miras">Sekmeden miras al</option><option value="ozel">Özel header</option></select></label>
             <label class="wide" id="gemModelHeaderWrap">Gemini özel header<textarea id="gemModelHeader" rows="2"></textarea></label>
             <label>Montaj yolu<select id="montajYolu"><option value="ffmpeg">FFmpeg yerel</option><option value="capcut">CapCut</option></select></label>
+            <label>Altyazı boyutu<input id="altyaziBoyut" type="number" min="8" max="48" placeholder="16"></label>
+            <label>Altyazı maks. kelime<input id="altyaziMaxKelime" type="number" min="3" max="20" placeholder="Boş = olduğu gibi"></label>
             <label>GenAIPro API key<input id="ttsApiKey" type="password" placeholder="sk_gap_..."></label>
             <label>Voice ID<input id="ttsVoiceId" type="text"></label>
             <label>TTS model<input id="ttsModel" type="text" placeholder="eleven_multilingual_v2"></label>

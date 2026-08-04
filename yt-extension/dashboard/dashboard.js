@@ -4,7 +4,7 @@ import * as promptlar from "../lib/promptlar.js";
 const STEPS = [
   { key: "konu", label: "Konu", states: ["SIRADA", "KONU_BULMA", "ONAY_BEKLIYOR_KONU"] },
   { key: "senaryo", label: "Senaryo", states: ["SENARYO_YAZILIYOR"] },
-  { key: "kalite", label: "Kalite", states: ["GEMINI_KONTROL"] },
+  { key: "kalite", label: "Kalite", states: ["GEMINI_KONTROL", "GEMINI_ONAY_BEKLIYOR"] },
   { key: "paket", label: "Yayın paketi", states: ["BASLIK_VE_PAKET"] },
   { key: "gorsel", label: "Görseller", states: ["GORSEL_PROMPT", "ONAY_BEKLIYOR_PROMPT", "FLOW_URETIM", "ONAY_BEKLIYOR_GORSEL"] },
   { key: "ses", label: "Ses", states: ["SESLENDIRME", "ONAY_BEKLIYOR_VIDEO"] },
@@ -14,7 +14,8 @@ const STEPS = [
 const STATUS = {
   SIRADA: ["Sırada", "İş kuyruğa alındı"], KONU_BULMA: ["Konu aranıyor", "Claude kanal arşivini tarıyor"],
   ONAY_BEKLIYOR_KONU: ["Seçim bekliyor", "7 fikirden birini seç"], SENARYO_YAZILIYOR: ["Senaryo yazılıyor", "Anlatı kuruluyor"],
-  GEMINI_KONTROL: ["Kalite kontrolü", "Gemini editör incelemesinde"], BASLIK_VE_PAKET: ["Yayın paketi", "Başlık ve açıklama hazırlanıyor"],
+  GEMINI_KONTROL: ["Kalite kontrolü", "Gemini editör incelemesinde"],
+  GEMINI_ONAY_BEKLIYOR: ["Gemini bulguları", "Operatör kararı bekleniyor"], BASLIK_VE_PAKET: ["Yayın paketi", "Başlık ve açıklama hazırlanıyor"],
   GORSEL_PROMPT: ["Sahneler yazılıyor", "Storyboard promptları hazırlanıyor"], ONAY_BEKLIYOR_PROMPT: ["Prompt onayı", "Flow üretimi için onay bekliyor"],
   FLOW_URETIM: ["Görseller üretiliyor", "Flow kareleri sırayla hazırlıyor"], ONAY_BEKLIYOR_GORSEL: ["Görsel onayı", "Storyboard revizyonu bekliyor"], SESLENDIRME: ["Seslendiriliyor", "Anlatım ve altyazı hazırlanıyor"],
   ONAY_BEKLIYOR_VIDEO: ["Montaj onayı", "Storyboard son kontrolü bekliyor"], FFMPEG_MONTAJ: ["Render alınıyor", "FFmpeg videoyu kuruyor"],
@@ -127,9 +128,12 @@ function renderIdeas(job) {
   $("ideasSection").hidden = !ideas.length;
   if (!ideas.length) return;
   $("ideaGrid").innerHTML = ideas.slice(0, 7).map((idea, i) => {
-    const title = typeof idea === "string" ? idea : idea.baslik;
-    const selected = job.secilen_konu && (job.secilen_konu.baslik || job.secilen_konu) === title;
-    return `<button class="idea-card ${selected ? "selected" : ""}" data-idea="${i}"><span class="idea-no">FİKİR ${String(i + 1).padStart(2, "0")}</span><strong>${escapeHtml(title)}</strong><small>${selected ? "SEÇİLDİ" : "SEÇMEK İÇİN TIKLA →"}</small></button>`;
+    const baslik = typeof idea === "string" ? idea : idea.baslik;
+    const aciklama = typeof idea === "object" && idea.aciklama ? idea.aciklama : "";
+    const selected = job.secilen_konu && (job.secilen_konu.baslik || job.secilen_konu) === baslik;
+    const gorunenBaslik = aciklama || baslik;
+    const altyazi = aciklama ? `<small class="idea-de">${escapeHtml(baslik)}</small>` : "";
+    return `<button class="idea-card ${selected ? "selected" : ""}" data-idea="${i}"><span class="idea-no">FİKİR ${String(i + 1).padStart(2, "0")}</span><strong>${escapeHtml(gorunenBaslik)}</strong>${altyazi}<small>${selected ? "SEÇİLDİ" : "SEÇMEK İÇİN TIKLA →"}</small></button>`;
   }).join("");
   $("ideaGrid").querySelectorAll("[data-idea]").forEach((el) => el.addEventListener("click", async () => {
     if (!confirm("Bu konu seçilsin ve senaryo üretimi başlasın mı?")) return;
@@ -179,6 +183,34 @@ async function renderStoryboard(job, token) {
   }));
 }
 
+function renderGeminiGate(job) {
+  const gate = $("geminiGate");
+  if (!gate) return;
+  const bekliyor = job.durum === "GEMINI_ONAY_BEKLIYOR";
+  gate.hidden = !bekliyor;
+  if (!bekliyor) return;
+
+  const notu = job.gemini_notu || "";
+  const satirlar = notu.split("\n").filter((s) => s.trim());
+  const kritikler = satirlar.filter((s) => s.includes("[KRİTİK]"));
+  const uyarilar = satirlar.filter((s) => s.includes("[UYARI]"));
+
+  $("geminiKritikSayi").textContent = kritikler.length;
+  $("geminiUyariSayi").textContent = uyarilar.length;
+
+  // Raporu maddeler halinde HTML'e çevir
+  const maddeHtml = satirlar.map((s) => {
+    const trimmed = s.trim();
+    if (!trimmed) return "";
+    let cls = "gmadde";
+    if (trimmed.includes("[KRİTİK]")) cls += " kritik";
+    else if (trimmed.includes("[UYARI]")) cls += " uyari";
+    else if (trimmed.includes("[OK]")) cls += " ok";
+    return `<div class="${cls}">${escapeHtml(trimmed)}</div>`;
+  }).join("");
+  $("geminiRaporIcerik").innerHTML = maddeHtml || escapeHtml(notu);
+}
+
 function renderDetails(job, montajDurum) {
   const script = String(job.senaryo || "");
   const words = script.trim() ? script.trim().split(/\s+/).length : 0;
@@ -190,6 +222,7 @@ function renderDetails(job, montajDurum) {
   if (job.durum === "TAMAM") { $("renderStat").textContent = "MP4 hazır"; $("renderPreview").textContent = job.final_video || "Video başarıyla tamamlandı."; }
   else if (m) { $("renderStat").textContent = m.asama === "render" ? "FFmpeg render alıyor" : `${m.gonderilen || 0}/${m.toplam || 0} parça gönderildi`; $("renderPreview").textContent = m.asama === "render" ? "Tüm medya yardımcıya ulaştı; son MP4 işleniyor." : "Görseller yerel render yardımcısına aktarılıyor."; }
   else { $("renderStat").textContent = "Montaj bekleniyor"; $("renderPreview").textContent = job.hata || "Storyboard ve ses onayından sonra render başlayacak."; }
+  renderGeminiGate(job);
   const approve = ["ONAY_BEKLIYOR_PROMPT", "ONAY_BEKLIYOR_GORSEL", "ONAY_BEKLIYOR_VIDEO"].includes(job.durum);
   $("approvalGate").hidden = !approve;
   if (approve) {
@@ -264,6 +297,12 @@ $("openSettings").addEventListener("click", () => setView("settings"));
 $("openContent").addEventListener("click", () => selectedId && chrome.tabs.create({ url: chrome.runtime.getURL("popup/isler.html") + "?id=" + encodeURIComponent(selectedId) }));
 $("renewIdeas").addEventListener("click", () => selectedId && action({ tip: "konuYenile", id: selectedId }, "7 yeni fikir hazırlandı."));
 $("approveButton").addEventListener("click", () => selectedId && action({ tip: "onayVer", id: selectedId }, "Onay verildi; akış devam ediyor."));
+$("geminiOnaylaBtn").addEventListener("click", () => selectedId && action({ tip: "geminiOnayla", id: selectedId }, "Gemini raporu onaylandı; devam ediyor."));
+$("geminiDuzeltBtn").addEventListener("click", () => {
+  if (!selectedId) return;
+  if (!confirm("Gemini'nin bulduğu hatalar Claude'a gönderilecek ve senaryo yeniden yazılacak. Devam?")) return;
+  action({ tip: "geminiDuzelt", id: selectedId }, "Düzeltme isteği gönderildi; Claude yeniden yazıyor.");
+});
 $("retryJob").addEventListener("click", () => selectedId && action({ tip: "yenidenDene", id: selectedId }, "İş kaldığı yerden yeniden denenecek."));
 $("remountJob").addEventListener("click", () => selectedId && action({ tip: "montajaDon", id: selectedId }, "Montaj yeniden kurulacak."));
 $("cancelJob").addEventListener("click", async () => {
@@ -295,6 +334,8 @@ async function ayarlariYukle() {
   $("claudeProjeUrl").value = c.projectUrl || "";
   $("claudeModel").value = c.model || "";
   $("montajYolu").value = ayarlar.montajYolu || "ffmpeg";
+  $("altyaziBoyut").value = ayarlar.altyaziBoyut || "";
+  $("altyaziMaxKelime").value = ayarlar.altyaziMaxKelime || "";
   const f = ayarlar.flow || {};
   $("flowProjeUrl").value = f.projectUrl || "";
   $("flowReferansId").value = f.referansMediaId || "";
@@ -382,6 +423,8 @@ $("saveSettings").addEventListener("click", async () => {
     chatId: $("chatId").value.trim(),
     otoOnay: $("otoOnay").checked,
     montajYolu: $("montajYolu").value,
+    altyaziBoyut: Number($("altyaziBoyut").value) || 0,
+    altyaziMaxKelime: Number($("altyaziMaxKelime").value) || 0,
     gemini: { ...(eski.gemini || {}), modelHeader: modelOzel ? $("gemModelHeader").value.trim() : "", gemUrl: $("gemProjeUrl").value.trim() },
     claude: { ...(eski.claude || {}), projectUrl: $("claudeProjeUrl").value.trim(), projectUuid: projeUuidCikar($("claudeProjeUrl").value.trim()), model: $("claudeModel").value.trim() || "claude-sonnet-5" },
     flow: { ...(eski.flow || {}), projectUrl: $("flowProjeUrl").value.trim(), projectId: projeUuidCikar($("flowProjeUrl").value.trim()), referansMediaId: $("flowReferansId").value.trim() },

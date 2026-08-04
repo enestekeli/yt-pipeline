@@ -264,7 +264,8 @@ async function montajYap(isId, meta, geciciCikti) {
   if (meta.srt && meta.srt.trim()) {
     const srtP = path.join(workdir, "altyazi.srt");
     fs.writeFileSync(srtP, meta.srt, "utf8");
-    const stil = ayar.altyaziStil || "FontName=Arial,FontSize=16,Bold=1,PrimaryColour=&H00FFFFFF&,OutlineColour=&H00000000&,BorderStyle=1,Outline=2,Shadow=0,Alignment=2,MarginV=28";
+    const varsayilanFontSize = Number(ayar.altyaziFontSize) || 16;
+    const stil = ayar.altyaziStil || ("FontName=Arial,FontSize=" + varsayilanFontSize + ",Bold=1,PrimaryColour=&H00FFFFFF&,OutlineColour=&H00000000&,BorderStyle=1,Outline=2,Shadow=0,Alignment=2,MarginV=28");
     filtreler.push("[vcat]subtitles='" + altyaziYolKacis(srtP) + "':force_style='" + stil + "'[vout]");
   } else filtreler.push("[vcat]null[vout]");
 

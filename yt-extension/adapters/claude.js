@@ -76,6 +76,24 @@ export async function senaryoYaz(secim, oturum) {
   return { metin: temizle(m ? m[1] : r.metin), oturum: r.oturum };
 }
 
+// Gemini'nin bulduğu hataları Claude'a düzelttir — aynı sohbette devam eder.
+export async function senaryoDuzelt(geminiNotu, oturum) {
+  const f = await format();
+  const istek =
+`Gemini editörümüz senaryoda bazı sorunlar tespit etti. Lütfen AŞAĞIDAKİ RAPORU dikkate alarak senaryoyu düzelt ve tam metni yeniden yaz. Düzeltmeler dışında metni değiştirme, kelime sayısını koru (minimum ${f.kelimeMin} kelime). Seslendirme karakterleri (tire, yıldız, köşeli parantez vb.) kullanma.
+
+Gemini Raporu:
+${geminiNotu}
+
+(Düzeltilmiş metni AYNEN şu iki işaretin arasına yaz, dışına hiçbir şey yazma.)
+###METIN###
+(düzeltilmiş tam metin)
+###BITIS###`;
+  const r = await gonder(istek, oturum);
+  const m = r.metin.match(/###\s*METIN\s*###([\s\S]*?)(?:###\s*BITIS\s*###|$)/i);
+  return { metin: temizle(m ? m[1] : r.metin), oturum: r.oturum };
+}
+
 // (ESKİ mühendislik promptu — referans için korunuyor, artık kullanılmıyor. Müşteri birebir
 // kendi promptunu istedi; kanal formülü bilgisi Claude PROJESİNDE mevcut.)
 async function _senaryoYazEski(konu, oturum) {

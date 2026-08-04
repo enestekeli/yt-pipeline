@@ -93,9 +93,14 @@ export async function montajla(jobId, altyaziSrt, ekAyar, beklenenGorselSayisi, 
   if (!s || !s.ok) throw new Error("oturum: ffmpeg yardımcısı çalışmıyor — ffmpeg-helper/start.bat dosyasını çalıştır");
   if (s.ffmpeg === false) throw new Error("ffmpeg yardımcıda ffmpeg bulunamadı — winget install Gyan.FFmpeg");
 
+  const glob = await state.ayarlar();
+  const fontBoyut = Number(glob.altyaziBoyut) || 0;
+  const altStilParcalari = [];
+  if (fontBoyut > 0) altStilParcalari.push("FontSize=" + fontBoyut);
   const ayar = Object.assign(
     { genislik: 1920, yukseklik: 1080, fps: 30, zoom: true, zoomHedef: 1.4, gecis: true, gecisSuresi: 0.7 },
-    (c.ayar || {}), (ekAyar || {})
+    (c.ayar || {}), (ekAyar || {}),
+    altStilParcalari.length ? { altyaziFontSize: fontBoyut } : {}
   );
   const hazirlik = await api(c, "/montaj/hazirla", {
     method: "POST",
