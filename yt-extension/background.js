@@ -455,7 +455,9 @@ async function adimIlerlet(job) {
       // KALICI: şimdiye dek ÖNERİLEN (seçilmemişler dahil) tüm fikirleri de yasakla → aynı fikirler
       // her yeni videoda tekrar gelmesin (her job yeni Claude sohbeti açtığı için tek başına yetmiyordu).
       const oncekiOneriler = await state.onerilmisKonular();
-      const yasakli = [...mevcut, ...uretilenler, ...oncekiOneriler].filter(Boolean);
+      // Önceki öneriler ÖNCE — claude.js'de slice(0,400) ile kesilebileceğinden
+      // en kritik liste (daha önce gösterilen fikirler) başta olsun, kanal videoları sonda.
+      const yasakli = [...oncekiOneriler, ...uretilenler, ...mevcut].filter(Boolean);
       await log.bilgi("KONU_BULMA", `Claude'dan 7 fikir isteniyor (${mevcut.length} kanal videosu + ${oncekiOneriler.length} önceki öneri hariç)`, { jobId: job.id });
       const r = await claude.konuOnerileri(yasakli, job.claudeOturum);
       if (!r.oneriler || !r.oneriler.length) throw new Error("claude: fikir önerisi boş döndü (proje bağlamı/URL doğru mu?)");

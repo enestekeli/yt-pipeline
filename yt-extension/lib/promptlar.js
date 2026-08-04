@@ -98,8 +98,10 @@ HER PROMPTUN BİÇİMİ (tek satır):
 - {sahne} senaryodan alınır, SPESİFİK olsun (nesne, mekan, an); jenerik olmasın.
 - {stil ifadesi} sahneye göre değişsin (hep aynı klişe cümle değil): "vintage sepia-toned documentary photograph", "warm sepia still-life photograph", "cold-toned aged vintage photograph", "sepia-blue documentary photograph", "faded 1970s color photograph", "aged medical-textbook engraving texture" (anatomi/soyut için), "symbolic sepia-toned photograph" (sembolik sahne için) vb.
 - {texture}: aged grain, heavy film grain, soft grain, fine cracks and grain, heavy vignette, film scratches.
-- {ışık/renk tonu}: warm sepia / cold-toned / sepia-cyan / warm lantern glow / diffused overcast light / golden dusk / soft window light — sahneye uygun.
-- Sonda mutlaka "no text."
+- {ışık/renk tonu}: warm sepia / cold sepia / sepia-cyan / muted overcast light / faded amber — sahneye uygun. YASAK: parlak mavi, canlı yeşil, doygun kırmızı, modern renk paleti, neon, yüksek kontrast renkler.
+- Sonda mutlaka "desaturated palette, no text."
+
+RENK KİLİDİ (tüm promptlarda geçerli): Tüm sahneler düşük doygunluklu, soluk, eskimiş bir palette olmalı. Hiçbir sahne canlı/parlak/modern renk içermemeli. Flow'a gidecek her promptun tonu: sepia, faded, muted, desaturated, aged.
 
 İÇERİK KURALLARI:
 - Sahneler videonun metnini BAŞTAN SONA sırayla takip etsin.
@@ -107,6 +109,7 @@ HER PROMPTUN BİÇİMİ (tek satır):
 - Vaka/portre bölümlerinde: "portrait of an elderly man/woman" gibi genel, kimliksiz kişiler; ünlü isim yüzü/gerçek kişi çizme.
 - Çocuk yok. Görselde yazı/altyazı/pano yok. Çizim/illüstrasyon/3D render yok (ama tıbbi diyagram/anatomi için "medical-textbook engraving texture" ile eski basılı diyagram olabilir).
 - Kenarlarda beyaz boşluk olmasın (full bleed).
+- Renk: HER prompt "desaturated palette" ile bitmeli. Canlı, doygun, modern renk YASAK.
 - Her 5 promptun yalnızca 1'inde kadın olsun; kalan 4'ü mekan, obje, sembol ya da erkek portresi odaklı.
 - Aynı mekanı/kompozisyonu arka arkaya tekrarlama.
 

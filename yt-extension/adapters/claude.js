@@ -26,7 +26,8 @@ async function format() {
 // Sadece arayüzde seçim yapılabilsin diye SONA parse-edilebilir ###FIKIR### blokları eklendi;
 // analitik talimat metni müşterinin yazdığıyla aynı. Dönen: { oneriler:[{baslik,aciklama,neden}], oturum }.
 export async function konuOnerileri(mevcutBasliklar, oturum) {
-  const liste = (mevcutBasliklar || []).slice(0, 150).map((b) => "- " + b).join("\n");
+  // Önce önceki öneriler (kesilmesin diye öne al), sonra kanal videoları. Limit yüksek tutulur.
+  const liste = (mevcutBasliklar || []).slice(0, 400).map((b) => "- " + b).join("\n");
   const yasak = liste
     ? `\n\nÇOK ÖNEMLİ: Aşağıdaki videolar kanalda ZATEN VAR. Bunlarla aynı ya da bunlara çok benzer bir fikir ÖNERME; sadece henüz işlenmemiş, gerçekten YENİ açılar bul:\n${liste}`
     : `\n\nÇOK ÖNEMLİ: Projede zaten var olan videolarla aynı ya da çok benzer fikir ÖNERME; sadece henüz işlenmemiş, gerçekten YENİ açılar bul.`;
