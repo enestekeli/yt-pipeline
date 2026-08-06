@@ -44,20 +44,41 @@ function ffmpegSurum() {
 // NVENC (NVIDIA donanım hızlandırma) mevcut mu? Sonuç önbelleklenir; ilk başarılı
 // tespitten sonra tekrar test edilmez. Süreç uzunca sürer (spawn), o yüzden bir kez.
 let nvencCache = null;
-function nvencVarMi() {
-  if (nvencCache !== null) return Promise.resolve(nvencCache);
+
+// Encoder listesinde h264_nvenc görünmesi ÇALIŞTIĞI anlamına gelmez: ffmpeg NVENC destekli
+// derlenmiş olsa bile makinede NVIDIA sürücüsü/CUDA runtime yoksa encoder açılmaz. Bu yüzden
+// listeye bakmak yetmez, tek karelik gerçek bir encode denemesi yapılır.
+function nvencListedeMi() {
   return new Promise((resolve) => {
     try {
       const p = spawn(FFMPEG, ["-hide_banner", "-encoders"]);
       let out = "";
       p.stdout.on("data", (d) => (out += d));
-      p.on("error", () => { nvencCache = false; resolve(false); });
-      p.on("close", () => {
-        nvencCache = /h264_nvenc/.test(out);
-        resolve(nvencCache);
-      });
-    } catch (e) { nvencCache = false; resolve(false); }
+      p.on("error", () => resolve(false));
+      p.on("close", () => resolve(/h264_nvenc/.test(out)));
+    } catch (e) { resolve(false); }
   });
+}
+
+function nvencDeneme() {
+  return new Promise((resolve) => {
+    try {
+      const p = spawn(FFMPEG, [
+        "-hide_banner", "-loglevel", "error",
+        "-f", "lavfi", "-i", "color=c=black:s=256x144:d=0.1",
+        "-frames:v", "1", "-c:v", "h264_nvenc", "-f", "null", "-"
+      ]);
+      p.on("error", () => resolve(false));
+      p.on("close", (c) => resolve(c === 0));
+    } catch (e) { resolve(false); }
+  });
+}
+
+async function nvencVarMi() {
+  if (nvencCache !== null) return nvencCache;
+  nvencCache = (await nvencListedeMi()) && (await nvencDeneme());
+  if (!nvencCache) console.log("[encoder] NVENC kullanılamıyor → libx264 (CPU) kullanılacak.");
+  return nvencCache;
 }
 
 function ffmpegCalistir(args, workdir, onIlerleme) {
@@ -154,6 +175,36 @@ function metaYaz(isId, meta) {
   const hedef = metaYolu(isId);
   try { if (fs.existsSync(hedef)) fs.rmSync(hedef, { force: true }); } catch (e) {}
   fs.renameSync(gecici, hedef);
+}
+
+// --- Render parmak izi ---
+// Başarılı render sonrası iş klasörü (meta.json dahil) siliniyor. Bu yüzden "bu MP4 hangi
+// girdilerle üretildi" bilgisi ÇIKTI klasöründe, MP4'ün yanında ayrı bir dosyada tutulur.
+// Aksi halde sonraki istek eski SRT'yi boş görüp sağlam çıktıyı siler ve her şey yeniden yüklenir.
+const ciktiMetaYolu = (isId) => path.join(CIKTI_DIR, "yt_" + isId + ".meta.json");
+
+// Anahtar sırasından bağımsız, kararlı serileştirme — aynı ayar farklı sırayla gelirse
+// parmak izi değişmesin.
+function kararliJson(v) {
+  if (v === null || typeof v !== "object") return JSON.stringify(v);
+  if (Array.isArray(v)) return "[" + v.map(kararliJson).join(",") + "]";
+  return "{" + Object.keys(v).sort().map((k) => JSON.stringify(k) + ":" + kararliJson(v[k])).join(",") + "}";
+}
+
+function parmakIzi(gorselSayisi, srt, ayar) {
+  return crypto.createHash("sha256").update(kararliJson({
+    gorselSayisi: Number(gorselSayisi) || 0,
+    srt: String(srt || ""),
+    ayar: ayar || {}
+  })).digest("hex");
+}
+
+function ciktiMetaOku(isId) {
+  try { return JSON.parse(fs.readFileSync(ciktiMetaYolu(isId), "utf8")); } catch (e) { return null; }
+}
+
+function ciktiMetaYaz(isId, veri) {
+  try { fs.writeFileSync(ciktiMetaYolu(isId), JSON.stringify(veri), "utf8"); } catch (e) {}
 }
 
 function yuklemeDurumu(isId, meta) {
@@ -306,22 +357,35 @@ async function montajYap(isId, meta, geciciCikti) {
   // Encoder seçimi: NVENC varsa donanım (5-10x hızlı, kalite kaybı yok görsel olarak).
   // Yoksa libx264 CPU. hwEncoderKapali=true olursa zorla CPU'ya düşer.
   const nvenc = ayar.hwEncoderKapali === true ? false : await nvencVarMi();
-  const videoEnc = nvenc
+  const encoderArgs = (hw) => (hw
     ? ["-c:v", "h264_nvenc", "-preset", ayar.preset || "p4", "-tune", "hq", "-rc", "vbr", "-cq", String(ayar.crf || 22), "-b:v", "0"]
-    : ["-c:v", "libx264", "-preset", ayar.preset || "veryfast", "-crf", String(ayar.crf || 23)];
-  const args = [
+    : ["-c:v", "libx264", "-preset", ayar.preset || "veryfast", "-crf", String(ayar.crf || 23)]);
+  const argsUret = (hw) => [
     "-y", ...inputArgs,
     "-filter_complex_script", filtreDosya,
     "-map", "[vout]", "-map", sesIdx + ":a",
-    ...videoEnc,
+    ...encoderArgs(hw),
     "-c:a", "aac", "-b:a", "192k", "-pix_fmt", "yuv420p", "-r", String(F), "-shortest",
     geciciCikti
   ];
-  const t0 = Date.now();
-  await ffmpegCalistir(args, workdir, sesSn > 0 ? (gelenSn) => {
+  const ilerlemeCb = sesSn > 0 ? (gelenSn) => {
     const yuzde = Math.min(99, Math.round(gelenSn / sesSn * 100));
     renderIlerlemesi.set(isId, { yuzde, sn: gelenSn, ts: Date.now() });
-  } : null);
+  } : null;
+
+  const t0 = Date.now();
+  try {
+    await ffmpegCalistir(argsUret(nvenc), workdir, ilerlemeCb);
+  } catch (e) {
+    // NVENC smoke testi geçse bile gerçek render sırasında (sürücü sıfırlanması, başka bir
+    // süreç oturumları tüketmiş olabilir) düşebilir. Tüm montajı kaybetmek yerine CPU'ya düş.
+    if (!nvenc) throw e;
+    nvencCache = false;
+    console.log("[encoder] NVENC render sırasında başarısız → libx264 ile yeniden deneniyor: " + String((e && e.message) || e));
+    try { fs.rmSync(geciciCikti, { force: true }); } catch (e2) {}
+    renderIlerlemesi.delete(isId);
+    await ffmpegCalistir(argsUret(false), workdir, ilerlemeCb);
+  }
   renderIlerlemesi.delete(isId);
   return Date.now() - t0;
 }
@@ -334,7 +398,12 @@ async function renderla(isId) {
     const durum = yuklemeDurumu(isId, meta);
     if (!durum.ses || durum.gorseller.some((x) => !x)) throw new Error("medya yüklemeleri eksik");
     const cikti = path.join(CIKTI_DIR, meta.dosyaAdi);
-    if (await ciktiDogrula(cikti)) return { dosya: cikti, sure_ms: 0, yenidenKullanildi: true };
+    const izi = parmakIzi(meta.gorselSayisi, meta.srt, meta.ayar);
+    // Yalnızca parmak izi TUTUYORSA yeniden kullan. İzi bilinmeyen eski çıktılar yeniden render edilir.
+    const oncekiCiktiMeta = ciktiMetaOku(isId);
+    if (oncekiCiktiMeta && oncekiCiktiMeta.izi === izi && (await ciktiDogrula(cikti))) {
+      return { dosya: cikti, sure_ms: 0, yenidenKullanildi: true };
+    }
 
     const geciciCikti = cikti + "." + isId.slice(0, 8) + ".part.mp4";
     try { fs.rmSync(geciciCikti, { force: true }); } catch (e) {}
@@ -342,6 +411,8 @@ async function renderla(isId) {
     if (!(await ciktiDogrula(geciciCikti))) throw new Error("ffmpeg çıktı doğrulaması başarısız (video+ses bulunamadı)");
     try { fs.rmSync(cikti, { force: true }); } catch (e) {}
     fs.renameSync(geciciCikti, cikti); // doğrulanmış dosyayı tek atomik adımla görünür yap
+    // Parmak izini MP4 görünür olduktan SONRA yaz — yarıda kalan render "geçerli" sayılmasın.
+    ciktiMetaYaz(isId, { izi, jobId: meta.jobId, dosyaAdi: meta.dosyaAdi, uretildi: Date.now() });
     try { fs.rmSync(isKlasoru(isId), { recursive: true, force: true }); } catch (e) {}
     return { dosya: cikti, sure_ms: sure, yenidenKullanildi: false };
   })();
@@ -435,15 +506,17 @@ const sunucu = http.createServer(async (req, res) => {
       const cikti = path.join(CIKTI_DIR, dosyaAdi);
       let meta = metaOku(isId);
       if (await ciktiDogrula(cikti)) {
-        // SRT değiştiyse eski cache'i iptal et — altyazısız render'ın üzerine altyazılı gelsin.
-        const oncekiSrt = ((meta && meta.srt) || "").trim();
-        const yeniSrt = String(veri.srt || "").trim();
-        if (oncekiSrt === yeniSrt) {
+        // Girdiler (görsel sayısı + SRT + ayarlar) aynıysa mevcut MP4'ü yeniden kullan.
+        // Karşılaştırma çıktının yanındaki parmak izinden yapılır; iş klasörü silinmiş olabilir.
+        const yeniIz = parmakIzi(gorselSayisi, veri.srt, veri.ayar);
+        const ciktiMeta = ciktiMetaOku(isId);
+        if (ciktiMeta && ciktiMeta.izi === yeniIz) {
           cevap(res, 200, { ok: true, tamam: true, dosya: cikti, sure_ms: 0, yenidenKullanildi: true });
           return;
         }
         try { fs.rmSync(cikti, { force: true }); } catch (e) {}
-        console.log("[hazirla] SRT değişti → önceki MP4 silindi, yeniden render yapılacak.");
+        try { fs.rmSync(ciktiMetaYolu(isId), { force: true }); } catch (e) {}
+        console.log("[hazirla] render girdileri değişti → önceki MP4 silindi, yeniden render yapılacak.");
       }
       if (meta && meta.gorselSayisi !== gorselSayisi) {
         if (aktifRenderlar.has(isId)) throw new Error("montaj sürerken görsel sayısı değiştirilemez");

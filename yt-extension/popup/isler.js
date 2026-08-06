@@ -21,12 +21,12 @@ async function jobBul(id) {
   return jobs.find((x) => x.id === id) || null;
 }
 
+// Storage'a DOĞRUDAN yazma yok. Burada tüm `jobs` dizisini geri yazmak, arka planın bu ekran
+// açıkken kaydettiği alanları (flow_index, ses_task_id, durum...) sessizce ezerdi. Bunun yerine
+// yalnızca değişen alanlar background'a gönderilir; o da state.kaydet() birleştirmesini kullanır.
 async function jobGuncelle(id, degisiklikler) {
-  const { jobs = [] } = await chrome.storage.local.get("jobs");
-  const i = jobs.findIndex((x) => x.id === id);
-  if (i < 0) return false;
-  jobs[i] = Object.assign({}, jobs[i], degisiklikler, { guncellendi: new Date().toISOString() });
-  await chrome.storage.local.set({ jobs });
+  const c = await chrome.runtime.sendMessage({ tip: "jobPatch", id, degisiklikler });
+  if (!c || !c.ok) throw new Error((c && c.hata) || "kaydedilemedi");
   return true;
 }
 
@@ -55,9 +55,15 @@ function metinKart(baslik, aciklama, alan, minH = 120) {
   const kaydet = el("button", { class: "birincil" }, "Kaydet");
   const durum = el("span", { class: "durum" }, "kaydedildi ✓");
   kaydet.addEventListener("click", async () => {
-    await jobGuncelle(JOB_ID, { [alan]: ta.value });
-    window.__job[alan] = ta.value;
-    durumGoster(durum);
+    try {
+      await jobGuncelle(JOB_ID, { [alan]: ta.value });
+      window.__job[alan] = ta.value;
+      durum.textContent = "kaydedildi ✓";
+      durumGoster(durum);
+    } catch (e) {
+      durum.textContent = "kaydedilemedi: " + ((e && e.message) || e);
+      durumGoster(durum);
+    }
   });
   const kopya = el("button", { class: "sade" }, "Kopyala");
   kopya.addEventListener("click", () => { navigator.clipboard.writeText(ta.value).then(() => { const eski = kopya.textContent; kopya.textContent = "kopyalandı"; setTimeout(() => kopya.textContent = eski, 900); }).catch(() => {}); });
@@ -100,9 +106,15 @@ function gorselPromptKart() {
   const durum = el("span", { class: "durum" }, "kaydedildi ✓");
   kaydet.addEventListener("click", async () => {
     const temiz = liste.map((x) => String(x || "").trim()).filter(Boolean);
-    await jobGuncelle(JOB_ID, { gorsel_promptlar: temiz });
-    window.__job.gorsel_promptlar = temiz;
-    durumGoster(durum);
+    try {
+      await jobGuncelle(JOB_ID, { gorsel_promptlar: temiz });
+      window.__job.gorsel_promptlar = temiz;
+      durum.textContent = "kaydedildi ✓";
+      durumGoster(durum);
+    } catch (e) {
+      durum.textContent = "kaydedilemedi: " + ((e && e.message) || e);
+      durumGoster(durum);
+    }
   });
   const kopya = el("button", { class: "sade" }, "Tümünü kopyala");
   kopya.addEventListener("click", () => {

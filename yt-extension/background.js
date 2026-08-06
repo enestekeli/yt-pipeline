@@ -65,19 +65,24 @@ chrome.alarms.onAlarm.addListener((a) => {
 
 // Popup'tan gelen komutlar
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  // `return true` ile kanal açık tutuluyor; buradaki async gövde bir yerde patlarsa sendResponse
+  // hiç çağrılmaz ve çağıran taraf (dashboard/iş ekranı) sonsuza kadar bekler. Üst seviye catch
+  // her koşulda bir cevap döndürmeyi garanti eder.
+  let cevaplandi = false;
+  const cevapla = (c) => { if (!cevaplandi) { cevaplandi = true; sendResponse(c); } };
   (async () => {
     if (msg.tip === "konuEkle") {
       const job = await state.jobEkle(msg.konu);
-      sendResponse({ ok: true, id: job.id });
+      cevapla({ ok: true, id: job.id });
       tik();
     } else if (msg.tip === "tik") {
       await tik();
-      sendResponse({ ok: true });
+      cevapla({ ok: true });
     } else if (msg.tip === "geminiKesfet") {
       try {
-        sendResponse({ ok: true, ...(await gemini.kesfet()) });
+        cevapla({ ok: true, ...(await gemini.kesfet()) });
       } catch (e) {
-        sendResponse({ ok: false, hata: String(e && e.message || e) });
+        cevapla({ ok: false, hata: String(e && e.message || e) });
       }
     } else if (msg.tip === "gecmisiTemizle") {
       const silinenler = await state.bitmisleriSil(["TAMAM", "HATA", "IPTAL"]);
@@ -85,7 +90,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         try { await gorseldb.jobSil(j.id); } catch (e) {}
         try { await capcut.exportKaydiniSil(j.id); } catch (e) {}
       }
-      sendResponse({ ok: true, silinen: silinenler.length });
+      cevapla({ ok: true, silinen: silinenler.length });
     } else if (msg.tip === "yenidenDene") {
       // Hataya düşen işi kaldığı adımdan devam ettir. Üretilmiş içerik (senaryo, görseller,
       // ses task'ı) korunur — baştan başlamaz, kredi/emek boşa gitmez.
@@ -100,9 +105,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         j.flow_belirsiz = false;
         await state.kaydet(j);
         await log.bilgi(hedef, "elle yeniden denendi", { jobId: j.id });
-        sendResponse({ ok: true, durum: hedef });
+        cevapla({ ok: true, durum: hedef });
         tik();
-      } else sendResponse({ ok: false, hata: "iş bulunamadı" });
+      } else cevapla({ ok: false, hata: "iş bulunamadı" });
     } else if (msg.tip === "konuSec") {
       // Operatör 7 fikirden birini seçti → işe yaz, seslendirme adımına doğru ilerlet.
       const j = await state.bul(msg.id);
@@ -111,18 +116,18 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         if (j.durum === "ONAY_BEKLIYOR_KONU") j.durum = "ONAY_BEKLIYOR_KONU"; // aynı; tik ilerletir
         await state.kaydet(j);
         await log.basari("ONAY_BEKLIYOR_KONU", "operatör seçti: " + String(j.secilen_konu.baslik || "").slice(0, 90), { jobId: j.id });
-        sendResponse({ ok: true, secilen: j.secilen_konu });
+        cevapla({ ok: true, secilen: j.secilen_konu });
         tik();
-      } else sendResponse({ ok: false, hata: "fikir bulunamadı" });
+      } else cevapla({ ok: false, hata: "fikir bulunamadı" });
     } else if (msg.tip === "baslikSec") {
       const j = await state.bul(msg.id);
       if (j && j.durum === "ONAY_BEKLIYOR_BASLIK" && msg.baslik) {
         j.secilen_baslik = String(msg.baslik).trim();
         await state.kaydet(j);
         await log.basari("ONAY_BEKLIYOR_BASLIK", "başlık seçildi: " + j.secilen_baslik.slice(0, 90), { jobId: j.id });
-        sendResponse({ ok: true });
+        cevapla({ ok: true });
         tik();
-      } else sendResponse({ ok: false, hata: "başlık seçimi beklenmiyor" });
+      } else cevapla({ ok: false, hata: "başlık seçimi beklenmiyor" });
     } else if (msg.tip === "montajaDon") {
       // Montaj draft'ı kaybolduysa (export boşlukta takılır) montajı sıfırdan kur — görseller/ses
       // IndexedDB'de saklı olduğundan KREDİ HARCAMAZ, sadece CapCut'ta yeniden dizer.
@@ -134,9 +139,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         try { await capcut.exportKaydiniSil(j.id); } catch (e) {}
         await state.kaydet(j);
         await log.bilgi("CAPCUT_MONTAJ", "montaj elle yeniden kuruluyor (görsel/ses korunur, kredi harcanmaz)", { jobId: j.id });
-        sendResponse({ ok: true });
+        cevapla({ ok: true });
         tik();
-      } else sendResponse({ ok: false, hata: "iş bulunamadı" });
+      } else cevapla({ ok: false, hata: "iş bulunamadı" });
     } else if (msg.tip === "onayVer") {
       // Popup'tan onay: prompt onayı ya da video onayı adımını geçir (Telegram gerekmez).
       const j = await state.bul(msg.id);
@@ -144,25 +149,25 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         j.elleOnay = true;
         await state.kaydet(j);
         await log.basari(j.durum, "operatör onayladı (popup)", { jobId: j.id });
-        sendResponse({ ok: true });
+        cevapla({ ok: true });
         tik();
-      } else sendResponse({ ok: false, hata: "onay bekleyen adım değil" });
+      } else cevapla({ ok: false, hata: "onay bekleyen adım değil" });
     } else if (msg.tip === "geminiOnayla") {
       // Operatör Gemini raporunu inceledi, "devam et" dedi.
       const j = await state.bul(msg.id);
-      if (!j || j.durum !== "GEMINI_ONAY_BEKLIYOR") { sendResponse({ ok: false, hata: "bekleyen Gemini onayı yok" }); return; }
+      if (!j || j.durum !== "GEMINI_ONAY_BEKLIYOR") { cevapla({ ok: false, hata: "bekleyen Gemini onayı yok" }); return; }
       j.elleOnay = true;
       await state.kaydet(j);
       await log.basari("GEMINI_ONAY_BEKLIYOR", "operatör onayladı — Gemini notu kaydedildi, devam", { jobId: j.id });
-      sendResponse({ ok: true });
+      cevapla({ ok: true });
       tik();
     } else if (msg.tip === "geminiDuzelt") {
       // Operatör "düzelt" dedi — Claude'a aynı sohbette Gemini notunu göndererek senaryo yeniden yaptırılır.
       // KRİTİK: senaryoDuzelt uzun sürer (dakikalar). Bu süre boyunca state hâlâ GEMINI_ONAY_BEKLIYOR
       // olduğu için ikinci bir tıklama gelirse çift düzeltme başlar. duzeltiliyor bayrağıyla engelle.
       const j = await state.bul(msg.id);
-      if (!j || j.durum !== "GEMINI_ONAY_BEKLIYOR") { sendResponse({ ok: false, hata: "bekleyen Gemini onayı yok" }); return; }
-      if (j.duzeltiliyor === true) { sendResponse({ ok: false, hata: "zaten düzeltiliyor — Claude'un cevabını bekle" }); return; }
+      if (!j || j.durum !== "GEMINI_ONAY_BEKLIYOR") { cevapla({ ok: false, hata: "bekleyen Gemini onayı yok" }); return; }
+      if (j.duzeltiliyor === true) { cevapla({ ok: false, hata: "zaten düzeltiliyor — Claude'un cevabını bekle" }); return; }
       j.duzeltiliyor = true;
       await state.kaydet(j);
       try {
@@ -179,20 +184,20 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         guncel.durum = "GEMINI_KONTROL"; // düzeltilmiş metni tekrar kontrol et
         await state.kaydet(guncel);
         await log.basari("GEMINI_DUZELT", "senaryo düzeltildi, tekrar Gemini kontrolüne gönderiliyor", { jobId: guncel.id });
-        sendResponse({ ok: true });
+        cevapla({ ok: true });
         tik();
       } catch (e) {
         const guncel = (await state.bul(msg.id)) || j;
         guncel.duzeltiliyor = false;
         await state.kaydet(guncel);
         await log.hata("GEMINI_DUZELT", String(e && e.message || e), { jobId: guncel.id });
-        sendResponse({ ok: false, hata: String(e && e.message || e) });
+        cevapla({ ok: false, hata: String(e && e.message || e) });
       }
     } else if (msg.tip === "konuYenile") {
       // "↻ Farklı fikirler": öncekilerden farklı 7 yeni fikir iste. Şimdiye dek gösterilen tüm
       // başlıkları biriktirip (job.gosterilen_konular) Claude'a yasaklat → tekrar gelmesin.
       const j = await state.bul(msg.id);
-      if (!j || !j.konu_onerileri) { sendResponse({ ok: false, hata: "iş bulunamadı" }); return; }
+      if (!j || !j.konu_onerileri) { cevapla({ ok: false, hata: "iş bulunamadı" }); return; }
       try {
         // Dışla: bu işte gösterilenler + KALICI global öneri listesi (tüm joblardan) → gerçekten farklı gelsin.
         const global = await state.onerilmisKonular();
@@ -206,24 +211,24 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         j.claudeOturum = r.oturum;
         await state.kaydet(j);
         await log.basari("ONAY_BEKLIYOR_KONU", `${r.oneriler.length} farklı fikir üretildi`, { jobId: j.id });
-        sendResponse({ ok: true, oneriler: r.oneriler });
+        cevapla({ ok: true, oneriler: r.oneriler });
       } catch (e) {
         await log.hata("ONAY_BEKLIYOR_KONU", "yenileme hatası: " + String(e && e.message || e), { jobId: j.id });
-        sendResponse({ ok: false, hata: String(e && e.message || e) });
+        cevapla({ ok: false, hata: String(e && e.message || e) });
       }
     } else if (msg.tip === "gorselKullanimi") {
       const j = await state.bul(msg.id);
       const idx = Number(msg.indeks);
       const kilitliDurum = ["FFMPEG_MONTAJ", "CAPCUT_MONTAJ", "CAPCUT_EXPORT"].includes(j && j.durum);
       if (!j || !Number.isInteger(idx) || idx < 0 || idx >= (j.gorsel_promptlar || []).length) {
-        sendResponse({ ok: false, hata: "gorsel bulunamadi" });
+        cevapla({ ok: false, hata: "gorsel bulunamadi" });
       } else if (calisiyor || kilitliDurum) {
-        sendResponse({ ok: false, hata: "aktif adim biterken storyboard degistirilemez; biraz sonra tekrar dene" });
+        cevapla({ ok: false, hata: "aktif adim biterken storyboard degistirilemez; biraz sonra tekrar dene" });
       } else {
         const haric = new Set((j.gorsel_haric || []).map(Number));
         if (msg.kullan === false) haric.add(idx); else haric.delete(idx);
         if (haric.size >= j.gorsel_promptlar.length) {
-          sendResponse({ ok: false, hata: "en az bir gorsel render icin secili kalmali" });
+          cevapla({ ok: false, hata: "en az bir gorsel render icin secili kalmali" });
         } else {
           j.gorsel_haric = [...haric].sort((a, b) => a - b);
           j.medya_degisti = true;
@@ -231,7 +236,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           if (j.durum === "TAMAM") { j.durum = "ONAY_BEKLIYOR_VIDEO"; j.final_video = null; }
           await state.kaydet(j);
           await log.bilgi("STORYBOARD", `gorsel ${idx + 1} ${msg.kullan === false ? "kullanim disi" : "yeniden aktif"}`, { jobId: j.id });
-          sendResponse({ ok: true, haric: j.gorsel_haric });
+          cevapla({ ok: true, haric: j.gorsel_haric });
         }
       }
     } else if (msg.tip === "gorselDegistir") {
@@ -239,9 +244,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       const idx = Number(msg.indeks);
       const kilitliDurum = ["FFMPEG_MONTAJ", "CAPCUT_MONTAJ", "CAPCUT_EXPORT"].includes(j && j.durum);
       if (!j || !Number.isInteger(idx) || !j.gorsel_promptlar || !j.gorsel_promptlar[idx]) {
-        sendResponse({ ok: false, hata: "gorsel promptu bulunamadi" });
+        cevapla({ ok: false, hata: "gorsel promptu bulunamadi" });
       } else if (calisiyor || kilitliDurum || idx >= Number(j.flow_index || 0)) {
-        sendResponse({ ok: false, hata: "bu kare henuz hazir degil veya akis su anda mesgul" });
+        cevapla({ ok: false, hata: "bu kare henuz hazir degil veya akis su anda mesgul" });
       } else {
         try {
           await log.bilgi("STORYBOARD", `gorsel ${idx + 1} yeniden uretiliyor`, { jobId: j.id });
@@ -257,18 +262,18 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           if (j.durum === "TAMAM") { j.durum = "ONAY_BEKLIYOR_VIDEO"; j.final_video = null; }
           await state.kaydet(j);
           await log.basari("STORYBOARD", `gorsel ${idx + 1} degistirildi`, { jobId: j.id });
-          sendResponse({ ok: true, revizyon: j.gorsel_revizyonlar[idx] });
+          cevapla({ ok: true, revizyon: j.gorsel_revizyonlar[idx] });
         } catch (e) {
-          sendResponse({ ok: false, hata: String(e && e.message || e) });
+          cevapla({ ok: false, hata: String(e && e.message || e) });
         }
       }
     } else if (msg.tip === "gorselPromptEkle") {
       const j = await state.bul(msg.id);
       const kilitliDurum = ["FFMPEG_MONTAJ", "CAPCUT_MONTAJ", "CAPCUT_EXPORT"].includes(j && j.durum);
       if (!j || !j.senaryo) {
-        sendResponse({ ok: false, hata: "senaryo hazir olmadan yeni sahne eklenemez" });
+        cevapla({ ok: false, hata: "senaryo hazir olmadan yeni sahne eklenemez" });
       } else if (calisiyor || kilitliDurum) {
-        sendResponse({ ok: false, hata: "akis su anda mesgul; aktif adim bitince tekrar dene" });
+        cevapla({ ok: false, hata: "akis su anda mesgul; aktif adim bitince tekrar dene" });
       } else {
         try {
           const adet = Math.min(20, Math.max(1, Math.round(Number(msg.adet) || 10)));
@@ -287,24 +292,44 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           j.final_video = null;
           await state.kaydet(j);
           await log.basari("STORYBOARD", `${eklenecekPromptlar.length} yeni görsel kuyruğa eklendi (${r.promptlar.length} prompt x${FLOW_PROMPT_CARPAN})`, { jobId: j.id });
-          sendResponse({ ok: true, eklenen: eklenecekPromptlar.length, toplam: j.gorsel_promptlar.length });
+          cevapla({ ok: true, eklenen: eklenecekPromptlar.length, toplam: j.gorsel_promptlar.length });
           tik();
         } catch (e) {
-          sendResponse({ ok: false, hata: String(e && e.message || e) });
+          cevapla({ ok: false, hata: String(e && e.message || e) });
         }
       }
     } else if (msg.tip === "kredi") {
-      try { sendResponse({ ok: true, kalan: await ses.kredi() }); }
-      catch (e) { sendResponse({ ok: false, hata: String(e && e.message || e) }); }
+      try { cevapla({ ok: true, kalan: await ses.kredi() }); }
+      catch (e) { cevapla({ ok: false, hata: String(e && e.message || e) }); }
     } else if (msg.tip === "jobIptal") {
       await state.sil(msg.id);
       try { await gorseldb.jobSil(msg.id); } catch (e) {}
       try { await capcut.exportKaydiniSil(msg.id); } catch (e) {}
-      sendResponse({ ok: true });
+      cevapla({ ok: true });
+    } else if (msg.tip === "jobPatch") {
+      // İş düzenleme ekranı yalnızca DEĞİŞEN alanları gönderir. Burada state.kaydet() üzerinden
+      // yazıyoruz ki arka planın bu arada güncellediği alanlar (durum, flow_index, ses_task_id...)
+      // ekranın elindeki bayat kopyayla ezilmesin.
+      const j = await state.bul(msg.id);
+      if (!j) { cevapla({ ok: false, hata: "iş bulunamadı" }); return; }
+      const izinli = ["senaryo", "baslik", "aciklama", "post", "kapak_prompt", "gemini_notu", "gorsel_promptlar"];
+      const degisiklikler = msg.degisiklikler || {};
+      const yazilan = [];
+      for (const alan of izinli) {
+        if (Object.prototype.hasOwnProperty.call(degisiklikler, alan)) { j[alan] = degisiklikler[alan]; yazilan.push(alan); }
+      }
+      if (!yazilan.length) { cevapla({ ok: false, hata: "güncellenebilir alan yok" }); return; }
+      await state.kaydet(j);
+      await log.bilgi(j.durum, "iş ekranından düzenlendi: " + yazilan.join(", "), { jobId: j.id });
+      cevapla({ ok: true, yazilan });
     } else {
-      sendResponse({ ok: false, hata: "bilinmeyen mesaj tipi" });
+      cevapla({ ok: false, hata: "bilinmeyen mesaj tipi" });
     }
-  })();
+  })().catch((e) => {
+    // Buraya düşmek bir hata değil, hatanın YUTULMAMASI demek: çağıran taraf beklemede kalmasın.
+    console.error("[YT Pipeline] mesaj işlenemedi:", msg && msg.tip, e);
+    cevapla({ ok: false, hata: String((e && e.message) || e) });
+  });
   return true;
 });
 
