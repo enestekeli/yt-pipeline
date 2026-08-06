@@ -16,6 +16,8 @@ const TOKEN = crypto.randomBytes(32).toString("hex");
 const EXTENSION_ORIGIN = /^chrome-extension:\/\/[a-p]{32}$/;
 const ENV_EXTENSION_ID = String(process.env.EXTENSION_ID || "").trim();
 let bagliOrigin = /^[a-p]{32}$/.test(ENV_EXTENSION_ID) ? "chrome-extension://" + ENV_EXTENSION_ID : null;
+// STRICT_ORIGIN=1 → yalnızca gerçek chrome-extension origin'i oturum anahtarı alabilir.
+const KATI_ORIGIN = /^(1|true|evet)$/i.test(String(process.env.STRICT_ORIGIN || ""));
 const MAKS_DOSYA = 64 * 1024 * 1024;
 const MAKS_JSON = 2 * 1024 * 1024;
 
@@ -205,6 +207,52 @@ function ciktiMetaOku(isId) {
 
 function ciktiMetaYaz(isId, veri) {
   try { fs.writeFileSync(ciktiMetaYolu(isId), JSON.stringify(veri), "utf8"); } catch (e) {}
+}
+
+// Render ayarları uzaktan geliyor; sınırsız kabul edilirse `genislik: 100000` veya `fps: 10000`
+// gibi bir değer makineyi kilitleyebilir. Aralık dışındaki her alan sessizce güvenli değere çekilir.
+function sayiSinirla(deger, min, max, varsayilan) {
+  const n = Number(deger);
+  if (!Number.isFinite(n)) return varsayilan;
+  return Math.min(max, Math.max(min, Math.round(n)));
+}
+
+function ayarlariSinirla(ham) {
+  const a = Object.assign({}, ham || {});
+  a.genislik = sayiSinirla(a.genislik, 256, 3840, 1920);
+  a.yukseklik = sayiSinirla(a.yukseklik, 144, 2160, 1080);
+  a.fps = sayiSinirla(a.fps, 10, 60, 30);
+  a.crf = sayiSinirla(a.crf, 0, 51, 23);
+  a.altyaziFontSize = sayiSinirla(a.altyaziFontSize, 8, 96, 16);
+  const zh = Number(a.zoomHedef);
+  a.zoomHedef = Number.isFinite(zh) ? Math.min(2, Math.max(1, zh)) : 1.4;
+  const gs = Number(a.gecisSuresi);
+  a.gecisSuresi = Number.isFinite(gs) ? Math.min(2, Math.max(0.1, gs)) : 0.7;
+  // Preset ve altyazı stili doğrudan ffmpeg argümanına gidiyor; beyaz liste / karakter filtresi şart.
+  const gecerliPresetler = new Set(["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow", "p1", "p2", "p3", "p4", "p5", "p6", "p7"]);
+  if (!gecerliPresetler.has(String(a.preset || ""))) delete a.preset;
+  if (a.altyaziStil != null) {
+    const temiz = String(a.altyaziStil).replace(/['"\\\r\n]/g, "").slice(0, 500);
+    if (temiz) a.altyaziStil = temiz; else delete a.altyaziStil;
+  }
+  return a;
+}
+
+// Global render kuyruğu: job başına kilit vardı ama farklı job'lar aynı anda ağır ffmpeg
+// süreçleri başlatabiliyordu. Aynı anda en fazla AZAMI_RENDER tanesi çalışır.
+const AZAMI_RENDER = Math.max(1, sayiSinirla(process.env.MAX_RENDER, 1, 4, 1));
+let calisanRender = 0;
+const renderKuyrugu = [];
+
+function renderSirasiAl() {
+  if (calisanRender < AZAMI_RENDER) { calisanRender++; return Promise.resolve(); }
+  return new Promise((resolve) => renderKuyrugu.push(resolve));
+}
+
+function renderSirasiBirak() {
+  const sonraki = renderKuyrugu.shift();
+  if (sonraki) sonraki();
+  else calisanRender = Math.max(0, calisanRender - 1);
 }
 
 function yuklemeDurumu(isId, meta) {
@@ -407,7 +455,14 @@ async function renderla(isId) {
 
     const geciciCikti = cikti + "." + isId.slice(0, 8) + ".part.mp4";
     try { fs.rmSync(geciciCikti, { force: true }); } catch (e) {}
-    const sure = await montajYap(isId, meta, geciciCikti);
+    // Global kuyruk: sıra gelene kadar bekle, ffmpeg süreçleri üst üste binmesin.
+    await renderSirasiAl();
+    let sure;
+    try {
+      sure = await montajYap(isId, meta, geciciCikti);
+    } finally {
+      renderSirasiBirak();
+    }
     if (!(await ciktiDogrula(geciciCikti))) throw new Error("ffmpeg çıktı doğrulaması başarısız (video+ses bulunamadı)");
     try { fs.rmSync(cikti, { force: true }); } catch (e) {}
     fs.renameSync(geciciCikti, cikti); // doğrulanmış dosyayı tek atomik adımla görünür yap
@@ -482,10 +537,26 @@ const sunucu = http.createServer(async (req, res) => {
     }
     if (req.method === "GET" && url === "/session") {
       if (!origin) { cevap(res, 403, { ok: false, hata: "yalnızca Chrome extension erişebilir" }); return; }
-      // İlk yetkili extension origin'ine süreç boyunca kilitlen. İstenirse EXTENSION_ID ortam
-      // değişkeniyle daha sunucu başlamadan kesin ID'ye sabitlenebilir.
-      // Yalnızca gerçek chrome-extension origin'ine kilitle ("*" = Origin'siz SW isteği, kilitleme).
-      if (!bagliOrigin && origin !== "*") { bagliOrigin = origin; console.log("Extension origin kilitlendi: " + bagliOrigin); }
+      // Origin'siz istekler (curl, aynı makinedeki başka bir yerel süreç) da token alabiliyor.
+      // Doğrulandı: Origin başlığı olmayan bir curl isteği geçerli token aldı ve render başlattı.
+      // Sert engelleme VARSAYILAN DEĞİL, çünkü extension service worker'ının localhost fetch'inde
+      // Origin gönderip göndermediği bu kurulumda doğrulanamadı; yanlış varsayım boru hattını
+      // komple kırar. STRICT_ORIGIN=1 ile açılır (bkz. README).
+      if (origin === "*") {
+        if (KATI_ORIGIN) {
+          cevap(res, 403, { ok: false, hata: "STRICT_ORIGIN açık: oturum anahtarı yalnızca chrome-extension origin'ine verilir" });
+          return;
+        }
+        console.log("UYARI: Origin'siz isteğe oturum anahtarı verildi. Aynı makinedeki her yerel süreç bunu yapabilir.");
+        console.log("  Extension çalıştığını doğruladıktan sonra STRICT_ORIGIN=1 ile kapatabilirsin.");
+      }
+      // EXTENSION_ID verilmemişse ilk yetkili extension origin'ine kilitlenir. Bu bir zafiyettir:
+      // makinedeki başka bir extension önce davranırsa helper'ı sahiplenebilir.
+      if (!bagliOrigin && origin !== "*") {
+        bagliOrigin = origin;
+        console.log("Extension origin kilitlendi: " + bagliOrigin);
+        if (!ENV_EXTENSION_ID) console.log("  UYARI: EXTENSION_ID verilmedi → ilk isteyen extension kilidi aldı. start.bat içinde ayarla.");
+      }
       cevap(res, 200, { ok: true, token: TOKEN });
       return;
     }
@@ -500,6 +571,9 @@ const sunucu = http.createServer(async (req, res) => {
       const gorselSayisi = Number(veri.gorselSayisi);
       if (!jobId || !Number.isInteger(gorselSayisi) || gorselSayisi < 1 || gorselSayisi > 250) throw new Error("jobId/görsel sayısı geçersiz");
       const isId = isIdUret(jobId);
+      // Ayarları aralığa çek — parmak izi de sınırlanmış değerlerden hesaplanmalı ki
+      // aynı istek her seferinde aynı izi üretsin.
+      veri.ayar = ayarlariSinirla(veri.ayar);
       // Çıktı adı job'un SHA-256 kimliğinden gelir; iki farklı job aynı kullanıcı dosya adını verse bile
       // birbirinin geçerli çıktısını yeniden kullanamaz veya üzerine yazamaz.
       const dosyaAdi = "yt_" + isId + ".mp4";

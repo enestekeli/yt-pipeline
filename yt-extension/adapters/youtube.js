@@ -11,6 +11,7 @@
 // world) atıyoruz.
 
 import * as state from "../lib/state.js";
+import * as log from "../lib/log.js";
 
 const ONBELLEK_SURE = 12 * 60 * 60 * 1000; // 12 saat
 const HAZIRLIK_TIMEOUT = 20000;
@@ -29,15 +30,27 @@ export async function kanalBasliklari(zorla = false) {
 
   const url = kanal.replace(/\/+$/, "") + "/videos";
   let basliklar = [];
+  let taramaHatasi = null;
   try {
     basliklar = await tabDaTumBasliklariGetir(url);
-  } catch (e) {}
+  } catch (e) { taramaHatasi = String((e && e.message) || e); }
 
   if (basliklar.length) {
     const yeni = Object.assign({}, a.youtube || {}, { kanalUrl: kanal, basliklarV3: basliklar, basliklarZamanV3: Date.now(), basliklarKanalV3: kanal });
     await chrome.storage.local.set({ ayarlar: Object.assign({}, a, { youtube: yeni }) });
+    return basliklar;
   }
-  return basliklar.length ? basliklar : (onbellekKanal === kanal ? (onbellek || []) : []);
+
+  // Tarama başarısız. Eskiden hata tamamen yutuluyordu: Claude kanal geçmişini görmeden
+  // tekrar eden fikir üretiyor, operatör sebebini anlamıyordu. Artık akış kaydına düşer.
+  const yedek = onbellekKanal === kanal ? (onbellek || []) : [];
+  const saat = zaman ? Math.round((Date.now() - zaman) / 3600000) : null;
+  if (yedek.length) {
+    await log.uyari("KONU_BULMA", `YouTube taraması başarısız${taramaHatasi ? " (" + taramaHatasi + ")" : ""} — ${saat != null ? saat + " saatlik " : ""}önbellek kullanılıyor (${yedek.length} başlık)`);
+  } else {
+    await log.uyari("KONU_BULMA", `YouTube taraması başarısız ve önbellek yok${taramaHatasi ? " (" + taramaHatasi + ")" : ""} — Claude kanal geçmişini GÖRMEDEN fikir üretecek, konu tekrarı olabilir`);
+  }
+  return yedek;
 }
 
 async function tabDaTumBasliklariGetir(url) {

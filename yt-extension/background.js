@@ -103,6 +103,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         j.hata = null;
         j.oturumBildirildi = false;
         j.flow_belirsiz = false;
+        j.op_belirsiz = false;
+        delete j.op;
         await state.kaydet(j);
         await log.bilgi(hedef, "elle yeniden denendi", { jobId: j.id });
         cevapla({ ok: true, durum: hedef });
@@ -335,6 +337,52 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
 let calisiyor = false;
 
+// --- Kalıcı işlem kaydı (operation lease) ---
+// `calisiyor` yalnızca RAM'de; MV3 worker'ı ölüp dirildiğinde kaybolur. Kredi harcayan bir
+// isteği gönderdikten SONRA ama sonucu (task_id / URL) yazmadan ÖNCE worker ölürse, sonraki
+// alarm aynı isteği tekrar gönderir ve kredi ikinci kez gider. Bunu önlemek için istekten önce
+// job'a kalıcı bir iz bırakılır; iz duruyorsa işlem yarıda kalmış demektir.
+//
+// Yalnızca KREDİ HARCAYAN adımlar için kullanılır (Flow, GenAIPro). Claude/Gemini web
+// oturumu üzerinden çalıştığı için tekrar çağrılması para değil yalnızca zaman maliyeti.
+async function opBasla(job, adim) {
+  job.op = { adim, ts: Date.now() };
+  await state.kaydet(job);
+}
+
+async function opBitir(job) {
+  if (job.op) delete job.op;
+}
+
+// Tik başında çağrılır. Bu noktada `calisiyor` false olduğundan, duran bir iz ancak önceki
+// worker'ın işlemi tamamlayamadan ölmesiyle oluşabilir. Sonucun yine de kaydedilmiş olduğuna
+// dair kanıt varsa iz sessizce temizlenir; yoksa otomatik tekrar DURDURULUR ve operatör çağrılır.
+async function opDogrula(job) {
+  const op = job.op;
+  if (!op) return false;
+  const tamamlandiKaniti =
+    (op.adim === "SESLENDIRME" && !!job.ses_task_id) ||
+    (op.adim === "FLOW_URETIM" && !!(job.flow_bekleyen && Array.isArray(job.flow_bekleyen.urller) && job.flow_bekleyen.urller.length));
+  delete job.op;
+  // İş zaten durdurulmuşsa (ör. FLOW_BELIRSIZ) daha açıklayıcı olan mevcut hatayı ezme.
+  if (job.durum === "HATA") {
+    await state.kaydet(job);
+    return false;
+  }
+  if (tamamlandiKaniti) {
+    await state.kaydet(job);
+    return false;
+  }
+  job.deneme = 0;
+  job.hata = `${op.adim} isteği gönderildikten sonra sonuç kaydedilemeden kesildi — sağlayıcıda başlamış ve kredi harcanmış olabilir. Kontrol edip yeniden dene.`;
+  job.hata_durum = op.adim;
+  job.op_belirsiz = true;
+  job.durum = "HATA";
+  await state.kaydet(job);
+  await log.hata(op.adim, "yarıda kalan işlem — otomatik tekrar durduruldu (kredi korunuyor)", { jobId: job.id });
+  return true;
+}
+
 // TAMAM durumu önce kalıcı yazılır, medya temizliği sonra yapılır. Worker arada kapanırsa kayıt
 // sonraki alarmda tekrar denenir; başarılı olana kadar IndexedDB blob'ları sessizce birikmez.
 async function tamamlananMedyayiTemizle(sadeceJobId = null) {
@@ -366,6 +414,9 @@ async function tik() {
 
     const job = await state.aktifJob();
     if (!job) return;
+    // Önceki worker kredi harcayan bir isteğin ortasında ölmüş olabilir; öyleyse adımı
+    // körlemesine tekrarlamak yerine dur ve operatöre sor.
+    if (await opDogrula(job)) return;
 
     let oturumHatasi = false;
     let bekleCooldown = false; // MAX_DENEME hızlı deneme bittiyse alarmı bekle (soğuma)
@@ -385,6 +436,11 @@ async function tik() {
       else if (!onayBekleyen.test(oncekiDurum)) await log.bilgi(oncekiDurum, "devam ediyor", { jobId: job.id, sure });
     } catch (e) {
       const mesaj = String(e);
+      // Buraya düşmek, isteğin istemci tarafında BAŞARISIZ olduğunu bilmek demek. İz yalnızca
+      // worker'ın ölüp hiçbir catch'in çalışmadığı durumda anlamlı; burada temizlenmezse
+      // sıradan bir ağ hatası da işi "belirsiz" sayıp gereksiz yere durdururdu.
+      // (Gerçekten belirsiz olan zaman aşımı vakası FLOW_BELIRSIZ ile ayrıca ele alınıyor.)
+      delete job.op;
       if (/FLOW_BELIRSIZ/i.test(mesaj)) {
         // Flow isteği tarayıcıda zaman aşımına uğradıysa sunucunun üretimi tamamlayıp tamamlamadığı
         // bilinemez. Otomatik retry yeni kredi harcayabileceğinden işi hemen durdur ve insan kontrolü iste.
@@ -543,9 +599,19 @@ async function adimIlerlet(job) {
 
     case "SENARYO_YAZILIYOR": {
       const r = await claude.senaryoYaz(job.secilen_konu || job.konu, job.claudeOturum);
-      job.senaryo = r.metin;
       job.claudeOturum = r.oturum; // aynı sohbeti sonraki adımlarda kullan
-      const kelime = (r.metin || "").trim().split(/\s+/).length;
+      const kelime = (r.metin || "").trim().split(/\s+/).filter(Boolean).length;
+      // Kelime sayısı eskiden yalnızca loglanıyordu; yarım kalan bir cevap seslendirmeye kadar
+      // ilerleyip kredi harcayabiliyordu. Alt sınırın altındaysa adımı başarısız say → yeniden
+      // denenir, ham cevap incelenebilsin diye saklanır.
+      const fmt = await claude.formatOku();
+      const altSinir = Math.max(1, Math.round((fmt.kelimeMin || 0) * 0.7));
+      if (kelime < altSinir) {
+        job.senaryo_ham = r.metin;
+        throw new Error(`senaryo çok kısa: ${kelime} kelime (beklenen en az ${altSinir}) — Claude cevabı yarım kalmış olabilir`);
+      }
+      job.senaryo = r.metin;
+      delete job.senaryo_ham;
       await log.basari("SENARYO_YAZILIYOR", `metin yazıldı: ${kelime} kelime, ${(r.metin || "").length} karakter`, { jobId: job.id });
       job.durum = "GEMINI_KONTROL";
       break;
@@ -644,10 +710,12 @@ async function adimIlerlet(job) {
       let bekleyen = job.flow_bekleyen;
       if (!bekleyen || bekleyen.idx !== idx || !Array.isArray(bekleyen.urller) || !bekleyen.urller.length) {
         await log.bilgi("FLOW_URETIM", `görsel ${idx + 1}-${idx + grup.length} / ${job.gorsel_promptlar.length} üretiliyor`, { jobId: job.id });
+        await opBasla(job, "FLOW_URETIM"); // KREDİ harcanmak üzere — worker ölürse iz kalsın
         const urller = await flow.uretCoklu(grup);
         if (!urller.length) throw new Error("flow: üretim URL'si dönmedi");
         bekleyen = { idx, urller };
         job.flow_bekleyen = bekleyen;
+        await opBitir(job);
         await state.kaydet(job); // KRİTİK: indirme hatasında aynı üretilmiş grubu yeniden kullan
       }
 
@@ -698,7 +766,9 @@ async function adimIlerlet(job) {
           if (/yetersiz/i.test(String(e))) throw e; // kredi yoksa dur, boşa deneme yapma
           await log.uyari("SESLENDIRME", "kredi okunamadı, yine de denenecek: " + String(e && e.message || e), { jobId: job.id });
         }
+        await opBasla(job, "SESLENDIRME"); // KREDİ harcanmak üzere — worker ölürse iz kalsın
         job.ses_task_id = await ses.baslat(job.anlatim);
+        await opBitir(job);
         await state.kaydet(job); // KRİTİK: task_id'yi kaybetme
         await log.basari("SESLENDIRME", `üretim başladı (task ${String(job.ses_task_id).slice(0, 12)}), ${gereken} karakter`, { jobId: job.id });
         break; // sonraki tik sonucu bekleyecek

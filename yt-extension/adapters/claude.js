@@ -20,6 +20,9 @@ async function format() {
   return Object.assign({}, VARSAYILAN, (a.format || {}));
 }
 
+// Orkestratör de çıktı doğrulaması için aynı formatı okur (beklenen kelime/görsel sayısı).
+export { format as formatOku };
+
 // Konu bulma — MÜŞTERİNİN BİREBİR PROMPTU (mehmet). Kanalı analiz edip 7 video fikri önerir;
 // operatör popup'tan BİRİNİ seçer. Prompt, claude.ai PROJESİNE dayanır (projede geçmiş video
 // başlıkları/metinleri ekli) → sistem MUTLAKA o projede koşmalı (ayarlarda Claude Proje URL).
@@ -224,8 +227,17 @@ export async function gorselPromptYaz(senaryo, geminiNotu, oturum) {
     .split("\n")
     .map((s) => s.trim())
     .filter((s) => /^\d+[.)]/.test(s))
-    .map((s) => s.replace(/^\d+[.)]\s*/, ""));
-  return { promptlar: satirlar.length ? satirlar : [r.metin.trim()], oturum: r.oturum };
+    .map((s) => s.replace(/^\d+[.)]\s*/, ""))
+    .filter((s) => s.length >= 20); // tek kelimelik/boş satır prompt değildir
+  // Eskiden hiç numaralı satır yoksa TÜM cevap tek prompt sayılıyordu; bu, Flow'a anlamsız bir
+  // metin gönderip kredi harcatabiliyordu. Artık ayrıştırma başarısızsa adım hata verir.
+  if (!satirlar.length) {
+    throw new Error("claude: görsel promptları ayrıştırılamadı (numaralı satır bulunamadı)");
+  }
+  if (satirlar.length < Math.ceil(f.gorselAdet * 0.8)) {
+    throw new Error(`claude: beklenen ${f.gorselAdet} görsel promptundan yalnızca ${satirlar.length} tanesi geldi — cevap yarım kalmış olabilir`);
+  }
+  return { promptlar: satirlar, oturum: r.oturum };
 }
 
 // Storyboard panelinden sonradan sahne eklemek icin mevcut seti bozmadan yeni promptlar uretir.
