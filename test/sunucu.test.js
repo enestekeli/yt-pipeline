@@ -29,9 +29,11 @@ export default async function calistir() {
   const req = createRequire(import.meta.url);
   const kaynak = fs.readFileSync(SUNUCU, "utf8");
 
-  const isimler = ["sayiSinirla", "ayarlariSinirla", "kararliJson", "parmakIzi"];
+  const isimler = ["sayiSinirla", "ayarlariSinirla", "kararliJson", "parmakIzi", "presetSec"];
   const parcalar = isimler.map((isim) => govdeCikar(kaynak, isim));
-  const S = new Function("crypto", `${parcalar.join("\n")}\nreturn { ${isimler.join(", ")} };`)(req("node:crypto"));
+  // ayarlariSinirla preset kümelerine bakıyor; onları da kaynaktan al.
+  const kumeler = (kaynak.match(/^const (?:NVENC|X264)_PRESETLERI = new Set\(\[[^\]]*\]\);$/gm) || []).join("\n");
+  const S = new Function("crypto", `${kumeler}\n${parcalar.join("\n")}\nreturn { ${isimler.join(", ")} };`)(req("node:crypto"));
 
   grup("helper — render ayarı sınırlama");
 
@@ -52,6 +54,16 @@ export default async function calistir() {
   await test("beyaz listede olmayan preset düşürülür", () => {
     dogru(!("preset" in S.ayarlariSinirla({ preset: "; rm -rf /" })), "zararlı preset kalmamalı");
     esit(S.ayarlariSinirla({ preset: "veryfast" }).preset, "veryfast", "geçerli preset korunmalı");
+  });
+
+  await test("preset encoder'a göre seçilir — NVENC ayarı CPU fallback'ini patlatmaz", () => {
+    // "p4" yalnızca NVENC'te geçerli. NVENC render sırasında düşüp libx264'e geçilince
+    // aynı preset verilirse fallback de patlıyordu.
+    esit(S.presetSec(true, "p4"), "p4", "NVENC kendi presetini kullanmalı");
+    esit(S.presetSec(false, "p4"), "veryfast", "libx264 geçersiz preseti varsayılana çevirmeli");
+    esit(S.presetSec(true, "veryfast"), "p4", "NVENC x264 presetini kabul etmemeli");
+    esit(S.presetSec(false, "slow"), "slow", "geçerli x264 preseti korunmalı");
+    esit(S.presetSec(false, ""), "veryfast", "boş değer varsayılana düşmeli");
   });
 
   await test("altyazı stilinden tırnak ve satır sonu temizlenir", () => {

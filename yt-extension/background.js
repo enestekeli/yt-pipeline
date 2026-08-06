@@ -11,6 +11,7 @@ import * as capcut from "./adapters/capcut.js";
 import * as ffmpeg from "./adapters/ffmpeg.js";
 import * as youtube from "./adapters/youtube.js";
 import * as gorseldb from "./lib/gorseldb.js";
+import * as parsers from "./lib/parsers.js";
 
 const MAX_DENEME = 3;   // aynı adımda hızlı deneme sayısı
 const MAX_BUYUK = 6;    // soğuma süreli tur sayısı (her tur MAX_DENEME hızlı deneme + ~1 dk bekleme)
@@ -21,6 +22,19 @@ const FLOW_GRUP = 3;
 // x2 aktif: her sahne promptu Flow'a iki ayrı request olarak gider, iki farklı seed ile iki kare üretir.
 const FLOW_PROMPT_CARPAN = 2;
 const FFMPEG_FILTRE_REV = 8; // 8: zoom perspective'e geçti (zoompan piksel sıçraması)
+const SES_POLL_ARALIK_MS = 15000; // GenAIPro sorgu aralığı (tik zincirlemesini kapatır)
+
+// Operatör girdisi bekleyen durumlar. TEK KAYNAK: hem hızlı zincirlemeyi durdurmak hem de
+// "devam ediyor" log spam'ini susturmak için kullanılır. Yeni bir onay durumu eklenirse
+// BURAYA da eklenmeli — aksi halde o durumda 250 ms'lik boş döngüye girilir.
+const ONAY_DURUMLARI = new Set([
+  "GEMINI_ONAY_BEKLIYOR",
+  "ONAY_BEKLIYOR_KONU",
+  "ONAY_BEKLIYOR_BASLIK",
+  "ONAY_BEKLIYOR_PROMPT",
+  "ONAY_BEKLIYOR_GORSEL",
+  "ONAY_BEKLIYOR_VIDEO"
+]);
 
 // Sürüm izi: SW konsolunda hangi kodun çalıştığını görmek için (bayat-kod şüphesinde ilk bakılacak yer).
 console.log("[YT Pipeline] sürüm:", chrome.runtime.getManifest().version, "- TAMAM işe ↺ (re-montaj) + otomatik medya silme kapalı (görseller korunur)");
@@ -414,25 +428,27 @@ async function tik() {
       // Adım sonucu: durum değiştiyse geçişi yaz. Onay bekleyen durumlar tik başına
       // "devam ediyor" spam yapmasın — operatör tıklayana kadar sessiz kalır.
       const sure = Date.now() - t0;
-      const onayBekleyen = /^(GEMINI_ONAY_BEKLIYOR|ONAY_BEKLIYOR_(KONU|BASLIK|PROMPT|GORSEL|VIDEO))$/;
       if (job.durum !== oncekiDurum) await log.basari(oncekiDurum, `→ ${job.durum}`, { jobId: job.id, sure });
-      else if (!onayBekleyen.test(oncekiDurum)) await log.bilgi(oncekiDurum, "devam ediyor", { jobId: job.id, sure });
+      else if (!ONAY_DURUMLARI.has(oncekiDurum)) await log.bilgi(oncekiDurum, "devam ediyor", { jobId: job.id, sure });
     } catch (e) {
       const mesaj = String(e);
-      // Buraya düşmek, isteğin istemci tarafında BAŞARISIZ olduğunu bilmek demek. İz yalnızca
-      // worker'ın ölüp hiçbir catch'in çalışmadığı durumda anlamlı; burada temizlenmezse
-      // sıradan bir ağ hatası da işi "belirsiz" sayıp gereksiz yere durdururdu.
-      // (Gerçekten belirsiz olan zaman aşımı vakası FLOW_BELIRSIZ ile ayrıca ele alınıyor.)
-      delete job.op;
-      if (/FLOW_BELIRSIZ/i.test(mesaj)) {
-        // Flow isteği tarayıcıda zaman aşımına uğradıysa sunucunun üretimi tamamlayıp tamamlamadığı
-        // bilinemez. Otomatik retry yeni kredi harcayabileceğinden işi hemen durdur ve insan kontrolü iste.
+      // Buraya düşmek genelde isteğin istemci tarafında BAŞARISIZ olduğunu bilmek demek; o
+      // durumda iz temizlenir, yoksa sıradan bir ağ hatası işi gereksiz yere durdururdu.
+      // AMA sonucu bilinmeyen hatalarda (FLOW_BELIRSIZ / SES_BELIRSIZ) iz KORUNUR: sağlayıcı
+      // isteği almış ve kredi harcamış olabilir, körlemesine tekrar edilmemeli.
+      const belirsiz = /FLOW_BELIRSIZ|SES_BELIRSIZ/i.test(mesaj);
+      if (!belirsiz) delete job.op;
+      if (belirsiz) {
+        // İstek gönderildi ama sonucu bilinmiyor (zaman aşımı / bağlantı koptu). Sağlayıcı
+        // işlemi tamamlamış ve KREDİ HARCAMIŞ olabilir. Otomatik retry ikinci kez harcayabileceği
+        // için işi hemen durdur ve insan kontrolü iste.
+        const sesMi = /SES_BELIRSIZ/i.test(mesaj);
         job.deneme = 0;
-        job.hata = mesaj.replace(/(?:flow:\s*)?FLOW_BELIRSIZ:\s*/i, "");
+        job.hata = mesaj.replace(/(?:flow:\s*)?(FLOW|SES)_BELIRSIZ:\s*/i, "");
         job.hata_durum = oncekiDurum;
-        job.flow_belirsiz = true;
+        if (sesMi) job.ses_belirsiz = true; else job.flow_belirsiz = true;
         job.durum = "HATA";
-        await log.hata(oncekiDurum, "Flow sonucu belirsiz — otomatik tekrar durduruldu: " + job.hata, { jobId: job.id, sure: Date.now() - t0 });
+        await log.hata(oncekiDurum, `${sesMi ? "Seslendirme" : "Flow"} sonucu belirsiz — otomatik tekrar durduruldu: ` + job.hata, { jobId: job.id, sure: Date.now() - t0 });
       } else if (/oturum/i.test(mesaj)) {
         // Oturum düştü: ölümcül sayma. Beklet, kalp atışıyla tekrar dene; iş kaybolmaz.
         oturumHatasi = true;
@@ -481,10 +497,14 @@ async function tik() {
     if (halen) {
       await state.kaydet(job);
       // Aktif adımlar arasında alarmı beklemeden zincirle; onay kapısında ve bitişte dur.
-      const bekliyor = job.durum.startsWith("ONAY_BEKLIYOR");
+      // DİKKAT: burada startsWith("ONAY_BEKLIYOR") kullanılıyordu — "GEMINI_ONAY_BEKLIYOR"
+      // bu ifadeyle BAŞLAMADIĞI için Gemini onayında sistem 250 ms'de bir boşuna dönüyordu.
+      const bekliyor = ONAY_DURUMLARI.has(job.durum);
       const bitti = ["TAMAM", "HATA", "IPTAL"].includes(job.durum);
+      // Adım "sonuç bekliyorum" dediyse (harici servis polling'i) de zincirleme yok.
+      const pollBekliyor = Number(job.sonrakiKontrol || 0) > Date.now();
       // Oturum hatası ya da soğuma turunda hızlı zincirleme yok — alarmı bekle (~1 dk).
-      if (!bekliyor && !bitti && !oturumHatasi && !bekleCooldown) zincirle = true;
+      if (!bekliyor && !bitti && !oturumHatasi && !bekleCooldown && !pollBekliyor) zincirle = true;
     }
   } finally {
     calisiyor = false;
@@ -498,22 +518,6 @@ async function onayKapisi(job) {
   return false;
 }
 
-// VTT → SRT format çevirisi. GenAIPro'nun ürettiği cue'lar aynen korunur.
-function vttToSrt(vtt) {
-  const s = String(vtt || "").replace(/\r/g, "");
-  const bloklar = s.split(/\n\n+/).filter((b) => b.includes("-->"));
-  const parcalar = [];
-  bloklar.forEach((b) => {
-    const satirlar = b.split("\n").filter((l) => l.trim() !== "");
-    const zi = satirlar.findIndex((l) => l.includes("-->"));
-    if (zi < 0) return;
-    const zamanSatir = satirlar[zi].replace(/\./g, ",").replace(/\s+(align|position|line|size|vertical)[:=].*/i, "").trim();
-    const metin = satirlar.slice(zi + 1).join("\n").trim();
-    if (!metin) return;
-    parcalar.push(zamanSatir + "\n" + metin);
-  });
-  return parcalar.map((p, i) => (i + 1) + "\n" + p).join("\n\n") + "\n";
-}
 
 // İmzalı medya URL'lerini kısa ağ hatalarına karşı birkaç kez dene. Boş/bozuk blob hiçbir zaman
 // başarılı kabul edilmez; çağıran adım hata verip aynı kalıcı durumdan devam eder.
@@ -536,6 +540,9 @@ async function blobIndir(url, tur) {
 }
 
 async function adimIlerlet(job) {
+  // Bekleme penceresi her adım denemesinde sıfırlanır; hâlâ beklemesi gereken adım
+  // (ör. SESLENDIRME polling'i) bunu kendisi yeniden kurar.
+  delete job.sonrakiKontrol;
   switch (job.durum) {
     case "SIRADA":
       // Konu girilmediyse Claude kanalı analiz edip kendisi bulsun.
@@ -758,8 +765,14 @@ async function adimIlerlet(job) {
       }
 
       // 2) Var olan işi bekle — bu adım kredi HARCAMAZ, güvenle tekrarlanabilir.
-      const s = await ses.bekle(job.ses_task_id);
+      const s = await ses.bekle(job.ses_task_id, job.altyazi_istendi);
+      if (s.altyaziIstendi) job.altyazi_istendi = true;
       if (!s.hazir) {
+        // ses.bekle() artık BLOKLAMIYOR (tek sorgu). Bu yüzden burada açıkça beklemek şart:
+        // aksi halde durum SESLENDIRME'de kaldığı için tik 250 ms'de bir zincirlenir ve
+        // GenAIPro saniyede ~4 kez sorgulanır. sonrakiKontrol zincirlemeyi kapatır → 1 dk'lık
+        // alarmla sorgulanır.
+        job.sonrakiKontrol = Date.now() + SES_POLL_ARALIK_MS;
         await log.bilgi("SESLENDIRME", "ses hazırlanıyor, bekleniyor...", { jobId: job.id });
         break; // durum SESLENDIRME'de kalır, sonraki tik tekrar bakar
       }
@@ -771,6 +784,9 @@ async function adimIlerlet(job) {
         const bekleme = Number(job.altyazi_bekleme || 0);
         if (bekleme < ALTYAZI_AZAMI_TIK) {
           job.altyazi_bekleme = bekleme + 1;
+          // Bu üç deneme arasında da gerçekten beklenmeli; yoksa 250 ms zincirlemesiyle
+          // üçü ~750 ms'de tükenir ve altyazıya hiç şans tanınmamış olur.
+          job.sonrakiKontrol = Date.now() + SES_POLL_ARALIK_MS;
           await log.bilgi("SESLENDIRME", `ses hazır, altyazı bekleniyor (${bekleme + 1}/${ALTYAZI_AZAMI_TIK})`, { jobId: job.id });
           break; // SESLENDIRME'de kal, sonraki tik tekrar baksın
         }
@@ -789,8 +805,8 @@ async function adimIlerlet(job) {
         try {
           const v = await fetch(s.altyaziUrl);
           if (v.ok) {
-            const srt = vttToSrt(await v.text());
-            const cueSayisi = (srt.match(/^\d+$/gm) || []).length;
+            const srt = parsers.vttToSrt(await v.text());
+            const cueSayisi = parsers.srtCueSayisi(srt);
             if (cueSayisi > 0) {
               job.altyazi_srt = srt;
               await log.basari("SESLENDIRME", `altyazı SRT hazır: ${cueSayisi} cue, ${srt.length} karakter`, { jobId: job.id });
@@ -829,8 +845,8 @@ async function adimIlerlet(job) {
           if (altyaziUrl) {
             const v = await fetch(altyaziUrl);
             if (v.ok) {
-              const srt = vttToSrt(await v.text());
-              const cueSayisi = (srt.match(/^\d+$/gm) || []).length;
+              const srt = parsers.vttToSrt(await v.text());
+              const cueSayisi = parsers.srtCueSayisi(srt);
               if (cueSayisi > 0) {
                 job.altyazi_srt = srt;
                 job.altyazi_url = altyaziUrl;

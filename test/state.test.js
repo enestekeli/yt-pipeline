@@ -67,12 +67,12 @@ export default async function calistir() {
   grup("state — şema göçü");
 
   await test("sürümsüz eski kayıt en güncel şemaya çekilir", async () => {
-    chromeKur({ jobs: [{ id: "eski_1", konu: "x", durum: "SIRADA", op: { adim: "FLOW_URETIM" } }] });
+    chromeKur({ jobs: [{ id: "eski_1", konu: "x", durum: "SIRADA" }] });
     const state = await import("../yt-extension/lib/state.js?m5");
     const j = await state.bul("eski_1");
     esit(j.schemaVersion, state.SEMA_SURUMU, "sürüm yazılmalı");
     esit(Array.isArray(j.gorsel_promptlar), true, "eksik dizi alanı tamamlanmalı");
-    dogru(!("op" in j), "eski yarım işlem izi temizlenmeli");
+    esit(j.op_belirsiz, false, "yeni alan varsayılana çekilmeli");
   });
 
   await test("göç diske bir kez yazılır ve kalıcıdır", async () => {
@@ -126,5 +126,38 @@ export default async function calistir() {
     ] });
     const state = await import("../yt-extension/lib/state.js?m11");
     esit(await state.aktifJob(), null);
+  });
+}
+
+// --- Regresyon testleri (ChatGPT incelemesi sonrası) ------------------------
+export async function regresyonlar() {
+  const { test, grup, esit, dogru, chromeKur } = await import("./yardimci.js");
+
+  grup("state — göç regresyonları");
+
+  await test("sürümsüz kayıttaki GEÇERLİ op izi KORUNUR (çift kredi koruması)", async () => {
+    // v0.21.2 `op` alanını sürümlemeden önce eklemişti. Sürümsüz bir kayıtta geçerli bir iz
+    // bulunabilir; silmek, op sisteminin önlemek için var olduğu çift harcamaya kapı açar.
+    chromeKur({ jobs: [{ id: "izli", durum: "SESLENDIRME", op: { adim: "SESLENDIRME", ts: 1 } }] });
+    const state = await import("../yt-extension/lib/state.js?r2");
+    const j = await state.bul("izli");
+    dogru(j.op && j.op.adim === "SESLENDIRME", "geçerli iz silinmemeliydi");
+  });
+
+  await test("bozuk op izi atılır", async () => {
+    chromeKur({ jobs: [{ id: "bozuk", durum: "SIRADA", op: "saçma" }] });
+    const state = await import("../yt-extension/lib/state.js?r3");
+    dogru(!(await state.bul("bozuk")).op, "yapısı bozuk iz temizlenmeliydi");
+  });
+
+  await test("göç, eşzamanlı kaydet() ile yarışıp alan kaybettirmez", async () => {
+    // Göç tüm diziyi yeniden yazıyor. Kilit dışında yapılırsa arada kaydedilen alanlar silinir.
+    chromeKur({ jobs: [{ id: "yaris", durum: "FLOW_URETIM" }] });
+    const state = await import("../yt-extension/lib/state.js?r4");
+    const okunan = await state.bul("yaris");           // göçü tetikler
+    okunan.flow_index = 12;                            // arka planın yazdığı alan
+    await state.kaydet(okunan);
+    await state.tumJoblar();                           // göç tekrar çalışsa bile
+    esit((await state.bul("yaris")).flow_index, 12, "göç yazımı alanı ezmemeli");
   });
 }

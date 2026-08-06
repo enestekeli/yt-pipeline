@@ -5,6 +5,7 @@
 
 import * as state from "../lib/state.js";
 import * as log from "../lib/log.js";
+import * as parsers from "../lib/parsers.js";
 
 const RECAPTCHA_SITE_KEY = "6LdsFiUsAAAAAIjVDZcuLhaHiDn5nnHVXVRQGeMV";
 const HAZIRLIK_TIMEOUT = 15000;
@@ -60,7 +61,15 @@ export async function uretCoklu(promptlar) {
       const r = enjekte?.result;
       if (!r) throw new Error("enjeksiyon sonucu boş");
       if (!r.ok) throw new Error(r.hata);
-      return r.urller;
+      // Eşleşme başarısızsa parsers HATA fırlatır (fail-closed) — yanlış görsel yanlış sahneye
+      // bağlanmasın. Hangi yolun kullanıldığı loglanır ki sıraya güvenildiği görünür olsun.
+      const eslesen = parsers.flowSonuclariniEslestir(promptlar, r.kalemler);
+      if (eslesen.eslesme === "sira") {
+        await log.uyari("FLOW_URETIM", `Flow cevabında prompt bilgisi yok → sonuçlar CEVAP SIRASINA göre sahnelere bağlandı (${eslesen.urller.length} görsel)`);
+      } else {
+        await log.bilgi("FLOW_URETIM", `Flow sonuçları prompt eşleşmesiyle sıralandı (${eslesen.urller.length} görsel)`);
+      }
+      return eslesen.urller;
     } catch (e) {
       const msg = String((e && e.message) || e);
       // Sekme kaybolduysa/navige olduysa bir kez daha dene
@@ -299,28 +308,9 @@ function sayfadaGorselUret(promptlar, projectId, siteKey, referanslar, timeoutMs
       if (kalemler.length !== liste.length) {
         return { ok: false, hata: `Flow yanıt sayısı uyuşmuyor (istenen ${liste.length}, dönen ${kalemler.length})` };
       }
-
-      // Orkestratör dönen URL'leri sırayla ilgili sahne indekslerine yazıyor. Flow sonuçları
-      // farklı sırada dönerse yanlış görsel yanlış sahneye bağlanır. Cevapta prompt echo'su
-      // varsa gerçek eşleştirme yapılır; yoksa (eskisi gibi) sıraya güvenilir.
-      const hepsindePrompt = kalemler.every((k) => typeof k.prompt === "string" && k.prompt.trim());
-      if (hepsindePrompt) {
-        const havuz = new Map();
-        for (const k of kalemler) {
-          const anahtar = k.prompt.trim();
-          if (!havuz.has(anahtar)) havuz.set(anahtar, []);
-          havuz.get(anahtar).push(k.url);
-        }
-        const sirali = [];
-        // Aynı prompt x2 ile iki kez istenmiş olabilir; kuyruktan sırayla tüketilir.
-        for (const p of liste) {
-          const kuyruk = havuz.get(String(p).trim());
-          if (!kuyruk || !kuyruk.length) { sirali.length = 0; break; }
-          sirali.push(kuyruk.shift());
-        }
-        if (sirali.length === liste.length) return { ok: true, urller: sirali, eslesme: "prompt" };
-      }
-      return { ok: true, urller: kalemler.map((k) => k.url), eslesme: "sira" };
+      // Eşleştirme burada YAPILMAZ: sayfa bağlamı modül import edemiyor. Ham kalemler
+      // döndürülür, adaptör lib/parsers.js ile eşleştirir (aynı kod testlerde de koşsun diye).
+      return { ok: true, kalemler };
     } catch (e) {
       return { ok: false, hata: String((e && e.message) || e) };
     }

@@ -211,6 +211,17 @@ function ciktiMetaYaz(isId, veri) {
 
 // Render ayarları uzaktan geliyor; sınırsız kabul edilirse `genislik: 100000` veya `fps: 10000`
 // gibi bir değer makineyi kilitleyebilir. Aralık dışındaki her alan sessizce güvenli değere çekilir.
+const NVENC_PRESETLERI = new Set(["p1", "p2", "p3", "p4", "p5", "p6", "p7"]);
+const X264_PRESETLERI = new Set(["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"]);
+
+// Seçilen encoder için geçerli preset'i verir; kullanıcının ayarı diğer encoder'a aitse
+// varsayılana düşer. Böylece NVENC → CPU fallback'i geçersiz preset yüzünden patlamaz.
+function presetSec(hw, istenen) {
+  const p = String(istenen || "");
+  if (hw) return NVENC_PRESETLERI.has(p) ? p : "p4";
+  return X264_PRESETLERI.has(p) ? p : "veryfast";
+}
+
 function sayiSinirla(deger, min, max, varsayilan) {
   const n = Number(deger);
   if (!Number.isFinite(n)) return varsayilan;
@@ -229,8 +240,11 @@ function ayarlariSinirla(ham) {
   const gs = Number(a.gecisSuresi);
   a.gecisSuresi = Number.isFinite(gs) ? Math.min(2, Math.max(0.1, gs)) : 0.7;
   // Preset ve altyazı stili doğrudan ffmpeg argümanına gidiyor; beyaz liste / karakter filtresi şart.
-  const gecerliPresetler = new Set(["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow", "p1", "p2", "p3", "p4", "p5", "p6", "p7"]);
-  if (!gecerliPresetler.has(String(a.preset || ""))) delete a.preset;
+  // Preset'ler encoder'a ÖZGÜ: "p4" yalnızca NVENC'te, "veryfast" yalnızca libx264'te geçerli.
+  // Tek listede toplamak, NVENC render sırasında düşüp CPU'ya geçildiğinde libx264'e "p4"
+  // verilmesine ve fallback'in de patlamasına yol açıyordu. Geçerlilik encoder seçilirken
+  // ayrıca kontrol edilir (bkz. presetSec); burada yalnızca tanınmayan değer atılır.
+  if (!NVENC_PRESETLERI.has(String(a.preset || "")) && !X264_PRESETLERI.has(String(a.preset || ""))) delete a.preset;
   if (a.altyaziStil != null) {
     const temiz = String(a.altyaziStil).replace(/['"\\\r\n]/g, "").slice(0, 500);
     if (temiz) a.altyaziStil = temiz; else delete a.altyaziStil;
@@ -426,8 +440,8 @@ async function montajYap(isId, meta, geciciCikti) {
   // Yoksa libx264 CPU. hwEncoderKapali=true olursa zorla CPU'ya düşer.
   const nvenc = ayar.hwEncoderKapali === true ? false : await nvencVarMi();
   const encoderArgs = (hw) => (hw
-    ? ["-c:v", "h264_nvenc", "-preset", ayar.preset || "p4", "-tune", "hq", "-rc", "vbr", "-cq", String(ayar.crf || 22), "-b:v", "0"]
-    : ["-c:v", "libx264", "-preset", ayar.preset || "veryfast", "-crf", String(ayar.crf || 23)]);
+    ? ["-c:v", "h264_nvenc", "-preset", presetSec(true, ayar.preset), "-tune", "hq", "-rc", "vbr", "-cq", String(ayar.crf || 22), "-b:v", "0"]
+    : ["-c:v", "libx264", "-preset", presetSec(false, ayar.preset), "-crf", String(ayar.crf || 23)]);
   const argsUret = (hw) => [
     "-y", ...inputArgs,
     "-filter_complex_script", filtreDosya,
@@ -608,9 +622,10 @@ const sunucu = http.createServer(async (req, res) => {
           cevap(res, 200, { ok: true, tamam: true, dosya: cikti, sure_ms: 0, yenidenKullanildi: true });
           return;
         }
-        try { fs.rmSync(cikti, { force: true }); } catch (e) {}
-        try { fs.rmSync(ciktiMetaYolu(isId), { force: true }); } catch (e) {}
-        console.log("[hazirla] render girdileri değişti → önceki MP4 silindi, yeniden render yapılacak.");
+        // Eski MP4 SİLİNMEZ. Yeni render .part.mp4'e yapılır, ffprobe ile doğrulanır ve atomik
+        // rename ile üzerine geçer. Burada silseydik yükleme veya render yarıda kalınca elde
+        // hiçbir çıktı kalmazdı — sağlam bir videoyu, yerine yenisi geçeceği garanti olmadan atmak.
+        console.log("[hazirla] render girdileri değişti → yeniden render yapılacak (mevcut MP4 yenisi doğrulanana kadar korunuyor).");
       }
       if (meta && meta.gorselSayisi !== gorselSayisi) {
         if (aktifRenderlar.has(isId)) throw new Error("montaj sürerken görsel sayısı değiştirilemez");

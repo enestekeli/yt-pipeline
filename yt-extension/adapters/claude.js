@@ -4,6 +4,7 @@
 
 import * as state from "../lib/state.js";
 import * as promptlar from "../lib/promptlar.js";
+import * as parsers from "../lib/parsers.js";
 
 const HAZIRLIK_TIMEOUT = 12000;
 
@@ -223,21 +224,7 @@ export async function gorselPromptYaz(senaryo, geminiNotu, oturum) {
     geminiNotu: geminiNotu ? `\n\nEditör notu (dikkate al): ${geminiNotu}` : ""
   });
   const r = await gonder(istek, oturum);
-  const satirlar = r.metin
-    .split("\n")
-    .map((s) => s.trim())
-    .filter((s) => /^\d+[.)]/.test(s))
-    .map((s) => s.replace(/^\d+[.)]\s*/, ""))
-    .filter((s) => s.length >= 20); // tek kelimelik/boş satır prompt değildir
-  // Eskiden hiç numaralı satır yoksa TÜM cevap tek prompt sayılıyordu; bu, Flow'a anlamsız bir
-  // metin gönderip kredi harcatabiliyordu. Artık ayrıştırma başarısızsa adım hata verir.
-  if (!satirlar.length) {
-    throw new Error("claude: görsel promptları ayrıştırılamadı (numaralı satır bulunamadı)");
-  }
-  if (satirlar.length < Math.ceil(f.gorselAdet * 0.8)) {
-    throw new Error(`claude: beklenen ${f.gorselAdet} görsel promptundan yalnızca ${satirlar.length} tanesi geldi — cevap yarım kalmış olabilir`);
-  }
-  return { promptlar: satirlar, oturum: r.oturum };
+  return { promptlar: parsers.gorselPromptlariAyristir(r.metin, f.gorselAdet), oturum: r.oturum };
 }
 
 // Storyboard panelinden sonradan sahne eklemek icin mevcut seti bozmadan yeni promptlar uretir.

@@ -5,8 +5,9 @@ import { ozet } from "./yardimci.js";
 import stateTestleri from "./state.test.js";
 import sunucuTestleri from "./sunucu.test.js";
 import ayristiriciTestleri from "./ayristirici.test.js";
+import { regresyonlar } from "./state.test.js";
 
-const hepsi = [stateTestleri, sunucuTestleri, ayristiriciTestleri];
+const hepsi = [stateTestleri, regresyonlar, sunucuTestleri, ayristiriciTestleri];
 
 for (const calistir of hepsi) await calistir();
 

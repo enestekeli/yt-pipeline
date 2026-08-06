@@ -51,17 +51,19 @@ export async function baslat(metin) {
 }
 
 // AŞAMA 2 — var olan işi bekle (kredi harcanmaz, tekrar tekrar çağrılabilir).
-export async function bekle(taskId) {
+// altyaziIstendi: altyazı üretimi daha önce tetiklendiyse true geçilir; aksi halde her
+// sorguda yeni bir subtitle POST'u atılır. Çağıran bu bayrağı job'da saklar.
+export async function bekle(taskId, altyaziIstendi = false) {
   const c = await cfg();
   if (!c.apiKey) throw new Error("oturum: GenAIPro API key girilmedi (ayarlardan gir)");
   const tabId = await genaiproTabHazirla();
   const [enj] = await chrome.scripting.executeScript({
-    target: { tabId }, world: "MAIN", args: [taskId, c.apiKey], func: sayfadaSesBekle
+    target: { tabId }, world: "MAIN", args: [taskId, c.apiKey, !!altyaziIstendi], func: sayfadaSesBekle
   });
   const r = enj?.result;
   if (!r) throw new Error("genaipro: enjeksiyon sonucu boş");
   if (!r.ok) throw new Error(r.hata);
-  return { url: r.url, altyaziUrl: r.altyaziUrl || null, hazir: r.hazir };
+  return { url: r.url, altyaziUrl: r.altyaziUrl || null, hazir: r.hazir, altyaziIstendi: !!r.altyaziIstendi };
 }
 
 // Sadece altyazı URL'sini çek (ses yeniden indirilmez). Montaj sırasında altyazi_srt boşsa çağrılır.
@@ -149,11 +151,26 @@ function sayfadaSesBaslat(metin, apiKey, voiceId, model, ayar) {
     try {
       const h = { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" };
       const govde = Object.assign({ input: metin, voice_id: voiceId, model_id: model }, ayar);
-      const cr = await fetch("/api/v1/labs/task", { method: "POST", headers: h, body: JSON.stringify(govde) });
+      // KREDİ HARCAYAN, IDEMPOTENT OLMAYAN POST. Cevap alınamazsa sunucunun task'ı oluşturup
+      // oluşturmadığı BİLİNEMEZ; bu yüzden ağ hatası sıradan hata gibi ele alınamaz. Flow'daki
+      // FLOW_BELIRSIZ ile aynı desen: otomatik tekrar kesilir, operatör çağrılır.
+      let cr;
+      try {
+        cr = await fetch("/api/v1/labs/task", { method: "POST", headers: h, body: JSON.stringify(govde) });
+      } catch (agHatasi) {
+        return { ok: false, hata: "SES_BELIRSIZ: seslendirme isteği gönderildi ama cevap alınamadı (" + String((agHatasi && agHatasi.message) || agHatasi) + ") — GenAIPro'da görev oluşmuş ve kredi harcanmış olabilir, kontrol etmeden yeniden deneme" };
+      }
       if (cr.status === 401 || cr.status === 403) return { ok: false, hata: "oturum: GenAIPro API key geçersiz (" + cr.status + ")" };
+      // 5xx: istek sunucuya ULAŞTI. Görev oluşmuş olabilir → yine belirsiz.
+      if (cr.status >= 500) return { ok: false, hata: "SES_BELIRSIZ: GenAIPro " + cr.status + " döndü — görev oluşmuş olabilir, kontrol etmeden yeniden deneme" };
       if (!cr.ok) return { ok: false, hata: "genaipro create " + cr.status + ": " + (await cr.text()).slice(0, 160) };
-      const task_id = (await cr.json()).task_id;
-      if (!task_id) return { ok: false, hata: "task_id dönmedi" };
+      let task_id;
+      try {
+        task_id = (await cr.json()).task_id;
+      } catch (e) {
+        return { ok: false, hata: "SES_BELIRSIZ: cevap gövdesi okunamadı — görev oluşmuş olabilir" };
+      }
+      if (!task_id) return { ok: false, hata: "SES_BELIRSIZ: task_id dönmedi — görev oluşmuş olabilir" };
       return { ok: true, taskId: task_id };
     } catch (e) {
       return { ok: false, hata: String((e && e.message) || e) };
@@ -190,25 +207,28 @@ function sayfadaSadecAltyazi(taskId, apiKey) {
 // altyazıyı 60 sn bekliyordu; toplam üç dakikaya yaklaşan bir çağrı MV3 service worker
 // yaşam döngüsüne ters (worker ortada kapanabilir). Artık durum bir kez okunur, hazır
 // değilse çağıran bir sonraki tikte tekrar bakar. Kredi harcamaz, sınırsız tekrarlanabilir.
-function sayfadaSesBekle(taskId, apiKey) {
+function sayfadaSesBekle(taskId, apiKey, altyaziIstendi) {
   return (async () => {
     try {
       const h = { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" };
       const gr = await fetch("/api/v1/labs/task/" + taskId, { headers: h });
-      if (!gr.ok) return { ok: true, hazir: false, url: null, altyaziUrl: null };
+      if (!gr.ok) return { ok: true, hazir: false, url: null, altyaziUrl: null, altyaziIstendi };
       const t = await gr.json();
       if (t.status === "failed") return { ok: false, hata: "genaipro: seslendirme başarısız (task " + taskId + ")" };
-      if (t.status !== "completed" || !t.result) return { ok: true, hazir: false, url: null, altyaziUrl: null };
+      if (t.status !== "completed" || !t.result) return { ok: true, hazir: false, url: null, altyaziUrl: null, altyaziIstendi };
 
-      // Ses hazır. Altyazı zorunlu değil: varsa al, yoksa üretimini TETİKLE ve bekleme —
-      // bir sonraki tikte hazır olmuş olur. (Montaj adımı da altyazıyı ayrıca kurtarabiliyor.)
+      // Ses hazır. Altyazı zorunlu değil: varsa al, yoksa üretimini BİR KEZ tetikle ve bekleme —
+      // sonraki sorguda hazır olmuş olur. (Montaj adımı da altyazıyı ayrıca kurtarabiliyor.)
+      // `altyaziIstendi` olmadan her sorgu yeni bir subtitle POST'u atıyordu.
       let altyaziUrl = t.subtitle || null;
-      if (!altyaziUrl) {
+      let istendi = !!altyaziIstendi;
+      if (!altyaziUrl && !istendi) {
         try {
           await fetch("/api/v1/labs/task/subtitle/" + taskId, { method: "POST", headers: h, body: JSON.stringify({}) });
+          istendi = true;
         } catch (e) { /* altyazı zorunlu değil */ }
       }
-      return { ok: true, hazir: true, url: t.result, altyaziUrl };
+      return { ok: true, hazir: true, url: t.result, altyaziUrl, altyaziIstendi: istendi };
     } catch (e) {
       return { ok: false, hata: String((e && e.message) || e) };
     }

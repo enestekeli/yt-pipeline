@@ -20,23 +20,27 @@ const gocler = [
     if (typeof job.deneme !== "number") job.deneme = 0;
     return job;
   },
-  // 1 → 2: yarıda kalan işlem izi (op) kavramı eklendi. Eski kayıtlarda iz olamaz;
-  // eski bir "belirsiz" bayrağı varsa temizle ki iş boşuna durdurulmuş görünmesin.
+  // 1 → 2: yarıda kalan işlem izi (op) alanı sürümlemeden ÖNCE (v0.21.2) eklenmişti.
+  // Bu yüzden sürümsüz bir kayıtta geçerli bir `op` BULUNABİLİR — v0.21.2 ücretli bir istek
+  // başlatıp worker ölmüşse iz oradadır. Silmek, `op` sisteminin önlemek için var olduğu
+  // çift kredi harcamasına kapı açar. Geçerli iz KORUNUR; yalnızca bozuk yapı atılır.
   (job) => {
-    delete job.op;
+    if (job.op && (typeof job.op !== "object" || !job.op.adim)) delete job.op;
     if (job.op_belirsiz === undefined) job.op_belirsiz = false;
     return job;
   }
 ];
 
 // Kayıttaki sürümden SEMA_SURUMU'ne kadar eksik göçleri uygular. Değişiklik olduysa true döner.
+// Bir adım patlarsa HATA YUKARI FIRLAR ve job o sürümde kalır: yarım göç edilmiş bir kaydı
+// "en güncel" diye işaretlemek, o göçün bir daha hiç çalışmaması demekti.
 function gocUygula(job) {
   const mevcut = Number(job.schemaVersion) || 0;
   if (mevcut >= SEMA_SURUMU) return false;
   for (let s = mevcut; s < SEMA_SURUMU; s++) {
-    try { gocler[s](job); } catch (e) { /* tek göç patlarsa iş kaybolmasın */ }
+    gocler[s](job);
+    job.schemaVersion = s + 1;
   }
-  job.schemaVersion = SEMA_SURUMU;
   return true;
 }
 const TABAN = Symbol("stateTaban");
@@ -65,16 +69,33 @@ async function hamJoblar() {
   return (await chrome.storage.local.get(JOBS_KEY))[JOBS_KEY] || [];
 }
 
-// Okuma yolunda göç: her job en güncel şemaya çekilir. Değişen olduysa geri yazılır ki
-// göç bir kez yapılsın. Yazma kuyruğunun İÇİNDEN çağrılmaz (kilit yeniden girişli değil).
+// Okuma yolunda göç: her job en güncel şemaya çekilir ve değişiklik varsa bir kez geri yazılır.
+//
+// Yazma, diğer tüm yazmalarla AYNI kuyruktan (kilitli) geçer ve dizi kilit içinde YENİDEN
+// okunur. Aksi halde göç, kendi okuduğu bayat diziyi komple geri yazıp arada kaydedilmiş
+// alanları (flow_index, ses_task_id...) siliyordu — yani çözdüğümüz tam-dizi yarışının aynısı,
+// bu sefer uzantı güncellemesi anında.
+//
+// NOT: kilit yeniden girişli değil; bu fonksiyon `kilitli()` içinden ÇAĞRILMAMALIDIR.
+// (kaydet/sil/bitmisleriSil hamJoblar kullanır, tumJoblar değil — güvenli.)
 async function gocluJoblar() {
   const jobs = await hamJoblar();
-  let degisti = false;
-  for (const j of jobs) if (gocUygula(j)) degisti = true;
-  if (degisti) {
-    try { await chrome.storage.local.set({ [JOBS_KEY]: jobs }); } catch (e) {}
-  }
-  return jobs;
+  if (!jobs.some((j) => (Number(j.schemaVersion) || 0) < SEMA_SURUMU)) return jobs;
+
+  return kilitli(async () => {
+    const guncel = await hamJoblar(); // kilit içinde tazele
+    let degisti = false;
+    for (const j of guncel) {
+      try {
+        if (gocUygula(j)) degisti = true;
+      } catch (e) {
+        // Bu job göç edemedi: sürümü ilerlemedi, sonraki açılışta yeniden denenecek.
+        console.error("[YT Pipeline] şema göçü başarısız, iş eski sürümde bırakıldı:", j && j.id, e);
+      }
+    }
+    if (degisti) await chrome.storage.local.set({ [JOBS_KEY]: guncel });
+    return guncel;
+  });
 }
 
 function kilitli(fn) {
