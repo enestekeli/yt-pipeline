@@ -98,8 +98,8 @@ if %errorlevel% equ 0 (
 
 echo  [..] FFmpeg bulunamadi, indiriliyor...
 
-set FFMPEG_ZIP=%GECICI%\ffmpeg.zip
-set FFMPEG_ACILAN=%GECICI%\ffmpeg-acilan
+set FFMPEG_ZIP=C:\ffz.zip
+set FFMPEG_ACILAN=C:\ffx
 
 echo  [..] FFmpeg indiriliyor (buyuk dosya, biraz surebilir)...
 powershell -NoProfile -Command ^
@@ -113,7 +113,7 @@ if not exist "%FFMPEG_ZIP%" (
 
 echo  [..] FFmpeg arsiv aciliyor...
 if exist "%FFMPEG_ACILAN%" rmdir /s /q "%FFMPEG_ACILAN%"
-powershell -NoProfile -Command "Expand-Archive -Path '%FFMPEG_ZIP%' -DestinationPath '%FFMPEG_ACILAN%' -Force"
+powershell -NoProfile -Command "Expand-Archive -LiteralPath '%FFMPEG_ZIP%' -DestinationPath '%FFMPEG_ACILAN%' -Force"
 
 rem Arsiv icindeki alt klasoru bul (ffmpeg-X.X-essentials_build gibi)
 set FFMPEG_BIN=
@@ -132,6 +132,10 @@ if not exist "%FFMPEG_HEDEF%" mkdir "%FFMPEG_HEDEF%"
 copy /y "!FFMPEG_BIN!\ffmpeg.exe" "%FFMPEG_HEDEF%\" >nul
 copy /y "!FFMPEG_BIN!\ffprobe.exe" "%FFMPEG_HEDEF%\" >nul
 copy /y "!FFMPEG_BIN!\ffplay.exe" "%FFMPEG_HEDEF%\" >nul 2>&1
+
+rem Gecici zip ve klasoru temizle
+del /f "%FFMPEG_ZIP%" >nul 2>&1
+rmdir /s /q "%FFMPEG_ACILAN%" >nul 2>&1
 
 rem PATH'e kalici ekle (sistem degiskeni)
 echo  [..] FFmpeg PATH'e ekleniyor...
