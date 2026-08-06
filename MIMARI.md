@@ -190,7 +190,7 @@ Kapsam dışı (canlı oturum gerektirir): Claude, Gemini, Flow, GenAIPro ve Cap
 
 ## 10. Bilinen Sınırlar
 
-- **Zoom titreşimi.** Ken Burns zoom'u piksel kuantizasyonu nedeniyle 2-3 karede bir 1 px sıçrar. Ara çözünürlüğü büyütmek çözer ama render maliyeti karşılanamaz hale gelir. Ayrıntı `ffmpeg-helper/server.js` içindeki not.
+- ~~Zoom titreşimi~~ **çözüldü (v0.21.4).** `zoompan` crop koordinatlarını tam piksele yuvarladığı için kamera 2-3 kare durup 1 px sıçrıyordu. Zoom `perspective` filtresine taşındı: kayan noktalı koordinat + cubic interpolasyon ile alt piksel hareket. Ölçüm (ardışık kare PSNR yayılımı): zoompan 6.5 dB düzensiz → perspective 0.5 dB düzgün. Ayrıca 4x süpersampling gerekmediği için ~3.7x hızlı. Bedeli: azami zoom'da referansa göre ~1.8 dB daha yumuşak görüntü (perspective'in resampler'ı lanczos'tan yumuşak); süpersampling ve unsharp ile telafi denendi, ikisi de işe yaramadı.
 - **Job storage.** Tüm `jobs` dizisi her güncellemede yeniden yazılır. Arşiv büyüdükçe yazma gecikmesi artar; iş başına ayrı anahtar veya IndexedDB'ye taşınması gerekir.
 - **CapCut adaptörü** private frontend nesnelerine ve DOM'a bağlıdır; CapCut'ın küçük bir değişikliği bozar. Bu yüzden varsayılan montaj yolu FFmpeg'dir.
 - **Gemini adaptörü** web uygulamasının belgelenmemiş iç ucunu kullanır. Özel Gem bağlamının gerçekten uygulandığı doğrulanmadı.

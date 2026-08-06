@@ -20,7 +20,7 @@ const MAX_BUYUK = 6;    // soğuma süreli tur sayısı (her tur MAX_DENEME hız
 const FLOW_GRUP = 3;
 // x2 aktif: her sahne promptu Flow'a iki ayrı request olarak gider, iki farklı seed ile iki kare üretir.
 const FLOW_PROMPT_CARPAN = 2;
-const FFMPEG_FILTRE_REV = 7;
+const FFMPEG_FILTRE_REV = 8; // 8: zoom perspective'e geçti (zoompan piksel sıçraması)
 
 // Sürüm izi: SW konsolunda hangi kodun çalıştığını görmek için (bayat-kod şüphesinde ilk bakılacak yer).
 console.log("[YT Pipeline] sürüm:", chrome.runtime.getManifest().version, "- TAMAM işe ↺ (re-montaj) + otomatik medya silme kapalı (görseller korunur)");
