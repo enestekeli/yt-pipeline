@@ -27,6 +27,7 @@ fs.mkdirSync(YUKLEME_DIR, { recursive: true });
 
 const aktifRenderlar = new Map();
 const aktifYuklemeler = new Set();
+const renderIlerlemesi = new Map(); // isId → { yuzde, sn, ts }
 
 function ffmpegSurum() {
   return new Promise((resolve) => {
@@ -40,7 +41,26 @@ function ffmpegSurum() {
   });
 }
 
-function ffmpegCalistir(args, workdir) {
+// NVENC (NVIDIA donanım hızlandırma) mevcut mu? Sonuç önbelleklenir; ilk başarılı
+// tespitten sonra tekrar test edilmez. Süreç uzunca sürer (spawn), o yüzden bir kez.
+let nvencCache = null;
+function nvencVarMi() {
+  if (nvencCache !== null) return Promise.resolve(nvencCache);
+  return new Promise((resolve) => {
+    try {
+      const p = spawn(FFMPEG, ["-hide_banner", "-encoders"]);
+      let out = "";
+      p.stdout.on("data", (d) => (out += d));
+      p.on("error", () => { nvencCache = false; resolve(false); });
+      p.on("close", () => {
+        nvencCache = /h264_nvenc/.test(out);
+        resolve(nvencCache);
+      });
+    } catch (e) { nvencCache = false; resolve(false); }
+  });
+}
+
+function ffmpegCalistir(args, workdir, onIlerleme) {
   return new Promise((resolve, reject) => {
     let bitti = false;
     const p = spawn(FFMPEG, args, { cwd: workdir });
@@ -56,7 +76,18 @@ function ffmpegCalistir(args, workdir) {
       clearTimeout(zamanlayici);
       hata ? reject(hata) : resolve();
     };
-    p.stderr.on("data", (d) => { err += d; if (err.length > 20000) err = err.slice(-20000); });
+    p.stderr.on("data", (d) => {
+      const s = String(d);
+      err += s;
+      if (err.length > 20000) err = err.slice(-20000);
+      if (onIlerleme) {
+        const m = s.match(/time=(\d{2}):(\d{2}):(\d{2})\.(\d{2})/);
+        if (m) {
+          const sn = Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) + Number(m[4]) / 100;
+          onIlerleme(sn);
+        }
+      }
+    });
     p.on("error", (e) => bitir(new Error("ffmpeg başlatılamadı: " + e.message + " (ffmpeg PATH'te mi?)")));
     p.on("close", (code) => code === 0 ? bitir() : bitir(new Error("ffmpeg hata (" + code + "):\n" + err.slice(-1500))));
   });
@@ -197,12 +228,9 @@ async function montajYap(isId, meta, geciciCikti) {
   const ayar = meta.ayar || {};
   const W = Number(ayar.genislik) || 1280;
   const H = Number(ayar.yukseklik) || 720;
-  const F = Number(ayar.fps) || 30;
+  const F = Number(ayar.fps) || 60;
   const zoomHedef = ayar.zoom === false ? 1.0 : (Number(ayar.zoomHedef) || 1.4);
-  const artis = (zoomHedef - 1).toFixed(4);
-  const araCarpan = Math.max(1, Math.min(3, Number(ayar.araCarpan) || 2));
-  const ZW = W * araCarpan;
-  const ZH = H * araCarpan;
+  const artis = (zoomHedef - 1).toFixed(6);
   const sesP = sesYolu(isId);
   const sesSn = await sesSuresiOlc(sesP);
   if (!sesSn) throw new Error("ses süresi ölçülemedi");
@@ -225,19 +253,23 @@ async function montajYap(isId, meta, geciciCikti) {
   for (let i = 0; i < meta.gorselSayisi; i++) {
     const D = tabanKare + (i < fazlaKare ? 1 : 0);
     sureler.push(D / F);
-    // KRİTİK: -loop 1 -t KULLANMA. zoompan input'un HER karesi için d kare üretir → -loop 1 -t sn
-    // (25fps × sn kare) × d = yüzlerce saniye → ilk görsel tüm videoyu doldurur ("tek fotoğraf").
-    // Doğru: `-i img` = TEK kare → zoompan d=D → tam D kare = sn saniye (deneysel doğrulandı).
+    // Zoompan yaklaşımı: input TEK kare (`-i img`), zoompan D kare üretir. Titreşim önlemek için
+    // zoompan çıkışı 3x hedef çözünürlükte üretilir; sonra lanczos ile hedef boyuta düşer.
+    // Zoompan integer piksel yuvarlıyor ama 3x'te 1 piksel = final ~0.33 piksel → downscale
+    // sırasında lanczos sub-pixel karışımıyla titreşim büyük ölçüde bastırılır.
+    //
+    // NOT: scale(eval=frame) ile lanczos'a çevirmeyi denedik — görüntü aynı, render 4-15x yavaş
+    // (bir işte 25 dk'da ancak %34). Kalan mikro titreşimin kaynağı bilinear değil, zoom'un
+    // piksel kuantizasyonu: ara çözünürlükte 1 px'lik adımlar 2-3 karede bir atılıyor.
+    // Gerçek çözüm ara çözünürlüğü büyütmek, o da maliyeti karşılanamaz hale getiriyor.
+    const ZW = W * 3, ZH = H * 3;
     inputArgs.push("-i", gorselYolu(isId, i));
-    // Titreme önleme: zoompan x/y değerlerini integer piksele yuvarlar. Doğrudan 1280x720 üretmek
-    // merkezde mikro zıplama yapabilir. Önce 2x ara çözünürlükte zoom üretip sonra nihai boyuta
-    // küçültmek bu adımları görünmez hale getirir. x/y çift piksele sabitlenir.
     filtreler.push(
       "[" + i + ":v]scale=" + (W * 4) + ":" + (H * 4) + ":force_original_aspect_ratio=increase:flags=lanczos," +
-      "crop=" + (W * 4) + ":" + (H * 4) + ":x='(iw-ow)/2':y='(ih-oh)/2'," +
-      "zoompan=z='min(1.0+(" + artis + "*on/" + Math.max(1, D - 1) + ")," + zoomHedef.toFixed(4) + ")':d=" + D +
-      ":x='2*floor((iw-iw/zoom)/4)':y='2*floor((ih-ih/zoom)/4)':s=" + ZW + "x" + ZH + ":fps=" + F +
-      ",scale=" + W + ":" + H + ":flags=lanczos,setsar=1,format=yuv444p,settb=AVTB,setpts=PTS-STARTPTS[v" + i + "]"
+      "crop=" + (W * 4) + ":" + (H * 4) + ":x=(iw-ow)/2:y=(ih-oh)/2," +
+      "zoompan=z='min(1+" + artis + "*on/" + Math.max(1, D - 1) + "\\," + zoomHedef.toFixed(6) + ")':d=" + D +
+      ":x='(iw-iw/zoom)/2':y='(ih-ih/zoom)/2':s=" + ZW + "x" + ZH + ":fps=" + F +
+      ",scale=" + W + ":" + H + ":flags=lanczos+accurate_rnd,setsar=1,format=yuv420p,settb=AVTB,setpts=PTS-STARTPTS[v" + i + "]"
     );
   }
   const sesIdx = meta.gorselSayisi;
@@ -271,16 +303,26 @@ async function montajYap(isId, meta, geciciCikti) {
 
   const filtreDosya = path.join(workdir, "filtre.txt");
   fs.writeFileSync(filtreDosya, filtreler.join(";\n"), "utf8");
+  // Encoder seçimi: NVENC varsa donanım (5-10x hızlı, kalite kaybı yok görsel olarak).
+  // Yoksa libx264 CPU. hwEncoderKapali=true olursa zorla CPU'ya düşer.
+  const nvenc = ayar.hwEncoderKapali === true ? false : await nvencVarMi();
+  const videoEnc = nvenc
+    ? ["-c:v", "h264_nvenc", "-preset", ayar.preset || "p4", "-tune", "hq", "-rc", "vbr", "-cq", String(ayar.crf || 22), "-b:v", "0"]
+    : ["-c:v", "libx264", "-preset", ayar.preset || "veryfast", "-crf", String(ayar.crf || 23)];
   const args = [
     "-y", ...inputArgs,
     "-filter_complex_script", filtreDosya,
     "-map", "[vout]", "-map", sesIdx + ":a",
-    "-c:v", "libx264", "-preset", ayar.preset || "veryfast", "-crf", String(ayar.crf || 23),
+    ...videoEnc,
     "-c:a", "aac", "-b:a", "192k", "-pix_fmt", "yuv420p", "-r", String(F), "-shortest",
     geciciCikti
   ];
   const t0 = Date.now();
-  await ffmpegCalistir(args, workdir);
+  await ffmpegCalistir(args, workdir, sesSn > 0 ? (gelenSn) => {
+    const yuzde = Math.min(99, Math.round(gelenSn / sesSn * 100));
+    renderIlerlemesi.set(isId, { yuzde, sn: gelenSn, ts: Date.now() });
+  } : null);
+  renderIlerlemesi.delete(isId);
   return Date.now() - t0;
 }
 
@@ -305,7 +347,7 @@ async function renderla(isId) {
   })();
   aktifRenderlar.set(isId, islem);
   try { return await islem; }
-  finally { aktifRenderlar.delete(isId); }
+  finally { aktifRenderlar.delete(isId); renderIlerlemesi.delete(isId); }
 }
 
 function izinliOrigin(req) {
@@ -391,11 +433,18 @@ const sunucu = http.createServer(async (req, res) => {
       // birbirinin geçerli çıktısını yeniden kullanamaz veya üzerine yazamaz.
       const dosyaAdi = "yt_" + isId + ".mp4";
       const cikti = path.join(CIKTI_DIR, dosyaAdi);
-      if (await ciktiDogrula(cikti)) {
-        cevap(res, 200, { ok: true, tamam: true, dosya: cikti, sure_ms: 0, yenidenKullanildi: true });
-        return;
-      }
       let meta = metaOku(isId);
+      if (await ciktiDogrula(cikti)) {
+        // SRT değiştiyse eski cache'i iptal et — altyazısız render'ın üzerine altyazılı gelsin.
+        const oncekiSrt = ((meta && meta.srt) || "").trim();
+        const yeniSrt = String(veri.srt || "").trim();
+        if (oncekiSrt === yeniSrt) {
+          cevap(res, 200, { ok: true, tamam: true, dosya: cikti, sure_ms: 0, yenidenKullanildi: true });
+          return;
+        }
+        try { fs.rmSync(cikti, { force: true }); } catch (e) {}
+        console.log("[hazirla] SRT değişti → önceki MP4 silindi, yeniden render yapılacak.");
+      }
       if (meta && meta.gorselSayisi !== gorselSayisi) {
         if (aktifRenderlar.has(isId)) throw new Error("montaj sürerken görsel sayısı değiştirilemez");
         fs.rmSync(isKlasoru(isId), { recursive: true, force: true });
@@ -433,6 +482,14 @@ const sunucu = http.createServer(async (req, res) => {
       aktifYuklemeler.add(hedef);
       try { const boyut = await akisiDosyayaYaz(req, hedef); cevap(res, 200, { ok: true, boyut }); }
       finally { aktifYuklemeler.delete(hedef); }
+      return;
+    }
+
+    m = url.match(/^\/montaj\/([a-f0-9]{32})\/ilerleme$/);
+    if (req.method === "GET" && m) {
+      if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
+      const prog = renderIlerlemesi.get(m[1]);
+      cevap(res, 200, { ok: true, aktif: !!prog, yuzde: prog ? prog.yuzde : null, sn: prog ? prog.sn : null });
       return;
     }
 

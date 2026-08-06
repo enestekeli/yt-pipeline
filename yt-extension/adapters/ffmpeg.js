@@ -137,9 +137,25 @@ export async function montajla(jobId, altyaziSrt, ekAyar, beklenenGorselSayisi, 
 
   // Render uzun sürebilir. Bağlantı/worker kopsa bile helper job kilidini ve atomik çıktıyı korur;
   // sonraki tik /hazirla üzerinden tamamlanmış dosyayı bulur veya aynı render'a katılır.
-  await ilerleme(jobId, { asama: "render", toplam: gorseller.length, gonderilen: gorseller.length });
+  await ilerleme(jobId, { asama: "render", yuzde: 0, toplam: gorseller.length, gonderilen: gorseller.length });
   await log.bilgi("FFMPEG_MONTAJ", "tüm parçalar gönderildi → ffmpeg render başladı (zoom + 0,7 sn Karıştır geçişi + altyazı + ses, ~1-3 dk)", { jobId });
-  const sonuc = await api(c, "/montaj/" + isId + "/tamamla", { method: "POST" }, 2 * 60 * 60 * 1000);
+
+  // Render ilerlemesini her 3 saniyede bir helper'dan sorgula; montajDurum'a yaz.
+  const pollerInterval = setInterval(async () => {
+    try {
+      const prog = await api(c, "/montaj/" + isId + "/ilerleme", {}, 5000);
+      if (prog && prog.yuzde != null) {
+        await ilerleme(jobId, { asama: "render", yuzde: prog.yuzde, toplam: gorseller.length, gonderilen: gorseller.length });
+      }
+    } catch (e) {}
+  }, 3000);
+
+  let sonuc;
+  try {
+    sonuc = await api(c, "/montaj/" + isId + "/tamamla", { method: "POST" }, 2 * 60 * 60 * 1000);
+  } finally {
+    clearInterval(pollerInterval);
+  }
   if (!sonuc.dosya || !/\.mp4$/i.test(sonuc.dosya)) throw new Error("ffmpeg: geçerli mp4 yolu dönmedi");
   return {
     dosya: sonuc.dosya,

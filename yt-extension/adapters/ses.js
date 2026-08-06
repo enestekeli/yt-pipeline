@@ -64,6 +64,21 @@ export async function bekle(taskId) {
   return { url: r.url, altyaziUrl: r.altyaziUrl || null, hazir: r.hazir };
 }
 
+// Sadece altyazı URL'sini çek (ses yeniden indirilmez). Montaj sırasında altyazi_srt boşsa çağrılır.
+// taskId bilinen bir GenAIPro görevini sorgular; subtitle yoksa üretimini tetikler ve bekler.
+export async function altyaziGetir(taskId) {
+  const c = await cfg();
+  if (!c.apiKey) throw new Error("oturum: GenAIPro API key girilmedi");
+  const tabId = await genaiproTabHazirla();
+  const [enj] = await chrome.scripting.executeScript({
+    target: { tabId }, world: "MAIN", args: [taskId, c.apiKey], func: sayfadaSadecAltyazi
+  });
+  const r = enj?.result;
+  if (!r) throw new Error("genaipro: enjeksiyon sonucu boş");
+  if (!r.ok) throw new Error(r.hata);
+  return r.altyaziUrl; // null = üretilmedi / zaman aşımı
+}
+
 // Geriye dönük tek adımlı kullanım (artık orkestratör baslat+bekle kullanıyor).
 export async function uret(metin) {
   const taskId = await baslat(metin);
@@ -146,6 +161,30 @@ function sayfadaSesBaslat(metin, apiKey, voiceId, model, ayar) {
   })();
 }
 
+// Sadece altyazı URL'sini getir — ses yeniden indirilmez.
+function sayfadaSadecAltyazi(taskId, apiKey) {
+  return (async () => {
+    try {
+      const h = { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" };
+      let altyaziUrl = null;
+      const mevcut = await (await fetch("/api/v1/labs/task/" + taskId, { headers: h })).json();
+      if (mevcut && mevcut.subtitle) altyaziUrl = mevcut.subtitle;
+      if (!altyaziUrl) {
+        await fetch("/api/v1/labs/task/subtitle/" + taskId, { method: "POST", headers: h, body: JSON.stringify({}) });
+        const bitis = Date.now() + 90000;
+        while (Date.now() < bitis) {
+          await new Promise((r) => setTimeout(r, 3000));
+          const gr = await fetch("/api/v1/labs/task/" + taskId, { headers: h });
+          if (!gr.ok) continue;
+          const t = await gr.json();
+          if (t.subtitle) { altyaziUrl = t.subtitle; break; }
+        }
+      }
+      return { ok: true, altyaziUrl };
+    } catch (e) { return { ok: false, hata: String((e && e.message) || e) }; }
+  })();
+}
+
 // Var olan işi kontrol et / bekle. Kredi harcamaz; tekrar tekrar çağrılabilir.
 function sayfadaSesBekle(taskId, apiKey) {
   return (async () => {
@@ -174,7 +213,7 @@ function sayfadaSesBekle(taskId, apiKey) {
         if (!altyaziUrl) {
           await fetch("/api/v1/labs/task/subtitle/" + taskId, {
             method: "POST", headers: h,
-            body: JSON.stringify({ max_characters_per_line: 42, max_lines_per_cue: 2, max_seconds_per_cue: 7 })
+            body: JSON.stringify({})
           });
           const abitis = Date.now() + 60000;
           while (Date.now() < abitis) {

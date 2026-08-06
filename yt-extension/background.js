@@ -2,7 +2,6 @@
 // Worker her an ölebilir; tüm durum chrome.storage'da (bkz. MIMARI.md 4.3).
 
 import * as state from "./lib/state.js";
-import * as telegram from "./lib/telegram.js";
 import * as log from "./lib/log.js";
 import * as claude from "./adapters/claude.js";
 import * as gemini from "./adapters/gemini.js";
@@ -21,7 +20,7 @@ const MAX_BUYUK = 6;    // soğuma süreli tur sayısı (her tur MAX_DENEME hız
 const FLOW_GRUP = 3;
 // x2 aktif: her sahne promptu Flow'a iki ayrı request olarak gider, iki farklı seed ile iki kare üretir.
 const FLOW_PROMPT_CARPAN = 2;
-const FFMPEG_FILTRE_REV = 2;
+const FFMPEG_FILTRE_REV = 7;
 
 // Sürüm izi: SW konsolunda hangi kodun çalıştığını görmek için (bayat-kod şüphesinde ilk bakılacak yer).
 console.log("[YT Pipeline] sürüm:", chrome.runtime.getManifest().version, "- TAMAM işe ↺ (re-montaj) + otomatik medya silme kapalı (görseller korunur)");
@@ -115,6 +114,15 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         sendResponse({ ok: true, secilen: j.secilen_konu });
         tik();
       } else sendResponse({ ok: false, hata: "fikir bulunamadı" });
+    } else if (msg.tip === "baslikSec") {
+      const j = await state.bul(msg.id);
+      if (j && j.durum === "ONAY_BEKLIYOR_BASLIK" && msg.baslik) {
+        j.secilen_baslik = String(msg.baslik).trim();
+        await state.kaydet(j);
+        await log.basari("ONAY_BEKLIYOR_BASLIK", "başlık seçildi: " + j.secilen_baslik.slice(0, 90), { jobId: j.id });
+        sendResponse({ ok: true });
+        tik();
+      } else sendResponse({ ok: false, hata: "başlık seçimi beklenmiyor" });
     } else if (msg.tip === "montajaDon") {
       // Montaj draft'ı kaybolduysa (export boşlukta takılır) montajı sıfırdan kur — görseller/ses
       // IndexedDB'de saklı olduğundan KREDİ HARCAMAZ, sadece CapCut'ta yeniden dizer.
@@ -150,23 +158,34 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       tik();
     } else if (msg.tip === "geminiDuzelt") {
       // Operatör "düzelt" dedi — Claude'a aynı sohbette Gemini notunu göndererek senaryo yeniden yaptırılır.
+      // KRİTİK: senaryoDuzelt uzun sürer (dakikalar). Bu süre boyunca state hâlâ GEMINI_ONAY_BEKLIYOR
+      // olduğu için ikinci bir tıklama gelirse çift düzeltme başlar. duzeltiliyor bayrağıyla engelle.
       const j = await state.bul(msg.id);
       if (!j || j.durum !== "GEMINI_ONAY_BEKLIYOR") { sendResponse({ ok: false, hata: "bekleyen Gemini onayı yok" }); return; }
+      if (j.duzeltiliyor === true) { sendResponse({ ok: false, hata: "zaten düzeltiliyor — Claude'un cevabını bekle" }); return; }
+      j.duzeltiliyor = true;
+      await state.kaydet(j);
       try {
         await log.bilgi("GEMINI_DUZELT", "Claude'a düzeltme gönderiliyor", { jobId: j.id });
         const r = await claude.senaryoDuzelt(j.gemini_notu, j.claudeOturum);
-        j.senaryo = r.metin;
-        j.claudeOturum = r.oturum;
-        j.gemini_notu = null;
-        j.gemini_karar = null;
-        j.onayIstendi = false;
-        j.durum = "GEMINI_KONTROL"; // düzeltilmiş metni tekrar kontrol et
-        await state.kaydet(j);
-        await log.basari("GEMINI_DUZELT", "senaryo düzeltildi, tekrar Gemini kontrolüne gönderiliyor", { jobId: j.id });
+        // En güncel job'u tekrar oku (arada state başka yerde değişmiş olabilir), sonra alanları yaz.
+        const guncel = (await state.bul(msg.id)) || j;
+        guncel.senaryo = r.metin;
+        guncel.claudeOturum = r.oturum;
+        guncel.gemini_notu = null;
+        guncel.gemini_karar = null;
+        guncel.onayIstendi = false;
+        guncel.duzeltiliyor = false;
+        guncel.durum = "GEMINI_KONTROL"; // düzeltilmiş metni tekrar kontrol et
+        await state.kaydet(guncel);
+        await log.basari("GEMINI_DUZELT", "senaryo düzeltildi, tekrar Gemini kontrolüne gönderiliyor", { jobId: guncel.id });
         sendResponse({ ok: true });
         tik();
       } catch (e) {
-        await log.hata("GEMINI_DUZELT", String(e && e.message || e), { jobId: j.id });
+        const guncel = (await state.bul(msg.id)) || j;
+        guncel.duzeltiliyor = false;
+        await state.kaydet(guncel);
+        await log.hata("GEMINI_DUZELT", String(e && e.message || e), { jobId: guncel.id });
         sendResponse({ ok: false, hata: String(e && e.message || e) });
       }
     } else if (msg.tip === "konuYenile") {
@@ -317,7 +336,6 @@ async function tik() {
   calisiyor = true;
   let zincirle = false;
   try {
-    await telegram.guncellemeleriIsle().catch((e) => log.yaz("telegram", null, String(e)));
     // NOT: tamamlanan işlerin medyası artık OTOMATİK silinmiyor — re-montaj (↺) mümkün olsun diye
     // görseller/ses korunuyor. Temizlik yalnızca "Biteni temizle" ile (elle) yapılır.
 
@@ -334,10 +352,12 @@ async function tik() {
       job.buyukDeneme = 0; // adım ilerledi → soğuma sayacı sıfırlanır
       job.hata = null;
       job.oturumBildirildi = false;
-      // Adım sonucu: durum değiştiyse geçişi, değişmediyse ilerlemeyi yaz.
+      // Adım sonucu: durum değiştiyse geçişi yaz. Onay bekleyen durumlar tik başına
+      // "devam ediyor" spam yapmasın — operatör tıklayana kadar sessiz kalır.
       const sure = Date.now() - t0;
+      const onayBekleyen = /^(GEMINI_ONAY_BEKLIYOR|ONAY_BEKLIYOR_(KONU|BASLIK|PROMPT|GORSEL|VIDEO))$/;
       if (job.durum !== oncekiDurum) await log.basari(oncekiDurum, `→ ${job.durum}`, { jobId: job.id, sure });
-      else await log.bilgi(oncekiDurum, "devam ediyor", { jobId: job.id, sure });
+      else if (!onayBekleyen.test(oncekiDurum)) await log.bilgi(oncekiDurum, "devam ediyor", { jobId: job.id, sure });
     } catch (e) {
       const mesaj = String(e);
       if (/FLOW_BELIRSIZ/i.test(mesaj)) {
@@ -349,15 +369,11 @@ async function tik() {
         job.flow_belirsiz = true;
         job.durum = "HATA";
         await log.hata(oncekiDurum, "Flow sonucu belirsiz — otomatik tekrar durduruldu: " + job.hata, { jobId: job.id, sure: Date.now() - t0 });
-        await telegram.hataBildir(job).catch(() => {});
       } else if (/oturum/i.test(mesaj)) {
         // Oturum düştü: ölümcül sayma. Beklet, kalp atışıyla tekrar dene; iş kaybolmaz.
         oturumHatasi = true;
         job.hata = mesaj;
-        if (!job.oturumBildirildi) {
-          await telegram.uyar("⚠️ " + mesaj + "\nİlgili siteye tekrar giriş yap — iş kaldığı yerden devam edecek.").catch(() => {});
-          job.oturumBildirildi = true;
-        }
+        job.oturumBildirildi = true;
         await log.uyari(oncekiDurum, "oturum bekliyor: " + mesaj, { jobId: job.id, sure: Date.now() - t0 });
       } else if (/quota|exhausted|resource has been exhausted|rate.?limit/i.test(mesaj)) {
         // API kotası doldu (Flow "Resource has been exhausted"): hızlı retry faydasız, kota
@@ -371,7 +387,6 @@ async function tik() {
         if (job.buyukDeneme >= MAX_BUYUK) {
           job.durum = "HATA";
           await log.hata(oncekiDurum, `kota aşımı: ${MAX_BUYUK} tur beklendi, iş durduruldu — ↻ ile elle denenebilir`, { jobId: job.id });
-          await telegram.hataBildir(job).catch(() => {});
         }
       } else {
         // İki kademeli otomatik tekrar: önce hızlı (aynı adımda MAX_DENEME kez), sonra
@@ -388,7 +403,6 @@ async function tik() {
           if (job.buyukDeneme >= MAX_BUYUK) {
             job.durum = "HATA";
             await log.hata(oncekiDurum, `iş durduruldu (${MAX_BUYUK} tur denendi) — popup'tan ↻ ile elle denenebilir`, { jobId: job.id });
-            await telegram.hataBildir(job).catch(() => {});
           } else {
             // Kalıcı durma YOK: alarmı bekle (soğuma ~1 dk), sonra otomatik tekrar dene.
             bekleCooldown = true;
@@ -414,68 +428,26 @@ async function tik() {
   }
 }
 
-// Onay kapısı: Telegram varsa mesaj at ve bekle; yoksa otoOnay ayarına bak.
-// true dönerse akış devam eder.
-async function onayKapisi(job, onayMesaji) {
-  // Popup'tan elle onay (Telegram olmadan da akış ilerlesin) — bir kez tüketilir.
+// Onay kapısı: dashboard'dan elle onay bekler. true dönerse akış devam eder.
+async function onayKapisi(job) {
   if (job.elleOnay) { job.elleOnay = false; return true; }
-  if (await telegram.hazir()) {
-    if (!job.onayIstendi) {
-      await onayMesaji(job);
-      job.onayIstendi = true;
-    }
-    return false;
-  }
-  const a = await state.ayarlar();
-  return a.otoOnay === true;
+  return false;
 }
 
-// VTT altyazıyı SRT'ye çevir (CapCut .srt/.ass/.lrc ister, GenAIPro .vtt verir).
-// maxKelime: bir segmentte en fazla kaç kelime görünsün (fazlaysa orantılı zamanlama ile böler).
-function vttToSrt(vtt, maxKelime) {
+// VTT → SRT format çevirisi. GenAIPro'nun ürettiği cue'lar aynen korunur.
+function vttToSrt(vtt) {
   const s = String(vtt || "").replace(/\r/g, "");
   const bloklar = s.split(/\n\n+/).filter((b) => b.includes("-->"));
   const parcalar = [];
-
-  function zamanMs(t) {
-    const p = t.trim().split(/[:,]/);
-    if (p.length < 4) return 0;
-    return ((+p[0]) * 3600 + (+p[1]) * 60 + (+p[2])) * 1000 + (+p[3]);
-  }
-  function msFmt(ms) {
-    const h = Math.floor(ms / 3600000); ms %= 3600000;
-    const m = Math.floor(ms / 60000); ms %= 60000;
-    const sn = Math.floor(ms / 1000); const ml = ms % 1000;
-    return String(h).padStart(2, "0") + ":" + String(m).padStart(2, "0") + ":" + String(sn).padStart(2, "0") + "," + String(Math.round(ml)).padStart(3, "0");
-  }
-
   bloklar.forEach((b) => {
     const satirlar = b.split("\n").filter((l) => l.trim() !== "");
     const zi = satirlar.findIndex((l) => l.includes("-->"));
     if (zi < 0) return;
     const zamanSatir = satirlar[zi].replace(/\./g, ",").replace(/\s+(align|position|line|size|vertical)[:=].*/i, "").trim();
-    const metin = satirlar.slice(zi + 1).join(" ").trim();
-    const kelimeler = metin.split(/\s+/).filter(Boolean);
-    const [basZ, bitZ] = zamanSatir.split("-->").map((t) => t.trim());
-    const basMs = zamanMs(basZ), bitMs = zamanMs(bitZ);
-
-    const sinir = maxKelime && maxKelime > 0 ? maxKelime : 999;
-    if (kelimeler.length <= sinir) {
-      parcalar.push(basZ + " --> " + bitZ + "\n" + metin);
-    } else {
-      const toplamSure = bitMs - basMs;
-      let okunan = 0;
-      for (let k = 0; k < kelimeler.length; k += sinir) {
-        const dilim = kelimeler.slice(k, k + sinir);
-        const oran = dilim.length / kelimeler.length;
-        const pBas = basMs + Math.round((okunan / kelimeler.length) * toplamSure);
-        const pBit = basMs + Math.round(((okunan + dilim.length) / kelimeler.length) * toplamSure);
-        parcalar.push(msFmt(pBas) + " --> " + msFmt(pBit) + "\n" + dilim.join(" "));
-        okunan += dilim.length;
-      }
-    }
+    const metin = satirlar.slice(zi + 1).join("\n").trim();
+    if (!metin) return;
+    parcalar.push(zamanSatir + "\n" + metin);
   });
-
   return parcalar.map((p, i) => (i + 1) + "\n" + p).join("\n\n") + "\n";
 }
 
@@ -534,15 +506,9 @@ async function adimIlerlet(job) {
     }
 
     case "ONAY_BEKLIYOR_KONU": {
-      // Operatör popup'tan bir fikir seçer (job.secilen_konu). Telegram yoksa + otoOnay ise ilkini al.
+      // Operatör dashboard'dan bir fikir seçer (job.secilen_konu).
       if (!job.secilen_konu) {
-        const a = await state.ayarlar();
-        if (a.otoOnay === true && !(await telegram.hazir())) {
-          job.secilen_konu = job.konu_onerileri[0];
-          await log.bilgi("ONAY_BEKLIYOR_KONU", "otoOnay: ilk fikir seçildi", { jobId: job.id });
-        } else {
-          break; // seçim bekle
-        }
+        break; // seçim bekle
       }
       job.konu = job.secilen_konu.baslik || job.konu;
       await log.basari("ONAY_BEKLIYOR_KONU", "seçilen: " + String(job.konu).slice(0, 90), { jobId: job.id });
@@ -569,12 +535,9 @@ async function adimIlerlet(job) {
       const kritikSayisi = (job.gemini_notu.match(/\[KRİTİK\]/gi) || []).length;
       const uyariSayisi = (job.gemini_notu.match(/\[UYARI\]/gi) || []).length;
       await log.basari("GEMINI_KONTROL", `kalite raporu alındı — karar: ${karar}, kritik: ${kritikSayisi}, uyarı: ${uyariSayisi}`, { jobId: job.id });
-      if (karar === "DÜZELT") {
-        job.durum = "GEMINI_ONAY_BEKLIYOR";
-        job.onayIstendi = false;
-      } else {
-        job.durum = "BASLIK_VE_PAKET";
-      }
+      // Her zaman onay kapısına git — temiz raporda da operatör görsün
+      job.durum = "GEMINI_ONAY_BEKLIYOR";
+      job.onayIstendi = false;
       break;
     }
 
@@ -584,12 +547,15 @@ async function adimIlerlet(job) {
         job.durum = "BASLIK_VE_PAKET";
         break;
       }
-      if (!job.onayIstendi) {
-        const kritikSayisi = (job.gemini_notu || "").match(/\[KRİTİK\]/gi) || [];
-        const ozet = `Gemini ${kritikSayisi.length} kritik sorun buldu. Dashboard'dan inceleyip karar ver.`;
-        await telegram.gonder(ozet + ` — ${job.baslik || job.id}`);
-        job.onayIstendi = true;
-      }
+      break;
+    }
+
+    case "ONAY_BEKLIYOR_BASLIK": {
+      if (!job.secilen_baslik) break;
+      job.baslik = job.secilen_baslik;
+      job.secilen_baslik = null;
+      await log.basari("ONAY_BEKLIYOR_BASLIK", `seçilen başlık (${job.baslik.length} karakter): ${job.baslik}`, { jobId: job.id });
+      job.durum = "BASLIK_VE_PAKET";
       break;
     }
 
@@ -601,8 +567,11 @@ async function adimIlerlet(job) {
         job.baslik = b.baslik;
         job.baslik_alternatifler = b.alternatifler;
         job.claudeOturum = b.oturum;
-        await log.basari("BASLIK_VE_PAKET", `başlık (${(b.baslik || "").length} karakter): ${b.baslik}`, { jobId: job.id });
-        break; // durum aynı kalır; sonraki tik yayın paketini alır
+        const secenekSayisi = 1 + (b.alternatifler || []).length;
+        await log.basari("BASLIK_VE_PAKET", `${secenekSayisi} başlık seçeneği hazır`, { jobId: job.id });
+        job.secilen_baslik = null;
+        job.durum = "ONAY_BEKLIYOR_BASLIK";
+        break;
       }
       const p = await claude.yayinPaketi(job.claudeOturum);
       job.kapak_prompt = p.kapakPrompt;
@@ -630,7 +599,7 @@ async function adimIlerlet(job) {
       if (flowX2Uygula(job)) {
         await log.bilgi("ONAY_BEKLIYOR_PROMPT", `x${FLOW_PROMPT_CARPAN} aktif: görsel kuyruğu ${job.gorsel_promptlar.length} kareye çıkarıldı`, { jobId: job.id });
       }
-      if (await onayKapisi(job, telegram.promptOnayIste)) job.durum = "FLOW_URETIM";
+      if (await onayKapisi(job)) job.durum = "FLOW_URETIM";
       break;
 
     case "FLOW_URETIM": {
@@ -682,11 +651,6 @@ async function adimIlerlet(job) {
         job.elleOnay = false;
         job.onayIstendi = false;
         job.durum = "SESLENDIRME";
-      } else if (await telegram.hazir()) {
-        if (!job.onayIstendi) {
-          await telegram.gorselOnayIste(job);
-          job.onayIstendi = true;
-        }
       }
       break;
     }
@@ -733,13 +697,22 @@ async function adimIlerlet(job) {
         try {
           const v = await fetch(s.altyaziUrl);
           if (v.ok) {
-            const ayar = await state.ayarlar();
-            const maxK = Number(ayar.altyaziMaxKelime) || 0;
-            job.altyazi_srt = vttToSrt(await v.text(), maxK);
+            const srt = vttToSrt(await v.text());
+            const cueSayisi = (srt.match(/^\d+$/gm) || []).length;
+            if (cueSayisi > 0) {
+              job.altyazi_srt = srt;
+              await log.basari("SESLENDIRME", `altyazı SRT hazır: ${cueSayisi} cue, ${srt.length} karakter`, { jobId: job.id });
+            } else {
+              await log.uyari("SESLENDIRME", "VTT indirildi ama SRT cue üretilmedi (boş veya format hatası) → montaj altyazısız", { jobId: job.id });
+            }
+          } else {
+            await log.uyari("SESLENDIRME", `altyazı VTT indirilemedi (HTTP ${v.status}) → montaj altyazısız`, { jobId: job.id });
           }
         } catch (e) {
-          await log.yaz("altyazi", job.id, "indirme hatası: " + e);
+          await log.uyari("SESLENDIRME", "altyazı indirme hatası → montaj altyazısız: " + e, { jobId: job.id });
         }
+      } else {
+        await log.uyari("SESLENDIRME", "GenAIPro altyazı URL'si dönmedi → montaj altyazısız", { jobId: job.id });
       }
       job.onayIstendi = false;
       job.durum = "ONAY_BEKLIYOR_VIDEO";
@@ -747,7 +720,7 @@ async function adimIlerlet(job) {
     }
 
     case "ONAY_BEKLIYOR_VIDEO":
-      if (await onayKapisi(job, telegram.videoOnayIste)) {
+      if (await onayKapisi(job)) {
         // Montaj yolu: varsayılan ffmpeg (yerel, güvenilir). CapCut opsiyon (ayarlarda montajYolu="capcut").
         const a = await state.ayarlar();
         job.durum = (a.montajYolu === "capcut") ? "CAPCUT_MONTAJ" : "FFMPEG_MONTAJ";
@@ -756,6 +729,31 @@ async function adimIlerlet(job) {
 
     case "FFMPEG_MONTAJ": {
       // Yerel ffmpeg yardımcısı: görseller + zoom + altyazı + ses → MP4 (tek adım, arka planda, sağlam).
+      // altyazi_srt boşsa GenAIPro'dan tekrar dene (ses yeniden indirilmez, sadece subtitle endpoint).
+      if ((!job.altyazi_srt || !job.altyazi_srt.trim()) && job.ses_task_id) {
+        await log.bilgi("FFMPEG_MONTAJ", "altyazi_srt boş, GenAIPro'dan yeniden alınıyor...", { jobId: job.id });
+        try {
+          const altyaziUrl = await ses.altyaziGetir(job.ses_task_id);
+          if (altyaziUrl) {
+            const v = await fetch(altyaziUrl);
+            if (v.ok) {
+              const srt = vttToSrt(await v.text());
+              const cueSayisi = (srt.match(/^\d+$/gm) || []).length;
+              if (cueSayisi > 0) {
+                job.altyazi_srt = srt;
+                job.altyazi_url = altyaziUrl;
+                await log.basari("FFMPEG_MONTAJ", `altyazı kurtarıldı: ${cueSayisi} cue`, { jobId: job.id });
+              }
+            }
+          } else {
+            await log.uyari("FFMPEG_MONTAJ", "altyazı hâlâ alınamadı → video altyazısız render alınacak", { jobId: job.id });
+          }
+        } catch (e) {
+          await log.uyari("FFMPEG_MONTAJ", "altyazı yenileme hatası → altyazısız devam: " + String(e && e.message || e), { jobId: job.id });
+        }
+      } else if (!job.altyazi_srt || !job.altyazi_srt.trim()) {
+        await log.uyari("FFMPEG_MONTAJ", "altyazi_srt boş ve ses_task_id yok → video altyazısız render alınacak", { jobId: job.id });
+      }
       await log.bilgi("FFMPEG_MONTAJ", "yerel ffmpeg ile montaj başladı (görseller yardımcıya gönderiliyor)", { jobId: job.id });
       const renderAnahtari = `${job.id}_rev${Number(job.montaj_revizyon || 0)}_flt${FFMPEG_FILTRE_REV}`;
       const r = await ffmpeg.montajla(job.id, job.altyazi_srt, undefined, (job.gorsel_promptlar || []).length, job.gorsel_haric || [], renderAnahtari);
@@ -768,7 +766,6 @@ async function adimIlerlet(job) {
       await state.kaydet(job);
       await ffmpeg.ilerlemeTemizle();
       // Medya SİLİNMİYOR (re-montaj/↺ için korunuyor; elle "Biteni temizle" ile silinir).
-      await telegram.tamamBildir(job).catch(() => {});
       break;
     }
 
@@ -800,7 +797,6 @@ async function adimIlerlet(job) {
       job.durum = "TAMAM";
       await state.kaydet(job);
       // Medya SİLİNMİYOR (re-montaj için korunuyor; elle "Biteni temizle" ile silinir).
-      await telegram.tamamBildir(job).catch(() => {});
       break;
     }
   }

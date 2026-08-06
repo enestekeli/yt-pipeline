@@ -80,8 +80,8 @@
             <div class="gemini-gate-title">
               <span class="gemini-icon">⚠</span>
               <div>
-                <h2>Gemini kritik sorun buldu</h2>
-                <p><span id="geminiKritikSayi">0</span> kritik · <span id="geminiUyariSayi">0</span> uyarı — devam et mi yoksa Claude düzeltsin mi?</p>
+                <h2 id="geminiGateBaslik">Gemini kritik sorun buldu</h2>
+                <p><span id="geminiKritikSayi">0</span> kritik · <span id="geminiUyariSayi">0</span> uyarı — <span id="geminiGateAltMetin">devam et mi yoksa Claude düzeltsin mi?</span></p>
               </div>
             </div>
             <div class="gemini-gate-actions">
@@ -106,6 +106,13 @@
             <button class="quiet-button" id="renewIdeas">Fikirleri yenile</button>
           </div>
           <div class="idea-grid" id="ideaGrid"></div>
+        </section>
+
+        <section class="baslik-section" id="baslikSection" hidden>
+          <div class="section-title">
+            <div><span class="kicker">BAŞLIK SEÇİMİ</span><h2>Seçeneğini seç</h2></div>
+          </div>
+          <div class="baslik-grid" id="baslikGrid"></div>
         </section>
 
         <section class="storyboard-section">
@@ -146,6 +153,9 @@
             <span class="kicker">ÇIKIŞ</span>
             <h3 id="renderStat">Montaj bekleniyor</h3>
             <p id="renderPreview">FFmpeg ilerlemesi ve MP4 yolu burada görünecek.</p>
+            <div class="render-progress" id="renderProgress" hidden>
+              <div class="render-bar"><div id="renderBarFill"></div></div>
+            </div>
           </article>
         </section>
 
@@ -155,6 +165,7 @@
               <div><span class="kicker">AKIŞ KAYDI</span><h2>Son hareketler</h2></div>
               <button class="quiet-button" id="clearLogs">Akışı temizle</button>
             </div>
+            <div class="log-filtreler" id="logFiltreler"></div>
             <ul class="log-list" id="logList"></ul>
           </article>
         </section>
@@ -176,16 +187,12 @@
             <label class="wide" id="gemModelHeaderWrap">Gemini özel header<textarea id="gemModelHeader" rows="2"></textarea></label>
             <label>Montaj yolu<select id="montajYolu"><option value="ffmpeg">FFmpeg yerel</option><option value="capcut">CapCut</option></select></label>
             <label>Altyazı boyutu<input id="altyaziBoyut" type="number" min="8" max="48" placeholder="16"></label>
-            <label>Altyazı maks. kelime<input id="altyaziMaxKelime" type="number" min="3" max="20" placeholder="Boş = olduğu gibi"></label>
             <label>GenAIPro API key<input id="ttsApiKey" type="password" placeholder="sk_gap_..."></label>
             <label>Voice ID<input id="ttsVoiceId" type="text"></label>
             <label>TTS model<input id="ttsModel" type="text" placeholder="eleven_multilingual_v2"></label>
             <label>YouTube kanal URL<input id="kanalUrl" type="text" placeholder="youtube.com/@KanalAdi"></label>
             <label>Metin uzunluğu<input id="kelimeMin" type="number" min="500" max="8000" placeholder="3400"></label>
             <label>Görsel sayısı<input id="gorselAdet" type="number" min="5" max="120" placeholder="45"></label>
-            <label>Telegram bot token<input id="botToken" type="password"></label>
-            <label>Telegram chat id<input id="chatId" type="text"></label>
-            <label class="check-row"><input id="otoOnay" type="checkbox"> Telegram yoksa onayları otomatik geç</label>
           </div>
           <div class="tool-row">
             <button id="gemKesfetBtn">Gem not defterlerini bul</button>
