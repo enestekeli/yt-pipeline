@@ -186,47 +186,29 @@ function sayfadaSadecAltyazi(taskId, apiKey) {
 }
 
 // Var olan işi kontrol et / bekle. Kredi harcamaz; tekrar tekrar çağrılabilir.
+// TEK SORGU — bloke etmez. Eskiden bu fonksiyon tek executeScript çağrısı içinde sesi 120 sn,
+// altyazıyı 60 sn bekliyordu; toplam üç dakikaya yaklaşan bir çağrı MV3 service worker
+// yaşam döngüsüne ters (worker ortada kapanabilir). Artık durum bir kez okunur, hazır
+// değilse çağıran bir sonraki tikte tekrar bakar. Kredi harcamaz, sınırsız tekrarlanabilir.
 function sayfadaSesBekle(taskId, apiKey) {
   return (async () => {
     try {
       const h = { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" };
-      // 1) Ses hazır mı?
-      let sesUrl = null;
-      const bitis = Date.now() + 120000;
-      while (Date.now() < bitis) {
-        const gr = await fetch("/api/v1/labs/task/" + taskId, { headers: h });
-        if (gr.ok) {
-          const t = await gr.json();
-          if (t.status === "completed" && t.result) { sesUrl = t.result; break; }
-          if (t.status === "failed") return { ok: false, hata: "genaipro: seslendirme başarısız (task " + taskId + ")" };
-        }
-        await new Promise((r) => setTimeout(r, 2500));
+      const gr = await fetch("/api/v1/labs/task/" + taskId, { headers: h });
+      if (!gr.ok) return { ok: true, hazir: false, url: null, altyaziUrl: null };
+      const t = await gr.json();
+      if (t.status === "failed") return { ok: false, hata: "genaipro: seslendirme başarısız (task " + taskId + ")" };
+      if (t.status !== "completed" || !t.result) return { ok: true, hazir: false, url: null, altyaziUrl: null };
+
+      // Ses hazır. Altyazı zorunlu değil: varsa al, yoksa üretimini TETİKLE ve bekleme —
+      // bir sonraki tikte hazır olmuş olur. (Montaj adımı da altyazıyı ayrıca kurtarabiliyor.)
+      let altyaziUrl = t.subtitle || null;
+      if (!altyaziUrl) {
+        try {
+          await fetch("/api/v1/labs/task/subtitle/" + taskId, { method: "POST", headers: h, body: JSON.stringify({}) });
+        } catch (e) { /* altyazı zorunlu değil */ }
       }
-      // Henüz hazır değil → hata değil; çağıran tekrar deneyecek (kredi harcanmaz).
-      if (!sesUrl) return { ok: true, hazir: false, url: null, altyaziUrl: null };
-
-      // 2) Altyazı (best-effort). Zaten varsa tekrar istemez.
-      let altyaziUrl = null;
-      try {
-        const mevcut = await (await fetch("/api/v1/labs/task/" + taskId, { headers: h })).json();
-        if (mevcut && mevcut.subtitle) altyaziUrl = mevcut.subtitle;
-        if (!altyaziUrl) {
-          await fetch("/api/v1/labs/task/subtitle/" + taskId, {
-            method: "POST", headers: h,
-            body: JSON.stringify({})
-          });
-          const abitis = Date.now() + 60000;
-          while (Date.now() < abitis) {
-            await new Promise((r) => setTimeout(r, 2500));
-            const gr = await fetch("/api/v1/labs/task/" + taskId, { headers: h });
-            if (!gr.ok) continue;
-            const t = await gr.json();
-            if (t.subtitle) { altyaziUrl = t.subtitle; break; }
-          }
-        }
-      } catch (e) { /* altyazı zorunlu değil */ }
-
-      return { ok: true, hazir: true, url: sesUrl, altyaziUrl };
+      return { ok: true, hazir: true, url: t.result, altyaziUrl };
     } catch (e) {
       return { ok: false, hata: String((e && e.message) || e) };
     }

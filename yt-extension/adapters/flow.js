@@ -284,15 +284,43 @@ function sayfadaGorselUret(promptlar, projectId, siteKey, referanslar, timeoutMs
         return { ok: false, hata: msg };
       }
       const j = JSON.parse(cevap.text);
-      const urller = (j.media || [])
-        .map((m) => m && m.image && m.image.generatedImage && m.image.generatedImage.fifeUrl)
-        .filter(Boolean);
-      if (!urller.length) return { ok: false, hata: "cevapta fifeUrl yok" };
-      // Orkestratör batch üretimde dönen URL'leri aynı sıra ile ilgili indekslere yazar.
-      if (urller.length !== liste.length) {
-        return { ok: false, hata: `Flow yanıt sayısı uyuşmuyor (istenen ${liste.length}, dönen ${urller.length})` };
+      const kalemler = (j.media || [])
+        .map((m) => ({
+          url: m && m.image && m.image.generatedImage && m.image.generatedImage.fifeUrl,
+          // Flow cevabı istediğimiz promptu geri veriyorsa onu yakala — sıra varsayımına
+          // güvenmek yerine gerçek eşleşme yapabilmek için.
+          prompt: (m && m.image && m.image.generatedImage && m.image.generatedImage.prompt)
+            || (m && m.prompt)
+            || (m && m.structuredPrompt && m.structuredPrompt.parts && m.structuredPrompt.parts[0] && m.structuredPrompt.parts[0].text)
+            || null
+        }))
+        .filter((k) => k.url);
+      if (!kalemler.length) return { ok: false, hata: "cevapta fifeUrl yok" };
+      if (kalemler.length !== liste.length) {
+        return { ok: false, hata: `Flow yanıt sayısı uyuşmuyor (istenen ${liste.length}, dönen ${kalemler.length})` };
       }
-      return { ok: true, urller };
+
+      // Orkestratör dönen URL'leri sırayla ilgili sahne indekslerine yazıyor. Flow sonuçları
+      // farklı sırada dönerse yanlış görsel yanlış sahneye bağlanır. Cevapta prompt echo'su
+      // varsa gerçek eşleştirme yapılır; yoksa (eskisi gibi) sıraya güvenilir.
+      const hepsindePrompt = kalemler.every((k) => typeof k.prompt === "string" && k.prompt.trim());
+      if (hepsindePrompt) {
+        const havuz = new Map();
+        for (const k of kalemler) {
+          const anahtar = k.prompt.trim();
+          if (!havuz.has(anahtar)) havuz.set(anahtar, []);
+          havuz.get(anahtar).push(k.url);
+        }
+        const sirali = [];
+        // Aynı prompt x2 ile iki kez istenmiş olabilir; kuyruktan sırayla tüketilir.
+        for (const p of liste) {
+          const kuyruk = havuz.get(String(p).trim());
+          if (!kuyruk || !kuyruk.length) { sirali.length = 0; break; }
+          sirali.push(kuyruk.shift());
+        }
+        if (sirali.length === liste.length) return { ok: true, urller: sirali, eslesme: "prompt" };
+      }
+      return { ok: true, urller: kalemler.map((k) => k.url), eslesme: "sira" };
     } catch (e) {
       return { ok: false, hata: String((e && e.message) || e) };
     }

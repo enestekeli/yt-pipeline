@@ -5,6 +5,40 @@
 
 const JOBS_KEY = "jobs";
 const BITMIS = ["TAMAM", "IPTAL", "HATA"];
+
+// --- Şema sürümü ---
+// Job modeli zamanla alan kazandı (flow_bekleyen, flow_x2, ses_task_id, gemini_karar,
+// montaj_revizyon, op...). Sürüm izi olmadan eski kayıtlar yeni kodda beklenmedik davranıyordu.
+// gocler[] sıralı çalışır: bir job'un sürümü neyse ondan sonraki tüm göçler uygulanır.
+export const SEMA_SURUMU = 2;
+
+const gocler = [
+  // 0 → 1: ilk sürümleme. Sonradan eklenen alanların varlığını garanti et.
+  (job) => {
+    if (!Array.isArray(job.gorsel_promptlar)) job.gorsel_promptlar = [];
+    if (!Array.isArray(job.video_urller)) job.video_urller = [];
+    if (typeof job.deneme !== "number") job.deneme = 0;
+    return job;
+  },
+  // 1 → 2: yarıda kalan işlem izi (op) kavramı eklendi. Eski kayıtlarda iz olamaz;
+  // eski bir "belirsiz" bayrağı varsa temizle ki iş boşuna durdurulmuş görünmesin.
+  (job) => {
+    delete job.op;
+    if (job.op_belirsiz === undefined) job.op_belirsiz = false;
+    return job;
+  }
+];
+
+// Kayıttaki sürümden SEMA_SURUMU'ne kadar eksik göçleri uygular. Değişiklik olduysa true döner.
+function gocUygula(job) {
+  const mevcut = Number(job.schemaVersion) || 0;
+  if (mevcut >= SEMA_SURUMU) return false;
+  for (let s = mevcut; s < SEMA_SURUMU; s++) {
+    try { gocler[s](job); } catch (e) { /* tek göç patlarsa iş kaybolmasın */ }
+  }
+  job.schemaVersion = SEMA_SURUMU;
+  return true;
+}
 const TABAN = Symbol("stateTaban");
 let yazmaKuyrugu = Promise.resolve();
 
@@ -31,6 +65,18 @@ async function hamJoblar() {
   return (await chrome.storage.local.get(JOBS_KEY))[JOBS_KEY] || [];
 }
 
+// Okuma yolunda göç: her job en güncel şemaya çekilir. Değişen olduysa geri yazılır ki
+// göç bir kez yapılsın. Yazma kuyruğunun İÇİNDEN çağrılmaz (kilit yeniden girişli değil).
+async function gocluJoblar() {
+  const jobs = await hamJoblar();
+  let degisti = false;
+  for (const j of jobs) if (gocUygula(j)) degisti = true;
+  if (degisti) {
+    try { await chrome.storage.local.set({ [JOBS_KEY]: jobs }); } catch (e) {}
+  }
+  return jobs;
+}
+
 function kilitli(fn) {
   const sonuc = yazmaKuyrugu.then(fn, fn);
   yazmaKuyrugu = sonuc.catch(() => {});
@@ -38,7 +84,7 @@ function kilitli(fn) {
 }
 
 export async function tumJoblar() {
-  return (await hamJoblar()).map((j) => isaretle(j));
+  return (await gocluJoblar()).map((j) => isaretle(j));
 }
 
 export async function jobEkle(konu) {
@@ -46,6 +92,7 @@ export async function jobEkle(konu) {
   const job = {
     id: `job_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     konu,
+    schemaVersion: SEMA_SURUMU,
     durum: "SIRADA",
     deneme: 0,
     senaryo: null,
@@ -66,9 +113,27 @@ export async function jobEkle(konu) {
   return isaretle(job);
 }
 
-// Aynı anda tek job işlenir (v1): bitmemiş ilk job aktiftir.
+// Operatör girdisi bekleyen ve o girdiyi HENÜZ ALMAMIŞ iş "atıl" sayılır: tik ne yaparsa yapsın
+// ilerlemez. Girdi geldiyse (seçim/onay) iş yeniden işlenebilir hale gelir ve atlanmamalıdır.
+function atilBekliyor(job) {
+  switch (job.durum) {
+    case "ONAY_BEKLIYOR_KONU": return !job.secilen_konu;
+    case "ONAY_BEKLIYOR_BASLIK": return !job.secilen_baslik;
+    case "GEMINI_ONAY_BEKLIYOR":
+    case "ONAY_BEKLIYOR_PROMPT":
+    case "ONAY_BEKLIYOR_GORSEL":
+    case "ONAY_BEKLIYOR_VIDEO": return !job.elleOnay;
+    default: return false;
+  }
+}
+
+// Sırada işlenecek job. Önce gerçekten ilerleyebilecek ilk iş seçilir; böylece onay bekleyen
+// bir iş arkasındaki tüm kuyruğu kilitlemez. Hiçbiri ilerleyemiyorsa (hepsi operatör bekliyor)
+// bitmemiş ilk iş döner — dashboard'ın "aktif iş" görünümü boşalmasın.
 export async function aktifJob() {
-  return (await tumJoblar()).find((j) => !BITMIS.includes(j.durum)) || null;
+  const acik = (await tumJoblar()).filter((j) => !BITMIS.includes(j.durum));
+  if (!acik.length) return null;
+  return acik.find((j) => !atilBekliyor(j)) || acik[0];
 }
 
 export async function bul(id) {

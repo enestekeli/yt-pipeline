@@ -1,265 +1,197 @@
-﻿# YT Pipeline — Sistem Mimarisi
+# YT Pipeline — Sistem Mimarisi
 
-**Sürüm:** 0.1 (taslak) · **Tarih:** 2026-07-19
+**Sürüm:** 0.21.3 · **Güncellendi:** 2026-08-06
 
-Tarayıcı üzerinde çalışan, YouTube videosu üretim hattını uçtan uca otomatikleştiren **tek bir Chrome extension**. Uzun vadede satılabilir bir ürün olarak tasarlanıyor; bu yüzden çekirdek ile site entegrasyonları baştan ayrıştırılmıştır.
+Tarayıcı üzerinde çalışan, YouTube videosu üretim hattını uçtan uca yürüten bir **Chrome MV3 uzantısı** ve ona eşlik eden **yerel bir FFmpeg montaj servisi**. Tek kullanıcılı, operatör kontrollüdür: kritik noktalarda akış durur ve dashboard'dan onay bekler.
 
 ---
 
 ## 1. Amaç ve İlkeler
 
-**Amaç:** Konu başlığı ver → senaryo yazılsın → kontrol edilsin → görsel promptlar çıksın → videolar üretilsin → montajlansın. Kritik noktalarda onay telefondan (Telegram) verilsin.
+**Amaç:** Konu ver → Claude senaryo yazsın → Gemini kalite kontrolü yapsın → başlık ve görsel promptları çıksın → Flow görselleri üretsin → GenAIPro seslendirsin → FFmpeg montajlasın.
 
 **Tasarım ilkeleri:**
 
-1. **Önce iç API, mecbur kalırsan DOM.** Siteler RPA tarzı tıklama ile değil, tarayıcı oturumu (cookie) üzerinden sitelerin kendi iç API'lerine `fetch` atılarak sürülür. DOM'a yalnızca API ile çözülemeyen tekil adımlarda dokunulur.
-2. **Worker her an ölebilir.** Manifest V3 service worker'ı ~30 sn boşta kalınca öldürülür. Bu yüzden hafızada durum tutulmaz; her şey `chrome.storage`'da yaşar, her uyanışta oradan okunur.
-3. **Çekirdek siteleri tanımaz.** Orkestratör yalnızca adapter arayüzünü bilir. Yeni site desteği = yeni adapter dosyası; çekirdeğe dokunulmaz.
-4. **İnsan onayı pipeline'ın parçasıdır.** Prompt ve video aşamalarında akış durur, Telegram'dan onay bekler. Tam otomasyonun saçmalaması ve kredi israfı böyle engellenir.
+1. **Önce iç API, mecbur kalırsan DOM.** Siteler tıklama taklidiyle değil, tarayıcı oturumu üzerinden kendi iç API'lerine istek atılarak sürülür. DOM'a yalnızca API ile çözülemeyen adımlarda dokunulur.
+2. **Worker her an ölebilir.** MV3 service worker'ı boşta kalınca öldürülür. Hafızada durum tutulmaz; her şey `chrome.storage`'da yaşar, her uyanışta oradan okunur.
+3. **Çekirdek siteleri tanımaz.** Orkestratör yalnızca adaptör arayüzünü bilir. Yeni site desteği = yeni adaptör dosyası.
+4. **İnsan onayı pipeline'ın parçasıdır.** Konu, başlık, prompt, görsel ve video aşamalarında akış durur. Tam otomasyonun saçmalaması ve kredi israfı böyle engellenir.
+5. **Kredi harcayan her adım idempotent olmalı.** Aynı iş iki kez ücretlendirilmemeli; belirsizlik varsa otomatik tekrar yerine operatör çağrılır.
+
+> **Not:** Telegram entegrasyonu kaldırıldı (v0.21.0). Onaylar yalnızca dashboard üzerinden verilir.
 
 ---
 
 ## 2. Genel Akış
 
 ```
-Kullanıcı (popup veya Telegram) → konu girer
+Dashboard (dashboard/index.html) → konu girilir
         │
         ▼
-┌─────────────────────── background.js (orkestratör) ───────────────────────┐
-│                                                                           │
-│  SIRADA                                                                   │
-│    │  adapters/claude.js ── claude.ai iç API                              │
-│    ▼                                                                      │
-│  SENARYO_YAZILIYOR ──► GEMINI_KONTROL ──► GORSEL_PROMPT                   │
-│                          │                      │                         │
-│              adapters/gemini.js        adapters/claude.js                 │
-│                                                 │                         │
-│                                                 ▼                         │
-│                                    ONAY_BEKLIYOR_PROMPT ◄──📱 Telegram    │
-│                                                 │  ✅ onay                │
-│                                                 ▼                         │
-│                                          FLOW_URETIM                      │
-│                                                 │  adapters/flow.js       │
-│                                                 ▼                         │
-│                                    ONAY_BEKLIYOR_VIDEO ◄──📱 Telegram     │
-│                                                 │  ✅ onay                │
-│                                                 ▼                         │
-│                                         CAPCUT_MONTAJ                     │
-│                                                 │  adapters/capcut.js     │
-│                                                 ▼                         │
-│                                              TAMAM ──📱 bildirim          │
-└───────────────────────────────────────────────────────────────────────────┘
+┌──────────────── background.js (orkestratör, 1 dk'lık alarm) ────────────────┐
+│                                                                             │
+│  SIRADA → KONU_BULMA → ONAY_BEKLIYOR_KONU ◄── operatör 7 fikirden seçer     │
+│                              │                                              │
+│                              ▼                                              │
+│  SENARYO_YAZILIYOR → GEMINI_KONTROL → GEMINI_ONAY_BEKLIYOR ◄── operatör     │
+│                              │                                              │
+│                              ▼                                              │
+│  BASLIK_VE_PAKET → ONAY_BEKLIYOR_BASLIK ◄── operatör başlık seçer           │
+│                              │                                              │
+│                              ▼                                              │
+│  GORSEL_PROMPT → ONAY_BEKLIYOR_PROMPT ◄── operatör                          │
+│                              │                                              │
+│                              ▼                                              │
+│  FLOW_URETIM → ONAY_BEKLIYOR_GORSEL ◄── operatör storyboard'u düzenler      │
+│                              │                                              │
+│                              ▼                                              │
+│  SESLENDIRME → ONAY_BEKLIYOR_VIDEO ◄── operatör                             │
+│                              │                                              │
+│                              ▼                                              │
+│  FFMPEG_MONTAJ  (veya CAPCUT_MONTAJ → CAPCUT_EXPORT)                        │
+│                              │                                              │
+│                              ▼                                              │
+│                            TAMAM                                            │
+└─────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Reddedilirse (❌): durum bir önceki üretim adımına geri sarılır, yeniden üretilir.
-Düzenlenirse (✏️): Telegram'dan yazılan metin doğrudan girdi olarak kullanılır.
+Hata durumları: `HATA` (operatör "yeniden dene" der) ve `IPTAL`.
 
 ---
 
-## 3. Dosya Yapısı
+## 3. Dosya Düzeni
 
 ```
 yt-extension/
-├── manifest.json            # MV3 kimlik + izinler
-├── background.js            # Orkestratör (service worker)
+├── manifest.json           # MV3, action tıklaması dashboard'u açar (default_popup YOK)
+├── background.js           # Orkestratör: mesaj kanalı + durum makinesi + retry
 ├── lib/
-│   ├── state.js             # Job modeli, kuyruk, chrome.storage erişimi
-│   ├── telegram.js          # Telegram Bot API köprüsü (gönder + dinle)
-│   └── log.js               # Hata/olay günlüğü (storage'a yazar)
+│   ├── state.js            # Job modeli, chrome.storage, birleştirme, şema göçü
+│   ├── gorseldb.js         # IndexedDB: görsel ve ses Blob'ları
+│   ├── log.js              # Akış kaydı
+│   └── promptlar.js        # Düzenlenebilir prompt metinleri
 ├── adapters/
-│   ├── claude.js            # Bölüm 1 & 3 — senaryo + görsel prompt
-│   ├── gemini.js            # Bölüm 2 — kalite kontrol
-│   ├── flow.js              # Bölüm 4 — video üretimi
-│   └── capcut.js            # Bölüm 5 — montaj
+│   ├── claude.js           # Senaryo, başlık, yayın paketi, görsel promptları
+│   ├── gemini.js           # Kalite kontrolü (editör raporu)
+│   ├── flow.js             # Görsel üretimi
+│   ├── ses.js              # GenAIPro TTS + altyazı
+│   ├── youtube.js          # Kanal başlıkları (konu tekrarını önlemek için)
+│   ├── ffmpeg.js           # Yerel helper istemcisi (VARSAYILAN montaj yolu)
+│   └── capcut.js           # CapCut montajı (alternatif yol, kırılgan)
+├── dashboard/              # ANA ARAYÜZ: kontrol, ayarlar, promptlar
 └── popup/
-    ├── popup.html           # Kontrol paneli
-    └── popup.js
+    ├── isler.html/js       # İş içeriği düzenleme sayfası (dashboard'dan açılır)
+    ├── promptlar.html/js   # Eski prompt ekranı
+    └── popup.html/js       # Eski kontrol paneli (dashboard ile mükerrer)
+
+ffmpeg-helper/              # Ayrı Node.js süreci — uzantıyla birlikte yeniden başlamaz
+├── server.js               # HTTP montaj servisi (CommonJS)
+├── package.json            # type: commonjs (kök 'module' olduğu için gerekli)
+└── start.bat               # EXTENSION_ID / STRICT_ORIGIN / MAX_RENDER açıklamaları
+
+test/                       # Bağımlılıksız test koşucusu — `npm test`
 ```
 
 ---
 
-## 4. Bileşenler
+## 4. Durum Makinesi
 
-### 4.1 manifest.json
-
-```json
-{
-  "manifest_version": 3,
-  "name": "YT Pipeline",
-  "version": "0.1.0",
-  "background": { "service_worker": "background.js", "type": "module" },
-  "permissions": ["storage", "alarms"],
-  "host_permissions": [
-    "https://claude.ai/*",
-    "https://gemini.google.com/*",
-    "https://labs.google/*",
-    "https://*.capcut.com/*",
-    "https://api.telegram.org/*"
-  ],
-  "action": { "default_popup": "popup/popup.html" }
-}
-```
-
-- `host_permissions`: background worker'ın bu sitelere kullanıcının cookie'leriyle `fetch` atabilmesini sağlar. CORS engeline takılmaz.
-- `alarms`: worker'ın periyodik uyanma mekanizması.
-- `storage`: tüm kalıcı durum.
-
-### 4.2 Veri Modeli — Job
-
-Her video tek bir JSON nesnesidir, `chrome.storage.local`'da yaşar:
-
-```json
-{
-  "id": "job_20260719_001",
-  "konu": "Osmanlı'da ilginç bir vaka",
-  "durum": "ONAY_BEKLIYOR_PROMPT",
-  "deneme": 0,
-  "senaryo": "…",
-  "gemini_notu": "…",
-  "gorsel_promptlar": ["sahne 1 …", "sahne 2 …"],
-  "video_urller": [],
-  "final_video": null,
-  "hata": null,
-  "olusturuldu": "2026-07-19T14:00:00Z",
-  "guncellendi": "2026-07-19T14:30:00Z"
-}
-```
-
-**Durum makinesi:**
-
-| Durum | Kim işler | Sonraki |
-|---|---|---|
-| `SIRADA` | orkestratör | `SENARYO_YAZILIYOR` |
-| `SENARYO_YAZILIYOR` | claude adapter | `GEMINI_KONTROL` |
-| `GEMINI_KONTROL` | gemini adapter | `GORSEL_PROMPT` |
-| `GORSEL_PROMPT` | claude adapter | `ONAY_BEKLIYOR_PROMPT` |
-| `ONAY_BEKLIYOR_PROMPT` | telegram (insan) | ✅ `FLOW_URETIM` / ❌ `GORSEL_PROMPT` |
-| `FLOW_URETIM` | flow adapter | `ONAY_BEKLIYOR_VIDEO` |
-| `ONAY_BEKLIYOR_VIDEO` | telegram (insan) | ✅ `CAPCUT_MONTAJ` / ❌ `FLOW_URETIM` |
-| `CAPCUT_MONTAJ` | capcut adapter | `TAMAM` |
-| `TAMAM` | — | — |
-| `HATA` | insan (popup/telegram) | yeniden dene veya iptal |
-
-### 4.3 background.js — Orkestratör
-
-Tek desen: **uyan → oku → bir adım ilerlet → yaz → uyu.**
-
-```js
-chrome.alarms.create("tik", { periodInMinutes: 1 });
-
-chrome.alarms.onAlarm.addListener(async () => {
-  await telegram.guncellemeleriIsle();   // onay/red geldiyse durumları değiştir
-  const job = await state.aktifJob();
-  if (!job) return;
-  try {
-    await adimIlerlet(job);              // durum'a göre tek adım
-    job.deneme = 0;
-  } catch (e) {
-    job.deneme += 1;
-    job.hata = String(e);
-    if (job.deneme >= 3) { job.durum = "HATA"; await telegram.hataBildir(job); }
-  }
-  await state.kaydet(job);
-});
-```
-
-- Chrome worker'ı öldürse bile veri kaybı olmaz; sonraki alarm kaldığı yerden devam eder.
-- Hata olan adım durumu değiştirmez → aynı adım otomatik yeniden denenir; 3 denemede `HATA`'ya düşer ve Telegram'a bildirilir.
-- Aynı anda tek job işlenir (v1). Kuyruktaki diğerleri `SIRADA` bekler.
-
-### 4.4 Adapter Katmanı
-
-Her adapter aynı sözleşmeye uyar: **girdi al → iç API'ye fetch at → temiz çıktı döndür.** Orkestratör içlerini bilmez.
-
-```js
-// adapters/gemini.js — şablon
-export async function kontrolEt(senaryo) {
-  const res = await fetch(ENDPOINT, {
-    method: "POST",
-    credentials: "include",   // tarayıcıdaki mevcut oturum
-    headers: HEADERS,
-    body: buildPayload(senaryo)
-  });
-  if (!res.ok) throw new Error(`gemini ${res.status}`);
-  return parseCevap(await res.json());
-}
-```
-
-Site'ye özgü olan yalnızca `ENDPOINT`, `buildPayload`, `parseCevap`. Bunlar her site için bir defa DevTools → Network sekmesi incelenerek çıkarılır.
-
-**Seçim katmanı (model + proje/Gem).** Her adapter, sabit tek bir modelle çalışmaz; kullanıcının hangi model (ör. Gemini 2.5 Pro, Claude Opus) ve hangi proje bağlamı (Gemini Gem, Claude Project) ile üreteceği seçilebilir olmalıdır — çünkü çıktı kalitesi doğrudan buna bağlıdır. İki mekanizma birlikte desteklenir:
-- **Miras (varsayılan):** Adapter, ilgili sitede kullanıcının UI'dan seçtiği modeli/projeyi olduğu gibi kullanır. Kırılmaz, sıfır config.
-- **Config'ten seçim:** `ayarlar` içinde site bazında seçim tutulur. Gemini için: `gemini.modelHeader` (belirli model için bir kez yakalanan `x-goog-ext-*` header'ı) ve `gemini.gemUrl` (proje/Gem sayfa URL'si). Boşsa miras davranışı geçerli.
-
-Model/proje kimlikleri isteğin içinde kodludur (Gemini'da `x-goog-ext-525001261-jspb` header'ındaki hash model kimliğidir). Bu değerler koda sabitlenmez; config'ten gelir veya sekmeden miras alınır.
-
-| Adapter | Görev | Zorluk tahmini |
-|---|---|---|
-| `claude.js` | Senaryo + görsel prompt üretimi | Kolay-orta |
-| `gemini.js` | Senaryo kalite kontrolü | Kolay |
-| `flow.js` | Prompt → video üretimi, hazır olunca URL alma | Zor (async üretim, bekleme/yoklama gerekir) |
-| `capcut.js` | Klipleri birleştirme, ses/altyazı, dışa aktarma | Zor (dosya yükleme/indirme, proje formatı) |
-
-Flow ve CapcCut'ta iç API yetmezse o tekil adım için content script (DOM) devreye girer — istisna olarak, kural olarak değil.
-
-### 4.5 lib/telegram.js — Onay Kapısı
-
-- **Gönderme:** `sendMessage` — prompt metinleri, video linkleri, hata bildirimleri. Onay adımlarında inline keyboard: ✅ Onayla · ❌ Reddet · ✏️ Düzenle.
-- **Dinleme:** her alarm tikinde `getUpdates` (long-polling, offset takibi ile). Buton cevapları job durumunu değiştirir.
-- Sunucu, webhook, domain gerekmez; extension doğrudan `api.telegram.org` ile konuşur.
-- Bot token'ı ve chat id `chrome.storage.local`'da tutulur, popup'taki ayarlar bölümünden girilir. **Koda gömülmez.**
-- **Ürünleşme notu:** Extension içindeki token, cihaz sahibi tarafından okunabilir. Kişisel kullanımda sorun değil (token zaten kullanıcının kendi botuna ait). Satış modelinde her müşteri kurulum sihirbazıyla **kendi botunu** oluşturur — token müşterinin cihazında, müşterinin botu için kalır. Ortak/merkezi bot istenirse backend proxy şarttır (bkz. Faz 6).
-
-### 4.6 popup/ — Kontrol Paneli
-
-- İş kuyruğu listesi: her job'ın durumu, hatası, süresi.
-- "Yeni konu ekle" girişi (tek tek veya toplu).
-- Ayarlar: Telegram token/chat id, alarm sıklığı.
-- Asıl günlük kontrol Telegram'dan yapılır; popup ayrıntı/müdahale içindir.
+| Durum | Bekleyen | Sonraki |
+| --- | --- | --- |
+| `SIRADA` | — | `KONU_BULMA` |
+| `KONU_BULMA` | Claude | `ONAY_BEKLIYOR_KONU` |
+| `ONAY_BEKLIYOR_KONU` | operatör (fikir seçimi) | `SENARYO_YAZILIYOR` |
+| `SENARYO_YAZILIYOR` | Claude | `GEMINI_KONTROL` |
+| `GEMINI_KONTROL` | Gemini | `GEMINI_ONAY_BEKLIYOR` (rapor temiz olsa da) |
+| `GEMINI_ONAY_BEKLIYOR` | operatör | `BASLIK_VE_PAKET` veya Claude düzeltmesi |
+| `BASLIK_VE_PAKET` | Claude | `ONAY_BEKLIYOR_BASLIK` |
+| `ONAY_BEKLIYOR_BASLIK` | operatör (başlık seçimi) | `GORSEL_PROMPT` |
+| `GORSEL_PROMPT` | Claude | `ONAY_BEKLIYOR_PROMPT` |
+| `ONAY_BEKLIYOR_PROMPT` | operatör | `FLOW_URETIM` |
+| `FLOW_URETIM` | Flow (gruplar hâlinde) | `ONAY_BEKLIYOR_GORSEL` |
+| `ONAY_BEKLIYOR_GORSEL` | operatör | `SESLENDIRME` |
+| `SESLENDIRME` | GenAIPro | `ONAY_BEKLIYOR_VIDEO` |
+| `ONAY_BEKLIYOR_VIDEO` | operatör | `FFMPEG_MONTAJ` / `CAPCUT_MONTAJ` |
+| `FFMPEG_MONTAJ` | yerel helper | `TAMAM` |
+| `HATA` | operatör | yeniden dene veya sil |
 
 ---
 
-## 5. Kısıtlar ve Riskler
+## 5. Durum Yönetimi (`lib/state.js`)
 
-| Risk | Etki | Önlem |
-|---|---|---|
-| MV3 worker ömrü | Uzun işlemler yarıda kalır | Durum makinesi + alarms deseni (bkz. 4.3) |
-| İç API'lerin değişmesi | Adapter kırılır | İç API'ler resmi değildir; header/token/CSRF/payload her an değişebilir. Önlem: adapter izolasyonu, endpoint/payload tek dosyada, her adapter için DOM'a düşen plan-B. İleride uzaktan güncellenen config katmanı. **Bu, projenin ana riskidir — çekirdek değil, adapter'lar kırılır.** |
-| Telegram token'ın istemcide durması | Satış modelinde token ifşası | v1: kullanıcı kendi botunu kurar, token kendi cihazında kendi botu için kalır. Merkezi bot gerekirse backend proxy (Faz 6) |
-| Sitelerin ToS'u (otomasyon yasağı) | Hesap kısıtlanabilir | Kişisel kullanım ölçeğinde düşük risk; ürünleşmede dağıtım stratejisi ayrıca planlanacak |
-| Chrome Web Store incelemesi | Yayın reddi | v1 unpacked/kendi kullanım; store stratejisi ürünleşme fazında |
-| Oturum düşmesi (cookie süresi) | Adapter 401 alır | 401 yakalanınca Telegram'a "şu siteye tekrar giriş yap" bildirimi |
-| Flow üretim süresi/kredisi | Bekleme + maliyet | Onay kapıları krediyi korur; Flow adapter'ı yoklama (polling) ile hazır olmayı bekler |
+### 5.1 Birleştirme (merge)
 
----
+Okunan her job'a görünmez bir **taban kopyası** eklenir. `kaydet()` job'ı körlemesine yazmaz; yalnızca çağıranın tabandan beri **gerçekten değiştirdiği** alanları en güncel kayda uygular. Uzun süren bir background adımı ile ekranda yapılan düzenleme birbirinin alanlarını ezmez.
 
-## 6. Yol Haritası
+Tüm yazmalar tek bir Promise kuyruğundan geçer (`kilitli()`), böylece `oku → değiştir → yaz` yarışları engellenir.
 
-**Faz 1 — İskelet (siteden bağımsız, kırılmaz kısım):**
-manifest + state.js + background.js döngüsü + telegram.js + basit popup. Adapter'lar sahte (mock) cevap döner; pipeline uçtan uca "kuru çalışır".
+**Kural:** Hiçbir ekran `chrome.storage.local`'a doğrudan job yazmaz. İş düzenleme sayfası `jobPatch` mesajı gönderir, background `state.kaydet()` ile birleştirir.
 
-**Faz 2 — İlk gerçek adapter (DOĞRULAMA KAPISI):** Gemini (en kolay). DevTools'tan istek çıkarılır, adapter yazılır, gerçek kontrol akışı doğrulanır. **Kural: Gemini veya Claude'dan en az biriyle gerçek iç API fetch'i uçtan uca çalışmadan Faz 4-5'e geçilmez.** "İç API yaklaşımı pratikte işliyor mu" sorusunun cevabı bu fazda alınır; alınamazsa DOM plan-B'sine burada dönülür.
+### 5.2 Şema göçü
 
-**Faz 3 — Claude adapter:** Senaryo + görsel prompt üretimi gerçek olur. Bu noktada 1-2-3. bölümler tamamen canlıdır.
+Her job `schemaVersion` taşır. Okuma yolunda eksik göçler sırayla uygulanır ve bir kez diske yazılır. Yeni alan eklenirken `gocler[]` dizisine bir adım eklenir ve `SEMA_SURUMU` artırılır.
 
-**Faz 4 — Flow adapter:** Video üretimi. Async yoklama, kredi yönetimi, video URL toplama.
+### 5.3 Kuyruk seçimi
 
-**Faz 5 — CapCut adapter:** Montaj ve dışa aktarma. Gerekirse content script desteği.
-
-**Faz 6 — Ürünleşme (minimal backend bu fazda girer):**
-Satış için sunucusuz mimari yetmez; küçük bir backend kaçınılmaz olur. Kapsamı:
-- **Lisans doğrulama** (kim, hangi sürümü, kaç cihazda kullanıyor)
-- **Uzaktan adapter config'i** — endpoint/payload/seçici tanımları sunucudan güncellenir; site değişince store incelemesi beklemeden düzeltme dağıtılır. **Yalnızca veri indirilir** (endpoint, header şablonu, seçici, timeout, feature flag) — asla çalıştırılabilir kod. MV3'ün uzaktan kod yasağı ve store politikası bunu zaten zorunlu kılar; adapter mantığı extension paketinde kalır, config sadece parametre sağlar
-- **Ayar senkronizasyonu / kullanıcı yönetimi**
-- (Gerekirse) merkezi Telegram botu için token proxy'si
-
-Kritik tasarım kararı: çekirdek, backend **olmadan da** çalışacak şekilde yazılır (kişisel mod). Backend sonradan eklenen bir katmandır, bağımlılık değildir. Onboarding, store/dağıtım stratejisi ve ToS konumlandırması da bu fazdadır.
+`aktifJob()` önce **gerçekten ilerleyebilecek** işi seçer. Operatör girdisi bekleyen ve o girdiyi henüz almamış iş atlanır — böylece onay bekleyen bir iş arkasındaki kuyruğu kilitlemez. Girdi geldiği anda iş yeniden sıraya girer.
 
 ---
 
-## 7. Açık Sorular
+## 6. Kredi Koruması
 
-- [ ] Flow'da video üretimi hangi hesap/abonelik ile? (kredi limiti planlamayı etkiler)
-- [ ] CapCut montaj şablonu ne kadar sabit? (sabit şablon = çok daha kolay adapter)
-- [ ] Video yayınlama (YouTube upload) kapsama girecek mi, manuel mi kalacak?
-- [ ] Aynı anda kaç video üretilecek? (v1: tek; kuyruk zaten hazır)
+Bu hattın en pahalı hatası, aynı ücretli işin iki kez çalışmasıdır. Korumalar:
+
+1. **Flow belirsiz sonuç.** İstek zaman aşımına uğrarsa sunucunun üretip üretmediği bilinemez. `FLOW_BELIRSIZ` hatası otomatik tekrarı keser, operatör çağrılır.
+2. **URL'ler indirmeden önce kaydedilir.** `flow_bekleyen` yazıldıktan sonra indirme yarıda kalırsa yeni üretim istenmez, mevcut URL'ler yeniden kullanılır.
+3. **TTS task id hemen saklanır.** Sonraki denemeler yeni ses üretmez, aynı task'ı sorgular.
+4. **Kalıcı işlem izi (op lease).** Kredi harcayan istekten (`FLOW_URETIM`, `SESLENDIRME`) önce job'a kalıcı iz bırakılır. Worker istek ile sonucun kaydı arasında ölürse tik başında iz görülür: sonuç yine de kaydedilmişse iz temizlenir, kanıt yoksa otomatik tekrar durdurulur. İstemci tarafı hata verirse (catch çalışırsa) iz temizlenir — sıradan ağ hatası işi gereksiz durdurmaz.
+5. **Deterministik IndexedDB anahtarları.** Görsel kayıtları `jobId + index` ile yazılır; tekrar denemede kopya birikmez.
+6. **Render parmak izi.** Aynı girdilerle ikinci kez montaj istenirse mevcut MP4 yeniden kullanılır.
+
+Claude ve Gemini bu kapsamda değildir: web oturumu üzerinden çalıştıkları için tekrar çağrılmaları para değil yalnızca zaman maliyetidir.
+
+---
+
+## 7. Medya Depolama
+
+`chrome.storage` yalnızca metin ve küçük alanları tutar. Görsel ve ses **Blob** olarak IndexedDB'dedir (`yt_gorseller`).
+
+Tamamlanan işlerin medyası **kasıtlı olarak otomatik silinmez** — "montajı yeniden kur" kredi harcamadan çalışabilsin diye. Temizlik yalnızca dashboard'daki "Biteni temizle" ile elle yapılır.
+
+---
+
+## 8. FFmpeg Yardımcısı
+
+Uzantıdan **ayrı bir Node.js sürecidir**. Uzantıyı yeniden yüklemek helper'ı yeniden başlatmaz; `server.js` değişirse süreç elle yeniden başlatılmalıdır.
+
+**Akış:** `/montaj/hazirla` (parmak izi kontrolü) → görseller ve ses ayrı ayrı yüklenir → `/montaj/{id}/tamamla` (render) → `/montaj/{id}/ilerleme` (canlı yüzde).
+
+**Güvenlik:**
+- Yalnızca `chrome-extension://` origin'lerine oturum anahtarı verilir; ilk yetkili origin'e kilitlenir. `EXTENSION_ID` verilerek daha sunucu başlamadan sabitlenebilir (önerilir).
+- Origin göndermeyen yerel istekler de anahtar alabilir (uyarı loglanır). `STRICT_ORIGIN=1` ile kapatılır — uzantının render aldığı doğrulandıktan sonra açılmalıdır.
+- Render ayarları (çözünürlük, fps, crf, preset, altyazı stili) sunucuda aralığa çekilir ve beyaz listeden geçirilir.
+- `MAX_RENDER` (varsayılan 1) ile eşzamanlı ffmpeg süreci sınırlıdır.
+
+**Encoder:** NVENC iki katmanlı doğrulanır (encoder listesi + tek karelik gerçek encode denemesi). Render sırasında NVENC düşerse montaj kaybedilmez, `libx264` ile otomatik yeniden denenir.
+
+---
+
+## 9. Test
+
+```bash
+npm test
+```
+
+Harici bağımlılık yok. Kapsam: `state.js` birleştirme/göç/kuyruk seçimi, helper ayar sınırlama ve parmak izi, Claude/Flow ayrıştırıcıları, VTT→SRT dönüşümü.
+
+Kapsam dışı (canlı oturum gerektirir): Claude, Gemini, Flow, GenAIPro ve CapCut'ın gerçek uçları.
+
+---
+
+## 10. Bilinen Sınırlar
+
+- **Zoom titreşimi.** Ken Burns zoom'u piksel kuantizasyonu nedeniyle 2-3 karede bir 1 px sıçrar. Ara çözünürlüğü büyütmek çözer ama render maliyeti karşılanamaz hale gelir. Ayrıntı `ffmpeg-helper/server.js` içindeki not.
+- **Job storage.** Tüm `jobs` dizisi her güncellemede yeniden yazılır. Arşiv büyüdükçe yazma gecikmesi artar; iş başına ayrı anahtar veya IndexedDB'ye taşınması gerekir.
+- **CapCut adaptörü** private frontend nesnelerine ve DOM'a bağlıdır; CapCut'ın küçük bir değişikliği bozar. Bu yüzden varsayılan montaj yolu FFmpeg'dir.
+- **Gemini adaptörü** web uygulamasının belgelenmemiş iç ucunu kullanır. Özel Gem bağlamının gerçekten uygulandığı doğrulanmadı.
+- **GenAIPro API anahtarı** `chrome.storage.local`'da düz metin tutulur.

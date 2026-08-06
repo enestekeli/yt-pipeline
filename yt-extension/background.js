@@ -383,26 +383,9 @@ async function opDogrula(job) {
   return true;
 }
 
-// TAMAM durumu önce kalıcı yazılır, medya temizliği sonra yapılır. Worker arada kapanırsa kayıt
-// sonraki alarmda tekrar denenir; başarılı olana kadar IndexedDB blob'ları sessizce birikmez.
-async function tamamlananMedyayiTemizle(sadeceJobId = null) {
-  const jobs = await state.tumJoblar();
-  // medya_temizlendi alanı eski sürümlerde yoktu; böylece önceden tamamlanmış işler de ilk tikte temizlenir.
-  const hedefler = jobs.filter((j) => j.durum === "TAMAM" && !j.medya_temizlendi
-    && (!sadeceJobId || j.id === sadeceJobId));
-  for (const j of hedefler) {
-    try {
-      await gorseldb.jobSil(j.id);
-      await capcut.exportKaydiniSil(j.id);
-      j.medya_temizlenecek = false;
-      j.medya_temizlendi = new Date().toISOString();
-      await state.kaydet(j);
-      await log.bilgi("TEMIZLIK", "tamamlanan işin geçici medya blob'ları silindi", { jobId: j.id });
-    } catch (e) {
-      await log.uyari("TEMIZLIK", "medya temizliği sonraki alarmda yeniden denenecek: " + String(e), { jobId: j.id });
-    }
-  }
-}
+// NOT: Otomatik medya temizliği KASITLI olarak yok. Tamamlanan işlerin görsel/ses blob'ları
+// IndexedDB'de bırakılır ki "montajı yeniden kur" (↺) kredi harcamadan çalışabilsin.
+// Temizlik yalnızca dashboard'daki "Biteni temizle" ile elle yapılır (gecmisiTemizle mesajı).
 
 async function tik() {
   if (calisiyor) return;
@@ -780,6 +763,20 @@ async function adimIlerlet(job) {
         await log.bilgi("SESLENDIRME", "ses hazırlanıyor, bekleniyor...", { jobId: job.id });
         break; // durum SESLENDIRME'de kalır, sonraki tik tekrar bakar
       }
+      // Ses hazır olduğu ilk sorguda altyazı genelde HENÜZ üretilmemiştir (üretimi ses.bekle
+      // tetikler). Bu yüzden altyazıya birkaç tik şans tanınır; süre dolarsa altyazısız devam
+      // edilir — montaj adımı ayrıca kurtarmayı dener. Bu bekleme kredi harcamaz.
+      const ALTYAZI_AZAMI_TIK = 3;
+      if (!s.altyaziUrl) {
+        const bekleme = Number(job.altyazi_bekleme || 0);
+        if (bekleme < ALTYAZI_AZAMI_TIK) {
+          job.altyazi_bekleme = bekleme + 1;
+          await log.bilgi("SESLENDIRME", `ses hazır, altyazı bekleniyor (${bekleme + 1}/${ALTYAZI_AZAMI_TIK})`, { jobId: job.id });
+          break; // SESLENDIRME'de kal, sonraki tik tekrar baksın
+        }
+        await log.uyari("SESLENDIRME", "altyazı zamanında üretilmedi → montajda yeniden denenecek", { jobId: job.id });
+      }
+      delete job.altyazi_bekleme;
       await log.basari("SESLENDIRME", "ses hazır" + (s.altyaziUrl ? " + altyazı" : " (altyazı yok)"), { jobId: job.id });
       // MP3 zorunludur. İndirme/saklama başarısızsa SESLENDIRME durumunda kal ve aynı task'ı
       // yeniden kontrol et; ikinci kez kredi harcanmaz, sessiz montaja kesinlikle geçilmez.
