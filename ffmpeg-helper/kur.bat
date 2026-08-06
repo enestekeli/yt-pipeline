@@ -1,12 +1,24 @@
 @echo off
 chcp 65001 >nul 2>&1
+
+rem ═══════════════════════════════════════════
+rem  Yonetici olarak calistigindan emin ol
+rem  (Node MSI ve PATH yazimi icin sart)
+rem ═══════════════════════════════════════════
+net session >nul 2>&1
+if %errorlevel% neq 0 (
+    echo  Yonetici izni isteniyor...
+    powershell -NoProfile -Command "Start-Process cmd -ArgumentList '/c \"\"%~f0\"\"' -Verb RunAs"
+    exit /b
+)
+
 setlocal enabledelayedexpansion
 cd /d "%~dp0"
 
 echo.
-echo  ╔══════════════════════════════════════════════╗
-echo  ║  YT Pipeline FFmpeg Helper — Otomatik Kurulum  ║
-echo  ╚══════════════════════════════════════════════╝
+echo  ========================================================
+echo    YT Pipeline FFmpeg Helper — Otomatik Kurulum
+echo  ========================================================
 echo.
 
 set GECICI=%TEMP%\yt-pipeline-kurulum
@@ -15,6 +27,9 @@ if not exist "%GECICI%" mkdir "%GECICI%"
 rem ═══════════════════════════════════════════
 rem  1. NODE.JS
 rem ═══════════════════════════════════════════
+
+rem Tam yolu da dene (MSI varsayilan yere kurar)
+set "PATH=%ProgramFiles%\nodejs;%PATH%"
 
 where node >nul 2>&1
 if %errorlevel% equ 0 (
@@ -25,8 +40,12 @@ if %errorlevel% equ 0 (
 echo  [..] Node.js bulunamadi, indiriliyor...
 
 set NODE_MSI=%GECICI%\node-setup.msi
+set NODE_VER=v22.16.0
+set NODE_URL=https://nodejs.org/dist/%NODE_VER%/node-%NODE_VER%-x64.msi
+
+echo  [..] Node.js %NODE_VER% indiriliyor...
 powershell -NoProfile -Command ^
-  "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; $p=(Invoke-RestMethod 'https://nodejs.org/dist/index.json')[0].version; Write-Host \"  [..] Node.js $p indiriliyor...\"; Invoke-WebRequest \"https://nodejs.org/dist/$p/node-$p-x64.msi\" -OutFile '%NODE_MSI%'"
+  "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Invoke-WebRequest '%NODE_URL%' -OutFile '%NODE_MSI%' -UseBasicParsing"
 
 if not exist "%NODE_MSI%" (
     echo  [X] Node.js indirilemedi. Internet baglantisini kontrol et.
@@ -34,22 +53,28 @@ if not exist "%NODE_MSI%" (
     exit /b 1
 )
 
-echo  [..] Node.js kuruluyor (yonetici izni isteyebilir)...
-msiexec /i "%NODE_MSI%" /qn /norestart
+echo  [..] Node.js kuruluyor...
+start /wait msiexec /i "%NODE_MSI%" /passive /norestart ADDLOCAL=ALL
 if %errorlevel% neq 0 (
-    echo  [..] Sessiz kurulum basarisiz, pencereli kurulum deneniyor...
-    msiexec /i "%NODE_MSI%" /passive /norestart
+    echo  [!] Kurulum kodu: %errorlevel% — devam ediliyor...
 )
 
-rem PATH guncelle (mevcut oturum icin)
-set "PATH=%ProgramFiles%\nodejs;%PATH%"
+rem PATH'i registryden tazele (yeni kurulan node gorunsun)
+for /f "tokens=2*" %%A in ('reg query "HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment" /v Path 2^>nul') do set "SYS_PATH=%%B"
+for /f "tokens=2*" %%A in ('reg query "HKCU\Environment" /v Path 2^>nul') do set "USR_PATH=%%B"
+set "PATH=%SYS_PATH%;%USR_PATH%"
 
 where node >nul 2>&1
 if %errorlevel% neq 0 (
-    echo  [X] Node.js kurulumu tamamlanamadi.
-    echo      Bilgisayari yeniden baslat ve kur.bat'i tekrar calistir.
-    pause
-    exit /b 1
+    rem Son care: varsayilan kurulum yolunu dene
+    if exist "%ProgramFiles%\nodejs\node.exe" (
+        set "PATH=%ProgramFiles%\nodejs;%PATH%"
+    ) else (
+        echo  [X] Node.js kurulumu tamamlanamadi.
+        echo      kur.bat'i tekrar calistir veya bilgisayari yeniden baslat.
+        pause
+        exit /b 1
+    )
 )
 for /f "tokens=*" %%v in ('node -v') do echo  [OK] Node.js kuruldu: %%v
 
@@ -59,7 +84,8 @@ rem ═════════════════════════�
 rem  2. FFMPEG + FFPROBE
 rem ═══════════════════════════════════════════
 
-set FFMPEG_HEDEF=%ProgramFiles%\ffmpeg
+set "FFMPEG_HEDEF=%ProgramFiles%\ffmpeg"
+set "PATH=%FFMPEG_HEDEF%;%PATH%"
 
 where ffmpeg >nul 2>&1
 if %errorlevel% equ 0 (
@@ -75,8 +101,9 @@ echo  [..] FFmpeg bulunamadi, indiriliyor...
 set FFMPEG_ZIP=%GECICI%\ffmpeg.zip
 set FFMPEG_ACILAN=%GECICI%\ffmpeg-acilan
 
+echo  [..] FFmpeg indiriliyor (buyuk dosya, biraz surebilir)...
 powershell -NoProfile -Command ^
-  "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Write-Host '  [..] FFmpeg indiriliyor (bu biraz surebilir)...'; Invoke-WebRequest 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip' -OutFile '%FFMPEG_ZIP%'"
+  "[Net.ServicePointManager]::SecurityProtocol=[Net.SecurityProtocolType]::Tls12; Invoke-WebRequest 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip' -OutFile '%FFMPEG_ZIP%' -UseBasicParsing"
 
 if not exist "%FFMPEG_ZIP%" (
     echo  [X] FFmpeg indirilemedi. Internet baglantisini kontrol et.
@@ -91,7 +118,7 @@ powershell -NoProfile -Command "Expand-Archive -Path '%FFMPEG_ZIP%' -Destination
 rem Arsiv icindeki alt klasoru bul (ffmpeg-X.X-essentials_build gibi)
 set FFMPEG_BIN=
 for /d %%d in ("%FFMPEG_ACILAN%\ffmpeg-*") do (
-    if exist "%%d\bin\ffmpeg.exe" set FFMPEG_BIN=%%d\bin
+    if exist "%%d\bin\ffmpeg.exe" set "FFMPEG_BIN=%%d\bin"
 )
 
 if not defined FFMPEG_BIN (
@@ -106,21 +133,31 @@ copy /y "!FFMPEG_BIN!\ffmpeg.exe" "%FFMPEG_HEDEF%\" >nul
 copy /y "!FFMPEG_BIN!\ffprobe.exe" "%FFMPEG_HEDEF%\" >nul
 copy /y "!FFMPEG_BIN!\ffplay.exe" "%FFMPEG_HEDEF%\" >nul 2>&1
 
-rem PATH'e ekle (kalici — sistem degiskeni)
+rem PATH'e kalici ekle (sistem degiskeni)
 echo  [..] FFmpeg PATH'e ekleniyor...
-powershell -NoProfile -Command ^
-  "$p=[Environment]::GetEnvironmentVariable('Path','Machine'); if($p -notlike '*ffmpeg*'){[Environment]::SetEnvironmentVariable('Path',\"$p;%FFMPEG_HEDEF%\",'Machine'); Write-Host '  [OK] PATH guncellendi'} else {Write-Host '  [OK] PATH zaten iceriyor'}"
+for /f "tokens=2*" %%A in ('reg query "HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment" /v Path 2^>nul') do set "MEVCUT_PATH=%%B"
+echo !MEVCUT_PATH! | findstr /i /c:"ffmpeg" >nul
+if %errorlevel% neq 0 (
+    reg add "HKLM\SYSTEM\CurrentControlSet\Control\Session Manager\Environment" /v Path /t REG_EXPAND_SZ /d "!MEVCUT_PATH!;%FFMPEG_HEDEF%" /f >nul
+    echo  [OK] PATH'e eklendi
+) else (
+    echo  [OK] PATH zaten iceriyor
+)
 
-rem Mevcut oturum icin de ekle
 set "PATH=%FFMPEG_HEDEF%;%PATH%"
 
 where ffmpeg >nul 2>&1
 if %errorlevel% neq 0 (
-    echo  [X] FFmpeg kurulumu tamamlanamadi.
-    pause
-    exit /b 1
+    if exist "%FFMPEG_HEDEF%\ffmpeg.exe" (
+        echo  [OK] FFmpeg kuruldu: %FFMPEG_HEDEF%
+    ) else (
+        echo  [X] FFmpeg kurulumu tamamlanamadi.
+        pause
+        exit /b 1
+    )
+) else (
+    for /f "tokens=3" %%v in ('ffmpeg -version 2^>nul ^| findstr /b "ffmpeg version"') do echo  [OK] FFmpeg kuruldu: %%v
 )
-for /f "tokens=3" %%v in ('ffmpeg -version 2^>nul ^| findstr /b "ffmpeg version"') do echo  [OK] FFmpeg kuruldu: %%v
 
 :ffmpegOK
 
@@ -150,17 +187,18 @@ rem ═════════════════════════�
 if exist "%GECICI%" rmdir /s /q "%GECICI%" >nul 2>&1
 
 rem ═══════════════════════════════════════════
-rem  6. BASLATMA KISAYOLU OLUSTUR (masaustune)
+rem  6. MASAUSTUNE KISAYOL
 rem ═══════════════════════════════════════════
 
-set KISAYOL=%USERPROFILE%\Desktop\YT Helper Baslat.bat
-if not exist "%KISAYOL%" (
-    echo @echo off> "%KISAYOL%"
-    echo cd /d "%~dp0">> "%KISAYOL%"
-    echo echo YT Pipeline FFmpeg Helper baslatiliyor...>> "%KISAYOL%"
-    echo node server.js>> "%KISAYOL%"
-    echo pause>> "%KISAYOL%"
-    echo  [OK] Masaustune kisayol olusturuldu: YT Helper Baslat.bat
+set "BASLAT_YOL=%~dp0start.bat"
+set "KISAYOL=%USERPROFILE%\Desktop\YT Helper Baslat.lnk"
+
+powershell -NoProfile -Command ^
+  "$ws=New-Object -ComObject WScript.Shell; $s=$ws.CreateShortcut('%KISAYOL%'); $s.TargetPath='%BASLAT_YOL%'; $s.WorkingDirectory='%~dp0'; $s.Description='YT Pipeline FFmpeg Helper'; $s.Save()"
+if exist "%KISAYOL%" (
+    echo  [OK] Masaustune kisayol olusturuldu
+) else (
+    echo  [!] Kisayol olusturulamadi, start.bat'i elle calistirabilirsin
 )
 
 rem ═══════════════════════════════════════════
@@ -168,16 +206,17 @@ rem  TAMAM
 rem ═══════════════════════════════════════════
 
 echo.
-echo  ╔══════════════════════════════════════════════╗
-echo  ║           Kurulum tamamlandi!                  ║
-echo  ╠══════════════════════════════════════════════╣
-echo  ║  Baslat: start.bat veya masaustu kisayolu    ║
-echo  ║  Adres:  http://127.0.0.1:8765               ║
-echo  ║  Cikti:  Downloads\yt-pipeline               ║
-echo  ╚══════════════════════════════════════════════╝
+echo  ========================================================
+echo    Kurulum tamamlandi!
+echo  --------------------------------------------------------
+echo    Baslat:  Masaustundeki "YT Helper Baslat" kisayolu
+echo             veya bu klasordeki start.bat
+echo    Adres:   http://127.0.0.1:8765
+echo    Cikti:   Downloads\yt-pipeline
+echo  ========================================================
 echo.
 
-echo  [..] Sunucu baslatiliyor...
+echo  Sunucu baslatiliyor...
 echo.
 node server.js
 pause
