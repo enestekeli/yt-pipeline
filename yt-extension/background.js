@@ -774,7 +774,7 @@ async function adimIlerlet(job) {
       // Ses hazır olduğu ilk sorguda altyazı genelde HENÜZ üretilmemiştir (üretimi ses.bekle
       // tetikler). Bu yüzden altyazıya birkaç tik şans tanınır; süre dolarsa altyazısız devam
       // edilir — montaj adımı ayrıca kurtarmayı dener. Bu bekleme kredi harcamaz.
-      const ALTYAZI_AZAMI_TIK = 3;
+      const ALTYAZI_AZAMI_TIK = 6; // 6 × 15sn = 90sn — altyazı üretimi bazen gecikiyor
       if (!s.altyaziUrl) {
         const bekleme = Number(job.altyazi_bekleme || 0);
         if (bekleme < ALTYAZI_AZAMI_TIK) {
@@ -828,9 +828,10 @@ async function adimIlerlet(job) {
       // Yerel ffmpeg yardımcısı: görseller + zoom + altyazı + ses → MP4 (tek adım, arka planda, sağlam).
       // altyazi_srt boşsa GenAIPro'dan tekrar dene (ses yeniden indirilmez, sadece subtitle endpoint).
       if ((!job.altyazi_srt || !job.altyazi_srt.trim()) && job.ses_task_id) {
-        await log.bilgi("FFMPEG_MONTAJ", "altyazi_srt boş, GenAIPro'dan yeniden alınıyor...", { jobId: job.id });
+        await log.bilgi("FFMPEG_MONTAJ", `altyazi_srt boş, GenAIPro'dan yeniden alınıyor (task: ${job.ses_task_id})`, { jobId: job.id });
         try {
           const r = await ses.altyaziGetir(job.ses_task_id);
+          await log.bilgi("FFMPEG_MONTAJ", `altyaziGetir sonucu: url=${r.altyaziUrl ? "VAR" : "YOK"}, vtt=${r.vttMetin ? r.vttMetin.length + " karakter" : "YOK"}`, { jobId: job.id });
           const vttMetin = r.vttMetin;
           if (vttMetin) {
             const srt = parsers.vttToSrt(vttMetin);
