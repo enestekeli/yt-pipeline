@@ -795,27 +795,21 @@ async function adimIlerlet(job) {
       await gorseldb.sesEkle(job.id, sesBlob);
       job.ses_url = s.url;
       job.altyazi_url = s.altyaziUrl || null;
-      // altyazı: VTT indir → SRT'ye çevir → sakla (CapCut .srt ister)
-      if (s.altyaziUrl) {
-        try {
-          const v = await fetch(s.altyaziUrl);
-          if (v.ok) {
-            const srt = parsers.vttToSrt(await v.text());
-            const cueSayisi = parsers.srtCueSayisi(srt);
-            if (cueSayisi > 0) {
-              job.altyazi_srt = srt;
-              await log.basari("SESLENDIRME", `altyazı SRT hazır: ${cueSayisi} cue, ${srt.length} karakter`, { jobId: job.id });
-            } else {
-              await log.uyari("SESLENDIRME", "VTT indirildi ama SRT cue üretilmedi (boş veya format hatası) → montaj altyazısız", { jobId: job.id });
-            }
-          } else {
-            await log.uyari("SESLENDIRME", `altyazı VTT indirilemedi (HTTP ${v.status}) → montaj altyazısız`, { jobId: job.id });
-          }
-        } catch (e) {
-          await log.uyari("SESLENDIRME", "altyazı indirme hatası → montaj altyazısız: " + e, { jobId: job.id });
+      // altyazı: VTT sayfa bağlamında çekildi (s.vttMetin) → SRT'ye çevir.
+      // CDN URL'lerini background fetch edemeyebilir; sayfa bağlamı her URL'e erişir.
+      if (s.vttMetin) {
+        const srt = parsers.vttToSrt(s.vttMetin);
+        const cueSayisi = parsers.srtCueSayisi(srt);
+        if (cueSayisi > 0) {
+          job.altyazi_srt = srt;
+          await log.basari("SESLENDIRME", `altyazı SRT hazır: ${cueSayisi} cue, ${srt.length} karakter`, { jobId: job.id });
+        } else {
+          await log.uyari("SESLENDIRME", "VTT alındı ama SRT cue üretilmedi → montaj altyazısız", { jobId: job.id });
         }
+      } else if (s.altyaziUrl) {
+        await log.uyari("SESLENDIRME", "VTT URL var ama içerik çekilemedi → FFMPEG_MONTAJ tekrar dener", { jobId: job.id });
       } else {
-        await log.uyari("SESLENDIRME", "GenAIPro altyazı URL'si dönmedi → montaj altyazısız", { jobId: job.id });
+        await log.uyari("SESLENDIRME", "GenAIPro altyazı URL'si dönmedi → FFMPEG_MONTAJ tetikleyecek", { jobId: job.id });
       }
       job.onayIstendi = false;
       job.durum = "ONAY_BEKLIYOR_VIDEO";
@@ -836,17 +830,17 @@ async function adimIlerlet(job) {
       if ((!job.altyazi_srt || !job.altyazi_srt.trim()) && job.ses_task_id) {
         await log.bilgi("FFMPEG_MONTAJ", "altyazi_srt boş, GenAIPro'dan yeniden alınıyor...", { jobId: job.id });
         try {
-          const altyaziUrl = await ses.altyaziGetir(job.ses_task_id);
-          if (altyaziUrl) {
-            const v = await fetch(altyaziUrl);
-            if (v.ok) {
-              const srt = parsers.vttToSrt(await v.text());
-              const cueSayisi = parsers.srtCueSayisi(srt);
-              if (cueSayisi > 0) {
-                job.altyazi_srt = srt;
-                job.altyazi_url = altyaziUrl;
-                await log.basari("FFMPEG_MONTAJ", `altyazı kurtarıldı: ${cueSayisi} cue`, { jobId: job.id });
-              }
+          const r = await ses.altyaziGetir(job.ses_task_id);
+          const vttMetin = r.vttMetin;
+          if (vttMetin) {
+            const srt = parsers.vttToSrt(vttMetin);
+            const cueSayisi = parsers.srtCueSayisi(srt);
+            if (cueSayisi > 0) {
+              job.altyazi_srt = srt;
+              job.altyazi_url = r.altyaziUrl;
+              await log.basari("FFMPEG_MONTAJ", `altyazı kurtarıldı: ${cueSayisi} cue`, { jobId: job.id });
+            } else {
+              await log.uyari("FFMPEG_MONTAJ", "altyazı VTT alındı ama boş → altyazısız devam", { jobId: job.id });
             }
           } else {
             await log.uyari("FFMPEG_MONTAJ", "altyazı hâlâ alınamadı → video altyazısız render alınacak", { jobId: job.id });

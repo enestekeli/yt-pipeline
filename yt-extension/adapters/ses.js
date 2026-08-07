@@ -68,6 +68,7 @@ export async function bekle(taskId, altyaziIstendi = false) {
 
 // Sadece altyazı URL'sini çek (ses yeniden indirilmez). Montaj sırasında altyazi_srt boşsa çağrılır.
 // taskId bilinen bir GenAIPro görevini sorgular; subtitle yoksa üretimini tetikler ve bekler.
+// Döner: { altyaziUrl, vttMetin } — vttMetin sayfa bağlamında çekildi (CDN erişim sorunu yok).
 export async function altyaziGetir(taskId) {
   const c = await cfg();
   if (!c.apiKey) throw new Error("oturum: GenAIPro API key girilmedi");
@@ -78,7 +79,7 @@ export async function altyaziGetir(taskId) {
   const r = enj?.result;
   if (!r) throw new Error("genaipro: enjeksiyon sonucu boş");
   if (!r.ok) throw new Error(r.hata);
-  return r.altyaziUrl; // null = üretilmedi / zaman aşımı
+  return { altyaziUrl: r.altyaziUrl, vttMetin: r.vttMetin }; // null = üretilmedi / zaman aşımı
 }
 
 // Geriye dönük tek adımlı kullanım (artık orkestratör baslat+bekle kullanıyor).
@@ -178,7 +179,9 @@ function sayfadaSesBaslat(metin, apiKey, voiceId, model, ayar) {
   })();
 }
 
-// Sadece altyazı URL'sini getir — ses yeniden indirilmez.
+// Sadece altyazı URL'sini getir ve VTT içeriğini de sayfa bağlamında çek.
+// VTT'yi sayfa bağlamında fetch etmek CORS/host_permissions sorununu önler;
+// background service worker CDN URL'lerini bilmeyebilir.
 function sayfadaSadecAltyazi(taskId, apiKey) {
   return (async () => {
     try {
@@ -197,7 +200,15 @@ function sayfadaSadecAltyazi(taskId, apiKey) {
           if (t.subtitle) { altyaziUrl = t.subtitle; break; }
         }
       }
-      return { ok: true, altyaziUrl };
+      if (!altyaziUrl) return { ok: true, altyaziUrl: null, vttMetin: null };
+      // VTT'yi de burada çek — sayfa bağlamında her URL erişilebilir (CDN dahil).
+      try {
+        const vr = await fetch(altyaziUrl);
+        const vttMetin = vr.ok ? await vr.text() : null;
+        return { ok: true, altyaziUrl, vttMetin };
+      } catch (e) {
+        return { ok: true, altyaziUrl, vttMetin: null };
+      }
     } catch (e) { return { ok: false, hata: String((e && e.message) || e) }; }
   })();
 }
@@ -217,18 +228,23 @@ function sayfadaSesBekle(taskId, apiKey, altyaziIstendi) {
       if (t.status === "failed") return { ok: false, hata: "genaipro: seslendirme başarısız (task " + taskId + ")" };
       if (t.status !== "completed" || !t.result) return { ok: true, hazir: false, url: null, altyaziUrl: null, altyaziIstendi };
 
-      // Ses hazır. Altyazı zorunlu değil: varsa al, yoksa üretimini BİR KEZ tetikle ve bekleme —
-      // sonraki sorguda hazır olmuş olur. (Montaj adımı da altyazıyı ayrıca kurtarabiliyor.)
-      // `altyaziIstendi` olmadan her sorgu yeni bir subtitle POST'u atıyordu.
+      // Ses hazır. Altyazı: varsa URL'yi al ve VTT'yi SAYFA BAĞLAMINDA çek (CDN CORS sorunu yok).
+      // Yoksa üretimini BİR KEZ tetikle — sonraki sorguda veya FFMPEG_MONTAJ adımında kurtarılır.
       let altyaziUrl = t.subtitle || null;
+      let vttMetin = null;
       let istendi = !!altyaziIstendi;
-      if (!altyaziUrl && !istendi) {
+      if (altyaziUrl) {
+        try {
+          const vr = await fetch(altyaziUrl);
+          if (vr.ok) vttMetin = await vr.text();
+        } catch (e) { /* VTT çekilemedi, FFMPEG_MONTAJ tekrar dener */ }
+      } else if (!istendi) {
         try {
           await fetch("/api/v1/labs/task/subtitle/" + taskId, { method: "POST", headers: h, body: JSON.stringify({}) });
           istendi = true;
         } catch (e) { /* altyazı zorunlu değil */ }
       }
-      return { ok: true, hazir: true, url: t.result, altyaziUrl, altyaziIstendi: istendi };
+      return { ok: true, hazir: true, url: t.result, altyaziUrl, vttMetin, altyaziIstendi: istendi };
     } catch (e) {
       return { ok: false, hata: String((e && e.message) || e) };
     }
