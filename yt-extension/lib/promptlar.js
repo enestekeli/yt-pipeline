@@ -59,20 +59,71 @@ tamamdır metin MİNİMUM {kelimeMin} kelime olacak. Bu kesin alt sınır — {k
   },
 
   baslik: {
-    ad: "Başlık üretimi",
-    sira: "4", hedef: "Claude",
-    nezaman: "Gemini kontrolünden sonra, aynı Claude sohbetinde çalışır. Metne uygun başlık üretir.",
-    aciklama: "Metin yazıldıktan sonra aynı sohbette başlık önerileri. Yer tutucu yok.",
-    yerTutucular: [],
+    ad: "Başlık üretimi (6 öneri)",
+    sira: "4", hedef: "Gemini",
+    nezaman: "Gemini kontrolünden sonra Gemini'ye gider. Senaryo ve editör notuna dayanarak 6 başlık önerisi üretir; operatör 3 tanesini A/B/C seçer.",
+    aciklama: "Gemini'ye giden başlık üretimi. {senaryo} = video metni, {geminiNotu} = Gemini editör notu (varsa).",
+    yerTutucular: ["{senaryo}", "{geminiNotu}"],
     metin:
-`Şimdi projedeki tüm başlıkları baştan sona çok detaylı analiz et. ne anlatılmış neye yer vermiş anla. Nasıl bir cümle yapısı var, nasıl kelimeler kullanılmış ne sıklıkla kullanılmış bunların hepsini analiz et. o başlıklardan yola çıkarak bana bu video için başlık önerileri ver ingilizce karşılıklarıyla. Maksimum 95 karakter olacak. Vereceğin başlık önerileri metinle alakasız olmasın. Yoksa insanlar videodan çıkar.
+`Şimdi projedeki tüm başlıkları baştan sona çok detaylı analiz et. ne anlatılmış neye yer vermiş anla. Nasıl bir cümle yapısı var, nasıl kelimeler kullanılmış ne sıklıkla kullanılmış bunların hepsini analiz et. o başlıklardan yola çıkarak bu video için başlık önerileri ver ingilizce karşılıklarıyla. Maksimum 95 karakter olacak. Vereceğin başlık önerileri metinle alakasız olmasın. Yoksa insanlar videodan çıkar. TAM OLARAK 6 başlık öner — daha fazla daha az değil.{geminiNotu}
 
-(Arayüz için: en iyi bulduğun başlığı ###BASLIK### altına, diğer adayları ###ALTERNATIFLER### altına her biri ayrı satırda yaz. Başka hiçbir şey yazma.)
-###BASLIK###
-(en iyi tek başlık)
-###ALTERNATIFLER###
-(diğer adaylar, her biri ayrı satırda)
-###BITIS###`
+(Arayüz için: 6 başlığı tam olarak aşağıdaki biçimde yaz, başka hiçbir şey yazma.)
+###BASLIK_1###
+(1. başlık — Almanca / ingilizce karşılığı)
+###BASLIK_2###
+(2. başlık — Almanca / ingilizce karşılığı)
+###BASLIK_3###
+(3. başlık — Almanca / ingilizce karşılığı)
+###BASLIK_4###
+(4. başlık — Almanca / ingilizce karşılığı)
+###BASLIK_5###
+(5. başlık — Almanca / ingilizce karşılığı)
+###BASLIK_6###
+(6. başlık — Almanca / ingilizce karşılığı)
+###BITIS###
+
+---
+Video senaryosu (başlık buna uygun olmalı):
+{senaryo}`
+  },
+
+  baslikPaketi: {
+    ad: "A/B/C yayın paketi",
+    sira: "4b", hedef: "Gemini",
+    nezaman: "Operatör 3 başlık seçtikten sonra Gemini'ye gider. Her başlık için açıklama + kapak yazısı üretir.",
+    aciklama: "Seçilen 3 başlık için YouTube açıklaması + kapak fotoğrafı yazısı. {baslikA/B/C} = seçilen başlıklar, {senaryo} = metin, {geminiNotu} = editör notu.",
+    yerTutucular: ["{baslikA}", "{baslikB}", "{baslikC}", "{senaryo}", "{geminiNotu}"],
+    metin:
+`A, B ve C olmak üzere 3 farklı başlık için YouTube yayın paketi hazırla. Her başlık için şunları üret:
+
+1. ACIKLAMA: YouTube video açıklaması — Almanca. İlk 2 cümle merak uyandırsın (arama sonucunda görünen kısım). Sonra 4-5 cümle özet. Yoruma davet et. Emoji ve tire kullanma.
+2. KAPAK: Kapak fotoğrafına eklenecek kısa Almanca metin — maksimum 6 kelime, çarpıcı, izleyiciyi tıklatacak kadar merak uyandıran.{geminiNotu}
+
+Başlık A: {baslikA}
+Başlık B: {baslikB}
+Başlık C: {baslikC}
+
+(Arayüz için: tam olarak aşağıdaki biçimi kullan, başka hiçbir şey yazma.)
+###PAKET_A###
+###ACIKLAMA###
+(Almanca video açıklaması)
+###KAPAK###
+(kısa kapak yazısı, maks 6 kelime)
+###PAKET_B###
+###ACIKLAMA###
+(Almanca video açıklaması)
+###KAPAK###
+(kısa kapak yazısı, maks 6 kelime)
+###PAKET_C###
+###ACIKLAMA###
+(Almanca video açıklaması)
+###KAPAK###
+(kısa kapak yazısı, maks 6 kelime)
+###BITIS###
+
+---
+Video senaryosu:
+{senaryo}`
   },
 
   gorsel: {
@@ -115,31 +166,6 @@ RENK KİLİDİ (tüm promptlarda geçerli): Tüm sahneler düşük doygunluklu, 
 - Aynı mekanı/kompozisyonu arka arkaya tekrarlama.
 
 Sadece numaralı promptları ver (istersen bölüm başlıklarıyla), başka açıklama yazma.{geminiNotu}`
-  },
-
-  yayinPaketi: {
-    ad: "Yayın paketi (kapak+açıklama+post)",
-    sira: "5", hedef: "Claude",
-    nezaman: "Başlıktan sonra, aynı Claude sohbetinde çalışır. Kapak görseli promptu, video açıklaması ve topluluk gönderisini üretir.",
-    aciklama: "Kapak görseli promptu, video açıklaması ve topluluk gönderisi. Yer tutucu yok.",
-    yerTutucular: [],
-    metin:
-`Yukarıdaki metin ve başlık için yayın paketini hazırla.
-
-1) KAPAK GÖRSELİ PROMPTU: videonun konusunu güçlü biçimde betimleyen, akıllıca düşünülmüş bir kapak görseli için görsel üretim promptu. İngilizce yaz. Stil: vintage old archival photograph, grainy film texture, soft natural light, aged photo texture, full bleed image, no white border, photorealistic. Görselde yazı olmasın, çocuk olmasın. Tek bakışta konuyu anlatsın ve merak uyandırsın.
-
-2) VİDEO AÇIKLAMASI: YouTube açıklama metni. Almanca. İlk 2 cümle merak uyandırsın (arama sonucunda görünen kısım). Sonra videonun ne anlattığını 4 ya da 5 cümleyle özetle. Sonunda yoruma davet. Emoji kullanma, tire kullanma.
-
-3) TOPLULUK GÖNDERİSİ: kanalın topluluk sekmesinde paylaşılacak kısa yazı. Almanca. Merakı en üst düzeye çıkarsın, videoyu izlemeye çeksin. En fazla 4 cümle.
-
-ÇIKTI BİÇİMİ (tam olarak, dışına hiçbir şey yazma):
-###KAPAK###
-(İngilizce kapak görseli promptu, tek paragraf)
-###ACIKLAMA###
-(Almanca video açıklaması)
-###POST###
-(Almanca topluluk gönderisi)
-###BITIS###`
   },
 
   geminiKontrol: {

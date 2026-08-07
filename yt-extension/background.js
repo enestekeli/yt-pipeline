@@ -137,13 +137,14 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       } else cevapla({ ok: false, hata: "fikir bulunamadı" });
     } else if (msg.tip === "baslikSec") {
       const j = await state.bul(msg.id);
-      if (j && j.durum === "ONAY_BEKLIYOR_BASLIK" && msg.baslik) {
-        j.secilen_baslik = String(msg.baslik).trim();
+      const basliklar = Array.isArray(msg.basliklar) ? msg.basliklar.map(s => String(s).trim()).filter(Boolean) : null;
+      if (j && j.durum === "ONAY_BEKLIYOR_BASLIK" && basliklar && basliklar.length === 3) {
+        j.secilen_basliklar = basliklar;
         await state.kaydet(j);
-        await log.basari("ONAY_BEKLIYOR_BASLIK", "başlık seçildi: " + j.secilen_baslik.slice(0, 90), { jobId: j.id });
+        await log.basari("ONAY_BEKLIYOR_BASLIK", `A/B/C seçildi: ${basliklar[0].slice(0, 60)}…`, { jobId: j.id });
         cevapla({ ok: true });
         tik();
-      } else cevapla({ ok: false, hata: "başlık seçimi beklenmiyor" });
+      } else cevapla({ ok: false, hata: "tam 3 başlık seçilmeli (A/B/C)" });
     } else if (msg.tip === "montajaDon") {
       // Montaj draft'ı kaybolduysa (export boşlukta takılır) montajı sıfırdan kur — görseller/ses
       // IndexedDB'de saklı olduğundan KREDİ HARCAMAZ, sadece CapCut'ta yeniden dizer.
@@ -328,7 +329,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       // ekranın elindeki bayat kopyayla ezilmesin.
       const j = await state.bul(msg.id);
       if (!j) { cevapla({ ok: false, hata: "iş bulunamadı" }); return; }
-      const izinli = ["senaryo", "baslik", "aciklama", "post", "kapak_prompt", "gemini_notu", "gorsel_promptlar"];
+      const izinli = ["senaryo", "baslik", "gemini_notu", "gorsel_promptlar", "baslik_paketleri"];
       const degisiklikler = msg.degisiklikler || {};
       const yazilan = [];
       for (const alan of izinli) {
@@ -632,34 +633,28 @@ async function adimIlerlet(job) {
     }
 
     case "ONAY_BEKLIYOR_BASLIK": {
-      if (!job.secilen_baslik) break;
-      job.baslik = job.secilen_baslik;
-      job.secilen_baslik = null;
-      await log.basari("ONAY_BEKLIYOR_BASLIK", `seçilen başlık (${job.baslik.length} karakter): ${job.baslik}`, { jobId: job.id });
-      job.durum = "BASLIK_VE_PAKET";
+      if (!job.secilen_basliklar || job.secilen_basliklar.length < 3) break;
+      job.baslik = job.secilen_basliklar[0];
+      await log.basari("ONAY_BEKLIYOR_BASLIK", `3 başlık A/B/C onaylandı`, { jobId: job.id });
+      job.durum = "BASLIK_PAKETI";
       break;
     }
 
     case "BASLIK_VE_PAKET": {
-      // Başlık METİNDEN SONRA üretilir (metne birebir uyumlu olsun diye), ardından yayın paketi:
-      // kapak görseli promptu, video açıklaması, topluluk gönderisi.
-      if (!job.baslik) {
-        const b = await claude.baslikYaz(job.claudeOturum);
-        job.baslik = b.baslik;
-        job.baslik_alternatifler = b.alternatifler;
-        job.claudeOturum = b.oturum;
-        const secenekSayisi = 1 + (b.alternatifler || []).length;
-        await log.basari("BASLIK_VE_PAKET", `${secenekSayisi} başlık seçeneği hazır`, { jobId: job.id });
-        job.secilen_baslik = null;
-        job.durum = "ONAY_BEKLIYOR_BASLIK";
-        break;
-      }
-      const p = await claude.yayinPaketi(job.claudeOturum);
-      job.kapak_prompt = p.kapakPrompt;
-      job.aciklama = p.aciklama;
-      job.post = p.post;
-      job.claudeOturum = p.oturum;
-      await log.basari("BASLIK_VE_PAKET", "yayın paketi hazır (kapak promptu + açıklama + topluluk gönderisi)", { jobId: job.id });
+      // Başlık Gemini'ye gider: senaryo + Gemini kontrolü notu → 6 öneri → operatör 3 seçer (A/B/C).
+      const oneriler = await gemini.baslikUret(job.senaryo, job.gemini_notu);
+      job.baslik_onerileri = oneriler;
+      await log.basari("BASLIK_VE_PAKET", `${oneriler.length} başlık önerisi hazır`, { jobId: job.id });
+      job.durum = "ONAY_BEKLIYOR_BASLIK";
+      break;
+    }
+
+    case "BASLIK_PAKETI": {
+      // Seçilen 3 başlık için Gemini açıklama + kapak yazısı üretir.
+      const paketler = await gemini.baslikPaketleri(job.senaryo, job.gemini_notu, job.secilen_basliklar);
+      job.baslik_paketleri = paketler;
+      job.baslik = paketler[0]?.baslik || job.secilen_basliklar[0];
+      await log.basari("BASLIK_PAKETI", "A/B/C yayın paketleri hazır (başlık+açıklama+kapak yazısı)", { jobId: job.id });
       job.durum = "GORSEL_PROMPT";
       break;
     }

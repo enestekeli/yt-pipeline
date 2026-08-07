@@ -17,6 +17,59 @@ export async function kontrolEt(senaryo) {
   return gonder(soru);
 }
 
+// Senaryo + editör notu verilince 6 başlık önerisi üretir.
+export async function baslikUret(senaryo, geminiNotu) {
+  const istek = promptlar.doldur(await promptlar.al("baslik"), {
+    senaryo: String(senaryo || "").slice(0, 10000),
+    geminiNotu: geminiNotu ? `\n\nEditör notu: ${geminiNotu}` : ""
+  });
+  const metin = await gonder(istek);
+  const temiz = (s) => String(s || "").trim().replace(/^["'""«»\-–—*\d.)\s]+/, "").replace(/["'""«»\s]+$/, "").trim();
+  const oneriler = [];
+  for (let i = 1; i <= 6; i++) {
+    const m = metin.match(new RegExp(`###\\s*BASLIK_${i}\\s*###([\\s\\S]*?)(?=###|$)`, "i"));
+    if (m) {
+      const satir = m[1].split("\n").map(temiz).filter(Boolean)[0] || "";
+      if (satir) oneriler.push(satir);
+    }
+  }
+  // Fallback: numaralı liste parse
+  if (oneriler.length < 3) {
+    const extra = metin.split("\n")
+      .map(s => temiz(s.replace(/^\d+[.)]\s*/, "")))
+      .filter(Boolean);
+    for (const s of extra) if (!oneriler.includes(s)) oneriler.push(s);
+  }
+  return oneriler.slice(0, 6);
+}
+
+// Seçilen 3 başlık için açıklama + kapak yazısı — A/B/C paketi.
+export async function baslikPaketleri(senaryo, geminiNotu, basliklar) {
+  const istek = promptlar.doldur(await promptlar.al("baslikPaketi"), {
+    senaryo: String(senaryo || "").slice(0, 10000),
+    geminiNotu: geminiNotu ? `\n\nEditör notu: ${geminiNotu}` : "",
+    baslikA: basliklar[0] || "",
+    baslikB: basliklar[1] || "",
+    baslikC: basliklar[2] || ""
+  });
+  const metin = await gonder(istek);
+  const harfler = ["A", "B", "C"];
+  return harfler.map((harf, ix) => {
+    const sonHarf = harfler[ix + 1];
+    const blokM = metin.match(
+      new RegExp(`###\\s*PAKET_${harf}\\s*###([\\s\\S]*?)(?=###\\s*PAKET_${sonHarf || "BITIS"}\\s*###|###\\s*BITIS\\s*###|$)`, "i")
+    );
+    const blok = blokM ? blokM[1] : "";
+    const aciklamaM = blok.match(/###\s*ACIKLAMA\s*###([\s\S]*?)(?=###|$)/i);
+    const kapakM = blok.match(/###\s*KAPAK\s*###([\s\S]*?)(?=###|$)/i);
+    return {
+      baslik: basliklar[ix] || "",
+      aciklama: aciklamaM ? aciklamaM[1].trim() : "",
+      kapakYazisi: kapakM ? kapakM[1].trim() : ""
+    };
+  });
+}
+
 // Config: ayarlardan gemini seçimlerini oku.
 // gemini.modelHeader → belirli bir model için yakalanmış x-goog-ext header (opsiyonel)
 // gemini.gemUrl      → belirli bir Gem/proje sayfasının URL'si (opsiyonel)

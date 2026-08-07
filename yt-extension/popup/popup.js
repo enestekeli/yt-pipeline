@@ -5,6 +5,8 @@ const DURUM_BILGI = {
   SENARYO_YAZILIYOR:    ["Senaryo", "mavi"],
   GEMINI_KONTROL:       ["Kontrol", "mavi"],
   BASLIK_VE_PAKET:      ["Başlık", "mavi"],
+  ONAY_BEKLIYOR_BASLIK: ["Başlık seç", "sari"],
+  BASLIK_PAKETI:        ["A/B/C paket", "mavi"],
   GORSEL_PROMPT:        ["Prompt", "mavi"],
   ONAY_BEKLIYOR_PROMPT: ["Onay", "sari"],
   FLOW_URETIM:          ["Üretim", "mavi"],
@@ -24,7 +26,7 @@ const iki = (n) => String(n).padStart(2, "0");
 // Aşama adlarını kısa ve okunur etikete çevir (akış listesi için)
 const ASAMA_KISA = {
   SIRADA: "sırada", KONU_BULMA: "konu", ONAY_BEKLIYOR_KONU: "konu seç", SENARYO_YAZILIYOR: "senaryo", GEMINI_KONTROL: "kontrol",
-  BASLIK_VE_PAKET: "başlık", GORSEL_PROMPT: "prompt", ONAY_BEKLIYOR_PROMPT: "onay",
+  BASLIK_VE_PAKET: "başlık", ONAY_BEKLIYOR_BASLIK: "başlık seç", BASLIK_PAKETI: "a/b/c", GORSEL_PROMPT: "prompt", ONAY_BEKLIYOR_PROMPT: "onay",
   FLOW_URETIM: "görsel", ONAY_BEKLIYOR_GORSEL: "görsel onay", SESLENDIRME: "ses", ONAY_BEKLIYOR_VIDEO: "onay",
   FFMPEG_MONTAJ: "montaj", CAPCUT_MONTAJ: "montaj", CAPCUT_EXPORT: "export", TAMAM: "tamam", HATA: "hata"
 };
@@ -142,7 +144,7 @@ async function yenile() {
     }
     li.appendChild(top);
 
-    // Yayın paketi: başlık, açıklama, topluluk gönderisi, kapak promptu — tıklayınca panoya kopyalanır.
+    // Yayın paketi: A/B/C başlık paketleri — her biri kopyalanabilir.
     const kopyaSatiri = (etiket, deger, baslikMi) => {
       if (!deger) return;
       const el = document.createElement("div");
@@ -160,10 +162,16 @@ async function yenile() {
       });
       li.appendChild(el);
     };
-    kopyaSatiri("", j.baslik, true);
-    kopyaSatiri("↓ açıklama", j.aciklama);
-    kopyaSatiri("↓ topluluk gönderisi", j.post);
-    kopyaSatiri("↓ kapak görseli promptu", j.kapak_prompt);
+    if (j.baslik_paketleri && j.baslik_paketleri.length) {
+      j.baslik_paketleri.forEach((p, ix) => {
+        const harf = ["A", "B", "C"][ix] || (ix + 1);
+        kopyaSatiri("", `${harf}: ${p.baslik}`, true);
+        kopyaSatiri(`↓ ${harf} açıklama`, p.aciklama);
+        kopyaSatiri(`↓ ${harf} kapak yazısı`, p.kapakYazisi);
+      });
+    } else {
+      kopyaSatiri("", j.baslik, true);
+    }
 
     // "İçeriği aç" — iş içeriklerini (senaryo, Gemini raporu, görsel promptları, yayın paketi)
     // ayrı bir tam sayfada göster/düzenle. Popup dar; ayrıntı işleri orada kolay.
@@ -211,6 +219,50 @@ async function yenile() {
         else yenile();
       });
       kutu.appendChild(yeniBtn);
+      li.appendChild(kutu);
+    }
+
+    // Başlık seçimi: 6 öneri checkbox, tam 3 seçilince "Onayla" aktif olur.
+    if (j.durum === "ONAY_BEKLIYOR_BASLIK" && j.baslik_onerileri && j.baslik_onerileri.length) {
+      const kutu = document.createElement("div");
+      kutu.className = "konu-sec";
+      const bas = document.createElement("div");
+      bas.className = "konu-sec-bas";
+      bas.textContent = "3 başlık seç (A / B / C):";
+      kutu.appendChild(bas);
+      const secilen = new Set();
+      const onayBtn = document.createElement("button");
+      onayBtn.className = "onay-btn";
+      onayBtn.textContent = "✓ Seç ve devam et (0/3)";
+      onayBtn.disabled = true;
+      j.baslik_onerileri.forEach((b, ix) => {
+        const satir = document.createElement("label");
+        satir.className = "baslik-oneri";
+        satir.style.cssText = "display:flex;align-items:flex-start;gap:8px;padding:6px 0;cursor:pointer;";
+        const cb = document.createElement("input");
+        cb.type = "checkbox";
+        cb.style.marginTop = "3px";
+        cb.addEventListener("change", () => {
+          if (cb.checked) secilen.add(ix); else secilen.delete(ix);
+          if (secilen.size > 3) { cb.checked = false; secilen.delete(ix); return; }
+          onayBtn.disabled = secilen.size !== 3;
+          onayBtn.textContent = `✓ Seç ve devam et (${secilen.size}/3)`;
+        });
+        const txt = document.createElement("span");
+        txt.textContent = `${ix + 1}. ${b}`;
+        txt.style.lineHeight = "1.4";
+        satir.append(cb, txt);
+        kutu.appendChild(satir);
+      });
+      onayBtn.addEventListener("click", async (e) => {
+        e.stopPropagation();
+        onayBtn.disabled = true; onayBtn.textContent = "gönderiliyor…";
+        const basliklar = [...secilen].sort((a, b) => a - b).map(i => j.baslik_onerileri[i]);
+        const r = await chrome.runtime.sendMessage({ tip: "baslikSec", id: j.id, basliklar });
+        if (r && !r.ok) { onayBtn.textContent = "hata, tekrar dene"; onayBtn.disabled = false; }
+        else yenile();
+      });
+      kutu.appendChild(onayBtn);
       li.appendChild(kutu);
     }
 

@@ -186,36 +186,6 @@ Konu: ${konu}`;
   return { metin: temizle(m ? m[1] : r.metin), oturum: r.oturum };
 }
 
-// Başlık METİN YAZILDIKTAN SONRA üretilir (aynı sohbette): Claude metni görerek başlık kurar,
-// böylece başlık metinle birebir uyumlu olur. Kanal kalıbı + 95 karakter sınırı promptta.
-export async function baslikYaz(oturum) {
-  const istek = await promptlar.al("baslik");
-  const r = await gonder(istek, oturum);
-  const b = r.metin.match(/###\s*BASLIK\s*###([\s\S]*?)(?:###\s*ALTERNATIFLER\s*###|###\s*BITIS\s*###|$)/i);
-  const a = r.metin.match(/###\s*ALTERNATIFLER\s*###([\s\S]*?)(?:###\s*BITIS\s*###|$)/i);
-  const temiz = (s) => String(s || "").trim().replace(/^["'“”«»\-–—*\d.)\s]+/, "").replace(/["'“”«»\s]+$/, "").trim();
-  return {
-    baslik: temiz((b ? b[1] : r.metin).split("\n").filter((x) => x.trim())[0]),
-    alternatifler: (a ? a[1] : "").split("\n").map(temiz).filter(Boolean).slice(0, 4),
-    oturum: r.oturum
-  };
-}
-
-// Yayın paketi: kapak (thumbnail) görsel promptu, video açıklaması ve topluluk gönderisi.
-export async function yayinPaketi(oturum) {
-  const istek = await promptlar.al("yayinPaketi");
-  const r = await gonder(istek, oturum);
-  const al = (ad, son) => {
-    const m = r.metin.match(new RegExp("###\\s*" + ad + "\\s*###([\\s\\S]*?)(?:###\\s*" + son + "\\s*###|$)", "i"));
-    return m ? m[1].trim() : "";
-  };
-  return {
-    kapakPrompt: al("KAPAK", "ACIKLAMA"),
-    aciklama: al("ACIKLAMA", "POST"),
-    post: al("POST", "BITIS"),
-    oturum: r.oturum
-  };
-}
 
 export async function gorselPromptYaz(senaryo, geminiNotu, oturum) {
   const f = await format();
