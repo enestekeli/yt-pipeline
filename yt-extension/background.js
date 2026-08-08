@@ -7,11 +7,11 @@ import * as claude from "./adapters/claude.js";
 import * as gemini from "./adapters/gemini.js";
 import * as flow from "./adapters/flow.js";
 import * as ses from "./adapters/ses.js";
-import * as capcut from "./adapters/capcut.js";
 import * as ffmpeg from "./adapters/ffmpeg.js";
 import * as youtube from "./adapters/youtube.js";
 import * as gorseldb from "./lib/gorseldb.js";
 import * as parsers from "./lib/parsers.js";
+import { ONAY_DURUMLARI, BITMIS_DURUMLARI, MONTAJ_DURUMLARI, BASLIK_SECIM_ADEDI, JOB_PATCH_ALANLARI } from "./lib/sozlesme.js";
 
 const MAX_DENEME = 3;   // aynı adımda hızlı deneme sayısı
 const MAX_BUYUK = 6;    // soğuma süreli tur sayısı (her tur MAX_DENEME hızlı deneme + ~1 dk bekleme)
@@ -24,17 +24,8 @@ const FLOW_PROMPT_CARPAN = 2;
 const FFMPEG_FILTRE_REV = 9; // 9: iki geçiş — pass1 -vf (ENAMETOOLONG fix), pass2 xfade+altyazı
 const SES_POLL_ARALIK_MS = 15000; // GenAIPro sorgu aralığı (tik zincirlemesini kapatır)
 
-// Operatör girdisi bekleyen durumlar. TEK KAYNAK: hem hızlı zincirlemeyi durdurmak hem de
-// "devam ediyor" log spam'ini susturmak için kullanılır. Yeni bir onay durumu eklenirse
-// BURAYA da eklenmeli — aksi halde o durumda 250 ms'lik boş döngüye girilir.
-const ONAY_DURUMLARI = new Set([
-  "GEMINI_ONAY_BEKLIYOR",
-  "ONAY_BEKLIYOR_KONU",
-  "ONAY_BEKLIYOR_BASLIK",
-  "ONAY_BEKLIYOR_PROMPT",
-  "ONAY_BEKLIYOR_GORSEL",
-  "ONAY_BEKLIYOR_VIDEO"
-]);
+// Onay durumları, montaj kilidi ve mesaj sözleşmesi lib/sozlesme.js'ten gelir — üç yerde
+// elle tekrarlandıkları sürece birbirinden kopuyor ve sessiz hatalara dönüşüyorlardı.
 
 // Sürüm izi: SW konsolunda hangi kodun çalıştığını görmek için (bayat-kod şüphesinde ilk bakılacak yer).
 console.log("[YT Pipeline] sürüm:", chrome.runtime.getManifest().version, "- TAMAM işe ↺ (re-montaj) + otomatik medya silme kapalı (görseller korunur)");
@@ -99,10 +90,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         cevapla({ ok: false, hata: String(e && e.message || e) });
       }
     } else if (msg.tip === "gecmisiTemizle") {
-      const silinenler = await state.bitmisleriSil(["TAMAM", "HATA", "IPTAL"]);
+      const silinenler = await state.bitmisleriSil(BITMIS_DURUMLARI);
       for (const j of silinenler) {
         try { await gorseldb.jobSil(j.id); } catch (e) {}
-        try { await capcut.exportKaydiniSil(j.id); } catch (e) {}
       }
       cevapla({ ok: true, silinen: silinenler.length });
     } else if (msg.tip === "yenidenDene") {
@@ -148,24 +138,22 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     } else if (msg.tip === "baslikSec") {
       const j = await state.bul(msg.id);
       const basliklar = Array.isArray(msg.basliklar) ? msg.basliklar.map(s => String(s).trim()).filter(Boolean) : null;
-      if (j && j.durum === "ONAY_BEKLIYOR_BASLIK" && basliklar && basliklar.length === 3) {
+      if (j && j.durum === "ONAY_BEKLIYOR_BASLIK" && basliklar && basliklar.length === BASLIK_SECIM_ADEDI) {
         j.secilen_basliklar = basliklar;
         await state.kaydet(j);
         await log.basari("ONAY_BEKLIYOR_BASLIK", `A/B/C seçildi: ${basliklar[0].slice(0, 60)}…`, { jobId: j.id });
         cevapla({ ok: true });
         tik();
-      } else cevapla({ ok: false, hata: "tam 3 başlık seçilmeli (A/B/C)" });
+      } else cevapla({ ok: false, hata: `tam ${BASLIK_SECIM_ADEDI} başlık seçilmeli (A/B/C)` });
     } else if (msg.tip === "montajaDon") {
-      // Montaj draft'ı kaybolduysa (export boşlukta takılır) montajı sıfırdan kur — görseller/ses
-      // IndexedDB'de saklı olduğundan KREDİ HARCAMAZ, sadece CapCut'ta yeniden dizer.
+      // Montajı sıfırdan kur — görseller ve ses IndexedDB'de saklı olduğundan KREDİ HARCAMAZ,
+      // yalnızca render yeniden alınır (ör. storyboard değiştikten sonra).
       const j = await state.bul(msg.id);
       if (j) {
-        const a2 = await state.ayarlar();
-        j.durum = (a2.montajYolu === "capcut") ? "CAPCUT_MONTAJ" : "FFMPEG_MONTAJ";
-        j.deneme = 0; j.buyukDeneme = 0; j.hata = null; j.hata_durum = null; j.export_bas = null; j.oturumBildirildi = false;
-        try { await capcut.exportKaydiniSil(j.id); } catch (e) {}
+        j.durum = "FFMPEG_MONTAJ";
+        j.deneme = 0; j.buyukDeneme = 0; j.hata = null; j.hata_durum = null; j.oturumBildirildi = false;
         await state.kaydet(j);
-        await log.bilgi("CAPCUT_MONTAJ", "montaj elle yeniden kuruluyor (görsel/ses korunur, kredi harcanmaz)", { jobId: j.id });
+        await log.bilgi("FFMPEG_MONTAJ", "montaj elle yeniden kuruluyor (görsel/ses korunur, kredi harcanmaz)", { jobId: j.id });
         cevapla({ ok: true });
         tik();
       } else cevapla({ ok: false, hata: "iş bulunamadı" });
@@ -274,7 +262,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     } else if (msg.tip === "gorselKullanimi") {
       const j = await state.bul(msg.id);
       const idx = Number(msg.indeks);
-      const kilitliDurum = ["FFMPEG_MONTAJ", "CAPCUT_MONTAJ", "CAPCUT_EXPORT"].includes(j && j.durum);
+      const kilitliDurum = !!j && MONTAJ_DURUMLARI.includes(j.durum);
       if (!j || !Number.isInteger(idx) || idx < 0 || idx >= (j.gorsel_promptlar || []).length) {
         cevapla({ ok: false, hata: "gorsel bulunamadi" });
       } else if (calisiyor || kilitliDurum) {
@@ -297,7 +285,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     } else if (msg.tip === "gorselDegistir") {
       const j = await state.bul(msg.id);
       const idx = Number(msg.indeks);
-      const kilitliDurum = ["FFMPEG_MONTAJ", "CAPCUT_MONTAJ", "CAPCUT_EXPORT"].includes(j && j.durum);
+      const kilitliDurum = !!j && MONTAJ_DURUMLARI.includes(j.durum);
       if (!j || !Number.isInteger(idx) || !j.gorsel_promptlar || !j.gorsel_promptlar[idx]) {
         cevapla({ ok: false, hata: "gorsel promptu bulunamadi" });
       } else if (calisiyor || kilitliDurum || idx >= Number(j.flow_index || 0)) {
@@ -343,7 +331,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       }
     } else if (msg.tip === "gorselPromptEkle") {
       const j = await state.bul(msg.id);
-      const kilitliDurum = ["FFMPEG_MONTAJ", "CAPCUT_MONTAJ", "CAPCUT_EXPORT"].includes(j && j.durum);
+      const kilitliDurum = !!j && MONTAJ_DURUMLARI.includes(j.durum);
       if (!j || !j.senaryo) {
         cevapla({ ok: false, hata: "senaryo hazir olmadan yeni sahne eklenemez" });
       } else if (calisiyor || kilitliDurum) {
@@ -378,7 +366,17 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     } else if (msg.tip === "jobIptal") {
       await state.sil(msg.id);
       try { await gorseldb.jobSil(msg.id); } catch (e) {}
-      try { await capcut.exportKaydiniSil(msg.id); } catch (e) {}
+      cevapla({ ok: true });
+    } else if (msg.tip === "ayarPatch") {
+      // Ekranlar yalnızca DEĞİŞEN ayarları gönderir; state.ayarPatch tek kuyruktan geçirip
+      // alan bazlı birleştirir. Ekranların nesneyi kendileri kurup yazması, birbirlerinin
+      // (ve Prompt Merkezi'nin) alanlarını siliyordu.
+      const yama = msg.yama;
+      if (!yama || typeof yama !== "object" || Array.isArray(yama)) {
+        cevapla({ ok: false, hata: "ayarPatch: yama nesnesi gerekli" });
+        return;
+      }
+      await state.ayarPatch(yama);
       cevapla({ ok: true });
     } else if (msg.tip === "jobPatch") {
       // İş düzenleme ekranı yalnızca DEĞİŞEN alanları gönderir. Burada state.kaydet() üzerinden
@@ -386,7 +384,6 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       // ekranın elindeki bayat kopyayla ezilmesin.
       const j = await state.bul(msg.id);
       if (!j) { cevapla({ ok: false, hata: "iş bulunamadı" }); return; }
-      const izinli = ["senaryo", "baslik", "gemini_notu", "gorsel_promptlar", "baslik_paketleri"];
       const degisiklikler = msg.degisiklikler || {};
 
       // gorsel_promptlar özel: görsel blob'ları IndexedDB'de jobId+INDEKS ile saklanıyor ve
@@ -397,7 +394,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       if (Object.prototype.hasOwnProperty.call(degisiklikler, "gorsel_promptlar")) {
         const yeni = degisiklikler.gorsel_promptlar;
         if (!Array.isArray(yeni)) { cevapla({ ok: false, hata: "gorsel_promptlar dizi olmalı" }); return; }
-        if (calisiyor || j.durum === "FFMPEG_MONTAJ") {
+        if (calisiyor || MONTAJ_DURUMLARI.includes(j.durum)) {
           cevapla({ ok: false, hata: "akış şu anda meşgul; aktif adım bitince tekrar dene" }); return;
         }
         const uretilen = Number(j.flow_index || 0);
@@ -409,7 +406,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       }
 
       const yazilan = [];
-      for (const alan of izinli) {
+      for (const alan of JOB_PATCH_ALANLARI) {
         if (Object.prototype.hasOwnProperty.call(degisiklikler, alan)) { j[alan] = degisiklikler[alan]; yazilan.push(alan); }
       }
       if (!yazilan.length) { cevapla({ ok: false, hata: "güncellenebilir alan yok" }); return; }
@@ -596,7 +593,7 @@ async function tik() {
       // DİKKAT: burada startsWith("ONAY_BEKLIYOR") kullanılıyordu — "GEMINI_ONAY_BEKLIYOR"
       // bu ifadeyle BAŞLAMADIĞI için Gemini onayında sistem 250 ms'de bir boşuna dönüyordu.
       const bekliyor = ONAY_DURUMLARI.has(job.durum);
-      const bitti = ["TAMAM", "HATA", "IPTAL"].includes(job.durum);
+      const bitti = BITMIS_DURUMLARI.includes(job.durum);
       // Adım "sonuç bekliyorum" dediyse (harici servis polling'i) de zincirleme yok.
       const pollBekliyor = Number(job.sonrakiKontrol || 0) > Date.now();
       // Oturum hatası ya da soğuma turunda hızlı zincirleme yok — alarmı bekle (~1 dk).
@@ -929,11 +926,7 @@ async function adimIlerlet(job) {
     }
 
     case "ONAY_BEKLIYOR_VIDEO":
-      if (await onayKapisi(job)) {
-        // Montaj yolu: varsayılan ffmpeg (yerel, güvenilir). CapCut opsiyon (ayarlarda montajYolu="capcut").
-        const a = await state.ayarlar();
-        job.durum = (a.montajYolu === "capcut") ? "CAPCUT_MONTAJ" : "FFMPEG_MONTAJ";
-      }
+      if (await onayKapisi(job)) job.durum = "FFMPEG_MONTAJ";
       break;
 
     case "FFMPEG_MONTAJ": {
@@ -979,35 +972,15 @@ async function adimIlerlet(job) {
       break;
     }
 
-    case "CAPCUT_MONTAJ":
-      // Dizme: görseller + zoom + ses + altyazı. Export AYRI adım — render/indirme dakikalarca sürüyor
-      // ve o sırada service worker ölürse durum kaydedilmemiş olur; ayırınca dizme baştan tekrarlanmaz.
-      job.montaj_ozet = await capcut.montajla(job.id, job.altyazi_srt, (job.gorsel_promptlar || []).length, job.gorsel_haric || []);
-      await log.basari("CAPCUT_MONTAJ", job.montaj_ozet, { jobId: job.id });
-      job.durum = "CAPCUT_EXPORT";
+    default:
+      // Tanınmayan durum. Switch'in default'u YOKTU: böyle bir işte adım hiç ilerlemediği için
+      // tik "değişiklik yok" görüp 250 ms'de bir kendini zincirliyordu — sessiz bir sıcak döngü.
+      // Artık iş durur ve operatöre görünür. (Emekliye ayrılan CAPCUT_* durumları şema göçüyle
+      // FFMPEG_MONTAJ'a taşınır; buraya ancak bozuk/elle düzenlenmiş bir kayıt düşebilir.)
+      job.hata = `tanınmayan durum: ${job.durum} — iş durduruldu`;
+      job.hata_durum = job.durum;
+      job.durum = "HATA";
+      await log.hata("DURUM", `tanınmayan durum: ${job.hata_durum}`, { jobId: job.id });
       break;
-
-    case "CAPCUT_EXPORT": {
-      // Export başlangıcını kalıcı yaz: adım tekrarlanırsa (SW ölümü) aynı pencereye bakıp
-      // zaten inmiş MP4'ü bulur, yeniden render/indirme yapmaz.
-      if (!job.export_bas) {
-        job.export_bas = Date.now();
-        await state.kaydet(job);
-      }
-      await log.bilgi("CAPCUT_EXPORT", "render başlatılıyor (uzun sürebilir)", { jobId: job.id });
-      const dosya = await capcut.disaAktarJob(job.export_bas, job.id);
-      // Savunma katmanı: adapter yalnızca gerçekten tamamlanmış bir MP4 yolu döndürmüşse bitir.
-      // Durum/açıklama metinleri veya boş sonuçlar hiçbir zaman TAMAM sayılmasın.
-      if (typeof dosya !== "string" || !/\.mp4$/i.test(dosya.trim())) {
-        throw new Error("capcut export: tamamlanmış MP4 dosyası doğrulanamadı");
-      }
-      job.final_video = (job.montaj_ozet || "capcut") + ". Çıktı: " + dosya;
-      const toplamSure = job.olusturuldu ? Date.now() - new Date(job.olusturuldu).getTime() : 0;
-      await log.basari("CAPCUT_EXPORT", "video hazır: " + dosya, { jobId: job.id, sure: toplamSure });
-      job.durum = "TAMAM";
-      await state.kaydet(job);
-      // Medya SİLİNMİYOR (re-montaj için korunuyor; elle "Biteni temizle" ile silinir).
-      break;
-    }
   }
 }

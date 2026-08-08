@@ -8,9 +8,10 @@ import ayristiriciTestleri from "./ayristirici.test.js";
 import ayarlarTestleri from "./ayarlar.test.js";
 import sesTestleri from "./ses.test.js";
 import claudeTestleri from "./claude.test.js";
+import sozlesmeTestleri from "./sozlesme.test.js";
 import { regresyonlar } from "./state.test.js";
 
-const hepsi = [stateTestleri, regresyonlar, ayarlarTestleri, sesTestleri, claudeTestleri, sunucuTestleri, ayristiriciTestleri];
+const hepsi = [sozlesmeTestleri, stateTestleri, regresyonlar, ayarlarTestleri, sesTestleri, claudeTestleri, sunucuTestleri, ayristiriciTestleri];
 
 for (const calistir of hepsi) await calistir();
 

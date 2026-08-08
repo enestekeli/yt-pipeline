@@ -133,10 +133,9 @@ async function referanslariHazirla(tabId, cfg) {
   if (!sonuc || !sonuc.ok || !sonuc.name) throw new Error("referans yüklenemedi: " + ((sonuc && sonuc.hata) || "sonuç yok"));
   await log.basari("FLOW_URETIM", `referans A1A.png projeye yüklendi (media id: ${String(sonuc.name).slice(0, 12)}…) — bu projeye bir daha yüklenmeyecek`);
 
-  // cache'e yaz (proje başına)
-  const yeni = Object.assign({}, ayarlar);
-  yeni.flow = Object.assign({}, yeni.flow, { referansCache: Object.assign({}, cache, { [projectId]: sonuc.name }) });
-  await chrome.storage.local.set({ ayarlar: yeni });
+  // cache'e yaz (proje başına). state.ayarPatch tek kuyruktan geçer: burada tüm ayarlar
+  // nesnesini geri yazmak, aynı anda kaydedilen ekran ayarlarını siliyordu.
+  await state.ayarPatch({ flow: { referansCache: { [projectId]: sonuc.name } } });
   return [sonuc.name];
 }
 

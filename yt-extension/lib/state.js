@@ -3,8 +3,11 @@
 // kaydet() yalnızca çağıranın gerçekten değiştirdiği alanları en güncel kayda uygular. Böylece
 // uzun süren background adımı ile popup/Telegram güncellemesi birbirinin alanlarını ezmez.
 
+import { BITMIS_DURUMLARI, atilBekliyor } from "./sozlesme.js";
+import { birlestir } from "./ayarlar.js";
+
 const JOBS_KEY = "jobs";
-const BITMIS = ["TAMAM", "IPTAL", "HATA"];
+const BITMIS = BITMIS_DURUMLARI;
 
 // --- Şema sürümü ---
 // Job modeli zamanla alan kazandı (flow_bekleyen, flow_x2, ses_task_id, gemini_karar,
@@ -134,23 +137,6 @@ export async function jobEkle(konu) {
   return isaretle(job);
 }
 
-// Operatör girdisi bekleyen ve o girdiyi HENÜZ ALMAMIŞ iş "atıl" sayılır: tik ne yaparsa yapsın
-// ilerlemez. Girdi geldiyse (seçim/onay) iş yeniden işlenebilir hale gelir ve atlanmamalıdır.
-function atilBekliyor(job) {
-  switch (job.durum) {
-    case "ONAY_BEKLIYOR_KONU": return !job.secilen_konu;
-    // Adım tam 3 başlık gelince ilerler (bkz. background.js ONAY_BEKLIYOR_BASLIK). Buradaki koşul
-    // o adımın koşuluyla aynı olmalı; farklı bir alan adına (secilen_baslik) bakıldığı sürece
-    // başlıkları seçilmiş iş sonsuza dek "atıl" sayılıp kuyrukta atlanıyordu.
-    case "ONAY_BEKLIYOR_BASLIK": return !(Array.isArray(job.secilen_basliklar) && job.secilen_basliklar.length >= 3);
-    case "GEMINI_ONAY_BEKLIYOR":
-    case "ONAY_BEKLIYOR_PROMPT":
-    case "ONAY_BEKLIYOR_GORSEL":
-    case "ONAY_BEKLIYOR_VIDEO": return !job.elleOnay;
-    default: return false;
-  }
-}
-
 // Sırada işlenecek job. Önce gerçekten ilerleyebilecek ilk iş seçilir; böylece onay bekleyen
 // bir iş arkasındaki tüm kuyruğu kilitlemez. Hiçbiri ilerleyemiyorsa (hepsi operatör bekliyor)
 // bitmemiş ilk iş döner — dashboard'ın "aktif iş" görünümü boşalmasın.
@@ -227,6 +213,19 @@ export async function bitmisleriSil(durumlar = BITMIS) {
 
 export async function ayarlar() {
   return (await chrome.storage.local.get("ayarlar")).ayarlar || {};
+}
+
+// Ayarlar tek bir anahtarda yaşıyor ama onu beş ayrı yer yazıyor: Ayarlar ekranı, Prompt
+// Merkezi, prompt formatı, Gemini keşfi, Flow referans önbelleği ve YouTube başlık önbelleği.
+// Hepsi kilitsiz oku-değiştir-yaz yapıyordu: eşzamanlı iki yazmada son yazan diğerinin
+// alanlarını sessizce siliyordu. Tek kuyruk + alan bazlı birleştirme ikisini de çözer.
+export async function ayarPatch(yama) {
+  return kilitli(async () => {
+    const mevcut = (await chrome.storage.local.get("ayarlar")).ayarlar || {};
+    const sonuc = birlestir(mevcut, yama);
+    await chrome.storage.local.set({ ayarlar: sonuc });
+    return sonuc;
+  });
 }
 
 // Şimdiye dek Claude'un ÖNERDİĞİ tüm video fikirleri (seçilmemişler dahil). Her yeni öneride bunlar

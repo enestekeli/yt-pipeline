@@ -1,7 +1,7 @@
 // lib/ayarlar.js testleri. Bu birleştirme, Ayarlar sekmesindeki "Kaydet"in Prompt Merkezi'nde
 // düzenlenmiş şablonları silmesini engelleyen tek savunma — geri dönüşü olmayan bir veri kaybıydı.
 
-import { test, grup, esit, dogru } from "./yardimci.js";
+import { test, grup, esit, dogru, chromeKur } from "./yardimci.js";
 import { birlestir } from "../yt-extension/lib/ayarlar.js";
 
 export default async function calistir() {
@@ -55,5 +55,34 @@ export default async function calistir() {
   await test("eski ayar yoksa yeni değerler aynen kurulur", () => {
     esit(birlestir(undefined, { a: 1 }), { a: 1 });
     esit(birlestir({}, {}), {});
+  });
+
+  grup("ayarlar — state.ayarPatch (kilitli yazma)");
+
+  await test("eşzamanlı iki yama birbirini ezmez", async () => {
+    // Ayarları beş ayrı yer yazıyor (ekranlar, prompt merkezi, Flow referans önbelleği,
+    // YouTube başlık önbelleği). Hepsi kilitsiz oku-değiştir-yaz yaptığı sürece son yazan
+    // diğerinin alanlarını siliyordu.
+    chromeKur({ ayarlar: { promptlar: { senaryo: "özel şablon" } } });
+    const state = await import("../yt-extension/lib/state.js?a1");
+    await Promise.all([
+      state.ayarPatch({ flow: { referansCache: { p1: "media-1" } } }),
+      state.ayarPatch({ youtube: { basliklarV3: ["a", "b"] } }),
+      state.ayarPatch({ genaipro: { voiceId: "v1" } })
+    ]);
+    const son = await state.ayarlar();
+    esit(son.flow.referansCache, { p1: "media-1" }, "Flow önbelleği korunmalı");
+    esit(son.youtube.basliklarV3, ["a", "b"], "YouTube önbelleği korunmalı");
+    esit(son.genaipro.voiceId, "v1", "ekran ayarı korunmalı");
+    esit(son.promptlar, { senaryo: "özel şablon" }, "dokunulmayan promptlar korunmalı");
+  });
+
+  await test("null yazmak prompt override'ını varsayılana döndürür", async () => {
+    chromeKur({ ayarlar: { promptlar: { senaryo: "özel", baslik: "diğer" } } });
+    const state = await import("../yt-extension/lib/state.js?a2");
+    await state.ayarPatch({ promptlar: { senaryo: null } });
+    const son = await state.ayarlar();
+    esit(son.promptlar.senaryo, null, "override düşürülmeli");
+    esit(son.promptlar.baslik, "diğer", "diğer şablonlar korunmalı");
   });
 }

@@ -1,6 +1,6 @@
 import * as gorseldb from "../lib/gorseldb.js";
 import * as promptlar from "../lib/promptlar.js";
-import { birlestir as ayarlariBirlestir } from "../lib/ayarlar.js";
+import { BASLIK_SECIM_ADEDI, BITMIS_DURUMLARI, MONTAJ_DURUMLARI } from "../lib/sozlesme.js";
 
 const STEPS = [
   { key: "konu", label: "Konu", states: ["SIRADA", "KONU_BULMA", "ONAY_BEKLIYOR_KONU"] },
@@ -9,7 +9,7 @@ const STEPS = [
   { key: "paket", label: "Yayın paketi", states: ["BASLIK_VE_PAKET", "ONAY_BEKLIYOR_BASLIK", "BASLIK_PAKETI"] },
   { key: "gorsel", label: "Görseller", states: ["GORSEL_PROMPT", "ONAY_BEKLIYOR_PROMPT", "FLOW_URETIM", "ONAY_BEKLIYOR_GORSEL"] },
   { key: "ses", label: "Ses", states: ["SESLENDIRME", "ONAY_BEKLIYOR_VIDEO"] },
-  { key: "montaj", label: "Montaj", states: ["FFMPEG_MONTAJ", "CAPCUT_MONTAJ", "CAPCUT_EXPORT", "TAMAM"] }
+  { key: "montaj", label: "Montaj", states: ["FFMPEG_MONTAJ", "TAMAM"] }
 ];
 
 const STATUS = {
@@ -23,7 +23,6 @@ const STATUS = {
   GORSEL_PROMPT: ["Sahneler yazılıyor", "Storyboard promptları hazırlanıyor"], ONAY_BEKLIYOR_PROMPT: ["Prompt onayı", "Flow üretimi için onay bekliyor"],
   FLOW_URETIM: ["Görseller üretiliyor", "Flow kareleri sırayla hazırlıyor"], ONAY_BEKLIYOR_GORSEL: ["Görsel onayı", "Storyboard revizyonu bekliyor"], SESLENDIRME: ["Seslendiriliyor", "Anlatım ve altyazı hazırlanıyor"],
   ONAY_BEKLIYOR_VIDEO: ["Montaj onayı", "Storyboard son kontrolü bekliyor"], FFMPEG_MONTAJ: ["Render alınıyor", "FFmpeg videoyu kuruyor"],
-  CAPCUT_MONTAJ: ["Montaj kuruluyor", "CapCut zaman çizgisi hazırlanıyor"], CAPCUT_EXPORT: ["Dışa aktarılıyor", "MP4 dosyası bekleniyor"],
   TAMAM: ["Yayın hazır", "MP4 başarıyla oluşturuldu"], HATA: ["Akış durdu", "Müdahale gerekiyor"], IPTAL: ["İptal", "İş durduruldu"]
 };
 
@@ -166,15 +165,14 @@ function renderIdeas(job) {
 //
 // Seçim modül kapsamında tutulur, DOM'da değil: dashboard her storage değişiminde yeniden
 // çiziliyor ve DOM'da tutulan seçim her çizimde silinirdi.
-const BASLIK_ADET = 3;
 let baslikSecim = { jobId: null, indeksler: [] };
 
 function baslikOnayDurumu() {
   const btn = $("baslikOnayla");
   if (!btn) return;
   const n = baslikSecim.indeksler.length;
-  btn.disabled = n !== BASLIK_ADET;
-  btn.textContent = `Seç ve devam et (${n}/${BASLIK_ADET})`;
+  btn.disabled = n !== BASLIK_SECIM_ADEDI;
+  btn.textContent = `Seç ve devam et (${n}/${BASLIK_SECIM_ADEDI})`;
 }
 
 function renderBaslikler(job) {
@@ -212,8 +210,8 @@ function renderBaslikler(job) {
       const i = Number(el.dataset.baslikIdx);
       const yeri = baslikSecim.indeksler.indexOf(i);
       if (yeri >= 0) baslikSecim.indeksler.splice(yeri, 1);
-      else if (baslikSecim.indeksler.length >= BASLIK_ADET) {
-        toast(`En fazla ${BASLIK_ADET} başlık seçilebilir. Önce birini seçimden çıkar.`, true);
+      else if (baslikSecim.indeksler.length >= BASLIK_SECIM_ADEDI) {
+        toast(`En fazla ${BASLIK_SECIM_ADEDI} başlık seçilebilir. Önce birini seçimden çıkar.`, true);
         return;
       } else baslikSecim.indeksler.push(i);
       renderBaslikler(job);
@@ -392,9 +390,9 @@ async function load() {
 }
 
 function renderJobActions(job) {
-  const bitti = ["TAMAM", "HATA", "IPTAL"].includes(job.durum);
+  const bitti = BITMIS_DURUMLARI.includes(job.durum);
   $("retryJob").disabled = job.durum !== "HATA";
-  $("remountJob").disabled = !["FFMPEG_MONTAJ", "CAPCUT_MONTAJ", "CAPCUT_EXPORT", "ONAY_BEKLIYOR_VIDEO", "HATA", "TAMAM"].includes(job.durum);
+  $("remountJob").disabled = ![...MONTAJ_DURUMLARI, "ONAY_BEKLIYOR_VIDEO", "HATA", "TAMAM"].includes(job.durum);
   $("cancelJob").disabled = bitti;
 }
 
@@ -422,7 +420,7 @@ $("baslikOnayla").addEventListener("click", async () => {
   const job = jobs.find((j) => j.id === selectedId);
   if (!job || baslikSecim.jobId !== job.id) return;
   const basliklar = baslikSecim.indeksler.map((i) => (job.baslik_onerileri || [])[i]).filter(Boolean);
-  if (basliklar.length !== BASLIK_ADET) { toast(`Tam ${BASLIK_ADET} başlık seçmelisin.`, true); return; }
+  if (basliklar.length !== BASLIK_SECIM_ADEDI) { toast(`Tam ${BASLIK_SECIM_ADEDI} başlık seçmelisin.`, true); return; }
   if (!confirm(`Bu 3 başlık A/B/C olarak kullanılsın mı?\n\nA: ${basliklar[0]}\nB: ${basliklar[1]}\nC: ${basliklar[2]}`)) return;
   $("baslikOnayla").disabled = true;
   const r = await action({ tip: "baslikSec", id: job.id, basliklar }, "Başlıklar seçildi; yayın paketleri hazırlanıyor.");
@@ -463,7 +461,6 @@ async function ayarlariYukle() {
   const c = ayarlar.claude || {};
   $("claudeProjeUrl").value = c.projectUrl || "";
   $("claudeModel").value = c.model || "";
-  $("montajYolu").value = ayarlar.montajYolu || "ffmpeg";
   $("altyaziBoyut").value = ayarlar.altyaziBoyut || "";
   const f = ayarlar.flow || {};
   $("flowProjeUrl").value = f.projectUrl || "";
@@ -525,32 +522,27 @@ async function promptKaydet(key, btn) {
   const durum = kart.querySelector(".prompt-state");
   const hepsi = await promptlar.hepsi();
   const p = hepsi[key];
-  const { ayarlar = {} } = await chrome.storage.local.get("ayarlar");
-  ayarlar.promptlar = ayarlar.promptlar || {};
-  if (!ta.value.trim() || ta.value === p.varsayilan) delete ayarlar.promptlar[key];
-  else ayarlar.promptlar[key] = ta.value;
-  await chrome.storage.local.set({ ayarlar });
+  // null = "bu anahtarı varsayılana döndür" (birlestir null'ı yazar, promptlar.js boşu yok sayar).
+  const deger = (!ta.value.trim() || ta.value === p.varsayilan) ? null : ta.value;
+  await chrome.runtime.sendMessage({ tip: "ayarPatch", yama: { promptlar: { [key]: deger } } });
   promptDurum(durum, "kaydedildi");
 }
 
 async function promptSifirla(key, btn) {
   const kart = btn.closest(".prompt-card");
   const durum = kart.querySelector(".prompt-state");
-  const { ayarlar = {} } = await chrome.storage.local.get("ayarlar");
-  if (ayarlar.promptlar) delete ayarlar.promptlar[key];
-  await chrome.storage.local.set({ ayarlar });
+  await chrome.runtime.sendMessage({ tip: "ayarPatch", yama: { promptlar: { [key]: null } } });
   const hepsi = await promptlar.hepsi();
   kart.querySelector("textarea").value = hepsi[key].varsayilan;
   promptDurum(durum, "varsayılana döndü");
 }
 
 $("saveSettings").addEventListener("click", async () => {
-  const { ayarlar: eski = {} } = await chrome.storage.local.get("ayarlar");
   const modelOzel = $("gemModelMod").value === "ozel";
-  // Bu ekran yalnızca kendi alanlarını gönderir; birlestir() dokunulmayan her şeyi (özellikle
-  // ayarlar.promptlar ve ayarlar.ffmpeg) korur. Nesneyi sıfırdan kurmak onları siliyordu.
-  const ayarlar = ayarlariBirlestir(eski, {
-    montajYolu: $("montajYolu").value,
+  // Bu ekran yalnızca KENDİ alanlarını gönderir; background alan bazlı birleştirir ve
+  // dokunulmayan her şeyi (özellikle ayarlar.promptlar) korur. Nesneyi burada sıfırdan kurmak
+  // Prompt Merkezi'ndeki tüm şablonları siliyordu.
+  const yama = {
     altyaziBoyut: Number($("altyaziBoyut").value) || 0,
     gemini: { modelHeader: modelOzel ? $("gemModelHeader").value.trim() : "", gemUrl: $("gemProjeUrl").value.trim() },
     claude: { projectUrl: $("claudeProjeUrl").value.trim(), projectUuid: projeUuidCikar($("claudeProjeUrl").value.trim()), model: $("claudeModel").value.trim() || "claude-sonnet-5" },
@@ -558,22 +550,20 @@ $("saveSettings").addEventListener("click", async () => {
     genaipro: { apiKey: $("ttsApiKey").value.trim(), voiceId: $("ttsVoiceId").value.trim(), modelId: $("ttsModel").value.trim() || "eleven_multilingual_v2" },
     youtube: { kanalUrl: $("kanalUrl").value.trim() || "https://www.youtube.com/@ZwischendenLeben" },
     format: { gorselAdet: Number($("gorselAdet").value) || 45, kelimeMin: Number($("kelimeMin").value) || 3400 }
-  });
-  await chrome.storage.local.set({ ayarlar });
-  toast("Ayarlar kaydedildi.");
+  };
+  const c = await chrome.runtime.sendMessage({ tip: "ayarPatch", yama });
+  toast(c && c.ok ? "Ayarlar kaydedildi." : "Ayarlar kaydedilemedi: " + ((c && c.hata) || "bilinmeyen"), !(c && c.ok));
 });
 
 $("gemModelMod").addEventListener("change", gemModelModGuncelle);
 ["gorselAdet", "kelimeMin"].forEach((id) => $(id).addEventListener("input", formatOzetGuncelle));
 $("promptFormatSave").addEventListener("click", async () => {
-  const { ayarlar = {} } = await chrome.storage.local.get("ayarlar");
-  ayarlar.format = Object.assign({}, ayarlar.format, {
+  await chrome.runtime.sendMessage({ tip: "ayarPatch", yama: { format: {
     dil: $("promptDil").value.trim() || "Almanca",
     gorselAdet: parseInt($("promptGorselAdet").value, 10) || 45,
     kelimeMin: parseInt($("promptKelimeMin").value, 10) || 3400,
     kelimeMax: parseInt($("promptKelimeMax").value, 10) || 4000
-  });
-  await chrome.storage.local.set({ ayarlar });
+  } } });
   await ayarlariYukle();
   toast("Prompt formatı kaydedildi.");
 });
@@ -583,9 +573,7 @@ $("gemKesfetBtn").addEventListener("click", async () => {
   $("toolStatus").textContent = "Gemini aranıyor...";
   const r = await chrome.runtime.sendMessage({ tip: "geminiKesfet" });
   if (r && r.ok) {
-    const { ayarlar = {} } = await chrome.storage.local.get("ayarlar");
-    ayarlar.gemini = { ...(ayarlar.gemini || {}), gemListesi: r.gemler || [] };
-    await chrome.storage.local.set({ ayarlar });
+    await chrome.runtime.sendMessage({ tip: "ayarPatch", yama: { gemini: { gemListesi: r.gemler || [] } } });
     $("toolStatus").textContent = `Bulundu: ${(r.gemler || []).length} Gem, ${(r.modeller || []).length} model.`;
   } else $("toolStatus").textContent = "Gemini bulunamadı: " + ((r && r.hata) || "bilinmeyen");
 });

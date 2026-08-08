@@ -1,0 +1,101 @@
+// Durum makinesi ve mesaj kanalının TEK KAYNAĞI.
+//
+// Neden var: aynı sözleşme (durum adları, onay girdisi alan adları, mesaj şekilleri) üç ayrı
+// yerde elle tekrarlanıyordu — orkestratör, durum katmanı ve ekranlar. Zamanla birbirinden
+// koptular ve bu sessiz kopukluklar gerçek hatalara dönüştü:
+//   · atilBekliyor var olmayan `secilen_baslik` alanına bakıyordu (başlığı seçilen iş atlanıyordu)
+//   · dashboard tek başlık gönderiyordu, background 3'lü dizi bekliyordu (akış kilitleniyordu)
+//   · BASLIK_PAKETI durumu ekranın haritalarında yoktu (ilerleme çubuğu başa sarıyordu)
+//
+// Kural: yeni bir durum ya da mesaj eklenirken ÖNCE burası güncellenir. test/sozlesme.test.js
+// kaynakları tarayıp sapmayı yakalar, böylece kopukluk sessiz kalamaz.
+
+// --- Durumlar ---------------------------------------------------------------
+
+// Akışın sırası: ekranlar ilerleme çubuğunu buradan türetebilir.
+export const AKIS_DURUMLARI = [
+  "SIRADA",
+  "KONU_BULMA",
+  "ONAY_BEKLIYOR_KONU",
+  "SENARYO_YAZILIYOR",
+  "GEMINI_KONTROL",
+  "GEMINI_ONAY_BEKLIYOR",
+  "BASLIK_VE_PAKET",
+  "ONAY_BEKLIYOR_BASLIK",
+  "BASLIK_PAKETI",
+  "GORSEL_PROMPT",
+  "ONAY_BEKLIYOR_PROMPT",
+  "FLOW_URETIM",
+  "ONAY_BEKLIYOR_GORSEL",
+  "SESLENDIRME",
+  "ONAY_BEKLIYOR_VIDEO",
+  "FFMPEG_MONTAJ"
+];
+
+// İşin artık ilerlemediği durumlar.
+export const BITMIS_DURUMLARI = ["TAMAM", "IPTAL", "HATA"];
+
+export const TUM_DURUMLAR = [...AKIS_DURUMLARI, ...BITMIS_DURUMLARI];
+
+// Montaj sürerken storyboard dondurulur: render'a giren medya altından değişmemeli.
+export const MONTAJ_DURUMLARI = ["FFMPEG_MONTAJ"];
+
+// --- Onay kapıları ----------------------------------------------------------
+
+// A/B testi için seçilecek başlık sayısı. Hem background doğrulaması hem dashboard UI'ı
+// buradan okur; ikisi ayrı sabit tuttuğu sürece biri değişince diğeri sessizce reddediyordu.
+export const BASLIK_SECIM_ADEDI = 3;
+
+// Onay bekleyen her durum → "operatör girdisi GELDİ mi?" yordamı.
+//
+// Bu tablo iki soruyu birden cevaplar ve bu yüzden tek olmak zorundadır:
+//   1. Orkestratör: bu durumda hızlı zincirleme yapma, operatörü bekle (anahtar kümesi).
+//   2. Kuyruk seçimi: girdisi gelmemiş iş "atıl"dır, arkasındaki kuyruğu kilitlemesin (yordam).
+// Ayrı ayrı yazıldıklarında biri `secilen_basliklar`, diğeri `secilen_baslik` diyordu.
+export const ONAY_GIRDISI = {
+  ONAY_BEKLIYOR_KONU: (job) => !!job.secilen_konu,
+  ONAY_BEKLIYOR_BASLIK: (job) => Array.isArray(job.secilen_basliklar) && job.secilen_basliklar.length >= BASLIK_SECIM_ADEDI,
+  GEMINI_ONAY_BEKLIYOR: (job) => !!job.elleOnay,
+  ONAY_BEKLIYOR_PROMPT: (job) => !!job.elleOnay,
+  ONAY_BEKLIYOR_GORSEL: (job) => !!job.elleOnay,
+  ONAY_BEKLIYOR_VIDEO: (job) => !!job.elleOnay
+};
+
+export const ONAY_DURUMLARI = new Set(Object.keys(ONAY_GIRDISI));
+
+// Operatör girdisi bekleyen ve o girdiyi HENÜZ ALMAMIŞ iş "atıl"dır: tik ne yaparsa yapsın
+// ilerlemez, dolayısıyla kuyrukta atlanmalıdır. Girdi geldiği anda yeniden işlenebilir olur.
+export function atilBekliyor(job) {
+  const girdiVarMi = ONAY_GIRDISI[job && job.durum];
+  return girdiVarMi ? !girdiVarMi(job) : false;
+}
+
+// --- Mesaj kanalı -----------------------------------------------------------
+
+// Ekranların background'a gönderebileceği mesaj tipleri. Ekran, burada olmayan bir tip
+// gönderirse background "bilinmeyen mesaj tipi" der ve kullanıcı sebebini göremez.
+export const MESAJ_TIPLERI = [
+  "konuEkle",
+  "tik",
+  "geminiKesfet",
+  "gecmisiTemizle",
+  "yenidenDene",
+  "konuSec",
+  "konuYenile",
+  "baslikSec",
+  "montajaDon",
+  "onayVer",
+  "geminiOnayla",
+  "geminiDuzelt",
+  "gorselKullanimi",
+  "gorselDegistir",
+  "gorselPromptEkle",
+  "kredi",
+  "jobIptal",
+  "jobPatch",
+  "ayarPatch"
+];
+
+// jobPatch ile ekranlardan yazılabilen alanlar. Buraya eklenmeyen bir alan sessizce
+// yok sayılır — ekranda "kaydedildi" görünüp hiçbir şey yazılmaması bu yüzden oluyordu.
+export const JOB_PATCH_ALANLARI = ["senaryo", "baslik", "gemini_notu", "gorsel_promptlar", "baslik_paketleri"];

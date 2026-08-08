@@ -37,7 +37,7 @@ export async function kanalBasliklari(zorla = false) {
 
   if (basliklar.length) {
     const yeni = Object.assign({}, a.youtube || {}, { kanalUrl: kanal, basliklarV3: basliklar, basliklarZamanV3: Date.now(), basliklarKanalV3: kanal });
-    await chrome.storage.local.set({ ayarlar: Object.assign({}, a, { youtube: yeni }) });
+    await state.ayarPatch({ youtube: yeni });
     return basliklar;
   }
 

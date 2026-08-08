@@ -1,0 +1,137 @@
+// Sözleşme sapması (drift) testleri.
+//
+// Bu turda düzeltilen hataların HEPSİ aynı sınıftandı: aynı sözleşme birden çok yerde elle
+// tekrarlanıyor, biri değişince diğeri sessizce kopuyordu. Kaynak taraması, o kopukluğu
+// çalıştırmadan yakalar:
+//   · ekranın gönderdiği her mesaj tipini background gerçekten karşılıyor mu?
+//   · orkestratörün yazdığı her durum ekranın haritalarında var mı?
+//   · onay girdisi alanları durum makinesindeki koşullarla aynı mı?
+
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { test, grup, esit, dogru } from "./yardimci.js";
+import {
+  AKIS_DURUMLARI, BITMIS_DURUMLARI, TUM_DURUMLAR, ONAY_DURUMLARI, ONAY_GIRDISI,
+  MESAJ_TIPLERI, JOB_PATCH_ALANLARI, BASLIK_SECIM_ADEDI, atilBekliyor
+} from "../yt-extension/lib/sozlesme.js";
+
+const kok = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "yt-extension");
+const oku = (...p) => fs.readFileSync(path.join(kok, ...p), "utf8");
+
+const BACKGROUND = oku("background.js");
+const EKRANLAR = {
+  "dashboard/dashboard.js": oku("dashboard", "dashboard.js"),
+  "popup/isler.js": oku("popup", "isler.js")
+};
+
+// Kaynaktan benzersiz eşleşmeleri topla.
+const yakala = (kaynak, desen) => [...new Set([...kaynak.matchAll(desen)].map((m) => m[1]))];
+
+export default async function calistir() {
+  grup("sözleşme — mesaj kanalı");
+
+  await test("ekranların gönderdiği her mesaj tipi sözleşmede tanımlı", () => {
+    // Dashboard `{tip:"baslikSec", baslik:...}` gönderirken background `basliklar` bekliyordu:
+    // her seçim reddediliyor, akış kilitleniyordu. Tip adının kendisi de aynı şekilde kayabilir.
+    for (const [dosya, kaynak] of Object.entries(EKRANLAR)) {
+      for (const tip of yakala(kaynak, /\btip:\s*"([a-zA-Z]+)"/g)) {
+        dogru(MESAJ_TIPLERI.includes(tip), `${dosya} tanımsız mesaj tipi gönderiyor: ${tip}`);
+      }
+    }
+  });
+
+  await test("sözleşmedeki her mesaj tipini background gerçekten karşılıyor", () => {
+    const karsilanan = yakala(BACKGROUND, /msg\.tip === "([a-zA-Z]+)"/g);
+    for (const tip of MESAJ_TIPLERI) {
+      dogru(karsilanan.includes(tip), `background bu tipi işlemiyor: ${tip}`);
+    }
+  });
+
+  await test("background sözleşmede olmayan bir tip işlemiyor", () => {
+    for (const tip of yakala(BACKGROUND, /msg\.tip === "([a-zA-Z]+)"/g)) {
+      dogru(MESAJ_TIPLERI.includes(tip), `sözleşmeye eklenmemiş tip işleniyor: ${tip}`);
+    }
+  });
+
+  await test("iş ekranının jobPatch ile yazdığı alanlar izinli listede", () => {
+    // İzin listesinde olmayan alan sessizce yok sayılıyordu: ekran "kaydedildi" diyor,
+    // hiçbir şey yazılmıyordu (Açıklama/Topluluk/Kapak kartları tam olarak böyleydi).
+    const kaynak = EKRANLAR["popup/isler.js"];
+    for (const alan of yakala(kaynak, /jobGuncelle\(JOB_ID,\s*\{\s*([a-zA-Z_]+)\s*:/g)) {
+      dogru(JOB_PATCH_ALANLARI.includes(alan), `iş ekranı izinsiz alan yazıyor: ${alan}`);
+    }
+  });
+
+  grup("sözleşme — durumlar");
+
+  await test("orkestratörün yazdığı her durum sözleşmede tanımlı", () => {
+    for (const durum of yakala(BACKGROUND, /(?:job|j|guncel)\.durum = "([A-Z_]+)"/g)) {
+      dogru(TUM_DURUMLAR.includes(durum), `sözleşmede olmayan durum yazılıyor: ${durum}`);
+    }
+  });
+
+  await test("durum makinesinin her kolu sözleşmede tanımlı", () => {
+    for (const durum of yakala(BACKGROUND, /^\s*case "([A-Z_]+)":/gm)) {
+      dogru(TUM_DURUMLAR.includes(durum), `sözleşmede olmayan durum işleniyor: ${durum}`);
+    }
+  });
+
+  await test("her akış durumunun dashboard'da bir karşılığı var", () => {
+    // BASLIK_PAKETI haritalarda yoktu: ilerleme çubuğu o adımda 1. adıma geri sıçrıyordu.
+    const d = EKRANLAR["dashboard/dashboard.js"];
+    const statusBlok = d.slice(d.indexOf("const STATUS"), d.indexOf("const $ ="));
+    const stepsBlok = d.slice(d.indexOf("const STEPS"), d.indexOf("const STATUS"));
+    for (const durum of [...AKIS_DURUMLARI, "TAMAM", "HATA", "IPTAL"]) {
+      dogru(statusBlok.includes(durum), `dashboard STATUS haritasında eksik durum: ${durum}`);
+    }
+    for (const durum of [...AKIS_DURUMLARI, "TAMAM"]) {
+      dogru(stepsBlok.includes(durum), `dashboard STEPS haritasında eksik durum: ${durum}`);
+    }
+  });
+
+  await test("iş ekranı rozet haritası tüm durumları tanıyor", () => {
+    const kaynak = EKRANLAR["popup/isler.js"];
+    const blok = kaynak.slice(kaynak.indexOf("const DURUM_ROZET"), kaynak.indexOf("const params"));
+    for (const durum of TUM_DURUMLAR) {
+      dogru(blok.includes(durum), `iş ekranı rozet haritasında eksik durum: ${durum}`);
+    }
+  });
+
+  grup("sözleşme — onay kapıları");
+
+  await test("her onay durumu bir girdi yordamına sahip", () => {
+    for (const durum of AKIS_DURUMLARI.filter((d) => d.includes("ONAY_BEKLIYOR"))) {
+      dogru(ONAY_DURUMLARI.has(durum), `onay durumu girdi tablosunda yok: ${durum}`);
+    }
+  });
+
+  await test("girdi gelmemiş iş atıl, gelmiş iş atıl değil", () => {
+    esit(atilBekliyor({ durum: "ONAY_BEKLIYOR_KONU" }), true);
+    esit(atilBekliyor({ durum: "ONAY_BEKLIYOR_KONU", secilen_konu: { baslik: "x" } }), false);
+    esit(atilBekliyor({ durum: "ONAY_BEKLIYOR_BASLIK", secilen_basliklar: ["a", "b"] }), true, "eksik seçim ilerletmemeli");
+    esit(atilBekliyor({ durum: "ONAY_BEKLIYOR_BASLIK", secilen_basliklar: ["a", "b", "c"] }), false);
+    esit(atilBekliyor({ durum: "GEMINI_ONAY_BEKLIYOR", elleOnay: true }), false);
+    esit(atilBekliyor({ durum: "FLOW_URETIM" }), false, "onay kapısı olmayan durum atıl değildir");
+  });
+
+  await test("başlık seçim adedi background doğrulamasıyla aynı", () => {
+    // Ekran 3 gönderip background 4 beklerse her seçim sessizce reddedilir.
+    dogru(BACKGROUND.includes("BASLIK_SECIM_ADEDI"), "background sabiti sözleşmeden almalı");
+    dogru(EKRANLAR["dashboard/dashboard.js"].includes("BASLIK_SECIM_ADEDI"), "dashboard sabiti sözleşmeden almalı");
+    esit(BASLIK_SECIM_ADEDI, 3);
+  });
+
+  await test("emekliye ayrılan CapCut durumları hiçbir yerde kalmadı", () => {
+    for (const [dosya, kaynak] of Object.entries({ "background.js": BACKGROUND, ...EKRANLAR })) {
+      dogru(!/CAPCUT_(MONTAJ|EXPORT)/.test(kaynak), `${dosya} hâlâ CapCut durumuna atıf yapıyor`);
+    }
+    dogru(!TUM_DURUMLAR.some((d) => d.startsWith("CAPCUT")), "sözleşmede CapCut durumu kalmamalı");
+  });
+
+  await test("bitmiş durumlar akış durumlarıyla çakışmıyor", () => {
+    for (const d of BITMIS_DURUMLARI) {
+      dogru(!AKIS_DURUMLARI.includes(d), `durum iki listede birden: ${d}`);
+    }
+  });
+}
