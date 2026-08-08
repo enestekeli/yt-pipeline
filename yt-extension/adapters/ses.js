@@ -220,17 +220,21 @@ function sayfadaSadecAltyazi(taskId, apiKey) {
 // altyazıyı 60 sn bekliyordu; toplam üç dakikaya yaklaşan bir çağrı MV3 service worker
 // yaşam döngüsüne ters (worker ortada kapanabilir). Artık durum bir kez okunur, hazır
 // değilse çağıran bir sonraki tikte tekrar bakar. Kredi harcamaz, sınırsız tekrarlanabilir.
-function sayfadaSesBekle(taskId, apiKey, altyaziIstendi) {
+// export yalnızca test içindir: bu fonksiyon sayfa bağlamına KAYNAK OLARAK gönderiliyor,
+// dolayısıyla modül kapsamından hiçbir şeye erişemez — dışarı açmak davranışını değiştirmez.
+export function sayfadaSesBekle(taskId, apiKey, altyaziIstendi) {
   return (async () => {
     try {
       const h = { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" };
       const gr = await fetch("/api/v1/labs/task/" + taskId, { headers: h });
       if (!gr.ok) {
-        if (gr.status === 404) return { ok: false, hata: "genaipro: ses görevi bulunamadı (task " + taskId.slice(0, 12) + "… — süresi dolmuş olabilir). ↻ ile yeni seslendirme başlat." };
+        // SES_TASK_GECERSIZ: bu task artık kullanılamaz. Aynı id'yi sorgulamayı sürdürmek
+        // sonsuza dek aynı hatayı verir; orkestratör bu işareti görüp izi temizler (bkz. tik()).
+        if (gr.status === 404) return { ok: false, hata: "SES_TASK_GECERSIZ: ses görevi bulunamadı (task " + taskId.slice(0, 12) + "… — süresi dolmuş olabilir), yeni seslendirme gerekiyor" };
         return { ok: true, hazir: false, url: null, altyaziUrl: null, altyaziIstendi };
       }
       const t = await gr.json();
-      if (t.status === "failed") return { ok: false, hata: "genaipro: seslendirme başarısız (task " + taskId + ")" };
+      if (t.status === "failed") return { ok: false, hata: "SES_TASK_GECERSIZ: seslendirme başarısız (task " + taskId.slice(0, 12) + "…), yeni seslendirme gerekiyor" };
       if (t.status !== "completed" || !t.result) return { ok: true, hazir: false, url: null, altyaziUrl: null, altyaziIstendi };
 
       // Ses hazır. Altyazı: varsa URL'yi al ve VTT'yi SAYFA BAĞLAMINDA çek (CDN CORS sorunu yok).

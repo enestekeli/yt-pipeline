@@ -117,6 +117,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         j.hata = null;
         j.oturumBildirildi = false;
         j.flow_belirsiz = false;
+        j.ses_belirsiz = false;
         j.op_belirsiz = false;
         delete j.op;
         // Ses zaman aşımı veya 404 nedeniyle HATA'ya düşmüşse task_id geçersiz — temizle.
@@ -459,6 +460,24 @@ async function tik() {
         if (sesMi) job.ses_belirsiz = true; else job.flow_belirsiz = true;
         job.durum = "HATA";
         await log.hata(oncekiDurum, `${sesMi ? "Seslendirme" : "Flow"} sonucu belirsiz — otomatik tekrar durduruldu: ` + job.hata, { jobId: job.id, sure: Date.now() - t0 });
+      } else if (/SES_TASK_GECERSIZ|SES_ZAMAN_ASIMI/i.test(mesaj)) {
+        // Seslendirme otomatik tekrarla düzelmez: task ya sunucuda yok/başarısız, ya da makul
+        // sürede bitmedi. Eskiden bunlar sıradan hata sayılıp MAX_DENEME×MAX_BUYUK kez yeniden
+        // sorgulanıyordu; ↻ de task izini temizlemediği için iş kurtarılamaz bir döngüye giriyordu.
+        // Yeni ses üretimi KREDİ harcar → otomatik başlatılmaz, karar operatörün.
+        const tasksiz = /SES_TASK_GECERSIZ/i.test(mesaj);
+        if (tasksiz) {
+          // Task sunucuda yok/başarısız olduğu KANITLI: izi şimdi temizle ki ↻ takılmasın.
+          delete job.ses_task_id;
+          delete job.ses_poll_sayaci;
+          delete job.altyazi_istendi;
+          delete job.altyazi_bekleme;
+        }
+        job.deneme = 0;
+        job.hata = mesaj.replace(/^Error:\s*/i, "").replace(/SES_(?:TASK_GECERSIZ|ZAMAN_ASIMI):\s*/i, "");
+        job.hata_durum = oncekiDurum;
+        job.durum = "HATA";
+        await log.hata(oncekiDurum, "seslendirme durduruldu, operatör gerekli: " + job.hata, { jobId: job.id, sure: Date.now() - t0 });
       } else if (/oturum/i.test(mesaj)) {
         // Oturum düştü: ölümcül sayma. Beklet, kalp atışıyla tekrar dene; iş kaybolmaz.
         oturumHatasi = true;
@@ -781,7 +800,7 @@ async function adimIlerlet(job) {
         if (pollSayac > MAX_SES_POLL) {
           delete job.ses_poll_sayaci;
           job.ses_zaman_asimi = true; // yenidenDene'de ses_task_id temizlenir (yeni task başlatılır)
-          throw new Error(`genaipro: ses üretimi ${MAX_SES_POLL} sorguda tamamlanmadı — task süresi dolmuş veya takılmış olabilir. ↻ ile yeniden dene (yeni seslendirme başlatılacak).`);
+          throw new Error(`SES_ZAMAN_ASIMI: ses üretimi ${MAX_SES_POLL} sorguda tamamlanmadı — task takılmış olabilir. GenAIPro'da kontrol et; ↻ yeni seslendirme başlatır (kredi harcar).`);
         }
         job.ses_poll_sayaci = pollSayac;
         job.sonrakiKontrol = Date.now() + SES_POLL_ARALIK_MS;

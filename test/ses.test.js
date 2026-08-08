@@ -1,0 +1,85 @@
+// GenAIPro durum sorgusunun hata sınıflandırması.
+//
+// Burada ayırt edilen şey kritik: GEÇİCİ hata (sunucu 500, iş hâlâ üretiliyor) sorgulanmaya
+// devam edilmeli; KALICI hata (task yok / failed) ise otomatik tekrarla asla düzelmez. İkisi
+// karışınca iş, aynı ölü task'ı saatlerce sorgulayan kurtarılamaz bir döngüye giriyordu:
+// ↻ yeniden dene de task izini temizlemediği için operatörün elinde çıkış yolu kalmıyordu.
+
+import { test, grup, esit, dogru } from "./yardimci.js";
+import { sayfadaSesBekle } from "../yt-extension/adapters/ses.js";
+
+// GenAIPro uçlarını taklit eden minik fetch stub'ı.
+function fetchKur(yanitlar) {
+  globalThis.fetch = async (url) => {
+    for (const [desen, yanit] of yanitlar) {
+      if (String(url).includes(desen)) return yanit;
+    }
+    throw new Error("beklenmeyen istek: " + url);
+  };
+}
+
+const yanit = (status, govde, metin) => ({
+  ok: status >= 200 && status < 300,
+  status,
+  async json() { return govde; },
+  async text() { return metin ?? ""; }
+});
+
+export default async function calistir() {
+  grup("ses — task durumu sınıflandırması");
+
+  await test("404 kalıcı işaretlenir (task yok → yeni seslendirme gerekli)", async () => {
+    fetchKur([["/task/", yanit(404, {})]]);
+    const r = await sayfadaSesBekle("task_abcdef123456", "key", false);
+    esit(r.ok, false, "başarısız sayılmalı");
+    dogru(/SES_TASK_GECERSIZ/.test(r.hata), "kalıcı işareti taşımalı: " + r.hata);
+  });
+
+  await test("status=failed kalıcı işaretlenir", async () => {
+    fetchKur([["/task/", yanit(200, { status: "failed" })]]);
+    const r = await sayfadaSesBekle("task_abcdef123456", "key", false);
+    esit(r.ok, false);
+    dogru(/SES_TASK_GECERSIZ/.test(r.hata), "kalıcı işareti taşımalı: " + r.hata);
+  });
+
+  await test("500 GEÇİCİ sayılır — sorgulamaya devam edilir", async () => {
+    // Sunucu hatası task'ı geçersiz kılmaz; burada kalıcı demek, üretilmiş sesi çöpe atmaktı.
+    fetchKur([["/task/", yanit(500, {})]]);
+    const r = await sayfadaSesBekle("task_abcdef123456", "key", false);
+    esit(r.ok, true, "geçici hata akışı durdurmamalı");
+    esit(r.hazir, false);
+  });
+
+  await test("henüz tamamlanmamış task bekleme döndürür", async () => {
+    fetchKur([["/task/", yanit(200, { status: "processing" })]]);
+    const r = await sayfadaSesBekle("task_abcdef123456", "key", false);
+    esit(r.ok, true);
+    esit(r.hazir, false);
+  });
+
+  await test("tamamlanan task ses ve altyazı metnini döndürür", async () => {
+    fetchKur([
+      ["/task/subtitle/", yanit(200, {})],
+      ["altyazi.vtt", yanit(200, {}, "WEBVTT\n\n00:00.000 --> 00:02.000\nmerhaba")],
+      ["/task/", yanit(200, { status: "completed", result: "https://cdn/ses.mp3", subtitle: "https://cdn/altyazi.vtt" })]
+    ]);
+    const r = await sayfadaSesBekle("task_abcdef123456", "key", false);
+    esit(r.ok, true);
+    esit(r.hazir, true);
+    esit(r.url, "https://cdn/ses.mp3");
+    dogru(/merhaba/.test(r.vttMetin || ""), "VTT içeriği sayfa bağlamında çekilmeli");
+  });
+
+  await test("altyazı yoksa üretimi bir kez tetiklenir, ikinci kez tetiklenmez", async () => {
+    let tetik = 0;
+    globalThis.fetch = async (url) => {
+      if (String(url).includes("/task/subtitle/")) { tetik++; return yanit(200, {}); }
+      return yanit(200, { status: "completed", result: "https://cdn/ses.mp3" });
+    };
+    const ilk = await sayfadaSesBekle("task_abcdef123456", "key", false);
+    esit(ilk.altyaziIstendi, true, "ilk sorgu altyazıyı tetiklemeli");
+    esit(tetik, 1);
+    await sayfadaSesBekle("task_abcdef123456", "key", true);
+    esit(tetik, 1, "istendi bayrağı geldiyse tekrar tetiklenmemeli");
+  });
+}
