@@ -177,65 +177,27 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       cevapla({ ok: true });
       tik();
     } else if (msg.tip === "geminiDuzelt") {
-      // Operatör "düzelt" dedi — Claude'a aynı sohbette Gemini notunu göndererek senaryo yeniden yaptırılır.
-      // KRİTİK: senaryoDuzelt uzun sürer (dakikalar). Bu süre boyunca state hâlâ GEMINI_ONAY_BEKLIYOR
-      // olduğu için ikinci bir tıklama gelirse çift düzeltme başlar. duzeltiliyor bayrağıyla engelle.
+      // Operatör "düzelt" dedi — Claude'a aynı sohbette Gemini notu gönderilip senaryo yeniden
+      // yazdırılır. Düzeltmenin KENDİSİ burada çalışmaz: yalnızca durum değiştirilir, tik tetiklenir.
+      //
+      // claude.senaryoDuzelt dakikalarca sürüyor. Mesaj handler'ında koşturulduğunda mimarinin
+      // "worker her an ölebilir" ilkesi çiğneniyordu: worker ölürse `duzeltiliyor` bayrağı
+      // storage'da sonsuza dek takılı kalıyor ve "düzelt" düğmesi o iş için hep reddediyordu;
+      // ayrıca uzun pencerede operatör "devam et" derse sonuç senaryoyu ezip akışı geri sarıyordu.
+      // Durum makinesine taşınınca üçü de kendiliğinden çözülür: retry/soğuma mekanizması
+      // devreye girer, worker ölümünde sonraki tik kaldığı yerden devam eder (Claude tekrarı
+      // kredi değil zaman maliyeti) ve durum SENARYO_DUZELTILIYOR olduğu için başka hiçbir
+      // adım araya giremez.
       const j = await state.bul(msg.id);
       if (!j || j.durum !== "GEMINI_ONAY_BEKLIYOR") { cevapla({ ok: false, hata: "bekleyen Gemini onayı yok" }); return; }
-      // Bayrak worker ölümünde takılı kalabiliyordu: yalnız bu çağrının success/catch yolları
-      // temizliyor, hiçbir kurtarma yolu (↻ dahil) dokunmuyordu → "düzelt" düğmesi o iş için
-      // sonsuza dek reddediyordu. Zaman damgasıyla bayat iz kendiliğinden düşer.
-      const DUZELTME_BAYAT_MS = 15 * 60 * 1000;
-      const bayat = !j.duzeltiliyor_ts || (Date.now() - Number(j.duzeltiliyor_ts) > DUZELTME_BAYAT_MS);
-      if (j.duzeltiliyor === true && !bayat) { cevapla({ ok: false, hata: "zaten düzeltiliyor — Claude'un cevabını bekle" }); return; }
-      if (j.duzeltiliyor === true && bayat) {
-        await log.uyari("GEMINI_DUZELT", "önceki düzeltme yarıda kalmış (worker ölmüş olabilir) — yeniden başlatılıyor", { jobId: j.id });
-      }
-      j.duzeltiliyor = true;
-      j.duzeltiliyor_ts = Date.now();
+      j.durum = "SENARYO_DUZELTILIYOR";
+      j.deneme = 0;
+      j.buyukDeneme = 0;
+      j.hata = null;
       await state.kaydet(j);
-      try {
-        await log.bilgi("GEMINI_DUZELT", "Claude'a düzeltme gönderiliyor", { jobId: j.id });
-        const r = await claude.senaryoDuzelt(j.gemini_notu, j.claudeOturum);
-        // Düzeltme sonucu da ilk yazımla AYNI uzunluk bekçisinden geçer: yarım kalan bir düzeltme
-        // eskiden kontrolsüz biçimde job.senaryo'ya yazılıp akışı zehirliyordu.
-        const olcum = await senaryoUzunlukKontrol(r.metin);
-        if (!olcum.yeterli) {
-          throw new Error(`düzeltilmiş senaryo çok kısa: ${olcum.kelime} kelime (beklenen en az ${olcum.altSinir}) — Claude cevabı yarım kalmış olabilir, senaryo DEĞİŞTİRİLMEDİ`);
-        }
-        // En güncel job'u tekrar oku (arada state başka yerde değişmiş olabilir), sonra alanları yaz.
-        const guncel = (await state.bul(msg.id)) || j;
-        // Düzeltme dakikalarca sürüyor. Bu pencerede operatör "devam et" deyip akış ilerlemiş
-        // olabilir; o durumda senaryoyu ezip işi GEMINI_KONTROL'e geri sarmak, üretilmiş
-        // başlıkları/promptları geçersiz kılardı. İş kapıdan çıktıysa sonucu YAZMA.
-        if (guncel.durum !== "GEMINI_ONAY_BEKLIYOR") {
-          guncel.duzeltiliyor = false;
-          delete guncel.duzeltiliyor_ts;
-          await state.kaydet(guncel);
-          await log.uyari("GEMINI_DUZELT", `düzeltme hazır ama iş bu arada ${guncel.durum} durumuna geçmiş — sonuç uygulanmadı`, { jobId: guncel.id });
-          cevapla({ ok: false, hata: `iş bu arada ${guncel.durum} durumuna geçti; düzeltme uygulanmadı` });
-          return;
-        }
-        guncel.senaryo = r.metin;
-        guncel.claudeOturum = r.oturum;
-        guncel.gemini_notu = null;
-        guncel.gemini_karar = null;
-        guncel.onayIstendi = false;
-        guncel.duzeltiliyor = false;
-        delete guncel.duzeltiliyor_ts;
-        guncel.durum = "GEMINI_KONTROL"; // düzeltilmiş metni tekrar kontrol et
-        await state.kaydet(guncel);
-        await log.basari("GEMINI_DUZELT", "senaryo düzeltildi, tekrar Gemini kontrolüne gönderiliyor", { jobId: guncel.id });
-        cevapla({ ok: true });
-        tik();
-      } catch (e) {
-        const guncel = (await state.bul(msg.id)) || j;
-        guncel.duzeltiliyor = false;
-        delete guncel.duzeltiliyor_ts;
-        await state.kaydet(guncel);
-        await log.hata("GEMINI_DUZELT", String(e && e.message || e), { jobId: guncel.id });
-        cevapla({ ok: false, hata: String(e && e.message || e) });
-      }
+      await log.bilgi("SENARYO_DUZELTILIYOR", "düzeltme kuyruğa alındı — Claude'a gönderiliyor", { jobId: j.id });
+      cevapla({ ok: true });
+      tik();
     } else if (msg.tip === "konuYenile") {
       // "↻ Farklı fikirler": öncekilerden farklı 7 yeni fikir iste. Şimdiye dek gösterilen tüm
       // başlıkları biriktirip (job.gosterilen_konular) Claude'a yasaklat → tekrar gelmesin.
@@ -737,6 +699,28 @@ async function adimIlerlet(job) {
       job.baslik = job.secilen_basliklar[0];
       await log.basari("ONAY_BEKLIYOR_BASLIK", `3 başlık A/B/C onaylandı`, { jobId: job.id });
       job.durum = "BASLIK_PAKETI";
+      break;
+    }
+
+    case "SENARYO_DUZELTILIYOR": {
+      // Operatör Gemini raporunu görüp "Claude düzeltsin" dedi. Aynı sohbette editör notu
+      // gönderilir, gelen metin ilk yazımla AYNI uzunluk bekçisinden geçer (yarım kalan bir
+      // düzeltme eskiden kontrolsüzce job.senaryo'ya yazılıyordu), sonra tekrar kaliteye gider.
+      const r = await claude.senaryoDuzelt(job.gemini_notu, job.claudeOturum);
+      const { kelime, altSinir, yeterli } = await senaryoUzunlukKontrol(r.metin);
+      if (!yeterli) {
+        job.senaryo_ham = r.metin; // senaryo DEĞİŞTİRİLMEZ; ham cevap incelenebilsin diye saklanır
+        throw new Error(`düzeltilmiş senaryo çok kısa: ${kelime} kelime (beklenen en az ${altSinir}) — Claude cevabı yarım kalmış olabilir`);
+      }
+      job.senaryo = r.metin;
+      delete job.senaryo_ham;
+      job.claudeOturum = r.oturum;
+      job.gemini_notu = null;
+      job.gemini_karar = null;
+      job.onayIstendi = false;
+      job.elleOnay = false; // eski onay yeni metne taşınmasın
+      await log.basari("SENARYO_DUZELTILIYOR", `senaryo düzeltildi (${kelime} kelime), tekrar Gemini kontrolüne gönderiliyor`, { jobId: job.id });
+      job.durum = "GEMINI_KONTROL";
       break;
     }
 

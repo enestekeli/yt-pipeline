@@ -5,7 +5,7 @@ import { BASLIK_SECIM_ADEDI, BITMIS_DURUMLARI, MONTAJ_DURUMLARI } from "../lib/s
 const STEPS = [
   { key: "konu", label: "Konu", states: ["SIRADA", "KONU_BULMA", "ONAY_BEKLIYOR_KONU"] },
   { key: "senaryo", label: "Senaryo", states: ["SENARYO_YAZILIYOR"] },
-  { key: "kalite", label: "Kalite", states: ["GEMINI_KONTROL", "GEMINI_ONAY_BEKLIYOR"] },
+  { key: "kalite", label: "Kalite", states: ["GEMINI_KONTROL", "GEMINI_ONAY_BEKLIYOR", "SENARYO_DUZELTILIYOR"] },
   { key: "paket", label: "Yayın paketi", states: ["BASLIK_VE_PAKET", "ONAY_BEKLIYOR_BASLIK", "BASLIK_PAKETI"] },
   { key: "gorsel", label: "Görseller", states: ["GORSEL_PROMPT", "ONAY_BEKLIYOR_PROMPT", "FLOW_URETIM", "ONAY_BEKLIYOR_GORSEL"] },
   { key: "ses", label: "Ses", states: ["SESLENDIRME", "ONAY_BEKLIYOR_VIDEO"] },
@@ -17,6 +17,7 @@ const STATUS = {
   ONAY_BEKLIYOR_KONU: ["Seçim bekliyor", "7 fikirden birini seç"], SENARYO_YAZILIYOR: ["Senaryo yazılıyor", "Anlatı kuruluyor"],
   GEMINI_KONTROL: ["Kalite kontrolü", "Gemini editör incelemesinde"],
   GEMINI_ONAY_BEKLIYOR: ["Gemini bulguları", "Operatör kararı bekleniyor"],
+  SENARYO_DUZELTILIYOR: ["Senaryo düzeltiliyor", "Claude editör notlarına göre yeniden yazıyor"],
   ONAY_BEKLIYOR_BASLIK: ["Başlık seçimi", "A/B testi için 3 başlık seç"],
   BASLIK_VE_PAKET: ["Başlık önerileri", "Gemini 6 başlık hazırlıyor"],
   BASLIK_PAKETI: ["Yayın paketi", "Açıklama ve kapak yazısı yazılıyor"],
@@ -432,7 +433,7 @@ $("geminiOnaylaBtn").addEventListener("click", () => selectedId && action({ tip:
 $("geminiDuzeltBtn").addEventListener("click", () => {
   if (!selectedId) return;
   if (!confirm("Gemini'nin bulduğu hatalar Claude'a gönderilecek ve senaryo yeniden yazılacak. Devam?")) return;
-  action({ tip: "geminiDuzelt", id: selectedId }, "Düzeltme isteği gönderildi; Claude yeniden yazıyor.");
+  action({ tip: "geminiDuzelt", id: selectedId }, "Düzeltme kuyruğa alındı; Claude yeniden yazıyor.");
 });
 $("retryJob").addEventListener("click", () => selectedId && action({ tip: "yenidenDene", id: selectedId }, "İş kaldığı yerden yeniden denenecek."));
 $("remountJob").addEventListener("click", () => selectedId && action({ tip: "montajaDon", id: selectedId }, "Montaj yeniden kurulacak."));

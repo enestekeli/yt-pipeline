@@ -4,7 +4,7 @@
 const DURUM_ROZET = {
   SIRADA: ["Sırada", "gri"], KONU_BULMA: ["Konu", "mavi"], ONAY_BEKLIYOR_KONU: ["Konu seç", "sari"],
   SENARYO_YAZILIYOR: ["Senaryo", "mavi"], GEMINI_KONTROL: ["Kontrol", "mavi"],
-  GEMINI_ONAY_BEKLIYOR: ["Rapor onayı", "sari"],
+  GEMINI_ONAY_BEKLIYOR: ["Rapor onayı", "sari"], SENARYO_DUZELTILIYOR: ["Düzeltiliyor", "mavi"],
   BASLIK_VE_PAKET: ["Başlık", "mavi"], ONAY_BEKLIYOR_BASLIK: ["Başlık seç", "sari"],
   BASLIK_PAKETI: ["Yayın paketi", "mavi"], GORSEL_PROMPT: ["Prompt", "mavi"],
   ONAY_BEKLIYOR_PROMPT: ["Onay", "sari"], FLOW_URETIM: ["Üretim", "mavi"], ONAY_BEKLIYOR_GORSEL: ["Görsel onayı", "sari"],

@@ -150,6 +150,44 @@ export async function regresyonlar() {
     dogru(!(await state.bul("bozuk")).op, "yapısı bozuk iz temizlenmeliydi");
   });
 
+  grup("state — CapCut emekliliği göçü");
+
+  await test("CAPCUT_* durumundaki iş FFMPEG_MONTAJ'a taşınır (takılı kalmasın)", async () => {
+    // CapCut adaptörü kaldırıldı. Yolda kalmış bir iş artık var olmayan bir duruma bakıyor olurdu:
+    // durum makinesi onu ilerletemez. Görsel ve ses IndexedDB'de durduğu için FFmpeg'e
+    // aktarmak kredi harcamaz.
+    chromeKur({ jobs: [
+      { id: "c1", durum: "CAPCUT_MONTAJ", schemaVersion: 2, export_bas: 123 },
+      { id: "c2", durum: "CAPCUT_EXPORT", schemaVersion: 2 },
+      { id: "c3", durum: "HATA", hata_durum: "CAPCUT_EXPORT", schemaVersion: 2 }
+    ] });
+    const state = await import("../yt-extension/lib/state.js?c1");
+    esit((await state.bul("c1")).durum, "FFMPEG_MONTAJ");
+    esit((await state.bul("c2")).durum, "FFMPEG_MONTAJ");
+    esit((await state.bul("c3")).hata_durum, "FFMPEG_MONTAJ", "↻ yeniden dene doğru adıma dönmeli");
+    dogru(!("export_bas" in (await state.bul("c1"))), "CapCut'a özgü alan temizlenmeli");
+  });
+
+  await test("göç yalnız CapCut durumlarına dokunur", async () => {
+    chromeKur({ jobs: [{ id: "s1", durum: "SESLENDIRME", hata_durum: "FLOW_URETIM", schemaVersion: 2, ses_task_id: "t1" }] });
+    const state = await import("../yt-extension/lib/state.js?c2");
+    const j = await state.bul("s1");
+    esit(j.durum, "SESLENDIRME");
+    esit(j.hata_durum, "FLOW_URETIM");
+    esit(j.ses_task_id, "t1", "kredi taşıyan alan korunmalı");
+  });
+
+  await test("yarıda kalmış düzeltme bayrağı durum makinesine taşınır", async () => {
+    // duzeltiliyor bayrağı mesaj handler'ında yaşıyordu: worker ölürse storage'da sonsuza dek
+    // takılı kalıyor ve "düzelt" düğmesi o iş için hep reddediyordu. İş artık kendi durumunda
+    // yaşıyor; tik onu kaldığı yerden devam ettirir.
+    chromeKur({ jobs: [{ id: "d1", durum: "GEMINI_ONAY_BEKLIYOR", duzeltiliyor: true, duzeltiliyor_ts: 1, schemaVersion: 3 }] });
+    const state = await import("../yt-extension/lib/state.js?d1");
+    const j = await state.bul("d1");
+    esit(j.durum, "SENARYO_DUZELTILIYOR", "takılı düzeltme akışa dönmeli");
+    dogru(!("duzeltiliyor" in j) && !("duzeltiliyor_ts" in j), "ölü bayraklar temizlenmeli");
+  });
+
   grup("state — kuyruk seçimi regresyonları");
 
   await test("3 başlık seçilen iş 'atıl' sayılmaz (alan adı driftı)", async () => {

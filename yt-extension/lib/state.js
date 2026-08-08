@@ -13,7 +13,7 @@ const BITMIS = BITMIS_DURUMLARI;
 // Job modeli zamanla alan kazandı (flow_bekleyen, flow_x2, ses_task_id, gemini_karar,
 // montaj_revizyon, op...). Sürüm izi olmadan eski kayıtlar yeni kodda beklenmedik davranıyordu.
 // gocler[] sıralı çalışır: bir job'un sürümü neyse ondan sonraki tüm göçler uygulanır.
-export const SEMA_SURUMU = 2;
+export const SEMA_SURUMU = 4;
 
 const gocler = [
   // 0 → 1: ilk sürümleme. Sonradan eklenen alanların varlığını garanti et.
@@ -30,6 +30,25 @@ const gocler = [
   (job) => {
     if (job.op && (typeof job.op !== "object" || !job.op.adim)) delete job.op;
     if (job.op_belirsiz === undefined) job.op_belirsiz = false;
+    return job;
+  },
+  // 2 → 3: CapCut montaj yolu emekliye ayrıldı (adaptör private frontend nesnelerine bağlıydı,
+  // her CapCut güncellemesi bozuyordu). Yolda kalmış işler artık var olmayan bir duruma
+  // bakıyor olurdu: durum makinesi onları hiç ilerletmez, tik boşuna dönerdi. Görsel ve ses
+  // IndexedDB'de durduğu için FFmpeg montajına aktarmak KREDİ HARCAMAZ.
+  (job) => {
+    if (job.durum === "CAPCUT_MONTAJ" || job.durum === "CAPCUT_EXPORT") job.durum = "FFMPEG_MONTAJ";
+    if (job.hata_durum === "CAPCUT_MONTAJ" || job.hata_durum === "CAPCUT_EXPORT") job.hata_durum = "FFMPEG_MONTAJ";
+    delete job.export_bas; // yalnızca CapCut export penceresi içindi
+    return job;
+  },
+  // 3 → 4: senaryo düzeltmesi mesaj handler'ından durum makinesine taşındı
+  // (SENARYO_DUZELTILIYOR). `duzeltiliyor` bayrağı artık okunmuyor; worker ölümünde takılı
+  // kalan izler temizlenir ki eski kayıtlarda anlamsız alan kalmasın.
+  (job) => {
+    if (job.duzeltiliyor === true) job.durum = "SENARYO_DUZELTILIYOR";
+    delete job.duzeltiliyor;
+    delete job.duzeltiliyor_ts;
     return job;
   }
 ];
