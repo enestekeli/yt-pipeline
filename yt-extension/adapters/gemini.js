@@ -14,7 +14,15 @@ const HAZIRLIK_TIMEOUT = 12000;
 export async function kontrolEt(senaryo) {
   // Yayın öncesi kalite kontrolü. Prompt merkezi şablondan (promptlar.geminiKontrol) — editörden düzenlenebilir.
   const soru = promptlar.doldur(await promptlar.al("geminiKontrol"), { senaryo });
-  return gonder(soru);
+  const rapor = await gonder(soru);
+  // Rapor beklenen biçimde mi? Orkestratör kararı ###KARAR### ve [KRİTİK]/[UYARI]/[OK]
+  // işaretlerinden okuyor; hiçbiri yoksa okuduğumuz şey rapor DEĞİLDİR (yanlış DOM düğümü,
+  // kesilmiş cevap, biçim değişikliği). İşaretsiz metin sessizce "DEVAM" kararına dönüşüp
+  // kalite kapısını fiilen kapatıyordu — bu yüzden fail-closed.
+  if (!/###\s*KARAR|\[KRİTİK\]|\[UYARI\]|\[OK\]/i.test(rapor || "")) {
+    throw new Error(`gemini: kalite raporu beklenen biçimde değil (KARAR/[KRİTİK]/[UYARI]/[OK] işareti yok, ${String(rapor || "").length} karakter) — rapor okunamadı sayılıyor`);
+  }
+  return rapor;
 }
 
 // Senaryo + editör notu verilince 6 başlık önerisi üretir.
@@ -139,11 +147,30 @@ function sayfadaKesfet() {
   return { gemler, modeller, tani };
 }
 
+// URL'den Gem kimliği: iki sekmenin aynı Gem bağlamında olup olmadığını karşılaştırmak için.
+const gemKimlik = (u) => (String(u || "").match(/\/gem\/([^/?#]+)/) || [])[1] || "";
+
 // gemini.google.com sekmesi bul; yoksa arka planda aç ve yüklenmesini bekle.
-// gemUrl verilirse (belirli bir proje/Gem sayfası) onu kullanır.
+// gemUrl verilirse (belirli bir proje/Gem sayfası) sekmenin GERÇEKTEN orada olması sağlanır.
 async function geminiTabHazirla(gemUrl) {
   const mevcut = await chrome.tabs.query({ url: "https://gemini.google.com/*" });
-  if (mevcut.length) return mevcut[0].id;
+  const hedefGem = gemKimlik(gemUrl);
+
+  if (hedefGem) {
+    // Eskiden ilk gemini sekmesi körlemesine kullanılıyordu. Kullanıcının açık bıraktığı sıradan
+    // bir gemini.google.com/app sekmesi varsa istek Gem bağlamı OLMADAN koşuyordu: "projedeki
+    // başlıkları analiz et" gibi promptlar boşlukta çalışıyor, üstelik sessizce.
+    const uygun = mevcut.find((t) => gemKimlik(t.url) === hedefGem);
+    if (uygun) return uygun.id;
+    const tasinacak = mevcut.find((t) => !(t.url || "").includes("/notebook/"));
+    if (tasinacak) {
+      await chrome.tabs.update(tasinacak.id, { url: gemUrl });
+      await tamYuklenmeyiBekle(tasinacak.id, 1200);
+      return tasinacak.id;
+    }
+  } else if (mevcut.length) {
+    return mevcut[0].id;
+  }
 
   const yeni = await chrome.tabs.create({
     url: gemUrl || "https://gemini.google.com/app",
@@ -282,8 +309,11 @@ function sayfadaDomGonder(mesaj, notebookId) {
         input.dispatchEvent(new KeyboardEvent('keyup', { key: 'Enter', code: 'Enter', keyCode: 13, which: 13, bubbles: true }));
       }
 
-      // Yeni yanıt belirip kararlı hale gelene kadar bekle (metin 2.4sn değişmezse bitti say).
-      const bitis = Date.now() + 90000;
+      // Yeni yanıt belirip kararlı hale gelene kadar bekle: metin KARARLI_ESIK x 800 ms boyunca
+      // değişmezse bitti sayılır. Eşik 3'ten (2.4 sn) 5'e (4 sn) çıkarıldı — uzun raporlarda
+      // Gemini'nin düşünme duraklamaları erken "bitti" sayılabiliyordu.
+      const KARARLI_ESIK = 5;
+      const bitis = Date.now() + 120000;
       let sonMetin = '', kararli = 0, yeniGorundu = false;
       while (Date.now() < bitis) {
         await bekle(800);
@@ -291,11 +321,17 @@ function sayfadaDomGonder(mesaj, notebookId) {
         if (yl.length > oncekiSayi) yeniGorundu = true;
         if (yeniGorundu && yl.length) {
           const metin = (yl[yl.length - 1]?.innerText || '').trim();
-          if (metin && metin === sonMetin) { if (++kararli >= 3) return { ok: true, metin }; }
+          if (metin && metin === sonMetin) { if (++kararli >= KARARLI_ESIK) return { ok: true, metin }; }
           else { kararli = 0; sonMetin = metin; }
         }
       }
-      if (sonMetin) return { ok: true, metin: sonMetin };
+      // Süre doldu. Eskiden eldeki kısmi metin ok:true ile dönüyordu: hâlâ yazılmakta olan bir
+      // kalite raporunun yarısı "tam rapor" sanılıyor, [KRİTİK] satırları henüz yazılmadığı için
+      // DÜZELT kararı DEVAM'a dönüyordu — sessiz ve yanlış. Yarım cevap artık kabul edilmiyor;
+      // Gemini web oturumu üzerinden çalıştığı için tekrar denemek kredi değil yalnızca zaman.
+      if (sonMetin) {
+        return { ok: false, hata: `yanıt ${Math.round(120000 / 1000)} sn içinde tamamlanmadı (kısmi: ${sonMetin.length} karakter) — yarım rapor kabul edilmedi` };
+      }
       return { ok: false, hata: 'yanıt zamanında gelmedi (gönder butonu/yanıt selector değişmiş olabilir)' };
     } catch (e) {
       return { ok: false, hata: String(e && e.message || e) };
