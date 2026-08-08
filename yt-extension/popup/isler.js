@@ -4,7 +4,9 @@
 const DURUM_ROZET = {
   SIRADA: ["Sırada", "gri"], KONU_BULMA: ["Konu", "mavi"], ONAY_BEKLIYOR_KONU: ["Konu seç", "sari"],
   SENARYO_YAZILIYOR: ["Senaryo", "mavi"], GEMINI_KONTROL: ["Kontrol", "mavi"],
-  BASLIK_VE_PAKET: ["Başlık", "mavi"], GORSEL_PROMPT: ["Prompt", "mavi"],
+  GEMINI_ONAY_BEKLIYOR: ["Rapor onayı", "sari"],
+  BASLIK_VE_PAKET: ["Başlık", "mavi"], ONAY_BEKLIYOR_BASLIK: ["Başlık seç", "sari"],
+  BASLIK_PAKETI: ["Yayın paketi", "mavi"], GORSEL_PROMPT: ["Prompt", "mavi"],
   ONAY_BEKLIYOR_PROMPT: ["Onay", "sari"], FLOW_URETIM: ["Üretim", "mavi"], ONAY_BEKLIYOR_GORSEL: ["Görsel onayı", "sari"],
   SESLENDIRME: ["Ses", "mavi"], ONAY_BEKLIYOR_VIDEO: ["Onay", "sari"],
   FFMPEG_MONTAJ: ["Montaj (ffmpeg)", "mavi"], CAPCUT_MONTAJ: ["Montaj", "mavi"],
@@ -68,6 +70,86 @@ function metinKart(baslik, aciklama, alan, minH = 120) {
   const kopya = el("button", { class: "sade" }, "Kopyala");
   kopya.addEventListener("click", () => { navigator.clipboard.writeText(ta.value).then(() => { const eski = kopya.textContent; kopya.textContent = "kopyalandı"; setTimeout(() => kopya.textContent = eski, 900); }).catch(() => {}); });
   satir.append(kaydet, kopya, durum);
+  kart.appendChild(satir);
+  return kart;
+}
+
+// Panoya kopyala + butonda kısa geri bildirim.
+function kopyalayici(btn, deger) {
+  btn.addEventListener("click", () => {
+    navigator.clipboard.writeText(typeof deger === "function" ? deger() : deger)
+      .then(() => { const eski = btn.textContent; btn.textContent = "kopyalandı ✓"; setTimeout(() => { btn.textContent = eski; }, 900); })
+      .catch(() => { btn.textContent = "kopyalanamadı"; });
+  });
+}
+
+// Yayın paketi: pipeline'ın nihai çıktısı — YouTube'a yüklerken buradan kopyalanır.
+// A/B/C başlıkların her biri için açıklama ve kapak yazısı; hepsi düzenlenebilir.
+function paketKart() {
+  const j = window.__job;
+  const paketler = Array.isArray(j.baslik_paketleri) ? j.baslik_paketleri : [];
+  const kart = el("div", { class: "kart" });
+  kart.appendChild(el("h2", null, "Yayın paketi (A / B / C)"));
+  kart.appendChild(el("p", { class: "meta" }, paketler.length
+    ? paketler.length + " paket · YouTube'a yüklerken kullanılacak nihai çıktı"
+    : "Başlıklar seçildikten sonra üretilir"));
+  if (!paketler.length) { kart.appendChild(el("p", { class: "yok" }, "— henüz üretilmedi —")); return kart; }
+
+  // Düzenlemeler yerel kopyada birikir; Kaydet tüm diziyi tek jobPatch ile gönderir.
+  const yerel = paketler.map((p) => ({
+    baslik: String((p && p.baslik) || ""),
+    aciklama: String((p && p.aciklama) || ""),
+    kapakYazisi: String((p && p.kapakYazisi) || "")
+  }));
+
+  const alan = (kutu, etiket, ix, anahtar, minH) => {
+    const sar = el("div", { class: "alan" });
+    sar.appendChild(el("label", null, etiket));
+    const ta = el("textarea");
+    ta.value = yerel[ix][anahtar];
+    if (minH) ta.style.minHeight = minH + "px";
+    ta.addEventListener("input", () => { yerel[ix][anahtar] = ta.value; });
+    sar.appendChild(ta);
+    const satir = el("div", { class: "satir" });
+    const kopya = el("button", { class: "sade" }, "Kopyala");
+    kopyalayici(kopya, () => ta.value);
+    satir.appendChild(kopya);
+    sar.appendChild(satir);
+    kutu.appendChild(sar);
+  };
+
+  yerel.forEach((p, ix) => {
+    const harf = ["A", "B", "C"][ix] || String(ix + 1);
+    const kutu = el("div", { class: "paket" });
+    const ust = el("div", { class: "paket-ust" });
+    ust.appendChild(el("span", { class: "paket-harf" }, harf));
+    ust.appendChild(el("span", { class: "paket-ad" }, "seçenek " + harf));
+    const tumu = el("button", { class: "sade" }, "Başlık + açıklama kopyala");
+    kopyalayici(tumu, () => `${yerel[ix].baslik}\n\n${yerel[ix].aciklama}`);
+    ust.appendChild(tumu);
+    kutu.appendChild(ust);
+    alan(kutu, "Başlık", ix, "baslik", 38);
+    alan(kutu, "Açıklama (YouTube)", ix, "aciklama", 120);
+    alan(kutu, "Kapak yazısı (thumbnail)", ix, "kapakYazisi", 38);
+    kart.appendChild(kutu);
+  });
+
+  const satir = el("div", { class: "satir" });
+  const kaydet = el("button", { class: "birincil" }, "Paketleri kaydet");
+  const durum = el("span", { class: "durum" }, "kaydedildi ✓");
+  kaydet.addEventListener("click", async () => {
+    try {
+      const temiz = yerel.map((p) => ({ baslik: p.baslik.trim(), aciklama: p.aciklama.trim(), kapakYazisi: p.kapakYazisi.trim() }));
+      await jobGuncelle(JOB_ID, { baslik_paketleri: temiz });
+      window.__job.baslik_paketleri = temiz;
+      durum.textContent = "kaydedildi ✓";
+      durumGoster(durum);
+    } catch (e) {
+      durum.textContent = "kaydedilemedi: " + ((e && e.message) || e);
+      durumGoster(durum);
+    }
+  });
+  satir.append(kaydet, durum);
   kart.appendChild(satir);
   return kart;
 }
@@ -159,11 +241,12 @@ async function render() {
 
   const g = document.getElementById("govde");
   g.innerHTML = "";
+  g.appendChild(paketKart());
   g.appendChild(metinKart("Senaryo", (j.senaryo || "").trim().split(/\s+/).filter(Boolean).length + " kelime · TTS'e giden metin", "senaryo", 260));
-  g.appendChild(metinKart("Başlık", "Metinden sonra üretilir", "baslik", 60));
-  g.appendChild(metinKart("Açıklama (video)", "YouTube açıklama metni", "aciklama", 140));
-  g.appendChild(metinKart("Topluluk gönderisi", "Kanal topluluk sekmesi için", "post", 100));
-  g.appendChild(metinKart("Kapak görseli promptu", "Thumbnail için görsel üretim promptu", "kapak_prompt", 100));
+  g.appendChild(metinKart("Başlık", "Seçilen A başlığı — montaj/arşiv adı olarak kullanılır", "baslik", 60));
+  // Not: aciklama / post / kapak_prompt kartları kaldırıldı. Bu alanları hiçbir adım üretmiyordu
+  // ve jobPatch izin listesinde de yoklar — kaydet her koşulda reddediliyordu. Gerçek karşılıkları
+  // yayın paketi kartında (baslik_paketleri).
   g.appendChild(metinKart("Gemini kalite raporu", "Görsel adımına 'editör notu' olarak eklenir", "gemini_notu", 180));
   g.appendChild(gorselPromptKart());
 }
