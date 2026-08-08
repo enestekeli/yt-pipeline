@@ -274,15 +274,27 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         cevapla({ ok: false, hata: "gorsel promptu bulunamadi" });
       } else if (calisiyor || kilitliDurum || idx >= Number(j.flow_index || 0)) {
         cevapla({ ok: false, hata: "bu kare henuz hazir degil veya akis su anda mesgul" });
+      } else if (j.op) {
+        cevapla({ ok: false, hata: "yarida kalmis bir islem var; once ↻ ile durumu netlestir" });
       } else {
+        // Bu yol KREDİ HARCAR (Flow'a yeni üretim isteği). Tik ile aynı korumalar gerekiyordu:
+        // (1) `calisiyor` yalnız OKUNUYOR, set edilmiyordu → 1 dk'lık alarm tiki bu istek
+        //     sürerken başlayıp aynı anda ikinci bir kredi harcayan adım koşturabiliyordu.
+        // (2) op-lease yoktu → worker bu dakikalarca sürebilen istek sırasında ölürse hiçbir iz
+        //     kalmıyor, operatör tekrar tıklıyor ve kredi ikinci kez gidiyordu.
+        calisiyor = true;
         try {
           await log.bilgi("STORYBOARD", `gorsel ${idx + 1} yeniden uretiliyor`, { jobId: j.id });
+          await opBasla(j, "FLOW_URETIM"); // KREDİ harcanmak üzere — worker ölürse iz kalsın
           const urller = await flow.uretCoklu([j.gorsel_promptlar[idx]]);
           if (!urller.length) throw new Error("flow: yeni gorsel URL'si donmedi");
-          const blob = await blobIndir(urller[0], `gorsel ${idx + 1} revizyon`);
-          await gorseldb.ekle(j.id, idx, blob);
+          // URL'yi indirmeden ÖNCE kalıcılaştır: indirme yarıda kalırsa yeni üretim istenmesin.
           j.video_urller = j.video_urller || [];
           j.video_urller[idx] = urller[0];
+          await opBitir(j);
+          await state.kaydet(j);
+          const blob = await blobIndir(urller[0], `gorsel ${idx + 1} revizyon`);
+          await gorseldb.ekle(j.id, idx, blob);
           j.gorsel_revizyonlar = Object.assign({}, j.gorsel_revizyonlar, { [idx]: Number((j.gorsel_revizyonlar || {})[idx] || 0) + 1 });
           j.medya_degisti = true;
           j.montaj_revizyon = Number(j.montaj_revizyon || 0) + 1;
@@ -291,7 +303,14 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           await log.basari("STORYBOARD", `gorsel ${idx + 1} degistirildi`, { jobId: j.id });
           cevapla({ ok: true, revizyon: j.gorsel_revizyonlar[idx] });
         } catch (e) {
-          cevapla({ ok: false, hata: String(e && e.message || e) });
+          const mesaj = String(e && e.message || e);
+          // Sonucu bilinen istemci hatasında iz temizlenir; FLOW_BELIRSIZ'de KORUNUR ki
+          // sonraki tik körlemesine tekrar etmesin (tik başında opDogrula işi durdurur).
+          if (!/FLOW_BELIRSIZ/i.test(mesaj)) { delete j.op; await state.kaydet(j); }
+          await log.hata("STORYBOARD", `gorsel ${idx + 1} degistirilemedi: ${mesaj}`, { jobId: j.id });
+          cevapla({ ok: false, hata: mesaj });
+        } finally {
+          calisiyor = false;
         }
       }
     } else if (msg.tip === "gorselPromptEkle") {
@@ -341,6 +360,26 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       if (!j) { cevapla({ ok: false, hata: "iş bulunamadı" }); return; }
       const izinli = ["senaryo", "baslik", "gemini_notu", "gorsel_promptlar", "baslik_paketleri"];
       const degisiklikler = msg.degisiklikler || {};
+
+      // gorsel_promptlar özel: görsel blob'ları IndexedDB'de jobId+INDEKS ile saklanıyor ve
+      // flow_index kaçıncı promptun üretildiğini sayıyor. Üretim başladıktan sonra listeden
+      // eleman silmek/eklemek tüm indeksleri kaydırır: üretilmiş görseller yanlış sahnelere
+      // bağlanır, kredi harcanmış kareler çöpe gider. Diğer storyboard mesajları bu korumayı
+      // yapıyordu, jobPatch atlıyordu.
+      if (Object.prototype.hasOwnProperty.call(degisiklikler, "gorsel_promptlar")) {
+        const yeni = degisiklikler.gorsel_promptlar;
+        if (!Array.isArray(yeni)) { cevapla({ ok: false, hata: "gorsel_promptlar dizi olmalı" }); return; }
+        if (calisiyor || j.durum === "FFMPEG_MONTAJ") {
+          cevapla({ ok: false, hata: "akış şu anda meşgul; aktif adım bitince tekrar dene" }); return;
+        }
+        const uretilen = Number(j.flow_index || 0);
+        const mevcut = (j.gorsel_promptlar || []).length;
+        if (uretilen > 0 && yeni.length !== mevcut) {
+          cevapla({ ok: false, hata: `üretim başladıktan sonra sahne sayısı değiştirilemez (${mevcut} sahne, ${uretilen} üretildi). Metin düzeltmesi serbest; sahne eklemek için storyboard'daki "20 görsel ekle" düğmesini kullan.` });
+          return;
+        }
+      }
+
       const yazilan = [];
       for (const alan of izinli) {
         if (Object.prototype.hasOwnProperty.call(degisiklikler, alan)) { j[alan] = degisiklikler[alan]; yazilan.push(alan); }

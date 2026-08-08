@@ -76,9 +76,17 @@ function metinKart(baslik, aciklama, alan, minH = 120) {
 function gorselPromptKart() {
   const j = window.__job;
   const liste = Array.isArray(j.gorsel_promptlar) ? j.gorsel_promptlar.slice() : [];
+  // Üretim başladıysa sahne SAYISI kilitlenir: görseller IndexedDB'de jobId+indeks ile duruyor,
+  // listeden eleman silmek/eklemek indeksleri kaydırıp üretilmiş kareleri yanlış sahnelere
+  // bağlardı. Metin düzeltmesi serbest kalır. (background jobPatch aynı kuralı uyguluyor.)
+  const uretilen = Number(j.flow_index || 0);
+  const sayiKilitli = uretilen > 0;
   const kart = el("div", { class: "kart" });
   kart.appendChild(el("h2", null, "Görsel promptları"));
-  kart.appendChild(el("p", { class: "meta" }, liste.length + " prompt · Claude ürettikten sonra Flow'a bu promptlar gider"));
+  kart.appendChild(el("p", { class: "meta" }, liste.length + " prompt"
+    + (sayiKilitli
+      ? ` · ${uretilen} kare üretildi → sahne sayısı kilitli, metinler düzeltilebilir`
+      : " · Claude ürettikten sonra Flow'a bu promptlar gider")));
   if (!liste.length) { kart.appendChild(el("p", { class: "yok" }, "— henüz üretilmedi —")); return kart; }
 
   const ul = el("ul", { class: "promptlar" });
@@ -90,9 +98,12 @@ function gorselPromptKart() {
       const ta = el("textarea");
       ta.value = String(p); ta.rows = 2;
       ta.addEventListener("input", () => { liste[ix] = ta.value; });
-      const sil = el("button", { class: "sade", title: "Bu promptu sil" }, "×");
-      sil.addEventListener("click", () => { liste.splice(ix, 1); kur(); });
-      li.append(n, ta, sil);
+      li.append(n, ta);
+      if (!sayiKilitli) {
+        const sil = el("button", { class: "sade", title: "Bu promptu sil" }, "×");
+        sil.addEventListener("click", () => { liste.splice(ix, 1); kur(); });
+        li.appendChild(sil);
+      }
       ul.appendChild(li);
     });
   };
@@ -100,8 +111,11 @@ function gorselPromptKart() {
   kart.appendChild(ul);
 
   const satir = el("div", { class: "satir" });
-  const ekle = el("button", { class: "sade" }, "+ Yeni prompt");
-  ekle.addEventListener("click", () => { liste.push(""); kur(); });
+  if (!sayiKilitli) {
+    const ekle = el("button", { class: "sade" }, "+ Yeni prompt");
+    ekle.addEventListener("click", () => { liste.push(""); kur(); });
+    satir.appendChild(ekle);
+  }
   const kaydet = el("button", { class: "birincil" }, "Kaydet");
   const durum = el("span", { class: "durum" }, "kaydedildi ✓");
   kaydet.addEventListener("click", async () => {
@@ -121,7 +135,7 @@ function gorselPromptKart() {
     const metin = liste.map((p, i) => (i + 1) + ". " + p).join("\n");
     navigator.clipboard.writeText(metin).then(() => { const eski = kopya.textContent; kopya.textContent = "kopyalandı"; setTimeout(() => kopya.textContent = eski, 900); }).catch(() => {});
   });
-  satir.append(ekle, kaydet, kopya, durum);
+  satir.append(kaydet, kopya, durum);
   kart.appendChild(satir);
   return kart;
 }

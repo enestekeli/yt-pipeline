@@ -39,19 +39,40 @@ export async function uretCoklu(promptlar) {
   const cfg = await secim();
   if (!cfg.projectId) throw new Error("flow: proje seçilmedi (popup'tan Flow proje URL'si gir)");
 
-  // "Frame removed" gibi sekme dengesizliklerine karşı bir kez yeniden dene.
+  // Sekme dengesizliğine (SPA yönlendirmesi, sekmenin kapanması) karşı yeniden deneme YALNIZCA
+  // hazırlık aşamasını sarar. Üretim isteği gönderildikten sonra "Frame removed" almak, isteğin
+  // Flow'a ULAŞMADIĞI anlamına GELMEZ: enjekte edilen fonksiyon XHR'ı gönderdikten sonra sekme
+  // ölürse executeScript yine reddedilir, ama sunucu üretime başlamış ve kredi harcanmış olabilir.
+  // Eskiden bu yol körlemesine tekrar edilip ikinci kez ücretlendiriyordu; artık FLOW_BELIRSIZ
+  // olarak fırlatılıyor — orkestratör otomatik tekrarı durdurup operatörü çağırır.
+  const sekmeHatasi = (msg) => /Frame|removed|No tab|No frame/i.test(msg);
+
   for (let deneme = 0; deneme < 2; deneme++) {
-    const tabId = await flowTabHazirla(cfg.projectUrl, cfg.projectId);
+    let tabId, referanslar;
     try {
+      tabId = await flowTabHazirla(cfg.projectUrl, cfg.projectId);
       // Referans görsel ID'leri (Flow media name'leri) — her prompta STİL referansı olarak eklenir.
       // DİNAMİK: manuel ID girilmediyse gömülü A1A.png seçili projeye BİR KEZ yüklenir, ID proje
       // başına cache'lenir. Böylece hangi projede olursa olsun otomatik çalışır.
-      const referanslar = await referanslariHazirla(tabId, cfg);
-      if (!referansLoglandi) {
-        referansLoglandi = true;
-        if (referanslar.length) await log.basari("FLOW_URETIM", `referans görsel aktif: ${referanslar.length} adet, her prompta ekleniyor (id: ${referanslar[0].slice(0, 12)}…)`);
-        else await log.uyari("FLOW_URETIM", "referans görsel YOK — üretim referanssız yapılıyor");
+      // Bu aşama üretim isteği ATMAZ: kredi harcanmadığı için güvenle tekrarlanabilir.
+      referanslar = await referanslariHazirla(tabId, cfg);
+    } catch (e) {
+      const msg = String((e && e.message) || e);
+      if (deneme === 0 && sekmeHatasi(msg)) {
+        await new Promise((r) => setTimeout(r, 1500));
+        continue;
       }
+      throw new Error(`flow: ${msg}`);
+    }
+
+    if (!referansLoglandi) {
+      referansLoglandi = true;
+      if (referanslar.length) await log.basari("FLOW_URETIM", `referans görsel aktif: ${referanslar.length} adet, her prompta ekleniyor (id: ${referanslar[0].slice(0, 12)}…)`);
+      else await log.uyari("FLOW_URETIM", "referans görsel YOK — üretim referanssız yapılıyor");
+    }
+
+    // --- Buradan sonrası KREDİ HARCAR: hiçbir koşulda otomatik tekrar yok. ---
+    try {
       const [enjekte] = await chrome.scripting.executeScript({
         target: { tabId },
         world: "MAIN",
@@ -72,15 +93,13 @@ export async function uretCoklu(promptlar) {
       return eslesen.urller;
     } catch (e) {
       const msg = String((e && e.message) || e);
-      // Sekme kaybolduysa/navige olduysa bir kez daha dene
-      if (deneme === 0 && /Frame|removed|No tab|No frame/i.test(msg)) {
-        await new Promise((r) => setTimeout(r, 1500));
-        continue;
+      if (sekmeHatasi(msg)) {
+        throw new Error(`flow: FLOW_BELIRSIZ: üretim isteği sırasında sekme kayboldu — istek Flow'a ulaşmış ve kredi harcanmış olabilir. Flow projesini kontrol et, görseller üretildiyse ↻ ile devam et. (${msg})`);
       }
       throw new Error(`flow: ${msg}`);
     }
   }
-  throw new Error("flow: sekme kararsız (tekrar denendi)");
+  throw new Error("flow: sekme kararsız (hazırlık iki kez başarısız)");
 }
 
 // Geriye dönük: tüm promptları sırayla üret (artık orkestratör uretTek kullanıyor).
