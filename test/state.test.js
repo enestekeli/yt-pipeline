@@ -150,6 +150,29 @@ export async function regresyonlar() {
     dogru(!(await state.bul("bozuk")).op, "yapısı bozuk iz temizlenmeliydi");
   });
 
+  grup("state — kuyruk seçimi regresyonları");
+
+  await test("3 başlık seçilen iş 'atıl' sayılmaz (alan adı driftı)", async () => {
+    // atilBekliyor var olmayan `secilen_baslik` (tekil) alanına bakıyordu; baslikSec ise
+    // `secilen_basliklar` (çoğul) yazıyor. Sonuç: başlıkları seçilmiş iş, önünde operatör
+    // bekleyen başka bir iş varken hiç işlenmiyordu.
+    chromeKur({ jobs: [
+      { id: "j1", durum: "ONAY_BEKLIYOR_KONU", schemaVersion: 2 },
+      { id: "j2", durum: "ONAY_BEKLIYOR_BASLIK", secilen_basliklar: ["A", "B", "C"], schemaVersion: 2 }
+    ] });
+    const state = await import("../yt-extension/lib/state.js?r5");
+    esit((await state.aktifJob()).id, "j2", "girdisi gelen iş seçilmeliydi");
+  });
+
+  await test("başlık seçimi eksikse (3'ten az) iş hâlâ atıl sayılır", async () => {
+    chromeKur({ jobs: [
+      { id: "j1", durum: "ONAY_BEKLIYOR_BASLIK", secilen_basliklar: ["A", "B"], schemaVersion: 2 },
+      { id: "j2", durum: "SIRADA", schemaVersion: 2 }
+    ] });
+    const state = await import("../yt-extension/lib/state.js?r6");
+    esit((await state.aktifJob()).id, "j2", "yarım seçim akışı ilerletmemeli");
+  });
+
   await test("göç, eşzamanlı kaydet() ile yarışıp alan kaybettirmez", async () => {
     // Göç tüm diziyi yeniden yazıyor. Kilit dışında yapılırsa arada kaydedilen alanlar silinir.
     chromeKur({ jobs: [{ id: "yaris", durum: "FLOW_URETIM" }] });

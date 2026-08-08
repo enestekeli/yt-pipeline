@@ -139,7 +139,10 @@ export async function jobEkle(konu) {
 function atilBekliyor(job) {
   switch (job.durum) {
     case "ONAY_BEKLIYOR_KONU": return !job.secilen_konu;
-    case "ONAY_BEKLIYOR_BASLIK": return !job.secilen_baslik;
+    // Adım tam 3 başlık gelince ilerler (bkz. background.js ONAY_BEKLIYOR_BASLIK). Buradaki koşul
+    // o adımın koşuluyla aynı olmalı; farklı bir alan adına (secilen_baslik) bakıldığı sürece
+    // başlıkları seçilmiş iş sonsuza dek "atıl" sayılıp kuyrukta atlanıyordu.
+    case "ONAY_BEKLIYOR_BASLIK": return !(Array.isArray(job.secilen_basliklar) && job.secilen_basliklar.length >= 3);
     case "GEMINI_ONAY_BEKLIYOR":
     case "ONAY_BEKLIYOR_PROMPT":
     case "ONAY_BEKLIYOR_GORSEL":
