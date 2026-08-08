@@ -105,6 +105,11 @@ button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .baslik-card:hover { border-color: rgba(133,167,255,.45); transform: translateY(-2px); }
 .baslik-card.selected { border-color: var(--coral); background: rgba(242,84,84,.06); }
 .baslik-card .baslik-no { color: var(--coral); font: 9px var(--mono); letter-spacing: 1px; }
+.baslik-card.selected .baslik-no { color: var(--mint); }
+.baslik-bos { margin: 0; padding: 18px; color: var(--muted); background: var(--night-2); border: 1px solid var(--line); border-radius: 11px; }
+.baslik-onayla { min-width: 190px; padding: 11px 16px; color: var(--ink); background: var(--paper); border: 0; border-radius: 9px; font-size: 11px; font-weight: 750; cursor: pointer; }
+.baslik-onayla:hover:not(:disabled) { background: #fff; transform: translateY(-1px); }
+.baslik-onayla:disabled { color: var(--muted); background: var(--night-3); cursor: not-allowed; }
 .baslik-card strong { font: 15px/1.4 var(--body); color: var(--paper); }
 .baslik-card small { color: #68738c; font: 9px var(--mono); margin-top: auto; }
 .storyboard-section { margin-bottom: 58px; }.storyboard-title { align-items: flex-end; }.story-stats { display: flex; gap: 20px; color: #6f7a92; font-size: 10px; }.story-stats b { color: var(--paper); font: 11px var(--mono); }

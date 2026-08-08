@@ -6,7 +6,7 @@ const STEPS = [
   { key: "konu", label: "Konu", states: ["SIRADA", "KONU_BULMA", "ONAY_BEKLIYOR_KONU"] },
   { key: "senaryo", label: "Senaryo", states: ["SENARYO_YAZILIYOR"] },
   { key: "kalite", label: "Kalite", states: ["GEMINI_KONTROL", "GEMINI_ONAY_BEKLIYOR"] },
-  { key: "paket", label: "Yayın paketi", states: ["BASLIK_VE_PAKET", "ONAY_BEKLIYOR_BASLIK"] },
+  { key: "paket", label: "Yayın paketi", states: ["BASLIK_VE_PAKET", "ONAY_BEKLIYOR_BASLIK", "BASLIK_PAKETI"] },
   { key: "gorsel", label: "Görseller", states: ["GORSEL_PROMPT", "ONAY_BEKLIYOR_PROMPT", "FLOW_URETIM", "ONAY_BEKLIYOR_GORSEL"] },
   { key: "ses", label: "Ses", states: ["SESLENDIRME", "ONAY_BEKLIYOR_VIDEO"] },
   { key: "montaj", label: "Montaj", states: ["FFMPEG_MONTAJ", "CAPCUT_MONTAJ", "CAPCUT_EXPORT", "TAMAM"] }
@@ -16,7 +16,10 @@ const STATUS = {
   SIRADA: ["Sırada", "İş kuyruğa alındı"], KONU_BULMA: ["Konu aranıyor", "Claude kanal arşivini tarıyor"],
   ONAY_BEKLIYOR_KONU: ["Seçim bekliyor", "7 fikirden birini seç"], SENARYO_YAZILIYOR: ["Senaryo yazılıyor", "Anlatı kuruluyor"],
   GEMINI_KONTROL: ["Kalite kontrolü", "Gemini editör incelemesinde"],
-  GEMINI_ONAY_BEKLIYOR: ["Gemini bulguları", "Operatör kararı bekleniyor"], ONAY_BEKLIYOR_BASLIK: ["Başlık seçimi", "Seçeneğini seç ve devam et"], BASLIK_VE_PAKET: ["Yayın paketi", "Başlık ve açıklama hazırlanıyor"],
+  GEMINI_ONAY_BEKLIYOR: ["Gemini bulguları", "Operatör kararı bekleniyor"],
+  ONAY_BEKLIYOR_BASLIK: ["Başlık seçimi", "A/B testi için 3 başlık seç"],
+  BASLIK_VE_PAKET: ["Başlık önerileri", "Gemini 6 başlık hazırlıyor"],
+  BASLIK_PAKETI: ["Yayın paketi", "Açıklama ve kapak yazısı yazılıyor"],
   GORSEL_PROMPT: ["Sahneler yazılıyor", "Storyboard promptları hazırlanıyor"], ONAY_BEKLIYOR_PROMPT: ["Prompt onayı", "Flow üretimi için onay bekliyor"],
   FLOW_URETIM: ["Görseller üretiliyor", "Flow kareleri sırayla hazırlıyor"], ONAY_BEKLIYOR_GORSEL: ["Görsel onayı", "Storyboard revizyonu bekliyor"], SESLENDIRME: ["Seslendiriliyor", "Anlatım ve altyazı hazırlanıyor"],
   ONAY_BEKLIYOR_VIDEO: ["Montaj onayı", "Storyboard son kontrolü bekliyor"], FFMPEG_MONTAJ: ["Render alınıyor", "FFmpeg videoyu kuruyor"],
@@ -140,8 +143,10 @@ function renderPipeline(job) {
 
 function renderIdeas(job) {
   const ideas = job.konu_onerileri || [];
-  $("ideasSection").hidden = !ideas.length;
-  if (!ideas.length) return;
+  // Yalnızca konu seçimi beklenirken göster: konu_onerileri işte kalıcı olduğu için panel
+  // eskiden akışın sonuna kadar ekranda duruyor, seçim yapılmış işte de tıklanabiliyordu.
+  $("ideasSection").hidden = !ideas.length || job.durum !== "ONAY_BEKLIYOR_KONU";
+  if ($("ideasSection").hidden) return;
   $("ideaGrid").innerHTML = ideas.slice(0, 7).map((idea, i) => {
     const baslik = typeof idea === "string" ? idea : idea.baslik;
     const aciklama = typeof idea === "object" && idea.aciklama ? idea.aciklama : "";
@@ -156,6 +161,22 @@ function renderIdeas(job) {
   }));
 }
 
+// Başlık seçimi: Gemini 6 öneri üretir, operatör A/B testi için TAM 3 tanesini seçer.
+// Seçim sırası anlamlıdır — ilk seçilen A, ikinci B, üçüncü C olur.
+//
+// Seçim modül kapsamında tutulur, DOM'da değil: dashboard her storage değişiminde yeniden
+// çiziliyor ve DOM'da tutulan seçim her çizimde silinirdi.
+const BASLIK_ADET = 3;
+let baslikSecim = { jobId: null, indeksler: [] };
+
+function baslikOnayDurumu() {
+  const btn = $("baslikOnayla");
+  if (!btn) return;
+  const n = baslikSecim.indeksler.length;
+  btn.disabled = n !== BASLIK_ADET;
+  btn.textContent = `Seç ve devam et (${n}/${BASLIK_ADET})`;
+}
+
 function renderBaslikler(job) {
   const sec = $("baslikSection");
   if (!sec) return;
@@ -163,26 +184,42 @@ function renderBaslikler(job) {
   sec.hidden = !bekliyor;
   if (!bekliyor) return;
 
-  const ana = job.baslik || "";
-  const alternatifler = job.baslik_alternatifler || [];
-  const secenekler = [ana, ...alternatifler].filter(Boolean);
+  // Background BASLIK_VE_PAKET adımında baslik_onerileri yazar.
+  const secenekler = (job.baslik_onerileri || []).filter(Boolean);
+  if (baslikSecim.jobId !== job.id) baslikSecim = { jobId: job.id, indeksler: [] };
+  // Öneriler yenilenirse (yeniden üretim) sınır dışı kalan seçimleri düşür.
+  baslikSecim.indeksler = baslikSecim.indeksler.filter((i) => i < secenekler.length);
+
+  if (!secenekler.length) {
+    $("baslikGrid").innerHTML = `<p class="baslik-bos">Gemini henüz başlık önerisi üretmedi. Akış ilerleyince seçenekler burada görünecek.</p>`;
+    baslikOnayDurumu();
+    return;
+  }
 
   $("baslikGrid").innerHTML = secenekler.map((b, i) => {
-    return `<button class="baslik-card" data-baslik="${escapeHtml(b)}">
-      <span class="baslik-no">SEÇENEK ${String(i + 1).padStart(2, "0")}</span>
+    const sira = baslikSecim.indeksler.indexOf(i);
+    const secili = sira >= 0;
+    const etiket = secili ? `SEÇİM ${["A", "B", "C"][sira] || sira + 1}` : `ÖNERİ ${String(i + 1).padStart(2, "0")}`;
+    return `<button class="baslik-card ${secili ? "selected" : ""}" data-baslik-idx="${i}">
+      <span class="baslik-no">${etiket}</span>
       <strong>${escapeHtml(b)}</strong>
-      <small>${b.length} karakter · SEÇMEK İÇİN TIKLA →</small>
+      <small>${b.length} karakter · ${secili ? "SEÇİMDEN ÇIKAR ←" : "SEÇMEK İÇİN TIKLA →"}</small>
     </button>`;
   }).join("");
 
-  $("baslikGrid").querySelectorAll("[data-baslik]").forEach((el) => {
-    el.addEventListener("click", async () => {
-      if (!confirm("Bu başlık seçilsin mi?\n\n" + el.dataset.baslik)) return;
-      el.classList.add("selected");
-      el.querySelector("small").textContent = el.querySelector("small").textContent.replace("SEÇMEK İÇİN TIKLA →", "SEÇİLDİ ✓");
-      await action({ tip: "baslikSec", id: job.id, baslik: el.dataset.baslik }, "Başlık seçildi; yayın paketi hazırlanıyor.");
+  $("baslikGrid").querySelectorAll("[data-baslik-idx]").forEach((el) => {
+    el.addEventListener("click", () => {
+      const i = Number(el.dataset.baslikIdx);
+      const yeri = baslikSecim.indeksler.indexOf(i);
+      if (yeri >= 0) baslikSecim.indeksler.splice(yeri, 1);
+      else if (baslikSecim.indeksler.length >= BASLIK_ADET) {
+        toast(`En fazla ${BASLIK_ADET} başlık seçilebilir. Önce birini seçimden çıkar.`, true);
+        return;
+      } else baslikSecim.indeksler.push(i);
+      renderBaslikler(job);
     });
   });
+  baslikOnayDurumu();
 }
 
 async function renderStoryboard(job, token) {
@@ -381,6 +418,17 @@ $("forceTick").addEventListener("click", () => action({ tip: "tik" }, "Akış il
 $("openSettings").addEventListener("click", () => setView("settings"));
 $("openContent").addEventListener("click", () => selectedId && chrome.tabs.create({ url: chrome.runtime.getURL("popup/isler.html") + "?id=" + encodeURIComponent(selectedId) }));
 $("renewIdeas").addEventListener("click", () => selectedId && action({ tip: "konuYenile", id: selectedId }, "7 yeni fikir hazırlandı."));
+$("baslikOnayla").addEventListener("click", async () => {
+  const job = jobs.find((j) => j.id === selectedId);
+  if (!job || baslikSecim.jobId !== job.id) return;
+  const basliklar = baslikSecim.indeksler.map((i) => (job.baslik_onerileri || [])[i]).filter(Boolean);
+  if (basliklar.length !== BASLIK_ADET) { toast(`Tam ${BASLIK_ADET} başlık seçmelisin.`, true); return; }
+  if (!confirm(`Bu 3 başlık A/B/C olarak kullanılsın mı?\n\nA: ${basliklar[0]}\nB: ${basliklar[1]}\nC: ${basliklar[2]}`)) return;
+  $("baslikOnayla").disabled = true;
+  const r = await action({ tip: "baslikSec", id: job.id, basliklar }, "Başlıklar seçildi; yayın paketleri hazırlanıyor.");
+  if (r) baslikSecim = { jobId: null, indeksler: [] };
+  else baslikOnayDurumu();
+});
 $("approveButton").addEventListener("click", () => selectedId && action({ tip: "onayVer", id: selectedId }, "Onay verildi; akış devam ediyor."));
 $("geminiOnaylaBtn").addEventListener("click", () => selectedId && action({ tip: "geminiOnayla", id: selectedId }, "Gemini raporu onaylandı; devam ediyor."));
 $("geminiDuzeltBtn").addEventListener("click", () => {
