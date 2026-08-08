@@ -12,6 +12,7 @@ import * as youtube from "./adapters/youtube.js";
 import * as gorseldb from "./lib/gorseldb.js";
 import * as parsers from "./lib/parsers.js";
 import * as orkestra from "./lib/orkestra.js";
+import * as bildirim from "./lib/bildirim.js";
 import { ONAY_DURUMLARI, BITMIS_DURUMLARI, MONTAJ_DURUMLARI, BASLIK_SECIM_ADEDI, JOB_PATCH_ALANLARI } from "./lib/sozlesme.js";
 
 const MAX_DENEME = 3;   // aynı adımda hızlı deneme sayısı
@@ -445,6 +446,9 @@ async function tik() {
     // NOT: tamamlanan işlerin medyası artık OTOMATİK silinmiyor — re-montaj (↺) mümkün olsun diye
     // görseller/ses korunuyor. Temizlik yalnızca "Biteni temizle" ile (elle) yapılır.
 
+    const tumu = await state.tumJoblar();
+    await bildirim.rozetGuncelle(tumu);
+    await bildirim.izleriBudama(tumu.map((j) => j.id));
     const job = await state.aktifJob();
     if (!job) return;
     // Önceki worker kredi harcayan bir isteğin ortasında ölmüş olabilir; öyleyse adımı
@@ -548,6 +552,10 @@ async function tik() {
     const halen = await state.bul(job.id);
     if (halen) {
       await state.kaydet(job);
+      // Operatör çağrısı: iş bir onay kapısına ya da HATA'ya YENİ geldiyse haber ver.
+      // Kapı açıldığını görmenin tek yolu dashboard'a bakmaktı; sekme arkadayken iş
+      // saatlerce sessizce bekliyordu.
+      await bildirim.kapiBildir(job);
       // Aktif adımlar arasında alarmı beklemeden zincirle; onay kapısında ve bitişte dur.
       // DİKKAT: burada startsWith("ONAY_BEKLIYOR") kullanılıyordu — "GEMINI_ONAY_BEKLIYOR"
       // bu ifadeyle BAŞLAMADIĞI için Gemini onayında sistem 250 ms'de bir boşuna dönüyordu.

@@ -2,9 +2,9 @@
   "manifest_version": 3,
   "name": "YT Pipeline",
   "description": "Tarayici uzerinden YouTube video uretim hatti: senaryo, kontrol, gorsel prompt, video uretimi, montaj.",
-  "version": "0.21.5",
+  "version": "0.22.0",
   "background": { "service_worker": "background.js", "type": "module" },
-  "permissions": ["storage", "alarms", "scripting", "tabs", "unlimitedStorage", "downloads"],
+  "permissions": ["storage", "alarms", "scripting", "tabs", "unlimitedStorage", "downloads", "notifications"],
   "host_permissions": [
     "https://claude.ai/*",
     "https://gemini.google.com/*",
@@ -17,5 +17,17 @@
     "http://127.0.0.1/*",
     "http://localhost/*"
   ],
-  "action": { "default_title": "YT Pipeline kontrol masasini ac" }
+  "icons": {
+    "16": "ikonlar/ikon16.png",
+    "32": "ikonlar/ikon32.png",
+    "48": "ikonlar/ikon48.png",
+    "128": "ikonlar/ikon128.png"
+  },
+  "action": {
+    "default_title": "YT Pipeline kontrol masasini ac",
+    "default_icon": {
+      "16": "ikonlar/ikon16.png",
+      "32": "ikonlar/ikon32.png"
+    }
+  }
 }

@@ -1,6 +1,6 @@
 {
   "name": "yt-pipeline",
-  "version": "0.21.5",
+  "version": "0.22.0",
   "private": true,
   "description": "Tarayıcı üzerinden YouTube video üretim hattı: Chrome MV3 uzantısı + yerel FFmpeg montaj yardımcısı.",
   "type": "module",
@@ -10,6 +10,7 @@
   "scripts": {
     "test": "node test/calistir.js",
     "helper": "node ffmpeg-helper/server.js",
-    "kontrol": "node test/calistir.js"
+    "kontrol": "node test/calistir.js",
+    "paket": "./paketle.sh"
   }
 }

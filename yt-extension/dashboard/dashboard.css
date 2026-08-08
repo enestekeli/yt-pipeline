@@ -72,6 +72,8 @@ button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .ops-strip button { padding: 9px 11px; color: #aeb7ca; background: rgba(255,255,255,.025); border: 1px solid var(--line); border-radius: 8px; font-size: 10px; cursor: pointer; }
 .ops-strip button:hover:not(:disabled) { color: var(--paper); border-color: rgba(133,167,255,.45); background: rgba(133,167,255,.06); }
 .ops-strip button:disabled { opacity: .35; cursor: default; }
+.depo-gosterge { margin-left: auto; align-self: center; padding: 6px 10px; color: var(--muted); font: 10px var(--mono); letter-spacing: .3px; border: 1px solid var(--line); border-radius: 8px; cursor: help; }
+.depo-gosterge.dolu { color: var(--amber); border-color: rgba(240,195,109,.45); }
 
 .gemini-gate { margin: 0 0 30px; border: 1px solid rgba(240,120,80,.4); border-radius: 14px; background: linear-gradient(100deg, rgba(240,120,80,.1), rgba(240,100,60,.03)); box-shadow: 0 12px 36px rgba(4,8,18,.16); overflow: hidden; }
 .gemini-gate[hidden] { display: none; }

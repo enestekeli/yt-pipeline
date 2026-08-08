@@ -1,6 +1,6 @@
 # YT Pipeline — Sistem Mimarisi
 
-**Sürüm:** 0.21.3 · **Güncellendi:** 2026-08-06
+**Sürüm:** 0.22.0 · **Güncellendi:** 2026-08-09
 
 Tarayıcı üzerinde çalışan, YouTube videosu üretim hattını uçtan uca yürüten bir **Chrome MV3 uzantısı** ve ona eşlik eden **yerel bir FFmpeg montaj servisi**. Tek kullanıcılı, operatör kontrollüdür: kritik noktalarda akış durur ve dashboard'dan onay bekler.
 
@@ -15,6 +15,7 @@ Tarayıcı üzerinde çalışan, YouTube videosu üretim hattını uçtan uca y�
 1. **Önce iç API, mecbur kalırsan DOM.** Siteler tıklama taklidiyle değil, tarayıcı oturumu üzerinden kendi iç API'lerine istek atılarak sürülür. DOM'a yalnızca API ile çözülemeyen adımlarda dokunulur.
 2. **Worker her an ölebilir.** MV3 service worker'ı boşta kalınca öldürülür. Hafızada durum tutulmaz; her şey `chrome.storage`'da yaşar, her uyanışta oradan okunur.
 3. **Çekirdek siteleri tanımaz.** Orkestratör yalnızca adaptör arayüzünü bilir. Yeni site desteği = yeni adaptör dosyası.
+3b. **Sözleşme tektir.** Durum adları, onay girdisi alanları ve mesaj şekilleri `lib/sozlesme.js`'te yaşar. Aynı bilgiyi iki yerde tutmak, bu projede defalarca sessiz hataya dönüştü (bkz. §11).
 4. **İnsan onayı pipeline'ın parçasıdır.** Konu, başlık, prompt, görsel ve video aşamalarında akış durur. Tam otomasyonun saçmalaması ve kredi israfı böyle engellenir.
 5. **Kredi harcayan her adım idempotent olmalı.** Aynı iş iki kez ücretlendirilmemeli; belirsizlik varsa otomatik tekrar yerine operatör çağrılır.
 
@@ -48,7 +49,7 @@ Dashboard (dashboard/index.html) → konu girilir
 │  SESLENDIRME → ONAY_BEKLIYOR_VIDEO ◄── operatör                             │
 │                              │                                              │
 │                              ▼                                              │
-│  FFMPEG_MONTAJ  (veya CAPCUT_MONTAJ → CAPCUT_EXPORT)                        │
+│  FFMPEG_MONTAJ                                                              │
 │                              │                                              │
 │                              ▼                                              │
 │                            TAMAM                                            │
@@ -66,6 +67,10 @@ yt-extension/
 ├── manifest.json           # MV3, action tıklaması dashboard'u açar (default_popup YOK)
 ├── background.js           # Orkestratör: mesaj kanalı + durum makinesi + retry
 ├── lib/
+│   ├── sozlesme.js         # TEK KAYNAK: durumlar, onay girdileri, mesaj tipleri
+│   ├── orkestra.js         # Karar çekirdeği: hata sınıfı, tekrar politikası, op-lease kanıtı
+│   ├── ayarlar.js          # Ayar birleştirme (alan bazlı, yıkıcı olmayan)
+│   ├── bildirim.js         # Onay kapısı bildirimi + uzantı rozeti
 │   ├── state.js            # Job modeli, chrome.storage, birleştirme, şema göçü
 │   ├── gorseldb.js         # IndexedDB: görsel ve ses Blob'ları
 │   ├── log.js              # Akış kaydı
@@ -76,18 +81,16 @@ yt-extension/
 │   ├── flow.js             # Görsel üretimi
 │   ├── ses.js              # GenAIPro TTS + altyazı
 │   ├── youtube.js          # Kanal başlıkları (konu tekrarını önlemek için)
-│   ├── ffmpeg.js           # Yerel helper istemcisi (VARSAYILAN montaj yolu)
-│   └── capcut.js           # CapCut montajı (alternatif yol, kırılgan)
+│   └── ffmpeg.js           # Yerel helper istemcisi (tek montaj yolu)
 ├── dashboard/              # ANA ARAYÜZ: kontrol, ayarlar, promptlar
 └── popup/
-    ├── isler.html/js       # İş içeriği düzenleme sayfası (dashboard'dan açılır)
-    ├── promptlar.html/js   # Eski prompt ekranı
-    └── popup.html/js       # Eski kontrol paneli (dashboard ile mükerrer)
+    └── isler.html/js       # İş içeriği düzenleme sayfası (dashboard'dan açılır)
 
 ffmpeg-helper/              # Ayrı Node.js süreci — uzantıyla birlikte yeniden başlamaz
 ├── server.js               # HTTP montaj servisi (CommonJS)
 ├── package.json            # type: commonjs (kök 'module' olduğu için gerekli)
-└── start.bat               # EXTENSION_ID / STRICT_ORIGIN / MAX_RENDER açıklamaları
+├── kur.sh                  # Node/ffmpeg kontrolü (Homebrew, sudo istemez)
+└── start.sh                # EXTENSION_ID / STRICT_ORIGIN / MAX_RENDER açıklamaları
 
 test/                       # Bağımlılıksız test koşucusu — `npm test`
 ```
@@ -103,15 +106,17 @@ test/                       # Bağımlılıksız test koşucusu — `npm test`
 | `ONAY_BEKLIYOR_KONU` | operatör (fikir seçimi) | `SENARYO_YAZILIYOR` |
 | `SENARYO_YAZILIYOR` | Claude | `GEMINI_KONTROL` |
 | `GEMINI_KONTROL` | Gemini | `GEMINI_ONAY_BEKLIYOR` (rapor temiz olsa da) |
-| `GEMINI_ONAY_BEKLIYOR` | operatör | `BASLIK_VE_PAKET` veya Claude düzeltmesi |
+| `GEMINI_ONAY_BEKLIYOR` | operatör | `BASLIK_VE_PAKET` veya `SENARYO_DUZELTILIYOR` |
+| `SENARYO_DUZELTILIYOR` | Claude | `GEMINI_KONTROL` (düzeltilmiş metin tekrar denetlenir) |
 | `BASLIK_VE_PAKET` | Claude | `ONAY_BEKLIYOR_BASLIK` |
-| `ONAY_BEKLIYOR_BASLIK` | operatör (başlık seçimi) | `GORSEL_PROMPT` |
+| `ONAY_BEKLIYOR_BASLIK` | operatör (6 öneriden 3 seçer: A/B/C) | `BASLIK_PAKETI` |
+| `BASLIK_PAKETI` | Gemini (açıklama + kapak yazısı) | `GORSEL_PROMPT` |
 | `GORSEL_PROMPT` | Claude | `ONAY_BEKLIYOR_PROMPT` |
 | `ONAY_BEKLIYOR_PROMPT` | operatör | `FLOW_URETIM` |
 | `FLOW_URETIM` | Flow (gruplar hâlinde) | `ONAY_BEKLIYOR_GORSEL` |
 | `ONAY_BEKLIYOR_GORSEL` | operatör | `SESLENDIRME` |
 | `SESLENDIRME` | GenAIPro | `ONAY_BEKLIYOR_VIDEO` |
-| `ONAY_BEKLIYOR_VIDEO` | operatör | `FFMPEG_MONTAJ` / `CAPCUT_MONTAJ` |
+| `ONAY_BEKLIYOR_VIDEO` | operatör | `FFMPEG_MONTAJ` |
 | `FFMPEG_MONTAJ` | yerel helper | `TAMAM` |
 | `HATA` | operatör | yeniden dene veya sil |
 
@@ -129,6 +134,9 @@ Tüm yazmalar tek bir Promise kuyruğundan geçer (`kilitli()`), böylece `oku �
 
 ### 5.2 Şema göçü
 
+Güncel sürüm: **4** (2→3: emekliye ayrılan `CAPCUT_*` durumları `FFMPEG_MONTAJ`'a taşınır.
+3→4: takılı kalmış `duzeltiliyor` bayrağı `SENARYO_DUZELTILIYOR` durumuna dönüşür).
+
 Her job `schemaVersion` taşır. Okuma yolunda eksik göçler sırayla uygulanır ve bir kez diske yazılır. Yeni alan eklenirken `gocler[]` dizisine bir adım eklenir ve `SEMA_SURUMU` artırılır.
 
 ### 5.3 Kuyruk seçimi
@@ -140,6 +148,8 @@ Her job `schemaVersion` taşır. Okuma yolunda eksik göçler sırayla uygulanı
 ## 6. Kredi Koruması
 
 Bu hattın en pahalı hatası, aynı ücretli işin iki kez çalışmasıdır. Korumalar:
+
+> **Kural:** Kredi harcayan HER kod yolu `calisiyor` kilidi + op-lease altında olmalıdır — yalnız `tik()` değil. Storyboard'daki tek kare yenileme (`gorselDegistir`) bu kuralın dışında kaldığı için çift harcama riski taşıyordu (v0.21.5'te kapatıldı).
 
 1. **Flow belirsiz sonuç.** İstek zaman aşımına uğrarsa sunucunun üretip üretmediği bilinemez. `FLOW_BELIRSIZ` hatası otomatik tekrarı keser, operatör çağrılır.
 2. **URL'ler indirmeden önce kaydedilir.** `flow_bekleyen` yazıldıktan sonra indirme yarıda kalırsa yeni üretim istenmez, mevcut URL'ler yeniden kullanılır.
@@ -179,12 +189,16 @@ Uzantıdan **ayrı bir Node.js sürecidir**. Uzantıyı yeniden yüklemek helper
 ## 9. Test
 
 ```bash
-npm test
+npm test      # 112 test, harici bağımlılık yok
+./paketle.sh  # testler + sözdizimi + manifest kontrolü, sonra dist/*.zip
 ```
 
-Harici bağımlılık yok. Kapsam: `state.js` birleştirme/göç/kuyruk seçimi, helper ayar sınırlama ve parmak izi, Claude/Flow ayrıştırıcıları, VTT→SRT dönüşümü.
+Harici bağımlılık yok. Kapsam: sözleşme sapması (ekran ↔ orkestratör), orkestratörün karar çekirdeği (hata sınıfı,
+tekrar politikası, op-lease kanıtı), `state.js` birleştirme/göç/kuyruk seçimi, ayar birleştirme,
+helper güvenlik katmanı (Host/origin/token) ve ayar sınırlama, Claude SSE bütünlüğü, GenAIPro
+task sınıflandırması, Flow ayrıştırıcıları, VTT→SRT dönüşümü.
 
-Kapsam dışı (canlı oturum gerektirir): Claude, Gemini, Flow, GenAIPro ve CapCut'ın gerçek uçları.
+Kapsam dışı (canlı oturum gerektirir): Claude, Gemini, Flow ve GenAIPro'nun gerçek uçları.
 
 ---
 
@@ -192,6 +206,25 @@ Kapsam dışı (canlı oturum gerektirir): Claude, Gemini, Flow, GenAIPro ve Cap
 
 - ~~Zoom titreşimi~~ **çözüldü (v0.21.4).** `zoompan` crop koordinatlarını tam piksele yuvarladığı için kamera 2-3 kare durup 1 px sıçrıyordu. Zoom `perspective` filtresine taşındı: kayan noktalı koordinat + cubic interpolasyon ile alt piksel hareket. Ölçüm (ardışık kare PSNR yayılımı): zoompan 6.5 dB düzensiz → perspective 0.5 dB düzgün. Ayrıca 4x süpersampling gerekmediği için ~3.7x hızlı. Bedeli: azami zoom'da referansa göre ~1.8 dB daha yumuşak görüntü (perspective'in resampler'ı lanczos'tan yumuşak); süpersampling ve unsharp ile telafi denendi, ikisi de işe yaramadı.
 - **Job storage.** Tüm `jobs` dizisi her güncellemede yeniden yazılır. Arşiv büyüdükçe yazma gecikmesi artar; iş başına ayrı anahtar veya IndexedDB'ye taşınması gerekir.
-- **CapCut adaptörü** private frontend nesnelerine ve DOM'a bağlıdır; CapCut'ın küçük bir değişikliği bozar. Bu yüzden varsayılan montaj yolu FFmpeg'dir.
-- **Gemini adaptörü** web uygulamasının belgelenmemiş iç ucunu kullanır. Özel Gem bağlamının gerçekten uygulandığı doğrulanmadı.
+- **Gemini adaptörü** web uygulamasının belgelenmemiş iç ucunu kullanır. Sekmenin doğru Gem sayfasında olması artık zorlanıyor, ama bağlamın istek gövdesine gerçekten yansıdığı canlı oturumda doğrulanmadı.
 - **GenAIPro API anahtarı** `chrome.storage.local`'da düz metin tutulur.
+
+---
+
+## 11. Sapma (drift) Dersi
+
+v0.22.0'a kadar yaşanan hataların büyük çoğunluğu tek bir sınıftandı: **aynı sözleşme birden çok
+yerde elle tekrarlanıyor, biri değişince diğeri sessizce kopuyordu.** Somut örnekler:
+
+| Kopukluk | Sonuç |
+| --- | --- |
+| `secilen_baslik` ↔ `secilen_basliklar` | Başlığı seçilmiş iş kuyrukta hiç işlenmiyordu |
+| dashboard `baslik` ↔ background `basliklar` | Başlık seçimi her seferinde reddediliyordu |
+| `baslik_alternatifler` (yazan yok) | Seçim ekranı boş render ediliyordu |
+| `BASLIK_PAKETI` ekran haritalarında yok | İlerleme çubuğu 1. adıma geri sıçrıyordu |
+| Ayarları 5 ayrı yer kilitsiz yazıyor | "Kaydet" tüm özel promptları siliyordu |
+
+Bunların hiçbiri çalışma zamanında hata vermiyor — sessizce yanlış davranıyorlar. Bu yüzden
+`test/sozlesme.test.js` kaynak kodu tarar: ekranın gönderdiği her mesaj tipi background'da
+karşılanıyor mu, orkestratörün yazdığı her durum ekranların haritalarında var mı, jobPatch
+alanları izinli mi. **Yeni bir durum veya mesaj eklerken önce `lib/sozlesme.js` güncellenir.**

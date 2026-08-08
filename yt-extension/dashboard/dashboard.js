@@ -382,12 +382,29 @@ async function render() {
   const token = ++renderToken; await renderStoryboard(job, token);
 }
 
+// Depolama doluluğu. Tamamlanan işlerin görsel/ses blob'ları re-montaj kredi harcamadan
+// çalışabilsin diye KASITLI olarak silinmiyor — ama birikim hiç izlenmiyordu. Kota dolduğunda
+// IndexedDB yazmaları sessizce patlar; operatörün "Biteni temizle" demesi gereken anı bilmesi lazım.
+async function depoGostergesiGuncelle() {
+  const el = $("depoGosterge");
+  if (!el || !navigator.storage || !navigator.storage.estimate) return;
+  try {
+    const { usage = 0, quota = 0 } = await navigator.storage.estimate();
+    const gb = (b) => (b / 1073741824).toFixed(b >= 1073741824 ? 1 : 2);
+    const oran = quota ? usage / quota : 0;
+    el.textContent = `DEPO ${gb(usage)} GB${quota ? ` / ${gb(quota)} GB` : ""}`;
+    el.classList.toggle("dolu", oran > 0.8);
+    if (oran > 0.8) el.title = "Depolama doluyor — biten işleri temizlemeyi düşün (medya otomatik silinmez).";
+  } catch (e) { /* kotaya erişilemedi; gösterge kozmetik */ }
+}
+
 async function load() {
   const data = await chrome.storage.local.get(["jobs", "loglar"]);
   jobs = data.jobs || [];
   renderLogs(data.loglar || []);
   if (!selectedId || !jobs.some((j) => j.id === selectedId)) selectedId = jobs[0] && jobs[0].id;
   await render();
+  depoGostergesiGuncelle();
 }
 
 function renderJobActions(job) {
