@@ -119,6 +119,15 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         j.flow_belirsiz = false;
         j.op_belirsiz = false;
         delete j.op;
+        // Ses zaman aşımı veya 404 nedeniyle HATA'ya düşmüşse task_id geçersiz — temizle.
+        if (j.ses_zaman_asimi) {
+          delete j.ses_task_id;
+          delete j.ses_poll_sayaci;
+          delete j.ses_zaman_asimi;
+          delete j.altyazi_istendi;
+          delete j.altyazi_bekleme;
+          await log.bilgi("SESLENDIRME", "ses_task_id temizlendi — yeni seslendirme başlatılacak", { jobId: j.id });
+        }
         await state.kaydet(j);
         await log.bilgi(hedef, "elle yeniden denendi", { jobId: j.id });
         cevapla({ ok: true, durum: hedef });
@@ -767,10 +776,19 @@ async function adimIlerlet(job) {
         // aksi halde durum SESLENDIRME'de kaldığı için tik 250 ms'de bir zincirlenir ve
         // GenAIPro saniyede ~4 kez sorgulanır. sonrakiKontrol zincirlemeyi kapatır → 1 dk'lık
         // alarmla sorgulanır.
+        const pollSayac = Number(job.ses_poll_sayaci || 0) + 1;
+        const MAX_SES_POLL = 30; // 30 × 15sn ≈ 7.5 dk — bu kadar süre içinde bitmezse sorun var
+        if (pollSayac > MAX_SES_POLL) {
+          delete job.ses_poll_sayaci;
+          job.ses_zaman_asimi = true; // yenidenDene'de ses_task_id temizlenir (yeni task başlatılır)
+          throw new Error(`genaipro: ses üretimi ${MAX_SES_POLL} sorguda tamamlanmadı — task süresi dolmuş veya takılmış olabilir. ↻ ile yeniden dene (yeni seslendirme başlatılacak).`);
+        }
+        job.ses_poll_sayaci = pollSayac;
         job.sonrakiKontrol = Date.now() + SES_POLL_ARALIK_MS;
-        await log.bilgi("SESLENDIRME", "ses hazırlanıyor, bekleniyor...", { jobId: job.id });
+        await log.bilgi("SESLENDIRME", `ses hazırlanıyor, bekleniyor... (${pollSayac}/${MAX_SES_POLL})`, { jobId: job.id });
         break; // durum SESLENDIRME'de kalır, sonraki tik tekrar bakar
       }
+      delete job.ses_poll_sayaci;
       // Ses hazır olduğu ilk sorguda altyazı genelde HENÜZ üretilmemiştir (üretimi ses.bekle
       // tetikler). Bu yüzden altyazıya birkaç tik şans tanınır; süre dolarsa altyazısız devam
       // edilir — montaj adımı ayrıca kurtarmayı dener. Bu bekleme kredi harcamaz.

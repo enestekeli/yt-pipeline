@@ -187,7 +187,9 @@ function sayfadaSadecAltyazi(taskId, apiKey) {
     try {
       const h = { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" };
       let altyaziUrl = null;
-      const mevcut = await (await fetch("/api/v1/labs/task/" + taskId, { headers: h })).json();
+      const mevcutRes = await fetch("/api/v1/labs/task/" + taskId, { headers: h });
+      if (!mevcutRes.ok) return { ok: true, altyaziUrl: null, vttMetin: null }; // 404 = task yok
+      const mevcut = await mevcutRes.json();
       if (mevcut && mevcut.subtitle) altyaziUrl = mevcut.subtitle;
       if (!altyaziUrl) {
         await fetch("/api/v1/labs/task/subtitle/" + taskId, { method: "POST", headers: h, body: JSON.stringify({}) });
@@ -223,7 +225,10 @@ function sayfadaSesBekle(taskId, apiKey, altyaziIstendi) {
     try {
       const h = { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" };
       const gr = await fetch("/api/v1/labs/task/" + taskId, { headers: h });
-      if (!gr.ok) return { ok: true, hazir: false, url: null, altyaziUrl: null, altyaziIstendi };
+      if (!gr.ok) {
+        if (gr.status === 404) return { ok: false, hata: "genaipro: ses görevi bulunamadı (task " + taskId.slice(0, 12) + "… — süresi dolmuş olabilir). ↻ ile yeni seslendirme başlat." };
+        return { ok: true, hazir: false, url: null, altyaziUrl: null, altyaziIstendi };
+      }
       const t = await gr.json();
       if (t.status === "failed") return { ok: false, hata: "genaipro: seslendirme başarısız (task " + taskId + ")" };
       if (t.status !== "completed" || !t.result) return { ok: true, hazir: false, url: null, altyaziUrl: null, altyaziIstendi };
