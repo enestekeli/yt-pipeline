@@ -1,5 +1,6 @@
 import * as gorseldb from "../lib/gorseldb.js";
 import * as promptlar from "../lib/promptlar.js";
+import { birlestir as ayarlariBirlestir } from "../lib/ayarlar.js";
 
 const STEPS = [
   { key: "konu", label: "Konu", states: ["SIRADA", "KONU_BULMA", "ONAY_BEKLIYOR_KONU"] },
@@ -498,19 +499,18 @@ async function promptSifirla(key, btn) {
 $("saveSettings").addEventListener("click", async () => {
   const { ayarlar: eski = {} } = await chrome.storage.local.get("ayarlar");
   const modelOzel = $("gemModelMod").value === "ozel";
-  const ayarlar = {
+  // Bu ekran yalnızca kendi alanlarını gönderir; birlestir() dokunulmayan her şeyi (özellikle
+  // ayarlar.promptlar ve ayarlar.ffmpeg) korur. Nesneyi sıfırdan kurmak onları siliyordu.
+  const ayarlar = ayarlariBirlestir(eski, {
     montajYolu: $("montajYolu").value,
     altyaziBoyut: Number($("altyaziBoyut").value) || 0,
-    gemini: { ...(eski.gemini || {}), modelHeader: modelOzel ? $("gemModelHeader").value.trim() : "", gemUrl: $("gemProjeUrl").value.trim() },
-    claude: { ...(eski.claude || {}), projectUrl: $("claudeProjeUrl").value.trim(), projectUuid: projeUuidCikar($("claudeProjeUrl").value.trim()), model: $("claudeModel").value.trim() || "claude-sonnet-5" },
-    flow: { ...(eski.flow || {}), projectUrl: $("flowProjeUrl").value.trim(), projectId: projeUuidCikar($("flowProjeUrl").value.trim()), referansMediaId: $("flowReferansId").value.trim() },
-    genaipro: {
-      ...(eski.genaipro || {}),
-      apiKey: $("ttsApiKey").value.trim(), voiceId: $("ttsVoiceId").value.trim(), modelId: $("ttsModel").value.trim() || "eleven_multilingual_v2"
-    },
-    youtube: { ...(eski.youtube || {}), kanalUrl: $("kanalUrl").value.trim() || "https://www.youtube.com/@ZwischendenLeben" },
-    format: { ...(eski.format || {}), gorselAdet: Number($("gorselAdet").value) || 45, kelimeMin: Number($("kelimeMin").value) || 3400 }
-  };
+    gemini: { modelHeader: modelOzel ? $("gemModelHeader").value.trim() : "", gemUrl: $("gemProjeUrl").value.trim() },
+    claude: { projectUrl: $("claudeProjeUrl").value.trim(), projectUuid: projeUuidCikar($("claudeProjeUrl").value.trim()), model: $("claudeModel").value.trim() || "claude-sonnet-5" },
+    flow: { projectUrl: $("flowProjeUrl").value.trim(), projectId: projeUuidCikar($("flowProjeUrl").value.trim()), referansMediaId: $("flowReferansId").value.trim() },
+    genaipro: { apiKey: $("ttsApiKey").value.trim(), voiceId: $("ttsVoiceId").value.trim(), modelId: $("ttsModel").value.trim() || "eleven_multilingual_v2" },
+    youtube: { kanalUrl: $("kanalUrl").value.trim() || "https://www.youtube.com/@ZwischendenLeben" },
+    format: { gorselAdet: Number($("gorselAdet").value) || 45, kelimeMin: Number($("kelimeMin").value) || 3400 }
+  });
   await chrome.storage.local.set({ ayarlar });
   toast("Ayarlar kaydedildi.");
 });
