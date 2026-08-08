@@ -193,7 +193,7 @@ function sayfadaSadecAltyazi(taskId, apiKey) {
       if (mevcut && mevcut.subtitle) altyaziUrl = mevcut.subtitle;
       if (!altyaziUrl) {
         await fetch("/api/v1/labs/task/subtitle/" + taskId, { method: "POST", headers: h, body: JSON.stringify({}) });
-        const bitis = Date.now() + 90000;
+        const bitis = Date.now() + 300000; // 5 dakika — subtitle ses bittikten sonra dakikalarca gecikebildiği için
         while (Date.now() < bitis) {
           await new Promise((r) => setTimeout(r, 3000));
           const gr = await fetch("/api/v1/labs/task/" + taskId, { headers: h });

@@ -792,7 +792,7 @@ async function adimIlerlet(job) {
       // Ses hazır olduğu ilk sorguda altyazı genelde HENÜZ üretilmemiştir (üretimi ses.bekle
       // tetikler). Bu yüzden altyazıya birkaç tik şans tanınır; süre dolarsa altyazısız devam
       // edilir — montaj adımı ayrıca kurtarmayı dener. Bu bekleme kredi harcamaz.
-      const ALTYAZI_AZAMI_TIK = 6; // 6 × 15sn = 90sn — altyazı üretimi bazen gecikiyor
+      const ALTYAZI_AZAMI_TIK = 12; // 12 × ~1dk alarm = ~12 dk — subtitle ses bittikten 5-8 dk sonra hazır olabiliyor
       if (!s.altyaziUrl) {
         const bekleme = Number(job.altyazi_bekleme || 0);
         if (bekleme < ALTYAZI_AZAMI_TIK) {
