@@ -9,9 +9,11 @@ import ayarlarTestleri from "./ayarlar.test.js";
 import sesTestleri from "./ses.test.js";
 import claudeTestleri from "./claude.test.js";
 import sozlesmeTestleri from "./sozlesme.test.js";
+import guvenlikTestleri from "./guvenlik.test.js";
+import orkestraTestleri from "./orkestra.test.js";
 import { regresyonlar } from "./state.test.js";
 
-const hepsi = [sozlesmeTestleri, stateTestleri, regresyonlar, ayarlarTestleri, sesTestleri, claudeTestleri, sunucuTestleri, ayristiriciTestleri];
+const hepsi = [sozlesmeTestleri, orkestraTestleri, stateTestleri, regresyonlar, ayarlarTestleri, sesTestleri, claudeTestleri, sunucuTestleri, guvenlikTestleri, ayristiriciTestleri];
 
 for (const calistir of hepsi) await calistir();
 

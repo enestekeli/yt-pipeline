@@ -11,6 +11,7 @@ import * as ffmpeg from "./adapters/ffmpeg.js";
 import * as youtube from "./adapters/youtube.js";
 import * as gorseldb from "./lib/gorseldb.js";
 import * as parsers from "./lib/parsers.js";
+import * as orkestra from "./lib/orkestra.js";
 import { ONAY_DURUMLARI, BITMIS_DURUMLARI, MONTAJ_DURUMLARI, BASLIK_SECIM_ADEDI, JOB_PATCH_ALANLARI } from "./lib/sozlesme.js";
 
 const MAX_DENEME = 3;   // aynı adımda hızlı deneme sayısı
@@ -411,9 +412,7 @@ async function opBitir(job) {
 async function opDogrula(job) {
   const op = job.op;
   if (!op) return false;
-  const tamamlandiKaniti =
-    (op.adim === "SESLENDIRME" && !!job.ses_task_id) ||
-    (op.adim === "FLOW_URETIM" && !!(job.flow_bekleyen && Array.isArray(job.flow_bekleyen.urller) && job.flow_bekleyen.urller.length));
+  const tamamlandiKaniti = orkestra.opTamamlandiMi(job);
   delete job.op;
   // İş zaten durdurulmuşsa (ör. FLOW_BELIRSIZ) daha açıklayıcı olan mevcut hatayı ezme.
   if (job.durum === "HATA") {
@@ -473,76 +472,74 @@ async function tik() {
       // durumda iz temizlenir, yoksa sıradan bir ağ hatası işi gereksiz yere durdururdu.
       // AMA sonucu bilinmeyen hatalarda (FLOW_BELIRSIZ / SES_BELIRSIZ) iz KORUNUR: sağlayıcı
       // isteği almış ve kredi harcamış olabilir, körlemesine tekrar edilmemeli.
-      const belirsiz = /FLOW_BELIRSIZ|SES_BELIRSIZ/i.test(mesaj);
-      if (!belirsiz) delete job.op;
-      if (belirsiz) {
-        // İstek gönderildi ama sonucu bilinmiyor (zaman aşımı / bağlantı koptu). Sağlayıcı
-        // işlemi tamamlamış ve KREDİ HARCAMIŞ olabilir. Otomatik retry ikinci kez harcayabileceği
-        // için işi hemen durdur ve insan kontrolü iste.
-        const sesMi = /SES_BELIRSIZ/i.test(mesaj);
+      // Sınıflandırma ve tekrar politikası lib/orkestra.js'te — iç içe if/else olarak burada
+      // yaşarken test edilemiyordu, oysa projenin en pahalı hatası tam bu daldan çıkar.
+      const sinif = orkestra.hataSinifla(mesaj);
+      // İz yalnızca sonucu BİLİNEN hatalarda temizlenir. Belirsizlikte korunur: sağlayıcı isteği
+      // almış ve kredi harcamış olabilir, sonraki tik körlemesine tekrar etmemeli.
+      if (sinif !== orkestra.SINIF.BELIRSIZ) delete job.op;
+
+      if (sinif === orkestra.SINIF.BELIRSIZ) {
+        // İstek gönderildi ama sonucu bilinmiyor (zaman aşımı / bağlantı koptu). Otomatik tekrar
+        // krediyi ikinci kez harcayabileceği için işi hemen durdur ve insan kontrolü iste.
+        const sesMi = orkestra.sesMi(mesaj);
         job.deneme = 0;
-        job.hata = mesaj.replace(/(?:flow:\s*)?(FLOW|SES)_BELIRSIZ:\s*/i, "");
+        job.hata = orkestra.hataMetni(mesaj);
         job.hata_durum = oncekiDurum;
         if (sesMi) job.ses_belirsiz = true; else job.flow_belirsiz = true;
         job.durum = "HATA";
         await log.hata(oncekiDurum, `${sesMi ? "Seslendirme" : "Flow"} sonucu belirsiz — otomatik tekrar durduruldu: ` + job.hata, { jobId: job.id, sure: Date.now() - t0 });
-      } else if (/SES_TASK_GECERSIZ|SES_ZAMAN_ASIMI/i.test(mesaj)) {
-        // Seslendirme otomatik tekrarla düzelmez: task ya sunucuda yok/başarısız, ya da makul
-        // sürede bitmedi. Eskiden bunlar sıradan hata sayılıp MAX_DENEME×MAX_BUYUK kez yeniden
-        // sorgulanıyordu; ↻ de task izini temizlemediği için iş kurtarılamaz bir döngüye giriyordu.
-        // Yeni ses üretimi KREDİ harcar → otomatik başlatılmaz, karar operatörün.
-        const tasksiz = /SES_TASK_GECERSIZ/i.test(mesaj);
-        if (tasksiz) {
-          // Task sunucuda yok/başarısız olduğu KANITLI: izi şimdi temizle ki ↻ takılmasın.
+      } else if (sinif === orkestra.SINIF.SES_DURDUR) {
+        // Task ya sunucuda yok/başarısız, ya da makul sürede bitmedi. Aynı task'ı sorgulamak
+        // sonsuza dek aynı sonucu verir; yeni ses üretimi ise KREDİ harcar → karar operatörün.
+        if (orkestra.sesTaskiOlduMu(mesaj)) {
+          // Task'ın kullanılamaz olduğu KANITLI: izi şimdi temizle ki ↻ takılmasın.
           delete job.ses_task_id;
           delete job.ses_poll_sayaci;
           delete job.altyazi_istendi;
           delete job.altyazi_bekleme;
         }
         job.deneme = 0;
-        job.hata = mesaj.replace(/^Error:\s*/i, "").replace(/SES_(?:TASK_GECERSIZ|ZAMAN_ASIMI):\s*/i, "");
+        job.hata = orkestra.hataMetni(mesaj);
         job.hata_durum = oncekiDurum;
         job.durum = "HATA";
         await log.hata(oncekiDurum, "seslendirme durduruldu, operatör gerekli: " + job.hata, { jobId: job.id, sure: Date.now() - t0 });
-      } else if (/oturum/i.test(mesaj)) {
-        // Oturum düştü: ölümcül sayma. Beklet, kalp atışıyla tekrar dene; iş kaybolmaz.
+      } else if (sinif === orkestra.SINIF.OTURUM) {
+        // Oturum düştü: ölümcül sayma, sayaç ilerletme. Beklet; operatör giriş yapınca devam eder.
         oturumHatasi = true;
         job.hata = mesaj;
         job.oturumBildirildi = true;
         await log.uyari(oncekiDurum, "oturum bekliyor: " + mesaj, { jobId: job.id, sure: Date.now() - t0 });
-      } else if (/quota|exhausted|resource has been exhausted|rate.?limit/i.test(mesaj)) {
-        // API kotası doldu (Flow "Resource has been exhausted"): hızlı retry faydasız, kota
-        // zaten kısa sürede dolmaz. Soğuma turunu say, alarm bekle (~1 dk); MAX_BUYUK dolunca durdur.
-        job.deneme = 0;
-        job.buyukDeneme = (job.buyukDeneme || 0) + 1;
+      } else if (sinif === orkestra.SINIF.KOTA) {
+        // Kota doldu: hızlı tekrar faydasız, doğrudan soğuma turu say.
+        const karar = orkestra.kotaKarari({ buyukDeneme: job.buyukDeneme, maxBuyuk: MAX_BUYUK });
+        job.deneme = karar.deneme;
+        job.buyukDeneme = karar.buyukDeneme;
         job.hata = mesaj;
         job.hata_durum = oncekiDurum;
-        bekleCooldown = true;
-        await log.uyari(oncekiDurum, `kota doldu → ~1 dk sonra tekrar (tur ${job.buyukDeneme}/${MAX_BUYUK}): ${mesaj}`, { jobId: job.id, sure: Date.now() - t0 });
-        if (job.buyukDeneme >= MAX_BUYUK) {
+        bekleCooldown = karar.bekle;
+        await log.uyari(oncekiDurum, `kota doldu → ~1 dk sonra tekrar (tur ${karar.buyukDeneme}/${MAX_BUYUK}): ${mesaj}`, { jobId: job.id, sure: Date.now() - t0 });
+        if (karar.durdur) {
           job.durum = "HATA";
           await log.hata(oncekiDurum, `kota aşımı: ${MAX_BUYUK} tur beklendi, iş durduruldu — ↻ ile elle denenebilir`, { jobId: job.id });
         }
       } else {
-        // İki kademeli otomatik tekrar: önce hızlı (aynı adımda MAX_DENEME kez), sonra
-        // soğuma süreli tur (MAX_BUYUK kez, her tur alarm bekler). Adım hata verince durum
-        // değişmediği için iş ZATEN aynı adımdan devam eder (Flow flow_index'ten, ses task_id'den,
-        // export inmiş dosyadan, montaj resetDraft ile). Yani "kaldığı yerden" korunur.
-        job.deneme = (job.deneme || 0) + 1;
+        // İki kademeli otomatik tekrar: hızlı denemeler, sonra soğumalı turlar. Adım hata verince
+        // durum değişmediği için iş ZATEN aynı adımdan devam eder (Flow flow_index'ten, ses
+        // task_id'den) — "kaldığı yerden" korunur.
+        const karar = orkestra.tekrarKarari({ deneme: job.deneme, buyukDeneme: job.buyukDeneme, maxDeneme: MAX_DENEME, maxBuyuk: MAX_BUYUK });
+        const gosterilen = karar.deneme || MAX_DENEME; // sayaç sıfırlandıysa son deneme numarasını göster
+        job.deneme = karar.deneme;
+        job.buyukDeneme = karar.buyukDeneme;
         job.hata = mesaj;
         job.hata_durum = oncekiDurum;
-        await log.hata(oncekiDurum, `${mesaj} (deneme ${job.deneme}/${MAX_DENEME})`, { jobId: job.id, sure: Date.now() - t0 });
-        if (job.deneme >= MAX_DENEME) {
-          job.deneme = 0;
-          job.buyukDeneme = (job.buyukDeneme || 0) + 1;
-          if (job.buyukDeneme >= MAX_BUYUK) {
-            job.durum = "HATA";
-            await log.hata(oncekiDurum, `iş durduruldu (${MAX_BUYUK} tur denendi) — popup'tan ↻ ile elle denenebilir`, { jobId: job.id });
-          } else {
-            // Kalıcı durma YOK: alarmı bekle (soğuma ~1 dk), sonra otomatik tekrar dene.
-            bekleCooldown = true;
-            await log.uyari(oncekiDurum, `${MAX_DENEME} hızlı deneme başarısız → ~1 dk sonra otomatik tekrar (tur ${job.buyukDeneme}/${MAX_BUYUK})`, { jobId: job.id });
-          }
+        bekleCooldown = karar.bekle;
+        await log.hata(oncekiDurum, `${mesaj} (deneme ${gosterilen}/${MAX_DENEME})`, { jobId: job.id, sure: Date.now() - t0 });
+        if (karar.durdur) {
+          job.durum = "HATA";
+          await log.hata(oncekiDurum, `iş durduruldu (${MAX_BUYUK} tur denendi) — ↻ ile elle denenebilir`, { jobId: job.id });
+        } else if (karar.bekle) {
+          await log.uyari(oncekiDurum, `${MAX_DENEME} hızlı deneme başarısız → ~1 dk sonra otomatik tekrar (tur ${karar.buyukDeneme}/${MAX_BUYUK})`, { jobId: job.id });
         }
       }
     }
