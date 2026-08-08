@@ -21,7 +21,7 @@ const MAX_BUYUK = 6;    // soğuma süreli tur sayısı (her tur MAX_DENEME hız
 const FLOW_GRUP = 3;
 // x2 aktif: her sahne promptu Flow'a iki ayrı request olarak gider, iki farklı seed ile iki kare üretir.
 const FLOW_PROMPT_CARPAN = 2;
-const FFMPEG_FILTRE_REV = 8; // 8: zoom perspective'e geçti (zoompan piksel sıçraması)
+const FFMPEG_FILTRE_REV = 9; // 9: iki geçiş — pass1 -vf (ENAMETOOLONG fix), pass2 xfade+altyazı
 const SES_POLL_ARALIK_MS = 15000; // GenAIPro sorgu aralığı (tik zincirlemesini kapatır)
 
 // Operatör girdisi bekleyen durumlar. TEK KAYNAK: hem hızlı zincirlemeyi durdurmak hem de

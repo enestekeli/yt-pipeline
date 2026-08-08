@@ -348,102 +348,99 @@ async function montajYap(isId, meta, geciciCikti) {
   const sesSn = await sesSuresiOlc(sesP);
   if (!sesSn) throw new Error("ses süresi ölçülemedi");
 
-  const inputArgs = [];
-  const filtreler = [];
   const gorselSayisi = meta.gorselSayisi;
   const gecisAcik = ayar.gecis !== false && gorselSayisi > 1;
   const istenenGecisSn = Math.min(2, Math.max(0.1, Number(ayar.gecisSuresi) || 0.7));
   const sesKare = Math.max(gorselSayisi * 2, Math.ceil(sesSn * F));
-  // Geçiş, komşu kliplerin üst üste binen bölümüdür. Kare bazında hesaplamak hem xfade
-  // offset'lerini kararlı tutar hem de toplam görüntü süresinin ses süresini aşmamasını sağlar.
   const azamiGecisKare = Math.max(1, Math.floor((sesKare / gorselSayisi) * 0.4));
   const gecisKare = gecisAcik ? Math.min(Math.max(1, Math.round(istenenGecisSn * F)), azamiGecisKare) : 0;
   const gecisSn = gecisKare / F;
   const toplamKlipKare = sesKare + gecisKare * (gorselSayisi - 1);
   const tabanKare = Math.floor(toplamKlipKare / gorselSayisi);
   const fazlaKare = toplamKlipKare % gorselSayisi;
+
+  // PASS 1 — Her görsel için ayrı klip: -vf kullanır (filter_complex YOK).
+  // Neden iki geçiş? filter_complex tüm sahneleri tek string'e koyuyor; çok sayıda sahne
+  // (>~20) Windows'un 32KB spawn argüman limitini aşıyor → ENAMETOOLONG. -vf çok daha kısa.
   const sureler = [];
-  for (let i = 0; i < meta.gorselSayisi; i++) {
+  const klipDosyalari = [];
+  for (let i = 0; i < gorselSayisi; i++) {
     const D = tabanKare + (i < fazlaKare ? 1 : 0);
     sureler.push(D / F);
-    // Zoom `perspective` ile yapılır, `zoompan` ile DEĞİL.
-    //
-    // zoompan crop koordinatlarını tam piksele yuvarlar: kamera 2-3 kare yerinde durup sonra
-    // 1 piksel sıçrar. 4x büyüt → 3x zoompan → küçült zinciri bunu azaltıyordu ama bitirmiyordu
-    // (ölçüldü: ardışık kare PSNR'ı 35.2-41.7 dB arasında düzensiz — çukurlar sıçrama kareleri).
-    // perspective kayan noktalı koordinat + cubic interpolasyonla alt piksel hareket üretir
-    // (aynı ölçüm: 40.2-41.1 dB, 0.9 dB'lik dar bant = düzgün hareket) ve 4x süpersampling
-    // gerekmediği için ~3.7x daha hızlıdır.
-    //
-    // Denenip ELENENLER: taban çözünürlüğü W*zoomHedef'e çıkarmak kaliteyi ölçülebilir şekilde
-    // iyileştirmedi (+0.09 dB) ama süreyi %60 artırdı — sınırlayıcı olan taban değil,
-    // perspective'in kendi resampler'ı. unsharp ile telafi PSNR'ı DÜŞÜRDÜ (aşırı vurgu).
-    // format=gbrp, yuv420p'ye göre +0.74 dB veriyor; korunuyor.
     const kareBoleni = Math.max(1, D - 1);
     const z = "(1+" + artis + "*min(on/" + kareBoleni + "\\,1))";
-    // Görsel gerçek, sabit FPS'li bir klip olarak açılır; perspective her karede yeni zoom
-    // değeri hesaplayabilsin diye. (zoompan'da tersi gerekiyordu: TEK kare + d=D.)
-    inputArgs.push("-loop", "1", "-framerate", String(F), "-t", (D / F).toFixed(9), "-i", gorselYolu(isId, i));
-
-    // sense=source: verilen dört köşe KAYNAKTAKİ dikdörtgendir, hedefin köşelerine gerilir.
-    // Zoom z arttıkça bu dikdörtgen merkeze doğru daralır → içeri zoom.
     const sol = "'(W-W/" + z + ")/2'", sag = "'(W+W/" + z + ")/2'";
     const ust = "'(H-H/" + z + ")/2'", alt = "'(H+H/" + z + ")/2'";
     const zoomFiltre = ayar.zoom === false ? "" :
       ",format=gbrp,perspective=" +
-      "x0=" + sol + ":y0=" + ust + ":" +   // sol üst
-      "x1=" + sag + ":y1=" + ust + ":" +   // sağ üst
-      "x2=" + sol + ":y2=" + alt + ":" +   // sol alt
-      "x3=" + sag + ":y3=" + alt +         // sağ alt
+      "x0=" + sol + ":y0=" + ust + ":" +
+      "x1=" + sag + ":y1=" + ust + ":" +
+      "x2=" + sol + ":y2=" + alt + ":" +
+      "x3=" + sag + ":y3=" + alt +
       ":sense=source:eval=frame:interpolation=cubic";
-
-    filtreler.push(
-      "[" + i + ":v]scale=" + W + ":" + H + ":force_original_aspect_ratio=increase:flags=lanczos," +
+    const klipFiltre =
+      "scale=" + W + ":" + H + ":force_original_aspect_ratio=increase:flags=lanczos," +
       "crop=" + W + ":" + H + ":x=(iw-ow)/2:y=(ih-oh)/2" +
       zoomFiltre +
       ",trim=end_frame=" + D + ",fps=" + F +
-      ",setsar=1,format=yuv420p,settb=AVTB,setpts=PTS-STARTPTS[v" + i + "]"
-    );
+      ",setsar=1,format=yuv420p,settb=AVTB,setpts=PTS-STARTPTS";
+    const klipP = path.join(workdir, "klip_" + String(i).padStart(4, "0") + ".mp4");
+    klipDosyalari.push(klipP);
+    await ffmpegCalistir([
+      "-y",
+      "-loop", "1", "-framerate", String(F), "-t", (D / F).toFixed(9), "-i", gorselYolu(isId, i),
+      "-vf", klipFiltre,
+      "-c:v", "libx264", "-preset", "ultrafast", "-crf", "15", "-an",
+      klipP
+    ], workdir, null);
   }
-  const sesIdx = meta.gorselSayisi;
-  inputArgs.push("-i", sesP);
+
+  // PASS 2 — Klipleri xfade ile birleştir, ses + altyazı ekle.
+  // Bu filter_complex yalnızca xfade zinciri + altyazı içerir: <5KB → limit yok.
+  const p2Input = [];
+  for (const klipP of klipDosyalari) p2Input.push("-i", klipP);
+  p2Input.push("-i", sesP);
+  const sesIdx = gorselSayisi;
+
+  const p2Filtre = [];
   if (gecisKare > 0) {
-    let onceki = "v0";
+    let onceki = "0:v";
     let birikenSn = sureler[0];
     for (let i = 1; i < gorselSayisi; i++) {
       const etiket = i === gorselSayisi - 1 ? "vcat" : "xf" + i;
       const offset = Math.max(0, birikenSn - gecisSn * i);
-      filtreler.push(
-        "[" + onceki + "][v" + i + "]xfade=transition=fade:duration=" + gecisSn.toFixed(6) +
+      p2Filtre.push(
+        "[" + onceki + "][" + i + ":v]xfade=transition=fade:duration=" + gecisSn.toFixed(6) +
         ":offset=" + offset.toFixed(6) + "[" + etiket + "]"
       );
       onceki = etiket;
       birikenSn += sureler[i];
     }
   } else if (gorselSayisi === 1) {
-    filtreler.push("[v0]null[vcat]");
+    p2Filtre.push("[0:v]null[vcat]");
   } else {
-    const concatGiris = Array.from({ length: gorselSayisi }, (_, i) => "[v" + i + "]").join("");
-    filtreler.push(concatGiris + "concat=n=" + gorselSayisi + ":v=1:a=0[vcat]");
+    p2Filtre.push(
+      Array.from({ length: gorselSayisi }, (_, i) => "[" + i + ":v]").join("") +
+      "concat=n=" + gorselSayisi + ":v=1:a=0[vcat]"
+    );
   }
   if (meta.srt && meta.srt.trim()) {
     const srtP = path.join(workdir, "altyazi.srt");
     fs.writeFileSync(srtP, meta.srt, "utf8");
     const varsayilanFontSize = Number(ayar.altyaziFontSize) || 16;
     const stil = ayar.altyaziStil || ("FontName=Arial,FontSize=" + varsayilanFontSize + ",Bold=1,PrimaryColour=&H00FFFFFF&,OutlineColour=&H00000000&,BorderStyle=1,Outline=2,Shadow=0,Alignment=2,MarginV=28");
-    filtreler.push("[vcat]subtitles='" + altyaziYolKacis(srtP) + "':force_style='" + stil + "'[vout]");
-  } else filtreler.push("[vcat]null[vout]");
+    p2Filtre.push("[vcat]subtitles='" + altyaziYolKacis(srtP) + "':force_style='" + stil + "'[vout]");
+  } else {
+    p2Filtre.push("[vcat]null[vout]");
+  }
 
-  const filtreMetni = filtreler.join(";\n");
-  // Encoder seçimi: NVENC varsa donanım (5-10x hızlı, kalite kaybı yok görsel olarak).
-  // Yoksa libx264 CPU. hwEncoderKapali=true olursa zorla CPU'ya düşer.
   const nvenc = ayar.hwEncoderKapali === true ? false : await nvencVarMi();
   const encoderArgs = (hw) => (hw
     ? ["-c:v", "h264_nvenc", "-preset", presetSec(true, ayar.preset), "-tune", "hq", "-rc", "vbr", "-cq", String(ayar.crf || 22), "-b:v", "0"]
     : ["-c:v", "libx264", "-preset", presetSec(false, ayar.preset), "-crf", String(ayar.crf || 23)]);
   const argsUret = (hw) => [
-    "-y", ...inputArgs,
-    "-filter_complex", filtreMetni,
+    "-y", ...p2Input,
+    "-filter_complex", p2Filtre.join(";\n"),
     "-map", "[vout]", "-map", sesIdx + ":a",
     ...encoderArgs(hw),
     "-c:a", "aac", "-b:a", "192k", "-pix_fmt", "yuv420p", "-r", String(F), "-shortest",
@@ -458,8 +455,6 @@ async function montajYap(isId, meta, geciciCikti) {
   try {
     await ffmpegCalistir(argsUret(nvenc), workdir, ilerlemeCb);
   } catch (e) {
-    // NVENC smoke testi geçse bile gerçek render sırasında (sürücü sıfırlanması, başka bir
-    // süreç oturumları tüketmiş olabilir) düşebilir. Tüm montajı kaybetmek yerine CPU'ya düş.
     if (!nvenc) throw e;
     nvencCache = false;
     console.log("[encoder] NVENC render sırasında başarısız → libx264 ile yeniden deneniyor: " + String((e && e.message) || e));
@@ -467,6 +462,8 @@ async function montajYap(isId, meta, geciciCikti) {
     renderIlerlemesi.delete(isId);
     await ffmpegCalistir(argsUret(false), workdir, ilerlemeCb);
   }
+  // Ara klipleri temizle
+  for (const klipP of klipDosyalari) { try { fs.rmSync(klipP, { force: true }); } catch (e) {} }
   renderIlerlemesi.delete(isId);
   return Date.now() - t0;
 }
