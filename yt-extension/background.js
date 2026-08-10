@@ -981,7 +981,7 @@ async function adimIlerlet(job) {
           // Bu üç deneme arasında da gerçekten beklenmeli; yoksa 250 ms zincirlemesiyle
           // üçü ~750 ms'de tükenir ve altyazıya hiç şans tanınmamış olur.
           job.sonrakiKontrol = Date.now() + SES_POLL_ARALIK_MS;
-          await log.bilgi("SESLENDIRME", `ses hazır, altyazı bekleniyor (${bekleme + 1}/${ALTYAZI_AZAMI_TIK})`, { jobId: job.id });
+          await log.bilgi("SESLENDIRME", `ses hazır, altyazı bekleniyor (${bekleme + 1}/${ALTYAZI_AZAMI_TIK})` + (s.tani ? ` — ${s.tani}` : ""), { jobId: job.id });
           break; // SESLENDIRME'de kal, sonraki tik tekrar baksın
         }
         delete job.altyazi_bekleme;
@@ -1041,6 +1041,8 @@ async function adimIlerlet(job) {
             } else {
               await log.uyari("FFMPEG_MONTAJ", "altyazı VTT alındı ama boş → altyazısız devam", { jobId: job.id });
             }
+          } else if (r.tani) {
+            await log.uyari("FFMPEG_MONTAJ", "altyazı alınamadı — " + r.tani, { jobId: job.id });
           }
         } catch (e) {
           await log.uyari("FFMPEG_MONTAJ", "altyazı sorgu hatası: " + String(e && e.message || e), { jobId: job.id });

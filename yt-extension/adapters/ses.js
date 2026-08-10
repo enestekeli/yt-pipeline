@@ -63,7 +63,7 @@ export async function bekle(taskId, altyaziIstendi = false) {
   const r = enj?.result;
   if (!r) throw new Error("genaipro: enjeksiyon sonucu boş");
   if (!r.ok) throw new Error(r.hata);
-  return { url: r.url, altyaziUrl: r.altyaziUrl || null, vttMetin: r.vttMetin || null, hazir: r.hazir, altyaziIstendi: !!r.altyaziIstendi };
+  return { url: r.url, altyaziUrl: r.altyaziUrl || null, vttMetin: r.vttMetin || null, hazir: r.hazir, altyaziIstendi: !!r.altyaziIstendi, tani: r.tani || null };
 }
 
 // Sadece altyazı URL'sini çek (ses yeniden indirilmez). Montaj sırasında altyazi_srt boşsa çağrılır.
@@ -79,7 +79,7 @@ export async function altyaziGetir(taskId) {
   const r = enj?.result;
   if (!r) throw new Error("genaipro: enjeksiyon sonucu boş");
   if (!r.ok) throw new Error(r.hata);
-  return { altyaziUrl: r.altyaziUrl, vttMetin: r.vttMetin }; // null = üretilmedi / zaman aşımı
+  return { altyaziUrl: r.altyaziUrl, vttMetin: r.vttMetin, tani: r.tani || null }; // null = üretilmedi / zaman aşımı
 }
 
 // Geriye dönük tek adımlı kullanım (artık orkestratör baslat+bekle kullanıyor).
@@ -188,21 +188,28 @@ export function sayfadaSadecAltyazi(taskId, apiKey) {
     try {
       const h = { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" };
       const res = await fetch("/api/v1/labs/task/" + taskId, { headers: h });
-      if (!res.ok) return { ok: true, altyaziUrl: null, vttMetin: null };
+      if (!res.ok) return { ok: true, altyaziUrl: null, vttMetin: null, tani: "task sorgusu HTTP " + res.status };
       const t = await res.json();
       const altyaziUrl = altyaziUrlBul(t);
       if (altyaziUrl) {
         try {
           const vr = await fetch(altyaziUrl);
           const vttMetin = vr.ok ? await vr.text() : null;
-          return { ok: true, altyaziUrl, vttMetin };
+          return { ok: true, altyaziUrl, vttMetin, tani: vr.ok ? null : "VTT indirilemedi: HTTP " + vr.status };
         } catch (e) {
-          return { ok: true, altyaziUrl, vttMetin: null };
+          return { ok: true, altyaziUrl, vttMetin: null, tani: "VTT fetch hatası: " + String((e && e.message) || e) };
         }
       }
       // Altyazı yok → üretimini tetikle (idempotent, birden fazla kez güvenli).
-      try { await fetch("/api/v1/labs/task/subtitle/" + taskId, { method: "POST", headers: h, body: JSON.stringify(altyaziGovdesi()) }); } catch (e) {}
-      return { ok: true, altyaziUrl: null, vttMetin: null };
+      let tani = "task cevabında altyazı yok — anahtarlar: " + Object.keys(t).join(",");
+      try {
+        const pr = await fetch("/api/v1/labs/task/subtitle/" + taskId, { method: "POST", headers: h, body: JSON.stringify(altyaziGovdesi()) });
+        if (!pr.ok) {
+          const govde = await pr.text().catch(() => "");
+          tani = "subtitle POST reddedildi: HTTP " + pr.status + " " + govde.slice(0, 200);
+        }
+      } catch (e) { tani = "subtitle POST hatası: " + String((e && e.message) || e); }
+      return { ok: true, altyaziUrl: null, vttMetin: null, tani };
     } catch (e) { return { ok: false, hata: String((e && e.message) || e) }; }
 
     function altyaziGovdesi() {
@@ -255,18 +262,30 @@ export function sayfadaSesBekle(taskId, apiKey, altyaziIstendi) {
       let altyaziUrl = altyaziUrlBul(t);
       let vttMetin = null;
       let istendi = !!altyaziIstendi;
+      let tani = null; // altyazı bulunamadığında neden bulunamadığını görünür yapar
       if (altyaziUrl) {
         try {
           const vr = await fetch(altyaziUrl);
           if (vr.ok) vttMetin = await vr.text();
-        } catch (e) { /* VTT çekilemedi, FFMPEG_MONTAJ tekrar dener */ }
+          else tani = "VTT indirilemedi: HTTP " + vr.status;
+        } catch (e) { tani = "VTT fetch hatası: " + String((e && e.message) || e); }
       } else if (!istendi) {
+        // POST cevabı ESKİDEN atılıyordu: 4xx dönse bile istendi=true olup bir daha denenmiyordu.
         try {
-          await fetch("/api/v1/labs/task/subtitle/" + taskId, { method: "POST", headers: h, body: JSON.stringify(altyaziGovdesi()) });
-          istendi = true;
-        } catch (e) { /* altyazı zorunlu değil */ }
+          const pr = await fetch("/api/v1/labs/task/subtitle/" + taskId, { method: "POST", headers: h, body: JSON.stringify(altyaziGovdesi()) });
+          const govde = await pr.text().catch(() => "");
+          if (pr.ok) {
+            istendi = true;
+            tani = "altyazı üretimi tetiklendi (HTTP " + pr.status + ")";
+          } else {
+            // Tetikleme başarısız → istendi işaretlenmez, sonraki tik tekrar dener.
+            tani = "subtitle POST reddedildi: HTTP " + pr.status + " " + govde.slice(0, 200);
+          }
+        } catch (e) { tani = "subtitle POST hatası: " + String((e && e.message) || e); }
+      } else {
+        tani = "altyazı istendi ama task cevabında URL yok — anahtarlar: " + Object.keys(t).join(",");
       }
-      return { ok: true, hazir: true, url: t.result, altyaziUrl, vttMetin, altyaziIstendi: istendi };
+      return { ok: true, hazir: true, url: t.result, altyaziUrl, vttMetin, altyaziIstendi: istendi, tani };
     } catch (e) {
       return { ok: false, hata: String((e && e.message) || e) };
     }
