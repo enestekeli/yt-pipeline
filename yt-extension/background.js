@@ -921,14 +921,14 @@ async function adimIlerlet(job) {
     case "FFMPEG_MONTAJ": {
       // Yerel ffmpeg yardımcısı: görseller + zoom + altyazı + ses → MP4 (tek adım, arka planda, sağlam).
       // altyazi_srt boşsa GenAIPro'dan tekrar dene (ses yeniden indirilmez, sadece subtitle endpoint).
+      // altyaziGetir tek sorgu yapar (bloke etmez); hazır değilse alarm-tabanlı retry (altyazi_deneme).
+      const ALTYAZI_DENEME_MAKS = 6; // 6 × ~1dk alarm = ~6 dk yedek pencere (SESLENDIRME'de 12dk beklendi)
       if ((!job.altyazi_srt || !job.altyazi_srt.trim()) && job.ses_task_id) {
-        await log.bilgi("FFMPEG_MONTAJ", `altyazi_srt boş, GenAIPro'dan yeniden alınıyor (task: ${job.ses_task_id})`, { jobId: job.id });
+        const deneme = Number(job.altyazi_deneme || 0);
         try {
           const r = await ses.altyaziGetir(job.ses_task_id);
-          await log.bilgi("FFMPEG_MONTAJ", `altyaziGetir sonucu: url=${r.altyaziUrl ? "VAR" : "YOK"}, vtt=${r.vttMetin ? r.vttMetin.length + " karakter" : "YOK"}`, { jobId: job.id });
-          const vttMetin = r.vttMetin;
-          if (vttMetin) {
-            const srt = parsers.vttToSrt(vttMetin);
+          if (r.vttMetin) {
+            const srt = parsers.vttToSrt(r.vttMetin);
             const cueSayisi = parsers.srtCueSayisi(srt);
             if (cueSayisi > 0) {
               job.altyazi_srt = srt;
@@ -937,12 +937,20 @@ async function adimIlerlet(job) {
             } else {
               await log.uyari("FFMPEG_MONTAJ", "altyazı VTT alındı ama boş → altyazısız devam", { jobId: job.id });
             }
-          } else {
-            await log.uyari("FFMPEG_MONTAJ", "altyazı hâlâ alınamadı → video altyazısız render alınacak", { jobId: job.id });
           }
         } catch (e) {
-          await log.uyari("FFMPEG_MONTAJ", "altyazı yenileme hatası → altyazısız devam: " + String(e && e.message || e), { jobId: job.id });
+          await log.uyari("FFMPEG_MONTAJ", "altyazı sorgu hatası: " + String(e && e.message || e), { jobId: job.id });
         }
+        if (!job.altyazi_srt?.trim()) {
+          if (deneme < ALTYAZI_DENEME_MAKS) {
+            job.altyazi_deneme = deneme + 1;
+            await log.bilgi("FFMPEG_MONTAJ", `altyazı henüz hazır değil (${deneme + 1}/${ALTYAZI_DENEME_MAKS}), sonraki tike ertelendi`, { jobId: job.id });
+            await state.kaydet(job);
+            break;
+          }
+          await log.uyari("FFMPEG_MONTAJ", `altyazı ${ALTYAZI_DENEME_MAKS} denemede alınamadı → video altyazısız render alınacak`, { jobId: job.id });
+        }
+        delete job.altyazi_deneme;
       } else if (!job.altyazi_srt || !job.altyazi_srt.trim()) {
         await log.uyari("FFMPEG_MONTAJ", "altyazi_srt boş ve ses_task_id yok → video altyazısız render alınacak", { jobId: job.id });
       }

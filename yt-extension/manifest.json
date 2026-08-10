@@ -12,8 +12,7 @@
     "https://flow-content.google/*",
     "https://genaipro.io/*",
     "https://*.genaipro.io/*",
-    "https://*.capcut.com/*",
-    "https://www.youtube.com/*",
+"https://www.youtube.com/*",
     "http://127.0.0.1/*",
     "http://localhost/*"
   ],

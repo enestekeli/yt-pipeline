@@ -18,6 +18,8 @@ const ENV_EXTENSION_ID = String(process.env.EXTENSION_ID || "").trim();
 let bagliOrigin = /^[a-p]{32}$/.test(ENV_EXTENSION_ID) ? "chrome-extension://" + ENV_EXTENSION_ID : null;
 // STRICT_ORIGIN=1 → yalnızca gerçek chrome-extension origin'i oturum anahtarı alabilir.
 const KATI_ORIGIN = /^(1|true|evet)$/i.test(String(process.env.STRICT_ORIGIN || ""));
+const HW_ENCODER = process.platform === "darwin" ? "h264_videotoolbox" : "h264_nvenc";
+const IZINLI_HOSTLAR = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
 const MAKS_DOSYA = 64 * 1024 * 1024;
 const MAKS_JSON = 2 * 1024 * 1024;
 
@@ -362,13 +364,15 @@ async function montajYap(isId, meta, geciciCikti) {
   // PASS 1 — Her görsel için ayrı klip: -vf kullanır (filter_complex YOK).
   // Neden iki geçiş? filter_complex tüm sahneleri tek string'e koyuyor; çok sayıda sahne
   // (>~20) Windows'un 32KB spawn argüman limitini aşıyor → ENAMETOOLONG. -vf çok daha kısa.
+  const inputArgs = [];
+  const filtreler = [];
   const sureler = [];
-  const klipDosyalari = [];
   for (let i = 0; i < gorselSayisi; i++) {
     const D = tabanKare + (i < fazlaKare ? 1 : 0);
     sureler.push(D / F);
     const kareBoleni = Math.max(1, D - 1);
     const z = "(1+" + artis + "*min(on/" + kareBoleni + "\\,1))";
+    inputArgs.push("-loop", "1", "-framerate", String(F), "-t", (D / F).toFixed(9), "-i", gorselYolu(isId, i));
     const sol = "'(W-W/" + z + ")/2'", sag = "'(W+W/" + z + ")/2'";
     const ust = "'(H-H/" + z + ")/2'", alt = "'(H+H/" + z + ")/2'";
     const zoomFiltre = ayar.zoom === false ? "" :
@@ -378,69 +382,57 @@ async function montajYap(isId, meta, geciciCikti) {
       "x2=" + sol + ":y2=" + alt + ":" +
       "x3=" + sag + ":y3=" + alt +
       ":sense=source:eval=frame:interpolation=cubic";
-    const klipFiltre =
-      "scale=" + W + ":" + H + ":force_original_aspect_ratio=increase:flags=lanczos," +
+    filtreler.push(
+      "[" + i + ":v]scale=" + W + ":" + H + ":force_original_aspect_ratio=increase:flags=lanczos," +
       "crop=" + W + ":" + H + ":x=(iw-ow)/2:y=(ih-oh)/2" +
       zoomFiltre +
       ",trim=end_frame=" + D + ",fps=" + F +
-      ",setsar=1,format=yuv420p,settb=AVTB,setpts=PTS-STARTPTS";
-    const klipP = path.join(workdir, "klip_" + String(i).padStart(4, "0") + ".mp4");
-    klipDosyalari.push(klipP);
-    await ffmpegCalistir([
-      "-y",
-      "-loop", "1", "-framerate", String(F), "-t", (D / F).toFixed(9), "-i", gorselYolu(isId, i),
-      "-vf", klipFiltre,
-      "-c:v", "libx264", "-preset", "ultrafast", "-crf", "15", "-an",
-      klipP
-    ], workdir, null);
+      ",setsar=1,format=yuv420p,settb=AVTB,setpts=PTS-STARTPTS[v" + i + "]"
+    );
   }
-
-  // PASS 2 — Klipleri xfade ile birleştir, ses + altyazı ekle.
-  // Bu filter_complex yalnızca xfade zinciri + altyazı içerir: <5KB → limit yok.
-  const p2Input = [];
-  for (const klipP of klipDosyalari) p2Input.push("-i", klipP);
-  p2Input.push("-i", sesP);
   const sesIdx = gorselSayisi;
-
-  const p2Filtre = [];
+  inputArgs.push("-i", sesP);
   if (gecisKare > 0) {
-    let onceki = "0:v";
+    let onceki = "v0";
     let birikenSn = sureler[0];
     for (let i = 1; i < gorselSayisi; i++) {
       const etiket = i === gorselSayisi - 1 ? "vcat" : "xf" + i;
       const offset = Math.max(0, birikenSn - gecisSn * i);
-      p2Filtre.push(
-        "[" + onceki + "][" + i + ":v]xfade=transition=fade:duration=" + gecisSn.toFixed(6) +
+      filtreler.push(
+        "[" + onceki + "][v" + i + "]xfade=transition=fade:duration=" + gecisSn.toFixed(6) +
         ":offset=" + offset.toFixed(6) + "[" + etiket + "]"
       );
       onceki = etiket;
       birikenSn += sureler[i];
     }
   } else if (gorselSayisi === 1) {
-    p2Filtre.push("[0:v]null[vcat]");
+    filtreler.push("[v0]null[vcat]");
   } else {
-    p2Filtre.push(
-      Array.from({ length: gorselSayisi }, (_, i) => "[" + i + ":v]").join("") +
-      "concat=n=" + gorselSayisi + ":v=1:a=0[vcat]"
-    );
+    filtreler.push(Array.from({ length: gorselSayisi }, (_, i) => "[v" + i + "]").join("") + "concat=n=" + gorselSayisi + ":v=1:a=0[vcat]");
   }
   if (meta.srt && meta.srt.trim()) {
     const srtP = path.join(workdir, "altyazi.srt");
     fs.writeFileSync(srtP, meta.srt, "utf8");
     const varsayilanFontSize = Number(ayar.altyaziFontSize) || 16;
     const stil = ayar.altyaziStil || ("FontName=Arial,FontSize=" + varsayilanFontSize + ",Bold=1,PrimaryColour=&H00FFFFFF&,OutlineColour=&H00000000&,BorderStyle=1,Outline=2,Shadow=0,Alignment=2,MarginV=28");
-    p2Filtre.push("[vcat]subtitles='" + altyaziYolKacis(srtP) + "':force_style='" + stil + "'[vout]");
+    filtreler.push("[vcat]subtitles='" + altyaziYolKacis(srtP) + "':force_style='" + stil + "'[vout]");
   } else {
-    p2Filtre.push("[vcat]null[vout]");
+    filtreler.push("[vcat]null[vout]");
   }
+
+  // filter_complex_script: filtreyi dosyaya yaz, FFmpeg'e dosya yoluyla geç.
+  // Komut satırı 32KB limitini aşmadan istediğin kadar büyük filtre destekler.
+  const filtreDosya = path.join(workdir, "filtre.txt");
+  fs.writeFileSync(filtreDosya, filtreler.join(";\n"), "utf8");
+  console.log("[render] filtre.txt yazıldı: " + filtreler.join(";\n").length + " karakter, " + gorselSayisi + " görsel");
 
   const nvenc = ayar.hwEncoderKapali === true ? false : await nvencVarMi();
   const encoderArgs = (hw) => (hw
     ? ["-c:v", "h264_nvenc", "-preset", presetSec(true, ayar.preset), "-tune", "hq", "-rc", "vbr", "-cq", String(ayar.crf || 22), "-b:v", "0"]
     : ["-c:v", "libx264", "-preset", presetSec(false, ayar.preset), "-crf", String(ayar.crf || 23)]);
   const argsUret = (hw) => [
-    "-y", ...p2Input,
-    "-filter_complex", p2Filtre.join(";\n"),
+    "-y", ...inputArgs,
+    "-filter_complex_script", filtreDosya,
     "-map", "[vout]", "-map", sesIdx + ":a",
     ...encoderArgs(hw),
     "-c:a", "aac", "-b:a", "192k", "-pix_fmt", "yuv420p", "-r", String(F), "-shortest",
@@ -462,8 +454,6 @@ async function montajYap(isId, meta, geciciCikti) {
     renderIlerlemesi.delete(isId);
     await ffmpegCalistir(argsUret(false), workdir, ilerlemeCb);
   }
-  // Ara klipleri temizle
-  for (const klipP of klipDosyalari) { try { fs.rmSync(klipP, { force: true }); } catch (e) {} }
   renderIlerlemesi.delete(isId);
   return Date.now() - t0;
 }
@@ -504,6 +494,18 @@ async function renderla(isId) {
   aktifRenderlar.set(isId, islem);
   try { return await islem; }
   finally { aktifRenderlar.delete(isId); renderIlerlemesi.delete(isId); }
+}
+
+function vtKalite(crf) {
+  const c = sayiSinirla(crf, 0, 51, 23);
+  return Math.min(100, Math.max(30, Math.round(100 - c * 1.4)));
+}
+
+function hostGecerli(req) {
+  const ham = String(req.headers.host || "");
+  if (!ham) return false;
+  const ad = ham.replace(/:\d+$/, "").toLowerCase();
+  return IZINLI_HOSTLAR.has(ad);
 }
 
 function izinliOrigin(req) {
@@ -552,6 +554,10 @@ function eskiYuklemeleriTemizle() {
 }
 
 const sunucu = http.createServer(async (req, res) => {
+  if (!hostGecerli(req)) {
+    cevap(res, 403, { ok: false, hata: "geçersiz Host — bu servise yalnızca 127.0.0.1 üzerinden erişilir" });
+    return;
+  }
   const origin = corsAyarla(req, res);
   const url = (req.url || "").split("?")[0];
   try {
@@ -690,13 +696,28 @@ sunucu.on("error", (e) => {
   process.exitCode = 1;
 });
 
-sunucu.listen(PORT, "127.0.0.1", async () => {
-  eskiYuklemeleriTemizle();
-  const surum = await ffmpegSurum();
-  console.log("YT Pipeline FFmpeg yardımcısı → http://127.0.0.1:" + PORT);
-  console.log("Güvenlik: " + (bagliOrigin || "ilk chrome-extension origin'ine kilitlenecek") + " + geçici Bearer token");
-  console.log("Çıktı klasörü: " + CIKTI_DIR);
-  console.log(surum ? ("FFmpeg: " + surum) : "⚠️ FFmpeg BULUNAMADI — winget install Gyan.FFmpeg");
-});
+if (require.main === module) {
+  sunucu.listen(PORT, "127.0.0.1", async () => {
+    eskiYuklemeleriTemizle();
+    const surum = await ffmpegSurum();
+    console.log("YT Pipeline FFmpeg yardımcısı → http://127.0.0.1:" + PORT);
+    console.log("Güvenlik: " + (bagliOrigin || "ilk chrome-extension origin'ine kilitlenecek") + " + geçici Bearer token");
+    console.log("Çıktı klasörü: " + CIKTI_DIR);
+    console.log(surum ? ("FFmpeg: " + surum) : "⚠️ FFmpeg BULUNAMADI — winget install Gyan.FFmpeg");
+  });
 
-setInterval(eskiYuklemeleriTemizle, 60 * 60 * 1000).unref();
+  setInterval(eskiYuklemeleriTemizle, 60 * 60 * 1000).unref();
+}
+
+module.exports = {
+  sayiSinirla, ayarlariSinirla, kararliJson, parmakIzi, presetSec, vtKalite,
+  izinliOrigin, tokenGecerli, hostGecerli,
+  _test: {
+    token: () => TOKEN,
+    bagliOriginAl: () => bagliOrigin,
+    bagliOriginKur: (v) => { bagliOrigin = v; },
+    katiOrigin: () => KATI_ORIGIN,
+    yuklemeDir: () => YUKLEME_DIR,
+    hwEncoder: () => HW_ENCODER
+  }
+};

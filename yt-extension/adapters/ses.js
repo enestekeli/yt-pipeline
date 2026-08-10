@@ -180,37 +180,28 @@ function sayfadaSesBaslat(metin, apiKey, voiceId, model, ayar) {
 }
 
 // Sadece altyazı URL'sini getir ve VTT içeriğini de sayfa bağlamında çek.
-// VTT'yi sayfa bağlamında fetch etmek CORS/host_permissions sorununu önler;
-// background service worker CDN URL'lerini bilmeyebilir.
+// TEK SORGU — bloke etmez. Altyazı yoksa üretimi tetikler ve hemen döner;
+// çağıran sonraki alarm tikinde tekrar dener (bkz. background.js FFMPEG_MONTAJ altyazi_deneme).
+// VTT'yi sayfa bağlamında fetch etmek CORS/host_permissions sorununu önler.
 function sayfadaSadecAltyazi(taskId, apiKey) {
   return (async () => {
     try {
       const h = { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" };
-      let altyaziUrl = null;
-      const mevcutRes = await fetch("/api/v1/labs/task/" + taskId, { headers: h });
-      if (!mevcutRes.ok) return { ok: true, altyaziUrl: null, vttMetin: null }; // 404 = task yok
-      const mevcut = await mevcutRes.json();
-      if (mevcut && mevcut.subtitle) altyaziUrl = mevcut.subtitle;
-      if (!altyaziUrl) {
-        await fetch("/api/v1/labs/task/subtitle/" + taskId, { method: "POST", headers: h, body: JSON.stringify({}) });
-        const bitis = Date.now() + 300000; // 5 dakika — subtitle ses bittikten sonra dakikalarca gecikebildiği için
-        while (Date.now() < bitis) {
-          await new Promise((r) => setTimeout(r, 3000));
-          const gr = await fetch("/api/v1/labs/task/" + taskId, { headers: h });
-          if (!gr.ok) continue;
-          const t = await gr.json();
-          if (t.subtitle) { altyaziUrl = t.subtitle; break; }
+      const res = await fetch("/api/v1/labs/task/" + taskId, { headers: h });
+      if (!res.ok) return { ok: true, altyaziUrl: null, vttMetin: null };
+      const t = await res.json();
+      if (t && t.subtitle) {
+        try {
+          const vr = await fetch(t.subtitle);
+          const vttMetin = vr.ok ? await vr.text() : null;
+          return { ok: true, altyaziUrl: t.subtitle, vttMetin };
+        } catch (e) {
+          return { ok: true, altyaziUrl: t.subtitle, vttMetin: null };
         }
       }
-      if (!altyaziUrl) return { ok: true, altyaziUrl: null, vttMetin: null };
-      // VTT'yi de burada çek — sayfa bağlamında her URL erişilebilir (CDN dahil).
-      try {
-        const vr = await fetch(altyaziUrl);
-        const vttMetin = vr.ok ? await vr.text() : null;
-        return { ok: true, altyaziUrl, vttMetin };
-      } catch (e) {
-        return { ok: true, altyaziUrl, vttMetin: null };
-      }
+      // Altyazı yok → üretimini tetikle (idempotent, birden fazla kez güvenli).
+      try { await fetch("/api/v1/labs/task/subtitle/" + taskId, { method: "POST", headers: h, body: JSON.stringify({}) }); } catch (e) {}
+      return { ok: true, altyaziUrl: null, vttMetin: null };
     } catch (e) { return { ok: false, hata: String((e && e.message) || e) }; }
   })();
 }

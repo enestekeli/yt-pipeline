@@ -9,8 +9,8 @@ const DURUM_ROZET = {
   BASLIK_PAKETI: ["Yayın paketi", "mavi"], GORSEL_PROMPT: ["Prompt", "mavi"],
   ONAY_BEKLIYOR_PROMPT: ["Onay", "sari"], FLOW_URETIM: ["Üretim", "mavi"], ONAY_BEKLIYOR_GORSEL: ["Görsel onayı", "sari"],
   SESLENDIRME: ["Ses", "mavi"], ONAY_BEKLIYOR_VIDEO: ["Onay", "sari"],
-  FFMPEG_MONTAJ: ["Montaj (ffmpeg)", "mavi"], CAPCUT_MONTAJ: ["Montaj", "mavi"],
-  CAPCUT_EXPORT: ["Dışa aktarma", "mavi"], TAMAM: ["Tamam", "yesil"], HATA: ["Hata", "kirmizi"], IPTAL: ["İptal", "gri"]
+  FFMPEG_MONTAJ: ["Montaj (ffmpeg)", "mavi"],
+  TAMAM: ["Tamam", "yesil"], HATA: ["Hata", "kirmizi"], IPTAL: ["İptal", "gri"]
 };
 
 const params = new URLSearchParams(location.search);
