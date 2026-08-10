@@ -25,7 +25,8 @@ const MAKS_JSON = 2 * 1024 * 1024;
 
 const INDIR = path.join(os.homedir(), "Downloads");
 const CIKTI_DIR = fs.existsSync(INDIR) ? path.join(INDIR, "yt-pipeline") : path.join(__dirname, "cikti");
-const YUKLEME_DIR = process.env.YUKLEME_DIR || "C:\\ytp";
+const VARSAYILAN_YUKLEME_DIR = process.platform === "win32" ? "C:\\ytp" : path.join(os.tmpdir(), "yt-pipeline");
+const YUKLEME_DIR = process.env.YUKLEME_DIR || VARSAYILAN_YUKLEME_DIR;
 fs.mkdirSync(CIKTI_DIR, { recursive: true });
 fs.mkdirSync(YUKLEME_DIR, { recursive: true });
 
