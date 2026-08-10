@@ -53,12 +53,12 @@ export async function baslat(metin) {
 // AŞAMA 2 — var olan işi bekle (kredi harcanmaz, tekrar tekrar çağrılabilir).
 // altyaziIstendi: altyazı üretimi daha önce tetiklendiyse true geçilir; aksi halde her
 // sorguda yeni bir subtitle POST'u atılır. Çağıran bu bayrağı job'da saklar.
-export async function bekle(taskId, altyaziIstendi = false) {
+export async function bekle(taskId, altyaziIstendi = false, bekleme = 0) {
   const c = await cfg();
   if (!c.apiKey) throw new Error("oturum: GenAIPro API key girilmedi (ayarlardan gir)");
   const tabId = await genaiproTabHazirla();
   const [enj] = await chrome.scripting.executeScript({
-    target: { tabId }, world: "MAIN", args: [taskId, c.apiKey, !!altyaziIstendi], func: sayfadaSesBekle
+    target: { tabId }, world: "MAIN", args: [taskId, c.apiKey, !!altyaziIstendi, Number(bekleme) || 0], func: sayfadaSesBekle
   });
   const r = enj?.result;
   if (!r) throw new Error("genaipro: enjeksiyon sonucu boş");
@@ -190,7 +190,9 @@ export function sayfadaSadecAltyazi(taskId, apiKey) {
       const res = await fetch("/api/v1/labs/task/" + taskId, { headers: h });
       if (!res.ok) return { ok: true, altyaziUrl: null, vttMetin: null, tani: "task sorgusu HTTP " + res.status };
       const t = await res.json();
-      const altyaziUrl = altyaziUrlBul(t);
+      const bulunan = altyaziBul(t);
+      if (bulunan && bulunan.vtt) return { ok: true, altyaziUrl: null, vttMetin: bulunan.vtt, tani: null };
+      const altyaziUrl = (bulunan && bulunan.url) || null;
       if (altyaziUrl) {
         try {
           const vr = await fetch(altyaziUrl);
@@ -201,7 +203,9 @@ export function sayfadaSadecAltyazi(taskId, apiKey) {
         }
       }
       // Altyazı yok → üretimini tetikle (idempotent, birden fazla kez güvenli).
-      let tani = "task cevabında altyazı yok — anahtarlar: " + Object.keys(t).join(",");
+      let ham = "";
+      try { ham = JSON.stringify(t.subtitle); } catch (e) { ham = String(t.subtitle); }
+      let tani = "kullanılabilir altyazı yok — subtitle=" + String(ham).slice(0, 300);
       try {
         const pr = await fetch("/api/v1/labs/task/subtitle/" + taskId, { method: "POST", headers: h, body: JSON.stringify(altyaziGovdesi()) });
         if (!pr.ok) {
@@ -216,19 +220,40 @@ export function sayfadaSadecAltyazi(taskId, apiKey) {
       return { max_characters_per_line: 40, max_lines_per_cue: 2, max_seconds_per_cue: 5 };
     }
 
-    function altyaziUrlBul(t) {
+    // Altyazı alanı sabit bir şekle sahip değil: bazen düz URL string'i, bazen nesne,
+    // bazen dizi geliyor. Sabit anahtar listesi yerine derin arama yapılır.
+    // Döner: { url } | { vtt } | null  — vtt, içeriğin doğrudan gömülü geldiği durum.
+    function altyaziBul(t) {
       if (!t || typeof t !== "object") return null;
       const adaylar = [
         t.subtitle, t.subtitle_url, t.subtitleUrl, t.subtitles, t.srt, t.vtt,
         t.result && t.result.subtitle, t.result && t.result.subtitle_url, t.result && t.result.subtitleUrl
       ];
       for (const a of adaylar) {
-        if (typeof a === "string" && a.trim()) return a.trim();
-        if (a && typeof a === "object") {
-          for (const k of ["url", "srt", "vtt", "subtitle", "subtitle_url"]) {
-            if (typeof a[k] === "string" && a[k].trim()) return a[k].trim();
-          }
-        }
+        const b = derinAra(a, 0);
+        if (b) return b;
+      }
+      return null;
+    }
+
+    function derinAra(v, derinlik) {
+      if (v == null || derinlik > 4) return null;
+      if (typeof v === "string") {
+        const s = v.trim();
+        if (!s) return null;
+        // VTT/SRT içeriği doğrudan gömülü gelmiş olabilir — indirmeye gerek yok.
+        if (/^WEBVTT/i.test(s) || /^\d+\s*\r?\n\d{2}:\d{2}:\d{2}[,.]\d{3}\s*-->/.test(s)) return { vtt: s };
+        if (/^https?:\/\//i.test(s)) return { url: s };
+        if (/^\/[^\s]*\.(vtt|srt)(\?|$)/i.test(s)) return { url: s }; // site-köklü yol
+        return null;
+      }
+      if (Array.isArray(v)) {
+        for (const x of v) { const b = derinAra(x, derinlik + 1); if (b) return b; }
+        return null;
+      }
+      if (typeof v === "object") {
+        for (const k of Object.keys(v)) { const b = derinAra(v[k], derinlik + 1); if (b) return b; }
+        return null;
       }
       return null;
     }
@@ -242,7 +267,7 @@ export function sayfadaSadecAltyazi(taskId, apiKey) {
 // değilse çağıran bir sonraki tikte tekrar bakar. Kredi harcamaz, sınırsız tekrarlanabilir.
 // export yalnızca test içindir: bu fonksiyon sayfa bağlamına KAYNAK OLARAK gönderiliyor,
 // dolayısıyla modül kapsamından hiçbir şeye erişemez — dışarı açmak davranışını değiştirmez.
-export function sayfadaSesBekle(taskId, apiKey, altyaziIstendi) {
+export function sayfadaSesBekle(taskId, apiKey, altyaziIstendi, bekleme) {
   return (async () => {
     try {
       const h = { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" };
@@ -259,31 +284,38 @@ export function sayfadaSesBekle(taskId, apiKey, altyaziIstendi) {
 
       // Ses hazır. Altyazı: varsa URL'yi al ve VTT'yi SAYFA BAĞLAMINDA çek (CDN CORS sorunu yok).
       // Yoksa üretimini BİR KEZ tetikle — sonraki sorguda veya FFMPEG_MONTAJ adımında kurtarılır.
-      let altyaziUrl = altyaziUrlBul(t);
-      let vttMetin = null;
+      const bulunan = altyaziBul(t);
+      let altyaziUrl = (bulunan && bulunan.url) || null;
+      let vttMetin = (bulunan && bulunan.vtt) || null;
       let istendi = !!altyaziIstendi;
       let tani = null; // altyazı bulunamadığında neden bulunamadığını görünür yapar
-      if (altyaziUrl) {
+      if (vttMetin) {
+        // İçerik doğrudan cevapta gelmiş — indirmeye gerek yok.
+      } else if (altyaziUrl) {
         try {
           const vr = await fetch(altyaziUrl);
           if (vr.ok) vttMetin = await vr.text();
           else tani = "VTT indirilemedi: HTTP " + vr.status;
         } catch (e) { tani = "VTT fetch hatası: " + String((e && e.message) || e); }
-      } else if (!istendi) {
-        // POST cevabı ESKİDEN atılıyordu: 4xx dönse bile istendi=true olup bir daha denenmiyordu.
+      } else if (!istendi || (Number(bekleme) > 0 && Number(bekleme) % 4 === 0)) {
+        // Export ÜCRETSİZ bir biçimlendirme işlemi (kredi TTS üretiminde harcandı), tekrarı güvenli.
+        // Tek seferlik bayrağa güvenmek ölümcüldü: POST sessizce başarısız olduğunda bayrak kalıcı
+        // true kalıyor ve altyazı bir daha HİÇ tetiklenmiyordu. Artık 4 turda bir yeniden tetiklenir.
         try {
           const pr = await fetch("/api/v1/labs/task/subtitle/" + taskId, { method: "POST", headers: h, body: JSON.stringify(altyaziGovdesi()) });
           const govde = await pr.text().catch(() => "");
           if (pr.ok) {
             istendi = true;
-            tani = "altyazı üretimi tetiklendi (HTTP " + pr.status + ")";
+            tani = "altyazı export tetiklendi (HTTP " + pr.status + ") — hazırlanması birkaç tur sürebilir";
           } else {
             // Tetikleme başarısız → istendi işaretlenmez, sonraki tik tekrar dener.
             tani = "subtitle POST reddedildi: HTTP " + pr.status + " " + govde.slice(0, 200);
           }
         } catch (e) { tani = "subtitle POST hatası: " + String((e && e.message) || e); }
       } else {
-        tani = "altyazı istendi ama task cevabında URL yok — anahtarlar: " + Object.keys(t).join(",");
+        let ham = "";
+        try { ham = JSON.stringify(t.subtitle); } catch (e) { ham = String(t.subtitle); }
+        tani = "altyazı istendi ama kullanılabilir URL/içerik yok — subtitle=" + String(ham).slice(0, 300);
       }
       return { ok: true, hazir: true, url: t.result, altyaziUrl, vttMetin, altyaziIstendi: istendi, tani };
     } catch (e) {
@@ -294,19 +326,40 @@ export function sayfadaSesBekle(taskId, apiKey, altyaziIstendi) {
       return { max_characters_per_line: 40, max_lines_per_cue: 2, max_seconds_per_cue: 5 };
     }
 
-    function altyaziUrlBul(t) {
+    // Altyazı alanı sabit bir şekle sahip değil: bazen düz URL string'i, bazen nesne,
+    // bazen dizi geliyor. Sabit anahtar listesi yerine derin arama yapılır.
+    // Döner: { url } | { vtt } | null  — vtt, içeriğin doğrudan gömülü geldiği durum.
+    function altyaziBul(t) {
       if (!t || typeof t !== "object") return null;
       const adaylar = [
         t.subtitle, t.subtitle_url, t.subtitleUrl, t.subtitles, t.srt, t.vtt,
         t.result && t.result.subtitle, t.result && t.result.subtitle_url, t.result && t.result.subtitleUrl
       ];
       for (const a of adaylar) {
-        if (typeof a === "string" && a.trim()) return a.trim();
-        if (a && typeof a === "object") {
-          for (const k of ["url", "srt", "vtt", "subtitle", "subtitle_url"]) {
-            if (typeof a[k] === "string" && a[k].trim()) return a[k].trim();
-          }
-        }
+        const b = derinAra(a, 0);
+        if (b) return b;
+      }
+      return null;
+    }
+
+    function derinAra(v, derinlik) {
+      if (v == null || derinlik > 4) return null;
+      if (typeof v === "string") {
+        const s = v.trim();
+        if (!s) return null;
+        // VTT/SRT içeriği doğrudan gömülü gelmiş olabilir — indirmeye gerek yok.
+        if (/^WEBVTT/i.test(s) || /^\d+\s*\r?\n\d{2}:\d{2}:\d{2}[,.]\d{3}\s*-->/.test(s)) return { vtt: s };
+        if (/^https?:\/\//i.test(s)) return { url: s };
+        if (/^\/[^\s]*\.(vtt|srt)(\?|$)/i.test(s)) return { url: s }; // site-köklü yol
+        return null;
+      }
+      if (Array.isArray(v)) {
+        for (const x of v) { const b = derinAra(x, derinlik + 1); if (b) return b; }
+        return null;
+      }
+      if (typeof v === "object") {
+        for (const k of Object.keys(v)) { const b = derinAra(v[k], derinlik + 1); if (b) return b; }
+        return null;
       }
       return null;
     }

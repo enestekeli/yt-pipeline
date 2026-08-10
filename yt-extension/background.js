@@ -950,7 +950,7 @@ async function adimIlerlet(job) {
       }
 
       // 2) Var olan işi bekle — bu adım kredi HARCAMAZ, güvenle tekrarlanabilir.
-      const s = await ses.bekle(job.ses_task_id, job.altyazi_istendi);
+      const s = await ses.bekle(job.ses_task_id, job.altyazi_istendi, job.altyazi_bekleme);
       if (s.altyaziIstendi) job.altyazi_istendi = true;
       if (!s.hazir) {
         // ses.bekle() artık BLOKLAMIYOR (tek sorgu). Bu yüzden burada açıkça beklemek şart:
