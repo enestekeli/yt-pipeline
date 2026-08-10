@@ -155,6 +155,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       if (j) {
         j.durum = "FFMPEG_MONTAJ";
         j.deneme = 0; j.buyukDeneme = 0; j.hata = null; j.hata_durum = null; j.oturumBildirildi = false;
+        // Terk edilmiş replacement state'ini temizle — farklı indekse ait eski pending kalmamalı.
+        delete j.gorsel_degistir_bekleyen; delete j.gorsel_degistir_idx; delete j.gorsel_degistir_sonra;
         await state.kaydet(j);
         await log.bilgi("FFMPEG_MONTAJ", "montaj elle yeniden kuruluyor (görsel/ses korunur, kredi harcanmaz)", { jobId: j.id });
         cevapla({ ok: true });
@@ -408,6 +410,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         // Eski indeks haritası geçersiz — yeni prompta göre sıfırdan yazılacak.
         j.video_urller = [];
         if (j.artifacts && j.artifacts.images) j.artifacts.images = {};
+        await gorseldb.gorsellerSil(j.id); // eski IndexedDB kareleri temizle: fazla idx hatası önlenir
         // Yeni görseller üretilecek → render önbelleği geçersiz.
         j.montaj_revizyon = Number(j.montaj_revizyon || 0) + 1;
         j.final_video = null;
@@ -1022,6 +1025,9 @@ async function adimIlerlet(job) {
       } else if (!job.altyazi_srt || !job.altyazi_srt.trim()) {
         await log.uyari("FFMPEG_MONTAJ", "altyazi_srt boş ve ses_task_id yok → video altyazısız render alınacak", { jobId: job.id });
       }
+      // Freshness guard: kısmi regen veya prompt-hash uyuşmazlığı sessiz yanlış MP4 üretir.
+      const rg = artifact.renderGirdileriGuncelMi(job);
+      if (!rg.guncel) throw new Error(`render engellendi: ${rg.neden}. Dashboard'dan stale görselleri yenile.`);
       await log.bilgi("FFMPEG_MONTAJ", "yerel ffmpeg ile montaj başladı (görseller yardımcıya gönderiliyor)", { jobId: job.id });
       const renderAnahtari = `${job.id}_rev${Number(job.montaj_revizyon || 0)}_flt${FFMPEG_FILTRE_REV}`;
       const r = await ffmpeg.montajla(job.id, job.altyazi_srt, undefined, (job.gorsel_promptlar || []).length, job.gorsel_haric || [], renderAnahtari);
@@ -1048,6 +1054,13 @@ async function adimIlerlet(job) {
         throw new Error("GORSEL_DEGISTIRME: geçerli indeks veya prompt bulunamadı");
       }
       let bekleyen = job.gorsel_degistir_bekleyen;
+      // Farklı indekse ait terk edilmiş pending (ör. indirme sürekli hata → HATA → montajaDon
+      // temizledi ama state'e yazılmadı). Fail-closed: yeniden üret.
+      if (bekleyen && Number(bekleyen.idx) !== idx) {
+        await log.uyari("GORSEL_DEGISTIRME", `bekleyen idx uyuşmuyor (bekleyen:${bekleyen.idx} ≠ istenen:${idx}) — eski pending temizleniyor`, { jobId: job.id });
+        bekleyen = null;
+        delete job.gorsel_degistir_bekleyen;
+      }
       if (!bekleyen) {
         await log.bilgi("GORSEL_DEGISTIRME", `gorsel ${idx + 1} yeniden üretiliyor (Flow kredisi)`, { jobId: job.id });
         await opBasla(job, "GORSEL_DEGISTIRME");
@@ -1062,6 +1075,8 @@ async function adimIlerlet(job) {
       const blob = await blobIndir(bekleyen.url, `gorsel ${idx + 1} revizyon`);
       await gorseldb.ekle(job.id, idx, blob);
       artifact.gorselUretildi(job, idx, artifact.hash(job.gorsel_promptlar[idx]));
+      job.video_urller = job.video_urller || [];
+      job.video_urller[idx] = bekleyen.url; // provenance: hangi URL'den üretildi
       job.gorsel_revizyonlar = Object.assign({}, job.gorsel_revizyonlar, { [idx]: Number((job.gorsel_revizyonlar || {})[idx] || 0) + 1 });
       job.medya_degisti = true;
       job.montaj_revizyon = Number(job.montaj_revizyon || 0) + 1;

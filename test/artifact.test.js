@@ -9,7 +9,7 @@
 //  · duzenlendi → aynı değerde rev artmaz; farklı değerde artar
 
 import { test, grup, esit, dogru } from "./yardimci.js";
-import { invalidate, hash, uretildi, gorselUretildi, duzenlendi, staleDurumu, herhangiBiriStale } from "../yt-extension/lib/artifact.js";
+import { invalidate, hash, uretildi, gorselUretildi, duzenlendi, staleDurumu, herhangiBiriStale, renderGirdileriGuncelMi } from "../yt-extension/lib/artifact.js";
 
 function isStaleni(job, ad) {
   return !!(job.artifacts && job.artifacts[ad] && job.artifacts[ad].stale);
@@ -204,6 +204,72 @@ export default async function calistir() {
     esit(herhangiBiriStale(job1), true,  "mp4 stale → true");
     esit(herhangiBiriStale(job2), false, "hepsi fresh → false");
     esit(herhangiBiriStale(job3), true,  "images[0] stale → true");
+  });
+
+  grup("artifact — renderGirdileriGuncelMi (FFmpeg freshness guard)");
+
+  await test("tüm aktif görseller fresh → render izni", () => {
+    const job = {
+      gorsel_promptlar: ["prompt A", "prompt B"],
+      artifacts: {
+        images: {
+          "0": { stale: false, source: { promptHash: hash("prompt A") } },
+          "1": { stale: false, source: { promptHash: hash("prompt B") } },
+        }
+      }
+    };
+    esit(renderGirdileriGuncelMi(job).guncel, true);
+  });
+
+  await test("stale görsel → render engellenir", () => {
+    const job = {
+      gorsel_promptlar: ["A", "B"],
+      artifacts: { images: { "0": { stale: false, source: { promptHash: hash("A") } }, "1": { stale: true } } }
+    };
+    const r = renderGirdileriGuncelMi(job);
+    esit(r.guncel, false);
+    dogru(r.neden.includes("stale"), "neden stale içermeli");
+  });
+
+  await test("kısmi regen: eksik artifact → render engellenir", () => {
+    // 0-39 yeni üretildi, 40-89 artifact kaydı yok → karışık MP4 üretilmemeli.
+    const promptlar = Array.from({ length: 5 }, (_, i) => `p${i}`);
+    const images = { "0": { stale: false, source: { promptHash: hash("p0") } } }; // 1-4 yok
+    const job = { gorsel_promptlar: promptlar, artifacts: { images } };
+    const r = renderGirdileriGuncelMi(job);
+    esit(r.guncel, false);
+    dogru(r.neden.includes("üretilmemiş"), "neden üretilmemiş içermeli");
+  });
+
+  await test("prompt hash uyuşmazlığı → render engellenir", () => {
+    const job = {
+      gorsel_promptlar: ["yeni prompt"],
+      artifacts: { images: { "0": { stale: false, source: { promptHash: hash("eski prompt") } } } }
+    };
+    const r = renderGirdileriGuncelMi(job);
+    esit(r.guncel, false);
+    dogru(r.neden.includes("farklı"), "neden farklı prompt içermeli");
+  });
+
+  await test("haric indeksler freshness kontrolünden muaf", () => {
+    const job = {
+      gorsel_promptlar: ["A", "B", "C"],
+      gorsel_haric: [1], // B kullanım dışı
+      artifacts: {
+        images: {
+          "0": { stale: false, source: { promptHash: hash("A") } },
+          "1": { stale: true }, // haric — engellememeli
+          "2": { stale: false, source: { promptHash: hash("C") } },
+        }
+      }
+    };
+    esit(renderGirdileriGuncelMi(job).guncel, true, "haric[1] stale olsa da render izni");
+  });
+
+  await test("legacy job (artifacts.images yok) → pass-through", () => {
+    const job = { gorsel_promptlar: ["A", "B"], artifacts: {} };
+    esit(renderGirdileriGuncelMi(job).guncel, true, "artifact kaydı olmayan eski iş bloklanmaz");
+    esit(renderGirdileriGuncelMi({ gorsel_promptlar: ["A"] }).guncel, true, "artifacts bile yoksa pass-through");
   });
 
   await test("hash — null ve undefined tutarlı", () => {

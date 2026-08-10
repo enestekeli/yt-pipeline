@@ -96,7 +96,8 @@ export function opTamamlandiMi(job) {
     return !!(b && Array.isArray(b.urller) && b.urller.length);
   }
   if (op.adim === "GORSEL_DEGISTIRME") {
-    return !!(job.gorsel_degistir_bekleyen && job.gorsel_degistir_bekleyen.url);
+    const b = job.gorsel_degistir_bekleyen;
+    return !!(b && b.url && Number(b.idx) === Number(job.gorsel_degistir_idx));
   }
   return false;
 }

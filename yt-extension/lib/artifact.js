@@ -124,6 +124,27 @@ export function staleDurumu(job) {
   return sonuc;
 }
 
+// FFmpeg montajından önce freshness guard: kısmi regen sessiz hata verir.
+// Senaryo: 90→80 prompt, yeni 0-39 üretildi, 40-89 eski blob kaldı → yanlış MP4.
+// Her aktif (haric olmayan) indeksin güncel artifact'ı olmak zorunda.
+// Legacy job (artifacts.images yok): artifact takibi başlamadan üretilmiş → pass-through.
+export function renderGirdileriGuncelMi(job) {
+  const a = job.artifacts;
+  const promptlar = job.gorsel_promptlar || [];
+  const haric = new Set((job.gorsel_haric || []).map(Number));
+  if (!promptlar.length) return { guncel: false, neden: "görsel prompt listesi boş" };
+  if (!a || !a.images) return { guncel: true }; // legacy — kayıt yok, pass-through
+  for (let i = 0; i < promptlar.length; i++) {
+    if (haric.has(i)) continue;
+    const kayit = a.images[String(i)];
+    if (!kayit) return { guncel: false, neden: `images[${i}] üretilmemiş` };
+    if (kayit.stale) return { guncel: false, neden: `images[${i}] stale — yeniden üretim gerekli` };
+    if (kayit.source && kayit.source.promptHash && kayit.source.promptHash !== hash(promptlar[i]))
+      return { guncel: false, neden: `images[${i}] farklı bir promptla üretilmiş` };
+  }
+  return { guncel: true };
+}
+
 export function herhangiBiriStale(job) {
   const a = job.artifacts;
   if (!a) return false;

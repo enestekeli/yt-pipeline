@@ -134,9 +134,9 @@ export default async function calistir() {
 
   await test("GORSEL_DEGISTIRME: bekleyen.url yazılmışsa sonuç kaydedilmiş demektir", () => {
     // Faz 1 tamamlandı (URL alındı, persist edildi) ama Faz 2 (indirme) henüz bitmedi.
-    // Worker ölünce iz duruyor; kanıt gorsel_degistir_bekleyen.url.
-    esit(opTamamlandiMi({ op: { adim: "GORSEL_DEGISTIRME" }, gorsel_degistir_bekleyen: { idx: 3, url: "https://cdn.flow/abc" } }), true, "bekleyen.url var → tamamlandı");
-    esit(opTamamlandiMi({ op: { adim: "GORSEL_DEGISTIRME" }, gorsel_degistir_bekleyen: { idx: 3, url: "" } }),  false, "boş URL kanıt değildir");
+    // Worker ölünce iz duruyor; kanıt: bekleyen.url VAR ve bekleyen.idx === gorsel_degistir_idx.
+    esit(opTamamlandiMi({ op: { adim: "GORSEL_DEGISTIRME" }, gorsel_degistir_idx: 3, gorsel_degistir_bekleyen: { idx: 3, url: "https://cdn.flow/abc" } }), true, "bekleyen.url var + idx eşleşir → tamamlandı");
+    esit(opTamamlandiMi({ op: { adim: "GORSEL_DEGISTIRME" }, gorsel_degistir_idx: 3, gorsel_degistir_bekleyen: { idx: 3, url: "" } }),  false, "boş URL kanıt değildir");
     esit(opTamamlandiMi({ op: { adim: "GORSEL_DEGISTIRME" } }), false, "bekleyen yoksa DURMALI");
     esit(opTamamlandiMi({ op: { adim: "GORSEL_DEGISTIRME" }, gorsel_degistir_bekleyen: null }), false, "null bekleyen kanıt değildir");
   });
@@ -145,6 +145,21 @@ export default async function calistir() {
     // Görsel değiştirme başlamadan önce o indekste eski URL zaten vardı.
     // Faz 1 hiç çalışmadan worker ölürse, eski URL yanlış pozitif olmamalı.
     esit(opTamamlandiMi({ op: { adim: "GORSEL_DEGISTIRME" }, video_urller: ["old_url_0", "old_url_1"] }), false, "eski video_urller kanıt değil, sadece bekleyen geçerli");
+  });
+
+  await test("GORSEL_DEGISTIRME: bekleyen idx ≠ istenen idx → kanıtsız (farklı replacement)", () => {
+    // idx=8 replace isteniyor; ama pending idx=3 (önceki terk edilmiş replacement).
+    // Yanlış blob idx=8'e yazılmamalı; kanıtsız → worker dur sinyali.
+    esit(opTamamlandiMi({
+      op: { adim: "GORSEL_DEGISTIRME" },
+      gorsel_degistir_idx: 8,
+      gorsel_degistir_bekleyen: { idx: 3, url: "https://cdn.flow/old" }
+    }), false, "bekleyen.idx !== gorsel_degistir_idx → kanıtsız");
+    esit(opTamamlandiMi({
+      op: { adim: "GORSEL_DEGISTIRME" },
+      gorsel_degistir_idx: 3,
+      gorsel_degistir_bekleyen: { idx: 3, url: "https://cdn.flow/abc" }
+    }), true, "idx eşleşirse kanıtlı");
   });
 
   await test("tanınmayan adım kanıtsız sayılır (fail-closed)", () => {

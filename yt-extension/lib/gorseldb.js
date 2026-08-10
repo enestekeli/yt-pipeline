@@ -100,6 +100,25 @@ export function montajMedyaSeti(kayitlar, beklenenAdet, kaynak = "montaj", haric
   return { gorseller: kullanilacak, sesler, haricAdet: haric.size };
 }
 
+// Bir job'ın YALNIZCA görsel blob'larını sil (ses blob'u korunur).
+// gorselPromptlar yeniden üretiminde eski IndexedDB kareleri temizlenir; yeni
+// üretim bittikten sonra montajMedyaSeti "fazla idx" hatası vermez.
+export async function gorsellerSil(jobId) {
+  const db = await ac();
+  try {
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE, "readwrite");
+      const req = tx.objectStore(STORE).index("jobId").openCursor(IDBKeyRange.only(jobId));
+      req.onsuccess = () => {
+        const c = req.result;
+        if (c) { if (c.value && c.value.tur !== "ses") c.delete(); c.continue(); }
+      };
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+    });
+  } finally { db.close(); }
+}
+
 // Bir job'ın görsellerini sil (montaj bitince temizlik → şişmeyi önler).
 export async function jobSil(jobId) {
   const db = await ac();
