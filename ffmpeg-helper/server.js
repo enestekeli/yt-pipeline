@@ -23,7 +23,7 @@ const IZINLI_HOSTLAR = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
 const MAKS_DOSYA = 64 * 1024 * 1024;
 const MAKS_JSON = 2 * 1024 * 1024;
 // Timing algoritması sürümü: değişince önbellekteki eski MP4'ler geçersizleşir.
-const TIMING_REV = 1;
+const TIMING_REV = 3;
 // Saniye başına sabit zoom artışı: kısa sahnede hızlı, uzun sahnede ağır zoom — tempo tutarlı.
 const ZOOM_HIZI = 0.02;
 
@@ -391,6 +391,10 @@ function kandidatKesimler(cueler) {
   return adaylar; // cueler sirali → adaylar da sirali
 }
 
+function kelimeSay(metin) {
+  return String(metin || "").trim().split(/\s+/).filter(Boolean).length;
+}
+
 function timingPlani(srt, gorselSayisi, sesSn, gecisHedefSn) {
   // Basarili: { gecerli: true, targetOutputSureler: number[], gecisler: number[] }
   // Basarisiz: { gecerli: false }
@@ -404,12 +408,25 @@ function timingPlani(srt, gorselSayisi, sesSn, gecisHedefSn) {
     const UZAKLIK = 8; // skor/saniye uzaklik cezasi
     const adaylar = kandidatKesimler(cueler);
 
+    // Kelime-oranli idealT: k/N kadar kelime konusuldugunda gecis yapilmali.
+    // Ham zaman yerine icerik miktari kullanilir — konusma hizi bolumlere gore degisiyorsa
+    // zamansal esit-dagilim kayar, kelime-oranli hizalama gorsel siralamasiyla uyumlu kalir.
+    const kumKelime = [];
+    let toplamKelime = 0;
+    for (const c of cueler) { toplamKelime += kelimeSay(c.metin); kumKelime.push(toplamKelime); }
+    const kelimeIdealT = (k) => {
+      if (toplamKelime === 0) return k * idealSure; // fallback: zaman-tabanli
+      const hedef = (k / gorselSayisi) * toplamKelime;
+      for (let i = 0; i < cueler.length; i++) { if (kumKelime[i] >= hedef) return cueler[i].end; }
+      return cueler[cueler.length - 1].end;
+    };
+
     // N-1 kesim noktasi sec — strictly increasing, her klip en az MIN_KLIP.
     // minT: onceki sinirdan MIN_KLIP sonrasi; maxT: kalan klipler icin yeterli alan.
     // Ayni aday iki ardisik sinir icin secilmesini ve MIN_KLIP ihlaline engeller.
     const sinirlar = [0];
     for (let k = 1; k < gorselSayisi; k++) {
-      const idealT = k * idealSure;
+      const idealT = kelimeIdealT(k);
       const minT = sinirlar[k - 1] + MIN_KLIP;
       const maxT = sesSn - (gorselSayisi - k) * MIN_KLIP;
       let enIyi = null;
@@ -475,7 +492,7 @@ async function montajYap(isId, meta, geciciCikti) {
   if (plan.gecerli) {
     const minS = Math.min(...plan.targetOutputSureler).toFixed(1);
     const maxS = Math.max(...plan.targetOutputSureler).toFixed(1);
-    console.log("[render] akilli sahne zamanlama (v" + TIMING_REV + "): min=" + minS + "s max=" + maxS + "s ort=" + (sesSn / gorselSayisi).toFixed(1) + "s");
+    console.log("[render] akilli sahne zamanlama (v" + TIMING_REV + " kelime-oranli): min=" + minS + "s max=" + maxS + "s ort=" + (sesSn / gorselSayisi).toFixed(1) + "s");
   }
 
   // PASS 1 — Her görsel için ayrı klip: -vf kullanır (filter_complex YOK).
@@ -870,6 +887,7 @@ module.exports = {
     srtParse,
     noktalamaSkoru,
     kandidatKesimler,
+    kelimeSay,
     timingPlani,
     TIMING_REV
   }
