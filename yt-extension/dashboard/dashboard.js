@@ -207,6 +207,7 @@ function renderIdeas(job) {
 // Seçim modül kapsamında tutulur, DOM'da değil: dashboard her storage değişiminde yeniden
 // çiziliyor ve DOM'da tutulan seçim her çizimde silinirdi.
 let baslikSecim = { jobId: null, indeksler: [] };
+let geminiRaporAcik = false;
 
 function baslikOnayDurumu() {
   const btn = $("baslikOnayla");
@@ -370,6 +371,11 @@ function renderGeminiGate(job) {
     return `<div class="${cls}">${escapeHtml(trimmed)}</div>`;
   }).join("");
   $("geminiRaporIcerik").innerHTML = maddeHtml || escapeHtml(notu);
+
+  // Aç/kapat durumunu uygula (storage yenilemesinde kullanıcı seçimi korunur)
+  gate.classList.toggle("rapor-acik", geminiRaporAcik);
+  const toggleBtn = $("geminiRaporToggle");
+  if (toggleBtn) toggleBtn.textContent = geminiRaporAcik ? "Kapat ↑" : "Raporu gör ↓";
 }
 
 function renderDetails(job, montajDurum) {
@@ -540,6 +546,12 @@ $("baslikOnayla").addEventListener("click", async () => {
   else baslikOnayDurumu();
 });
 $("approveButton").addEventListener("click", () => selectedId && action({ tip: "onayVer", id: selectedId }, "Onay verildi; akış devam ediyor."));
+$("geminiRaporToggle").addEventListener("click", () => {
+  geminiRaporAcik = !geminiRaporAcik;
+  const gate = $("geminiGate");
+  gate.classList.toggle("rapor-acik", geminiRaporAcik);
+  $("geminiRaporToggle").textContent = geminiRaporAcik ? "Kapat ↑" : "Raporu gör ↓";
+});
 $("geminiOnaylaBtn").addEventListener("click", () => selectedId && action({ tip: "geminiOnayla", id: selectedId }, "Gemini raporu onaylandı; devam ediyor."));
 $("geminiDuzeltBtn").addEventListener("click", () => {
   if (!selectedId) return;

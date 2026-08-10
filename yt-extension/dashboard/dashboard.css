@@ -87,7 +87,8 @@ button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 
 .gemini-gate { margin: 0 0 30px; border: 1px solid rgba(240,120,80,.4); border-radius: 14px; background: linear-gradient(100deg, rgba(240,120,80,.1), rgba(240,100,60,.03)); box-shadow: 0 12px 36px rgba(4,8,18,.16); overflow: hidden; }
 .gemini-gate[hidden] { display: none; }
-.gemini-gate-head { padding: 18px 22px; display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; border-bottom: 1px solid rgba(240,120,80,.18); }
+.gemini-gate-head { padding: 18px 22px; display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
+.gemini-gate.rapor-acik .gemini-gate-head { border-bottom: 1px solid rgba(240,120,80,.18); }
 .gemini-gate-title { display: flex; align-items: center; gap: 14px; }
 .gemini-icon { width: 40px; height: 40px; flex-shrink: 0; display: grid; place-items: center; font-size: 20px; background: rgba(240,120,80,.18); border-radius: 50%; }
 .gemini-gate-title h2 { margin: 0 0 3px; font: 18px var(--display); color: var(--paper); }
@@ -97,7 +98,10 @@ button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .gemini-duzelt-btn:hover { background: rgba(240,120,80,.35); }
 .gemini-onayla-btn { padding: 10px 16px; color: var(--ink); background: var(--paper); border: 0; border-radius: 9px; font-size: 11px; font-weight: 750; cursor: pointer; }
 .gemini-onayla-btn:hover { background: #fff; }
-.gemini-rapor { padding: 16px 22px 18px; display: flex; flex-direction: column; gap: 5px; }
+.gemini-rapor { display: none; padding: 16px 22px 18px; flex-direction: column; gap: 5px; }
+.gemini-gate.rapor-acik .gemini-rapor { display: flex; }
+.gemini-rapor-toggle { margin-left: 6px; padding: 0; color: rgba(240,120,80,.8); background: none; border: none; font-size: 10px; cursor: pointer; }
+.gemini-rapor-toggle:hover { color: rgba(240,120,80,1); }
 .gmadde { padding: 7px 10px; border-radius: 7px; font-size: 11px; line-height: 1.5; color: #9aa3b8; background: rgba(255,255,255,.03); }
 .gmadde.kritik { color: #ffb3a0; background: rgba(220,60,40,.12); border-left: 3px solid rgba(220,80,60,.6); }
 .gmadde.uyari { color: #f0d080; background: rgba(220,180,40,.08); border-left: 3px solid rgba(220,180,40,.4); }
