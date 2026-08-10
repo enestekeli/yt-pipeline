@@ -132,6 +132,21 @@ export default async function calistir() {
     esit(opTamamlandiMi({ op: { adim: "FLOW_URETIM" } }), false, "kanıt yoksa DURMALI");
   });
 
+  await test("GORSEL_DEGISTIRME: bekleyen.url yazılmışsa sonuç kaydedilmiş demektir", () => {
+    // Faz 1 tamamlandı (URL alındı, persist edildi) ama Faz 2 (indirme) henüz bitmedi.
+    // Worker ölünce iz duruyor; kanıt gorsel_degistir_bekleyen.url.
+    esit(opTamamlandiMi({ op: { adim: "GORSEL_DEGISTIRME" }, gorsel_degistir_bekleyen: { idx: 3, url: "https://cdn.flow/abc" } }), true, "bekleyen.url var → tamamlandı");
+    esit(opTamamlandiMi({ op: { adim: "GORSEL_DEGISTIRME" }, gorsel_degistir_bekleyen: { idx: 3, url: "" } }),  false, "boş URL kanıt değildir");
+    esit(opTamamlandiMi({ op: { adim: "GORSEL_DEGISTIRME" } }), false, "bekleyen yoksa DURMALI");
+    esit(opTamamlandiMi({ op: { adim: "GORSEL_DEGISTIRME" }, gorsel_degistir_bekleyen: null }), false, "null bekleyen kanıt değildir");
+  });
+
+  await test("GORSEL_DEGISTIRME: eski video_urller[idx] kanıt sayılmaz", () => {
+    // Görsel değiştirme başlamadan önce o indekste eski URL zaten vardı.
+    // Faz 1 hiç çalışmadan worker ölürse, eski URL yanlış pozitif olmamalı.
+    esit(opTamamlandiMi({ op: { adim: "GORSEL_DEGISTIRME" }, video_urller: ["old_url_0", "old_url_1"] }), false, "eski video_urller kanıt değil, sadece bekleyen geçerli");
+  });
+
   await test("tanınmayan adım kanıtsız sayılır (fail-closed)", () => {
     // Yeni bir kredi harcayan adım eklenip buraya kaydı unutulursa, güvenli taraf DURMAKTIR.
     esit(opTamamlandiMi({ op: { adim: "YENI_ADIM" }, ses_task_id: "t1" }), false);

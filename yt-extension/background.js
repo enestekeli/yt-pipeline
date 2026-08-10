@@ -24,8 +24,8 @@ const MAX_BUYUK = 6;    // soğuma süreli tur sayısı (her tur MAX_DENEME hız
 const FLOW_GRUP = 3;
 // x2 aktif: her sahne promptu Flow'a iki ayrı request olarak gider, iki farklı seed ile iki kare üretir.
 const FLOW_PROMPT_CARPAN = 2;
-const FFMPEG_FILTRE_REV = 9; // 9: iki geçiş — pass1 -vf (ENAMETOOLONG fix), pass2 xfade+altyazı
-const SES_POLL_ARALIK_MS = 15000; // GenAIPro sorgu aralığı (tik zincirlemesini kapatır)
+const FFMPEG_FILTRE_REV = 10; // 10: single-pass filter_complex_script (bkz. ffmpeg-helper/server.js)
+const SES_POLL_ARALIK_MS = 15000; // minimum sorgu aralığı — alarm ~1 dk'da bir ateşlenir, hot-loop'u kapatır
 
 // Onay durumları, montaj kilidi ve mesaj sözleşmesi lib/sozlesme.js'ten gelir — üç yerde
 // elle tekrarlandıkları sürece birbirinden kopuyor ve sessiz hatalara dönüşüyorlardı.
@@ -403,6 +403,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       } else if (dan === "gorselPromptlar") {
         j.gorsel_promptlar = []; j.flow_index = 0;
         delete j.flow_bekleyen; delete j.flow_x2;
+        // Eski indeks haritası geçersiz — yeni prompta göre sıfırdan yazılacak.
+        j.video_urller = [];
+        if (j.artifacts && j.artifacts.images) j.artifacts.images = {};
         // Yeni görseller üretilecek → render önbelleği geçersiz.
         j.montaj_revizyon = Number(j.montaj_revizyon || 0) + 1;
         j.final_video = null;
@@ -858,7 +861,7 @@ async function adimIlerlet(job) {
 
       // IndexedDB yazımları mantıksal anahtarla idempotenttir; worker ölürse aynı kayıtlar güncellenir.
       for (let i = 0; i < bloblar.length; i++) await gorseldb.ekle(job.id, idx + i, bloblar[i]);
-      for (const url of urller) if (!job.video_urller.includes(url)) job.video_urller.push(url);
+      for (let i = 0; i < urller.length; i++) job.video_urller[idx + i] = urller[i];
       // Her görsel için artifact kaydı: hangi prompt hash'iyle üretildiği saklanır.
       for (let i = 0; i < bloblar.length; i++) {
         artifact.gorselUretildi(job, idx + i, artifact.hash((job.gorsel_promptlar || [])[idx + i]));
@@ -1034,22 +1037,27 @@ async function adimIlerlet(job) {
     }
 
     case "GORSEL_DEGISTIRME": {
-      // v0.24: operatörün "Bu görseli değiştir" isteği artık buraya gelir.
-      // Mesaj handler'ında koşmak yerine state makine adımı: op-lease + retry + worker-death
-      // dayanıklılığı otomatik olarak devralınır.
+      // İki fazlı — FLOW_URETIM'deki bekleyen-result kalıbıyla aynı mantık:
+      // Faz 1: Flow kredisi harcanır, URL gorsel_degistir_bekleyen'e yazılır, persist edilir.
+      // Faz 2: Blob indirilir (kredi harcanmaz). İndirme patlarsa Faz 2'den devam edilir,
+      //        yeni Flow isteği gönderilmez. op kanıtı: bekleyen.url var mı?
       const idx = Number(job.gorsel_degistir_idx ?? -1);
       if (!Number.isInteger(idx) || idx < 0 || !job.gorsel_promptlar || !job.gorsel_promptlar[idx]) {
         throw new Error("GORSEL_DEGISTIRME: geçerli indeks veya prompt bulunamadı");
       }
-      await log.bilgi("GORSEL_DEGISTIRME", `gorsel ${idx + 1} yeniden üretiliyor (Flow kredisi)`, { jobId: job.id });
-      await opBasla(job, "GORSEL_DEGISTIRME"); // FLOW_URETIM değil: opTamamlandiMi ayrı okur
-      const urller = await flow.uretCoklu([job.gorsel_promptlar[idx]]);
-      if (!urller.length) throw new Error("flow: yeni gorsel URL'si donmedi");
-      job.video_urller = job.video_urller || [];
-      job.video_urller[idx] = urller[0];
-      await opBitir(job);
-      await state.kaydet(job); // URL kalıcı: indirme hatasında yeni Flow isteği yapılmaz
-      const blob = await blobIndir(urller[0], `gorsel ${idx + 1} revizyon`);
+      let bekleyen = job.gorsel_degistir_bekleyen;
+      if (!bekleyen) {
+        await log.bilgi("GORSEL_DEGISTIRME", `gorsel ${idx + 1} yeniden üretiliyor (Flow kredisi)`, { jobId: job.id });
+        await opBasla(job, "GORSEL_DEGISTIRME");
+        const urller = await flow.uretCoklu([job.gorsel_promptlar[idx]]);
+        if (!urller.length) throw new Error("flow: yeni gorsel URL'si donmedi");
+        bekleyen = { idx, url: urller[0] };
+        job.gorsel_degistir_bekleyen = bekleyen;
+        await opBitir(job);
+        await state.kaydet(job); // URL kalıcı: indirme hatasında yeni Flow isteği yapılmaz
+      }
+      // Faz 2: indirme (tekrar maliyetsiz)
+      const blob = await blobIndir(bekleyen.url, `gorsel ${idx + 1} revizyon`);
       await gorseldb.ekle(job.id, idx, blob);
       artifact.gorselUretildi(job, idx, artifact.hash(job.gorsel_promptlar[idx]));
       job.gorsel_revizyonlar = Object.assign({}, job.gorsel_revizyonlar, { [idx]: Number((job.gorsel_revizyonlar || {})[idx] || 0) + 1 });
@@ -1059,6 +1067,7 @@ async function adimIlerlet(job) {
       if (donDurum === "ONAY_BEKLIYOR_VIDEO") job.final_video = null;
       delete job.gorsel_degistir_idx;
       delete job.gorsel_degistir_sonra;
+      delete job.gorsel_degistir_bekleyen;
       job.durum = donDurum;
       await log.basari("GORSEL_DEGISTIRME", `gorsel ${idx + 1} değiştirildi → ${donDurum}`, { jobId: job.id });
       break;
