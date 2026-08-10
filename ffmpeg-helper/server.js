@@ -403,6 +403,10 @@ function timingPlani(srt, gorselSayisi, sesSn, gecisHedefSn) {
     const cueler = srtParse(srt);
     const idealSure = sesSn / gorselSayisi;
     if (idealSure < 4.5 || cueler.length < gorselSayisi) return { gecerli: false };
+    // SRT coverage: son cue'nun sesi ne kadar kapsamasi gerekiyor?
+    // Kelime-oranli idealT, SRT'nin otesine cikamaz; gap > %8 veya > 5s ise fallback.
+    const eksikSon = sesSn - cueler[cueler.length - 1].end;
+    if (eksikSon > Math.max(5, sesSn * 0.08)) return { gecerli: false };
     const MIN_KLIP = 4.5;
     const PENCERE = idealSure * 0.35;
     const UZAKLIK = 8; // skor/saniye uzaklik cezasi

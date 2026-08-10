@@ -80,6 +80,26 @@ export default async function calistir() {
     esit(timingPlani(srt, 3, 90, 0.7).gecerli, false);
   });
 
+  await test("SRT coverage yetersiz → gecerli: false", () => {
+    // SRT 30s'de bitiyor ama ses 90s → eksik = 60s > max(5, 7.2) → fallback
+    const srt = srtUret([
+      { start: 0, end: 10, metin: "Eins." },
+      { start: 10.5, end: 20, metin: "Zwei." },
+      { start: 20.5, end: 30, metin: "Drei." },
+    ]);
+    esit(timingPlani(srt, 3, 90, 0.7).gecerli, false);
+  });
+
+  await test("SRT coverage hafif kısa (<%8 ve <5s) → gecerli: true", () => {
+    // SRT 88s'de bitiyor, ses 90s → eksik = 2s < max(5, 7.2) → geçerli
+    const srt = srtUret([
+      { start: 0, end: 30, metin: "Eins." },
+      { start: 30.5, end: 60, metin: "Zwei." },
+      { start: 60.5, end: 88, metin: "Drei." },
+    ]);
+    dogru(timingPlani(srt, 3, 90, 0.7).gecerli, "hafif kisa coverage kabul edilmeli");
+  });
+
   grup("timing — invariantlar");
 
   await test("output sürelerinin toplamı sesSn'ye eşit", () => {
@@ -179,25 +199,26 @@ export default async function calistir() {
 
   await test("yoğun başlangıç daha az görsel zaman alır", () => {
     // İlk 2 cue çok kelimeli (20+20=40 kelime), son 2 cue az kelimeli (3+3=6 kelime).
-    // Toplam 46 kelime, 3 görsel. k=1 için idealT → ilk 1/3 kelime (≈15.3) → 2. cue'nun end'i.
-    // k=2 için idealT → ilk 2/3 kelime (≈30.7) → 3. cue'nun end'i.
-    // Dolayısıyla klip[0] çok kısa, klip[2] uzun olmalı.
+    // Toplam 46 kelime, 3 görsel.
+    // k=1 için hedef ≈ 15.3 kelime → kumKelime[0]=20 ≥ 15.3 → idealT = cueler[0].end = 10s
+    // k=2 için hedef ≈ 30.7 kelime → kumKelime[1]=40 ≥ 30.7 → idealT = cueler[1].end = 20s
+    // eşit-zaman dağılımı 30s/klip verirdi; kelime-oranlı ~10s/20s → klip[0] çok kısa, klip[2] uzun.
     const cokKelime = Array(20).fill("kelime").join(" ");
     const azKelime = Array(3).fill("az").join(" ");
     const srt = srtUret([
-      { start: 0, end: 10, metin: cokKelime + "." },    // 20 kelime, 10s
-      { start: 10.5, end: 20, metin: cokKelime + "." }, // 20 kelime, 9.5s
-      { start: 20.5, end: 25, metin: azKelime + "." },  // 3 kelime, 4.5s
-      { start: 25.5, end: 30, metin: azKelime + "." },  // 3 kelime, 4.5s
+      { start: 0,    end: 10,   metin: cokKelime + "." }, // 20 kelime, 10s
+      { start: 10.5, end: 20,   metin: cokKelime + "." }, // 20 kelime, 9.5s
+      { start: 20.5, end: 55,   metin: azKelime + "." },  // 3 kelime, 34.5s (uzun sessizlik)
+      { start: 55.5, end: 88,   metin: azKelime + "." },  // 3 kelime, 32.5s
     ]);
-    // 46 kelime, 3 görsel, 90s toplam → idealSure=30s ≥ 4.5 ✓
+    // 46 kelime, 3 görsel, 90s toplam → idealSure=30s ≥ 4.5; coverage: 90-88=2s < max(5,7.2) ✓
     const plan = timingPlani(srt, 3, 90, 0.7);
     dogru(plan.gecerli, "plan gecerli olmali");
-    // klip[0] idealT ≈ 20s civarı (ilk 1/3 kelime = 15.3 → 2. cue end = 20s)
-    // eşit-zaman dağılımı 30s verirdi; kelime-oranlı 20s → klip[0] daha kısa
-    dogru(plan.targetOutputSureler[0] < 28, "yogun baslangic daha kisa olmali (< 28s), elde: " + plan.targetOutputSureler[0].toFixed(2));
-    // klip[2] uzun: kalan süre klip[2]'ye düşer
-    dogru(plan.targetOutputSureler[2] > plan.targetOutputSureler[0], "seyrek son bolum daha uzun olmali");
+    // k=1 için hedef = (1/3)*46 ≈ 15.3 kelime → kumKelime[0]=20 ≥ 15.3 → idealT = cueler[0].end = 10s
+    // eşit-zaman dağılımı 30s verirdi; kelime-oranlı 10s → klip[0] ≤ 15s bölgesinde olmalı
+    dogru(plan.targetOutputSureler[0] < 15, "yogun baslangic idealT~10s olmali, elde: " + plan.targetOutputSureler[0].toFixed(2));
+    // klip[2] kalan süreyi alır → çok daha uzun
+    dogru(plan.targetOutputSureler[2] > plan.targetOutputSureler[0] * 2, "seyrek son bolum en az 2x uzun olmali");
     const toplam = plan.targetOutputSureler.reduce((a, b) => a + b, 0);
     dogru(Math.abs(toplam - 90) < 0.001, "toplam = 90s");
   });
