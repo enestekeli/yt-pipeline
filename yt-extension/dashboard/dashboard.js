@@ -1,6 +1,7 @@
 import * as gorseldb from "../lib/gorseldb.js";
 import * as promptlar from "../lib/promptlar.js";
-import { BASLIK_SECIM_ADEDI, BITMIS_DURUMLARI, MONTAJ_DURUMLARI } from "../lib/sozlesme.js";
+import { BASLIK_SECIM_ADEDI, BITMIS_DURUMLARI, MONTAJ_DURUMLARI, ARTIFACT_YENILE_DURUM } from "../lib/sozlesme.js";
+import { staleDurumu } from "../lib/artifact.js";
 
 const STEPS = [
   { key: "konu", label: "Konu", states: ["SIRADA", "KONU_BULMA", "ONAY_BEKLIYOR_KONU"] },
@@ -375,6 +376,7 @@ async function render() {
   $("statusLabel").textContent = status[0]; $("statusDetail").textContent = status[1];
   $("systemState").textContent = job.durum === "HATA" ? "Müdahale gerekiyor" : job.durum === "TAMAM" ? "Yayın hazır" : "Akış canlı";
   $("lastUpdate").textContent = job.guncellendi ? `GÜNCEL ${new Date(job.guncellendi).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}` : "—";
+  renderStaleBanner(job);
   renderPipeline(job); renderIdeas(job); renderBaslikler(job);
   const { montajDurum = null } = await chrome.storage.local.get("montajDurum");
   renderDetails(job, montajDurum);
@@ -405,6 +407,39 @@ async function load() {
   if (!selectedId || !jobs.some((j) => j.id === selectedId)) selectedId = jobs[0] && jobs[0].id;
   await render();
   depoGostergesiGuncelle();
+}
+
+const STALE_ETIKET = {
+  gemini: "Gemini kontrolü", baslik: "Başlık/Paket", gorselPromptlar: "Görsel promptlar",
+  ses: "Ses", altyazi: "Altyazı", images: "Görseller", mp4: "Video"
+};
+const STALE_SIRASI = ["gemini", "baslik", "gorselPromptlar", "images", "ses", "altyazi", "mp4"];
+
+function renderStaleBanner(job) {
+  const banner = $("staleBanner");
+  if (!banner) return;
+  const stale = staleDurumu(job);
+  if (!stale.length) { banner.hidden = true; return; }
+
+  const adlar = stale.map((s) =>
+    s.ad === "images" ? `Görseller (${s.indeksler.length} kare)` : (STALE_ETIKET[s.ad] || s.ad)
+  );
+  $("staleDetay").textContent = adlar.join(", ");
+
+  // En erken yenilenebilir artifact (images özel akış — storyboard üzerinden).
+  const ilk = STALE_SIRASI.find((ad) => stale.some((s) => s.ad === ad) && ARTIFACT_YENILE_DURUM[ad]);
+  const gorselStale = stale.find((s) => s.ad === "images");
+  const btn = $("staleYenileBtn");
+  if (btn) {
+    if (ilk) {
+      btn.textContent = `${STALE_ETIKET[ilk]}'den yeniden üret`;
+      btn.onclick = () => action({ tip: "artifactYenile", id: job.id, dan: ilk }, `${STALE_ETIKET[ilk]} yeniden başlatıldı.`);
+    } else if (gorselStale) {
+      btn.textContent = "Storyboard'dan yeniden üret";
+      btn.onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL("popup/isler.html") + "?id=" + encodeURIComponent(job.id) });
+    }
+  }
+  banner.hidden = false;
 }
 
 function renderJobActions(job) {

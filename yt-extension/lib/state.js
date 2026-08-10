@@ -13,7 +13,7 @@ const BITMIS = BITMIS_DURUMLARI;
 // Job modeli zamanla alan kazandı (flow_bekleyen, flow_x2, ses_task_id, gemini_karar,
 // montaj_revizyon, op...). Sürüm izi olmadan eski kayıtlar yeni kodda beklenmedik davranıyordu.
 // gocler[] sıralı çalışır: bir job'un sürümü neyse ondan sonraki tüm göçler uygulanır.
-export const SEMA_SURUMU = 4;
+export const SEMA_SURUMU = 5;
 
 const gocler = [
   // 0 → 1: ilk sürümleme. Sonradan eklenen alanların varlığını garanti et.
@@ -49,6 +49,13 @@ const gocler = [
     if (job.duzeltiliyor === true) job.durum = "SENARYO_DUZELTILIYOR";
     delete job.duzeltiliyor;
     delete job.duzeltiliyor_ts;
+    return job;
+  },
+  // 4 → 5: artifact bağımlılık takibi (v0.23). Yeni kayıtlarda artifacts:{} başlangıçta
+  // sağlanıyor; eskiler için boş obje eklenir — artifact.js bunu lazy olarak doldurur.
+  (job) => {
+    if (!job.artifacts || typeof job.artifacts !== "object" || Array.isArray(job.artifacts))
+      job.artifacts = {};
     return job;
   }
 ];
@@ -145,6 +152,7 @@ export async function jobEkle(konu) {
     final_video: null,
     hata: null,
     onayIstendi: false,
+    artifacts: {},
     olusturuldu: simdi,
     guncellendi: simdi
   };

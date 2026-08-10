@@ -98,9 +98,32 @@ export const MESAJ_TIPLERI = [
   "kredi",
   "jobIptal",
   "jobPatch",
-  "ayarPatch"
+  "ayarPatch",
+  "artifactYenile"
 ];
 
 // jobPatch ile ekranlardan yazılabilen alanlar. Buraya eklenmeyen bir alan sessizce
 // yok sayılır — ekranda "kaydedildi" görünüp hiçbir şey yazılmaması bu yüzden oluyordu.
 export const JOB_PATCH_ALANLARI = ["senaryo", "baslik", "gemini_notu", "gorsel_promptlar", "baslik_paketleri"];
+
+// --- Artifact bağımlılık sistemi — v0.23 -------------------------------------
+
+// DAG: bir alan değişince hangi downstream artifact'lar stale olur.
+// Düz zincir değil — görsel değişimi sesi etkilemez; ses senaryodan üretilir.
+export const INVALIDASYON_HARITASI = {
+  senaryo:         ["gemini", "baslik", "gorselPromptlar", "ses", "altyazi", "mp4"],
+  gemini_notu:     ["baslik", "gorselPromptlar", "mp4"],   // ses/altyazı etkilenmez
+  baslik:          [],                                      // YouTube metadata, render değil
+  baslik_paketleri: [],
+  // gorsel_promptlar: index-level, artifact.invalidate() özel işler
+};
+
+// "Buradan yeniden üret" → artifact adı : başlatılacak durum.
+// images ve altyazi özel akışla işlenir (background.js'de).
+export const ARTIFACT_YENILE_DURUM = {
+  gemini:          "GEMINI_KONTROL",
+  baslik:          "BASLIK_VE_PAKET",
+  gorselPromptlar: "GORSEL_PROMPT",
+  ses:             "SESLENDIRME",
+  mp4:             "ONAY_BEKLIYOR_VIDEO",
+};

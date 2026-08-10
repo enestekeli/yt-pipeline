@@ -74,6 +74,15 @@
           <span class="depo-gosterge" id="depoGosterge" title="Görsel ve ses blob'ları IndexedDB'de saklanır; tamamlanan işlerin medyası re-montaj mümkün olsun diye otomatik silinmez.">—</span>
         </section>
 
+        <section class="stale-banner" id="staleBanner" hidden>
+          <span class="stale-icon">⚠</span>
+          <div class="stale-body">
+            <strong>Bazı çıktılar güncel değil</strong>
+            <span id="staleDetay"></span>
+          </div>
+          <button id="staleYenileBtn" class="stale-btn"></button>
+        </section>
+
         <section class="pipeline" aria-label="Üretim adımları" id="pipeline"></section>
 
         <section class="gemini-gate" id="geminiGate" hidden>

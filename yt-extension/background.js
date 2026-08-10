@@ -13,7 +13,8 @@ import * as gorseldb from "./lib/gorseldb.js";
 import * as parsers from "./lib/parsers.js";
 import * as orkestra from "./lib/orkestra.js";
 import * as bildirim from "./lib/bildirim.js";
-import { ONAY_DURUMLARI, BITMIS_DURUMLARI, SONLANDIRILMIS_DURUMLARI, MONTAJ_DURUMLARI, BASLIK_SECIM_ADEDI, JOB_PATCH_ALANLARI } from "./lib/sozlesme.js";
+import { ONAY_DURUMLARI, BITMIS_DURUMLARI, SONLANDIRILMIS_DURUMLARI, MONTAJ_DURUMLARI, BASLIK_SECIM_ADEDI, JOB_PATCH_ALANLARI, ARTIFACT_YENILE_DURUM } from "./lib/sozlesme.js";
+import * as artifact from "./lib/artifact.js";
 
 const MAX_DENEME = 3;   // aynı adımda hızlı deneme sayısı
 const MAX_BUYUK = 6;    // soğuma süreli tur sayısı (her tur MAX_DENEME hızlı deneme + ~1 dk bekleme)
@@ -369,14 +370,70 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         }
       }
 
+      // Görsel promptlar için: hangi index'lerin metni değişti (index-level invalidation).
+      const eskiPromptlar = Array.isArray(j.gorsel_promptlar) ? j.gorsel_promptlar.slice() : [];
+
       const yazilan = [];
       for (const alan of JOB_PATCH_ALANLARI) {
         if (Object.prototype.hasOwnProperty.call(degisiklikler, alan)) { j[alan] = degisiklikler[alan]; yazilan.push(alan); }
       }
       if (!yazilan.length) { cevapla({ ok: false, hata: "güncellenebilir alan yok" }); return; }
+
+      // Senaryo rev'ini güncelle (hash değişmişse rev artar).
+      if (yazilan.includes("senaryo")) artifact.senaryoRevGuncelle(j);
+
+      // Hangi prompt index'leri değişti?
+      const degisen_prompt_indeksler = [];
+      if (yazilan.includes("gorsel_promptlar")) {
+        const yeni = j.gorsel_promptlar || [];
+        for (let pi = 0; pi < yeni.length; pi++) {
+          if (pi >= eskiPromptlar.length || eskiPromptlar[pi] !== yeni[pi]) degisen_prompt_indeksler.push(pi);
+        }
+      }
+
+      // Downstream artifact'ları stale işaretle (silme!).
+      artifact.invalidate(j, yazilan, degisen_prompt_indeksler);
+
       await state.kaydet(j);
       await log.bilgi(j.durum, "iş ekranından düzenlendi: " + yazilan.join(", "), { jobId: j.id });
       cevapla({ ok: true, yazilan });
+    } else if (msg.tip === "artifactYenile") {
+      // Kullanıcı "Buradan yeniden üret" dedi: iş ilgili duruma geri atılır,
+      // stale flag'ler temizlenir. Kredi harcayan adımlar yine onay kapısından geçer.
+      const j = await state.bul(msg.id);
+      if (!j) { cevapla({ ok: false, hata: "iş bulunamadı" }); return; }
+      const dan = String(msg.dan || "");
+      const hedefDurum = ARTIFACT_YENILE_DURUM[dan];
+      if (!hedefDurum) { cevapla({ ok: false, hata: "bilinmeyen artifact: " + dan }); return; }
+      if (calisiyor) { cevapla({ ok: false, hata: "akış şu an meşgul; bitince tekrar dene" }); return; }
+
+      // Artifact-özel sıfırlama.
+      if (dan === "ses") {
+        delete j.ses_task_id; delete j.ses_url; delete j.altyazi_srt; delete j.altyazi_url;
+        delete j.ses_poll_sayaci; delete j.altyazi_bekleme; delete j.altyazi_deneme; delete j.ses_zaman_asimi;
+        delete j.anlatim;
+      } else if (dan === "mp4") {
+        j.final_video = null;
+      } else if (dan === "gorselPromptlar") {
+        j.gorsel_promptlar = []; j.flow_index = 0;
+        delete j.flow_bekleyen; delete j.flow_x2;
+      } else if (dan === "gemini") {
+        j.gemini_notu = null; j.gemini_karar = null;
+      } else if (dan === "baslik") {
+        j.baslik_onerileri = null; j.baslik_paketleri = null;
+        delete j.secilen_basliklar;
+      }
+
+      // Stale flag'leri temizle (üretim başlayınca uretildi() dolduracak).
+      if (j.artifacts) {
+        if (j.artifacts[dan]) j.artifacts[dan].stale = false;
+      }
+      j.durum = hedefDurum;
+      j.hata = null;
+      j.onayIstendi = false;
+      await state.kaydet(j);
+      await log.bilgi(dan, `yeniden üretim başlatıldı: ${dan} → ${hedefDurum}`, { jobId: j.id });
+      cevapla({ ok: true });
     } else {
       cevapla({ ok: false, hata: "bilinmeyen mesaj tipi" });
     }
@@ -684,6 +741,7 @@ async function adimIlerlet(job) {
       const kritikSayisi = (job.gemini_notu.match(/\[KRİTİK\]/gi) || []).length;
       const uyariSayisi = (job.gemini_notu.match(/\[UYARI\]/gi) || []).length;
       await log.basari("GEMINI_KONTROL", `kalite raporu alındı — karar: ${karar}, kritik: ${kritikSayisi}, uyarı: ${uyariSayisi}`, { jobId: job.id });
+      artifact.uretildi(job, "gemini", { senaryoRev: job.artifacts?.senaryo?.rev || 0 });
       // Her zaman onay kapısına git — temiz raporda da operatör görsün
       job.durum = "GEMINI_ONAY_BEKLIYOR";
       job.onayIstendi = false;
@@ -744,6 +802,7 @@ async function adimIlerlet(job) {
       job.baslik_paketleri = paketler;
       job.baslik = paketler[0]?.baslik || job.secilen_basliklar[0];
       await log.basari("BASLIK_PAKETI", "A/B/C yayın paketleri hazır (başlık+açıklama+kapak yazısı)", { jobId: job.id });
+      artifact.uretildi(job, "baslik", { senaryoRev: job.artifacts?.senaryo?.rev || 0, geminiRev: job.artifacts?.gemini?.rev || 0 });
       job.durum = "GORSEL_PROMPT";
       break;
     }
@@ -755,6 +814,7 @@ async function adimIlerlet(job) {
       job.flow_prompt_carpan = FLOW_PROMPT_CARPAN;
       job.claudeOturum = r.oturum;
       await log.basari("GORSEL_PROMPT", `${job.gorsel_promptlar.length} görsel kuyruğu hazır (${r.promptlar.length} prompt x${FLOW_PROMPT_CARPAN})`, { jobId: job.id });
+      artifact.uretildi(job, "gorselPromptlar", { senaryoRev: job.artifacts?.senaryo?.rev || 0, geminiRev: job.artifacts?.gemini?.rev || 0 });
       job.onayIstendi = false;
       job.durum = "ONAY_BEKLIYOR_PROMPT";
       break;
@@ -804,6 +864,10 @@ async function adimIlerlet(job) {
       // IndexedDB yazımları mantıksal anahtarla idempotenttir; worker ölürse aynı kayıtlar güncellenir.
       for (let i = 0; i < bloblar.length; i++) await gorseldb.ekle(job.id, idx + i, bloblar[i]);
       for (const url of urller) if (!job.video_urller.includes(url)) job.video_urller.push(url);
+      // Her görsel için artifact kaydı: hangi prompt hash'iyle üretildiği saklanır.
+      for (let i = 0; i < bloblar.length; i++) {
+        artifact.gorselUretildi(job, idx + i, artifact.hash((job.gorsel_promptlar || [])[idx + i]));
+      }
       // Tek URL başarıyla saklandıktan sonra sıradaki prompta ilerle.
       job.flow_index = idx + urller.length;
       delete job.flow_bekleyen;
@@ -909,6 +973,8 @@ async function adimIlerlet(job) {
       } else {
         await log.uyari("SESLENDIRME", "GenAIPro altyazı URL'si dönmedi → FFMPEG_MONTAJ tetikleyecek", { jobId: job.id });
       }
+      artifact.uretildi(job, "ses", { senaryoRev: job.artifacts?.senaryo?.rev || 0 });
+      if (job.altyazi_srt) artifact.uretildi(job, "altyazi", { senaryoRev: job.artifacts?.senaryo?.rev || 0 });
       job.onayIstendi = false;
       job.durum = "ONAY_BEKLIYOR_VIDEO";
       break;
@@ -962,6 +1028,7 @@ async function adimIlerlet(job) {
       job.montaj_ozet = "ffmpeg montaj";
       const toplamSureF = job.olusturuldu ? Date.now() - new Date(job.olusturuldu).getTime() : 0;
       await log.basari("FFMPEG_MONTAJ", "video hazır: " + r.dosya + " (" + Math.round((r.sure_ms || 0) / 1000) + " sn render)", { jobId: job.id, sure: toplamSureF });
+      artifact.uretildi(job, "mp4", { audioRev: job.artifacts?.ses?.rev || 0, renderRev: FFMPEG_FILTRE_REV });
       job.durum = "TAMAM";
       await state.kaydet(job);
       await ffmpeg.ilerlemeTemizle();

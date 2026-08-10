@@ -41,12 +41,19 @@ const el = (tag, attrs, ...kids) => {
 
 const durumGoster = (dEl) => { dEl.classList.add("gor"); setTimeout(() => dEl.classList.remove("gor"), 1600); };
 
+// Alan adı → artifact adı eşlemesi (stale badge için).
+const ALAN_ARTIFACT = { gemini_notu: "gemini", gorsel_promptlar: "gorselPromptlar", baslik_paketleri: "baslik" };
+
 // Basit içerik kartı: etiket + (opsiyonel) meta + textarea + Kaydet.
 function metinKart(baslik, aciklama, alan, minH = 120) {
   const j = window.__job;
   const deger = j[alan];
   const kart = el("div", { class: "kart" });
   const h = el("h2", null, baslik);
+  // Stale badge: bu artifact downstream'i etkileyecek biçimde bayatsa göster.
+  const artAdi = ALAN_ARTIFACT[alan];
+  const stale = artAdi && j.artifacts && j.artifacts[artAdi] && j.artifacts[artAdi].stale;
+  if (stale) h.appendChild(el("span", { class: "stale-badge" }, "BAYAT"));
   kart.appendChild(h);
   if (aciklama) kart.appendChild(el("p", { class: "meta" }, aciklama));
   if (!deger) { kart.appendChild(el("p", { class: "yok" }, "— henüz üretilmedi —")); return kart; }
