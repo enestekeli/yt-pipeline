@@ -1,6 +1,7 @@
 import * as gorseldb from "../lib/gorseldb.js";
 import * as promptlar from "../lib/promptlar.js";
 import { BASLIK_SECIM_ADEDI, BITMIS_DURUMLARI, MONTAJ_DURUMLARI, ARTIFACT_YENILE_DURUM } from "../lib/sozlesme.js";
+import { REWIND_POLITIKASI } from "../lib/rewind.js";
 import { staleDurumu } from "../lib/artifact.js";
 
 const STEPS = [
@@ -12,6 +13,23 @@ const STEPS = [
   { key: "ses", label: "Ses", states: ["SESLENDIRME", "ONAY_BEKLIYOR_VIDEO"] },
   { key: "montaj", label: "Montaj", states: ["FFMPEG_MONTAJ", "TAMAM"] }
 ];
+
+// Ücretli adımlar: UI'da onay dialog'u gösterilir.
+const REWIND_MALIYET_UI = { SESLENDIRME: "tts", FLOW_URETIM: "flow" };
+
+// Her pipeline adımı → geri dönülebilecek hedef(ler).
+const ADIM_REWIND = {
+  konu:    [{ hedef: "ONAY_BEKLIYOR_KONU",  etiket: "↩ Konuya dön" }],
+  senaryo: [{ hedef: "SENARYO_YAZILIYOR",   etiket: "↩ Senaryoyu yenile" }],
+  kalite:  [{ hedef: "GEMINI_KONTROL",      etiket: "↩ Kalite kontrolü" }],
+  paket:   [{ hedef: "BASLIK_VE_PAKET",     etiket: "↩ Başlıkları yenile" }],
+  gorsel:  [
+    { hedef: "GORSEL_PROMPT", etiket: "↩ Promptları yenile" },
+    { hedef: "FLOW_URETIM",   etiket: "↩ Görseli yeniden üret ⚠" },
+  ],
+  ses:     [{ hedef: "SESLENDIRME",   etiket: "↩ Sesi yenile ⚠" }],
+  montaj:  [{ hedef: "FFMPEG_MONTAJ", etiket: "↩ Yeniden render" }],
+};
 
 const STATUS = {
   SIRADA: ["Sırada", "İş kuyruğa alındı"], KONU_BULMA: ["Konu aranıyor", "Claude kanal arşivini tarıyor"],
@@ -141,7 +159,26 @@ function renderLogs(loglar) {
 
 function renderPipeline(job) {
   const active = stageIndex(job);
-  $("pipeline").innerHTML = STEPS.map((step, i) => `<div class="pipe-step ${i < active || job.durum === "TAMAM" ? "done" : ""} ${i === active && job.durum !== "TAMAM" ? "active" : ""}"><span>${String(i + 1).padStart(2, "0")}</span><b>${step.label}</b></div>`).join("");
+  $("pipeline").innerHTML = STEPS.map((step, i) => {
+    const done = i < active || job.durum === "TAMAM";
+    const aktif = i === active && job.durum !== "TAMAM";
+    const secenekler = done ? (ADIM_REWIND[step.key] || []) : [];
+    const rewindHtml = secenekler.map((r) => {
+      const paid = (REWIND_MALIYET_UI[r.hedef] || "yok") !== "yok";
+      return `<button class="pipe-rewind${paid ? " paid" : ""}" data-rewind="${escapeHtml(r.hedef)}">${escapeHtml(r.etiket)}</button>`;
+    }).join("");
+    return `<div class="pipe-step ${done ? "done" : ""} ${aktif ? "active" : ""}"><span>${String(i + 1).padStart(2, "0")}</span><b>${step.label}</b>${rewindHtml}</div>`;
+  }).join("");
+
+  $("pipeline").querySelectorAll("[data-rewind]").forEach((btn) => {
+    btn.addEventListener("click", async () => {
+      const hedef = btn.dataset.rewind;
+      const maliyet = REWIND_MALIYET_UI[hedef] || "yok";
+      if (maliyet === "flow" && !confirm("Bu adım yeni Flow görsel kredisi harcar. Mevcut görseller korunur.\nDevam etmek istiyor musun?")) return;
+      if (maliyet === "tts" && !confirm("Bu adım yeni TTS seslendirme kredisi harcar.\nDevam etmek istiyor musun?")) return;
+      await action({ tip: "adimaDon", id: selectedId, hedef }, `${hedef} adımına döndü.`);
+    });
+  });
 }
 
 function renderIdeas(job) {

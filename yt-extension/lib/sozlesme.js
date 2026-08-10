@@ -106,7 +106,8 @@ export const MESAJ_TIPLERI = [
   "jobIptal",
   "jobPatch",
   "ayarPatch",
-  "artifactYenile"
+  "artifactYenile",
+  "adimaDon"
 ];
 
 // jobPatch ile ekranlardan yazılabilen alanlar. Buraya eklenmeyen bir alan sessizce

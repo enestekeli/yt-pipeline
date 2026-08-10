@@ -15,6 +15,7 @@ import * as orkestra from "./lib/orkestra.js";
 import * as bildirim from "./lib/bildirim.js";
 import { ONAY_DURUMLARI, BITMIS_DURUMLARI, SONLANDIRILMIS_DURUMLARI, MONTAJ_DURUMLARI, BASLIK_SECIM_ADEDI, JOB_PATCH_ALANLARI, ARTIFACT_YENILE_DURUM } from "./lib/sozlesme.js";
 import * as artifact from "./lib/artifact.js";
+import { adimaDon } from "./lib/rewind.js";
 
 const MAX_DENEME = 3;   // aynı adımda hızlı deneme sayısı
 const MAX_BUYUK = 6;    // soğuma süreli tur sayısı (her tur MAX_DENEME hızlı deneme + ~1 dk bekleme)
@@ -434,6 +435,23 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       await state.kaydet(j);
       await log.bilgi(dan, `yeniden üretim başlatıldı: ${dan} → ${hedefDurum}`, { jobId: j.id });
       cevapla({ ok: true });
+    } else if (msg.tip === "adimaDon") {
+      const j = await state.bul(msg.id);
+      if (!j) { cevapla({ ok: false, hata: "iş bulunamadı" }); return; }
+      const hedef = String(msg.hedef || "");
+      if (!hedef) { cevapla({ ok: false, hata: "adimaDon: hedef gerekli" }); return; }
+      if (calisiyor.has(j.id) || MONTAJ_DURUMLARI.includes(j.durum)) {
+        cevapla({ ok: false, hata: "akış şu an meşgul; bitince tekrar dene" });
+        return;
+      }
+      try {
+        const maliyet = adimaDon(j, hedef, artifact);
+        await state.kaydet(j);
+        await log.bilgi("adimaDon", `${hedef} adımına döndü (maliyet: ${maliyet})`, { jobId: j.id });
+        cevapla({ ok: true, maliyet });
+      } catch (e) {
+        cevapla({ ok: false, hata: String(e && e.message || e) });
+      }
     } else {
       cevapla({ ok: false, hata: "bilinmeyen mesaj tipi" });
     }
