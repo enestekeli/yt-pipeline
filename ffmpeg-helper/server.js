@@ -23,7 +23,7 @@ const IZINLI_HOSTLAR = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
 const MAKS_DOSYA = 64 * 1024 * 1024;
 const MAKS_JSON = 2 * 1024 * 1024;
 // Timing algoritması sürümü: değişince önbellekteki eski MP4'ler geçersizleşir.
-const TIMING_REV = 3;
+const TIMING_REV = 4;
 // Saniye başına sabit zoom artışı: kısa sahnede hızlı, uzun sahnede ağır zoom — tempo tutarlı.
 const ZOOM_HIZI = 0.02;
 
@@ -406,8 +406,9 @@ function timingPlani(srt, gorselSayisi, sesSn, gecisHedefSn) {
     // SRT coverage: son cue'nun sesi ne kadar kapsamasi gerekiyor?
     // Kelime-oranli idealT, SRT'nin otesine cikamaz; gap > %8 veya > 5s ise fallback.
     const eksikSon = sesSn - cueler[cueler.length - 1].end;
-    if (eksikSon > Math.max(5, sesSn * 0.08)) return { gecerli: false };
+    if (eksikSon > Math.min(10, sesSn * 0.08)) return { gecerli: false };
     const MIN_KLIP = 4.5;
+    const MAX_KLIP = idealSure * 1.7; // tek klibin maksimum suresi
     const PENCERE = idealSure * 0.35;
     const UZAKLIK = 8; // skor/saniye uzaklik cezasi
     const adaylar = kandidatKesimler(cueler);
@@ -431,8 +432,9 @@ function timingPlani(srt, gorselSayisi, sesSn, gecisHedefSn) {
     const sinirlar = [0];
     for (let k = 1; k < gorselSayisi; k++) {
       const idealT = kelimeIdealT(k);
-      const minT = sinirlar[k - 1] + MIN_KLIP;
-      const maxT = sesSn - (gorselSayisi - k) * MIN_KLIP;
+      const kalanKlip = gorselSayisi - k;
+      const minT = Math.max(sinirlar[k - 1] + MIN_KLIP, sesSn - kalanKlip * MAX_KLIP);
+      const maxT = Math.min(sinirlar[k - 1] + MAX_KLIP, sesSn - kalanKlip * MIN_KLIP);
       let enIyi = null;
       for (const a of adaylar) {
         if (a.zaman < minT || a.zaman > maxT) continue;

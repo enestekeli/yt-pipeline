@@ -173,7 +173,7 @@ export default async function calistir() {
     const srt = srtUret([
       { start: 0, end: 10, metin: "Eins." },
       { start: 10.5, end: 25, metin: "Zwei." },
-      { start: 25.5, end: 45, metin: "Drei." },
+      { start: 25.5, end: 49, metin: "Drei." },
     ]);
     const plan = timingPlani(srt, 3, 50, 0.7);
     dogru(plan.gecerli, "plan gecerli olmali");
