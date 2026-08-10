@@ -208,9 +208,22 @@ export function sayfadaSadecAltyazi(taskId, apiKey) {
       let tani = "kullanılabilir altyazı yok — subtitle=" + String(ham).slice(0, 300);
       try {
         const pr = await fetch("/api/v1/labs/task/subtitle/" + taskId, { method: "POST", headers: h, body: JSON.stringify(altyaziGovdesi()) });
+        const govde = await pr.text().catch(() => "");
         if (!pr.ok) {
-          const govde = await pr.text().catch(() => "");
           tani = "subtitle POST reddedildi: HTTP " + pr.status + " " + govde.slice(0, 200);
+        } else {
+          // Export sonucu cevabın kendisinde gelmiş olabilir.
+          const c = cevaptanAltyazi(govde);
+          if (c && c.vtt) return { ok: true, altyaziUrl: null, vttMetin: c.vtt, tani: null };
+          if (c && c.url) {
+            try {
+              const vr = await fetch(c.url);
+              if (vr.ok) return { ok: true, altyaziUrl: c.url, vttMetin: await vr.text(), tani: null };
+              tani = "VTT indirilemedi: HTTP " + vr.status;
+            } catch (e) { tani = "VTT fetch hatası: " + String((e && e.message) || e); }
+            return { ok: true, altyaziUrl: c.url, vttMetin: null, tani };
+          }
+          tani = "altyazı export tetiklendi (HTTP " + pr.status + ") — cevap: " + govde.slice(0, 200);
         }
       } catch (e) { tani = "subtitle POST hatası: " + String((e && e.message) || e); }
       return { ok: true, altyaziUrl: null, vttMetin: null, tani };
@@ -218,6 +231,14 @@ export function sayfadaSadecAltyazi(taskId, apiKey) {
 
     function altyaziGovdesi() {
       return { max_characters_per_line: 40, max_lines_per_cue: 2, max_seconds_per_cue: 5 };
+    }
+
+    // Export POST'unun cevabından altyazı çıkar: gövde ya ham VTT, ya URL içeren JSON olabilir.
+    function cevaptanAltyazi(govde) {
+      const s = String(govde || "").trim();
+      if (!s) return null;
+      if (/^WEBVTT/i.test(s)) return { vtt: s };
+      try { return derinAra(JSON.parse(s), 0); } catch (e) { return null; }
     }
 
     // Altyazı alanı sabit bir şekle sahip değil: bazen düz URL string'i, bazen nesne,
@@ -306,7 +327,12 @@ export function sayfadaSesBekle(taskId, apiKey, altyaziIstendi, bekleme) {
           const govde = await pr.text().catch(() => "");
           if (pr.ok) {
             istendi = true;
-            tani = "altyazı export tetiklendi (HTTP " + pr.status + ") — hazırlanması birkaç tur sürebilir";
+            // Export SONUCU cevabın kendisinde gelmiş olabilir (URL ya da doğrudan VTT).
+            // Bunu okumamak, hazır altyazıyı görmezden gelip tur saymaya devam etmek demekti.
+            const c = cevaptanAltyazi(govde);
+            if (c && c.vtt) { vttMetin = c.vtt; tani = null; }
+            else if (c && c.url) { altyaziUrl = c.url; tani = null; }
+            else tani = "altyazı export tetiklendi (HTTP " + pr.status + ") — cevap: " + govde.slice(0, 200);
           } else {
             // Tetikleme başarısız → istendi işaretlenmez, sonraki tik tekrar dener.
             tani = "subtitle POST reddedildi: HTTP " + pr.status + " " + govde.slice(0, 200);
@@ -317,6 +343,14 @@ export function sayfadaSesBekle(taskId, apiKey, altyaziIstendi, bekleme) {
         try { ham = JSON.stringify(t.subtitle); } catch (e) { ham = String(t.subtitle); }
         tani = "altyazı istendi ama kullanılabilir URL/içerik yok — subtitle=" + String(ham).slice(0, 300);
       }
+      // POST cevabından URL geldiyse içeriği burada çekilir (yukarıdaki dal atlanmıştı).
+      if (altyaziUrl && !vttMetin) {
+        try {
+          const vr = await fetch(altyaziUrl);
+          if (vr.ok) vttMetin = await vr.text();
+          else tani = "VTT indirilemedi: HTTP " + vr.status;
+        } catch (e) { tani = "VTT fetch hatası: " + String((e && e.message) || e); }
+      }
       return { ok: true, hazir: true, url: t.result, altyaziUrl, vttMetin, altyaziIstendi: istendi, tani };
     } catch (e) {
       return { ok: false, hata: String((e && e.message) || e) };
@@ -324,6 +358,14 @@ export function sayfadaSesBekle(taskId, apiKey, altyaziIstendi, bekleme) {
 
     function altyaziGovdesi() {
       return { max_characters_per_line: 40, max_lines_per_cue: 2, max_seconds_per_cue: 5 };
+    }
+
+    // Export POST'unun cevabından altyazı çıkar: gövde ya ham VTT, ya URL içeren JSON olabilir.
+    function cevaptanAltyazi(govde) {
+      const s = String(govde || "").trim();
+      if (!s) return null;
+      if (/^WEBVTT/i.test(s)) return { vtt: s };
+      try { return derinAra(JSON.parse(s), 0); } catch (e) { return null; }
     }
 
     // Altyazı alanı sabit bir şekle sahip değil: bazen düz URL string'i, bazen nesne,
