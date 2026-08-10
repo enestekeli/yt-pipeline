@@ -22,6 +22,10 @@ const HW_ENCODER = process.platform === "darwin" ? "h264_videotoolbox" : "h264_n
 const IZINLI_HOSTLAR = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
 const MAKS_DOSYA = 64 * 1024 * 1024;
 const MAKS_JSON = 2 * 1024 * 1024;
+// Timing algoritması sürümü: değişince önbellekteki eski MP4'ler geçersizleşir.
+const TIMING_REV = 1;
+// Saniye başına sabit zoom artışı: kısa sahnede hızlı, uzun sahnede ağır zoom — tempo tutarlı.
+const ZOOM_HIZI = 0.02;
 
 const INDIR = path.join(os.homedir(), "Downloads");
 const CIKTI_DIR = fs.existsSync(INDIR) ? path.join(INDIR, "yt-pipeline") : path.join(__dirname, "cikti");
@@ -200,7 +204,8 @@ function parmakIzi(gorselSayisi, srt, ayar) {
   return crypto.createHash("sha256").update(kararliJson({
     gorselSayisi: Number(gorselSayisi) || 0,
     srt: String(srt || ""),
-    ayar: ayar || {}
+    ayar: ayar || {},
+    timingRev: TIMING_REV
   })).digest("hex");
 }
 
@@ -339,6 +344,104 @@ function akisiDosyayaYaz(req, hedef, limit = MAKS_DOSYA) {
   });
 }
 
+// --- Akilli sahne zamanlama (V1: SRT-tabanli kesim noktasi tespiti) ---
+// SRT cue zamanlamasindan konusma durakları ve cümle sonlarini bulur; esit-dagilim yerine
+// dogal gecis noktalari secer. SRT yoksa ya da basarisizsa esit dagilima duser.
+
+function srtParse(srt) {
+  const cueler = [];
+  const bloklar = String(srt || "").split(/\n[ \t]*\n/);
+  const zamanRe = /(\d+):(\d+):(\d+)[,.](\d{1,3})\s*-->\s*(\d+):(\d+):(\d+)[,.](\d{1,3})/;
+  for (const blok of bloklar) {
+    const satirlar = blok.trim().split(/\r?\n/);
+    for (let j = 0; j < satirlar.length; j++) {
+      const m = satirlar[j].match(zamanRe);
+      if (!m) continue;
+      const start = +m[1] * 3600 + +m[2] * 60 + +m[3] + +m[4] / 1000;
+      const end   = +m[5] * 3600 + +m[6] * 60 + +m[7] + +m[8] / 1000;
+      const metin = satirlar.slice(j + 1).join(" ").replace(/<[^>]+>/g, "").trim();
+      if (end > start) cueler.push({ start, end, metin });
+      break; // Her blokta bir zaman satiri
+    }
+  }
+  return cueler;
+}
+
+function noktalamaSkoru(metin) {
+  const s = String(metin || "").replace(/<[^>]+>/g, "").trimEnd();
+  if (!s) return 0;
+  const son = s[s.length - 1];
+  if (".?!…".includes(son)) return 40; // . ? ! …
+  if (";:".includes(son)) return 20;
+  if (son === ",") return 5;
+  return 0;
+}
+
+function kandidatKesimler(cueler) {
+  const adaylar = [];
+  for (let i = 0; i < cueler.length; i++) {
+    const c = cueler[i];
+    const gap = i + 1 < cueler.length ? cueler[i + 1].start - c.end : 0;
+    let skor = noktalamaSkoru(c.metin);
+    if (gap >= 1.0) skor += 100;      // Uzun sessizlik
+    else if (gap >= 0.5) skor += 80;  // Belirgin sessizlik
+    else if (gap >= 0.25) skor += 60; // Kisa sessizlik
+    adaylar.push({ zaman: c.end, skor });
+  }
+  return adaylar; // cueler sirali → adaylar da sirali
+}
+
+function timingPlani(srt, gorselSayisi, sesSn, gecisHedefSn) {
+  // Basarili: { gecerli: true, targetOutputSureler: number[], gecisler: number[] }
+  // Basarisiz: { gecerli: false }
+  try {
+    if (!srt || !srt.trim()) return { gecerli: false };
+    const cueler = srtParse(srt);
+    const idealSure = sesSn / gorselSayisi;
+    if (idealSure < 4.5 || cueler.length < gorselSayisi) return { gecerli: false };
+    const MAX_KLIP = idealSure * 1.7;
+    const PENCERE = idealSure * 0.35;
+    const UZAKLIK = 8; // skor/saniye uzaklik cezasi
+    const adaylar = kandidatKesimler(cueler);
+
+    // N-1 kesim noktasi sec (N gorsel → N-1 sinir)
+    const sinirlar = [0];
+    for (let k = 1; k < gorselSayisi; k++) {
+      const idealT = k * idealSure;
+      let enIyi = null;
+      for (const a of adaylar) {
+        const uzak = Math.abs(a.zaman - idealT);
+        if (uzak > PENCERE) continue;
+        const net = a.skor - uzak * UZAKLIK;
+        if (!enIyi || net > enIyi.net) enIyi = { zaman: a.zaman, net };
+      }
+      sinirlar.push(enIyi ? enIyi.zaman : idealT);
+    }
+    sinirlar.push(sesSn);
+
+    // Ham output sureleri: [4.5s, MAX_KLIP] araliginda tut
+    const rawSureler = [];
+    for (let i = 0; i < gorselSayisi; i++) {
+      rawSureler.push(Math.max(4.5, Math.min(MAX_KLIP, sinirlar[i + 1] - sinirlar[i])));
+    }
+
+    // Clamp sonrasi toplam kaymasini oransal olarak duzelt
+    const olcek = sesSn / rawSureler.reduce((a, b) => a + b, 0);
+    const targetOutputSureler = rawSureler.map((s) => s * olcek);
+
+    // Per-boundary gecis sureleri: gecisler[0] = 0 (ilk klip oncesi gecis yok)
+    const gecisler = [0];
+    for (let i = 1; i < gorselSayisi; i++) {
+      const g = Math.min(gecisHedefSn, Math.min(targetOutputSureler[i - 1], targetOutputSureler[i]) * 0.12);
+      gecisler.push(Math.max(0.1, g));
+    }
+    return { gecerli: true, targetOutputSureler, gecisler };
+  } catch (e) {
+    console.log("[timing] SRT analizi basarisiz → esit dagilima donuluyor:", String(e.message || e));
+    return { gecerli: false };
+  }
+}
+
 async function montajYap(isId, meta, geciciCikti) {
   const workdir = isKlasoru(isId);
   const ayar = meta.ayar || {};
@@ -346,7 +449,6 @@ async function montajYap(isId, meta, geciciCikti) {
   const H = Number(ayar.yukseklik) || 720;
   const F = Number(ayar.fps) || 60;
   const zoomHedef = ayar.zoom === false ? 1.0 : (Number(ayar.zoomHedef) || 1.4);
-  const artis = Math.max(0, zoomHedef - 1).toFixed(8);
   const sesP = sesYolu(isId);
   const sesSn = await sesSuresiOlc(sesP);
   if (!sesSn) throw new Error("ses süresi ölçülemedi");
@@ -354,6 +456,7 @@ async function montajYap(isId, meta, geciciCikti) {
   const gorselSayisi = meta.gorselSayisi;
   const gecisAcik = ayar.gecis !== false && gorselSayisi > 1;
   const istenenGecisSn = Math.min(2, Math.max(0.1, Number(ayar.gecisSuresi) || 0.7));
+  // Esit dagilim sabitleri: akilli timing basarisizsa fallback olarak kullanilir.
   const sesKare = Math.max(gorselSayisi * 2, Math.ceil(sesSn * F));
   const azamiGecisKare = Math.max(1, Math.floor((sesKare / gorselSayisi) * 0.4));
   const gecisKare = gecisAcik ? Math.min(Math.max(1, Math.round(istenenGecisSn * F)), azamiGecisKare) : 0;
@@ -362,18 +465,45 @@ async function montajYap(isId, meta, geciciCikti) {
   const tabanKare = Math.floor(toplamKlipKare / gorselSayisi);
   const fazlaKare = toplamKlipKare % gorselSayisi;
 
+  // SRT'den akilli sahne zamanlama: her gecis noktasini konusmadan cikar.
+  // plan.gecerli = false ise asagidaki esit dagilim fallback'i calisir.
+  const plan = gecisAcik && meta.srt && meta.srt.trim()
+    ? timingPlani(meta.srt, gorselSayisi, sesSn, istenenGecisSn)
+    : { gecerli: false };
+  if (plan.gecerli) {
+    const minS = Math.min(...plan.targetOutputSureler).toFixed(1);
+    const maxS = Math.max(...plan.targetOutputSureler).toFixed(1);
+    console.log("[render] akilli sahne zamanlama (v" + TIMING_REV + "): min=" + minS + "s max=" + maxS + "s ort=" + (sesSn / gorselSayisi).toFixed(1) + "s");
+  }
+
   // PASS 1 — Her görsel için ayrı klip: -vf kullanır (filter_complex YOK).
   // Neden iki geçiş? filter_complex tüm sahneleri tek string'e koyuyor; çok sayıda sahne
   // (>~20) Windows'un 32KB spawn argüman limitini aşıyor → ENAMETOOLONG. -vf çok daha kısa.
   const inputArgs = [];
   const filtreler = [];
-  const sureler = [];
+  const sureler = []; // Klip GİRİS süreleri (ffmpeg -t'ye verilecek, saniye)
   for (let i = 0; i < gorselSayisi; i++) {
-    const D = tabanKare + (i < fazlaKare ? 1 : 0);
-    sureler.push(D / F);
-    const kareBoleni = Math.max(1, D - 1);
-    const z = "(1+" + artis + "*min(on/" + kareBoleni + "\\,1))";
-    inputArgs.push("-loop", "1", "-framerate", String(F), "-t", (D / F).toFixed(9), "-i", gorselYolu(isId, i));
+    // clipOutSn: izleyicinin gördügü süre. klipSn: ffmpeg'e verilen giriş süresi.
+    // Akilli timing: klipSn = clipOutSn + sonraki gecis (xfade bu alanı kullanır).
+    // Ispat: D[i] = out[i] + gecis[i+1] → offset[k] = sum(out[0..k-1]) (gecisler elenir).
+    let clipOutSn, klipSn;
+    if (plan.gecerli) {
+      clipOutSn = plan.targetOutputSureler[i];
+      klipSn = clipOutSn + (i < gorselSayisi - 1 ? plan.gecisler[i + 1] : 0);
+    } else {
+      const eqD = tabanKare + (i < fazlaKare ? 1 : 0);
+      klipSn = eqD / F;
+      clipOutSn = klipSn; // Fallback: offset formulu zaten kompanzasyon yapiyor.
+    }
+    sureler.push(klipSn);
+
+    // Zoom hedefi: ZOOM_HIZI ile sabit tempo — kisa sahne 1.09x, uzun sahne 1.4x (tavan).
+    const hedefZoom = ayar.zoom === false ? 1.0 : Math.min(zoomHedef, 1 + clipOutSn * ZOOM_HIZI);
+    const artisI = Math.max(0, hedefZoom - 1).toFixed(8);
+    const kareD = Math.max(1, Math.round(klipSn * F));
+    const kareBoleni = Math.max(1, kareD - 1);
+    const z = "(1+" + artisI + "*min(on/" + kareBoleni + "\\,1))";
+    inputArgs.push("-loop", "1", "-framerate", String(F), "-t", klipSn.toFixed(9), "-i", gorselYolu(isId, i));
     const sol = "'(W-W/" + z + ")/2'", sag = "'(W+W/" + z + ")/2'";
     const ust = "'(H-H/" + z + ")/2'", alt = "'(H+H/" + z + ")/2'";
     const zoomFiltre = ayar.zoom === false ? "" :
@@ -387,13 +517,28 @@ async function montajYap(isId, meta, geciciCikti) {
       "[" + i + ":v]scale=" + W + ":" + H + ":force_original_aspect_ratio=increase:flags=lanczos," +
       "crop=" + W + ":" + H + ":x=(iw-ow)/2:y=(ih-oh)/2" +
       zoomFiltre +
-      ",trim=end_frame=" + D + ",fps=" + F +
+      ",trim=end_frame=" + kareD + ",fps=" + F +
       ",setsar=1,format=yuv420p,settb=AVTB,setpts=PTS-STARTPTS[v" + i + "]"
     );
   }
   const sesIdx = gorselSayisi;
   inputArgs.push("-i", sesP);
-  if (gecisKare > 0) {
+  if (plan.gecerli) {
+    // Akilli timing: offset[k] = sum(targetOutputSureler[0..k-1])
+    let onceki = "v0";
+    let offsetBiriken = 0;
+    for (let i = 1; i < gorselSayisi; i++) {
+      const etiket = i === gorselSayisi - 1 ? "vcat" : "xf" + i;
+      offsetBiriken += plan.targetOutputSureler[i - 1];
+      const gecis = plan.gecisler[i];
+      filtreler.push(
+        "[" + onceki + "][v" + i + "]xfade=transition=fade:duration=" + gecis.toFixed(6) +
+        ":offset=" + Math.max(0, offsetBiriken).toFixed(6) + "[" + etiket + "]"
+      );
+      onceki = etiket;
+    }
+  } else if (gecisKare > 0) {
+    // Esit dagilim fallback: orijinal formul
     let onceki = "v0";
     let birikenSn = sureler[0];
     for (let i = 1; i < gorselSayisi; i++) {
@@ -719,6 +864,11 @@ module.exports = {
     bagliOriginKur: (v) => { bagliOrigin = v; },
     katiOrigin: () => KATI_ORIGIN,
     yuklemeDir: () => YUKLEME_DIR,
-    hwEncoder: () => HW_ENCODER
+    hwEncoder: () => HW_ENCODER,
+    srtParse,
+    noktalamaSkoru,
+    kandidatKesimler,
+    timingPlani,
+    TIMING_REV
   }
 };
