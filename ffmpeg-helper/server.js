@@ -593,11 +593,11 @@ async function montajYap(isId, meta, geciciCikti) {
     filtreler.push("[vcat]null[vout]");
   }
 
-  // filter_complex_script: filtreyi dosyaya yaz, FFmpeg'e dosya yoluyla geç.
-  // Komut satırı 32KB limitini aşmadan istediğin kadar büyük filtre destekler.
+  // filtre içeriği: -filter_complex_script FFmpeg 7.0'da kaldırıldı; içeriği direkt geç.
   const filtreDosya = path.join(workdir, "filtre.txt");
-  fs.writeFileSync(filtreDosya, filtreler.join(";\n"), "utf8");
-  console.log("[render] filtre.txt yazıldı: " + filtreler.join(";\n").length + " karakter, " + gorselSayisi + " görsel");
+  const filtreIcerik = filtreler.join(";\n");
+  fs.writeFileSync(filtreDosya, filtreIcerik, "utf8");
+  console.log("[render] filtre.txt yazıldı: " + filtreIcerik.length + " karakter, " + gorselSayisi + " görsel");
 
   const nvenc = ayar.hwEncoderKapali === true ? false : await nvencVarMi();
   const encoderArgs = (hw) => (hw
@@ -605,7 +605,7 @@ async function montajYap(isId, meta, geciciCikti) {
     : ["-c:v", "libx264", "-preset", presetSec(false, ayar.preset), "-crf", String(ayar.crf || 23)]);
   const argsUret = (hw) => [
     "-y", ...inputArgs,
-    "-filter_complex_script", filtreDosya,
+    "-filter_complex", filtreIcerik,
     "-map", "[vout]", "-map", sesIdx + ":a",
     ...encoderArgs(hw),
     "-c:a", "aac", "-b:a", "192k", "-pix_fmt", "yuv420p", "-r", String(F), "-shortest",
