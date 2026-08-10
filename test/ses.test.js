@@ -6,7 +6,7 @@
 // ↻ yeniden dene de task izini temizlemediği için operatörün elinde çıkış yolu kalmıyordu.
 
 import { test, grup, esit, dogru } from "./yardimci.js";
-import { sayfadaSesBekle } from "../yt-extension/adapters/ses.js";
+import { sayfadaSesBekle, sayfadaSadecAltyazi } from "../yt-extension/adapters/ses.js";
 
 // GenAIPro uçlarını taklit eden minik fetch stub'ı.
 function fetchKur(yanitlar) {
@@ -70,16 +70,43 @@ export default async function calistir() {
     dogru(/merhaba/.test(r.vttMetin || ""), "VTT içeriği sayfa bağlamında çekilmeli");
   });
 
-  await test("altyazı yoksa üretimi bir kez tetiklenir, ikinci kez tetiklenmez", async () => {
+  await test("altyazı yoksa üretimi parametreli tetiklenir, ikinci kez tetiklenmez", async () => {
     let tetik = 0;
-    globalThis.fetch = async (url) => {
-      if (String(url).includes("/task/subtitle/")) { tetik++; return yanit(200, {}); }
+    let govde = null;
+    globalThis.fetch = async (url, secenek = {}) => {
+      if (String(url).includes("/task/subtitle/")) {
+        tetik++;
+        govde = JSON.parse(secenek.body || "{}");
+        return yanit(200, {});
+      }
       return yanit(200, { status: "completed", result: "https://cdn/ses.mp3" });
     };
     const ilk = await sayfadaSesBekle("task_abcdef123456", "key", false);
     esit(ilk.altyaziIstendi, true, "ilk sorgu altyazıyı tetiklemeli");
     esit(tetik, 1);
+    esit(govde.max_seconds_per_cue, 5, "GenAIPro subtitle POST'u boş body almamalı");
+    esit(govde.max_lines_per_cue, 2);
     await sayfadaSesBekle("task_abcdef123456", "key", true);
     esit(tetik, 1, "istendi bayrağı geldiyse tekrar tetiklenmemeli");
+  });
+
+  await test("alternatif altyazı URL alanları yakalanır", async () => {
+    fetchKur([
+      ["altyazi.vtt", yanit(200, {}, "WEBVTT\n\n00:00.000 --> 00:02.000\nmerhaba")],
+      ["/task/", yanit(200, { status: "completed", result: "https://cdn/ses.mp3", subtitle_url: "https://cdn/altyazi.vtt" })]
+    ]);
+    const r = await sayfadaSesBekle("task_abcdef123456", "key", false);
+    esit(r.altyaziUrl, "https://cdn/altyazi.vtt");
+    dogru(/merhaba/.test(r.vttMetin || ""), "alternatif URL alanındaki VTT çekilmeli");
+  });
+
+  await test("sadece altyazı kurtarma endpoint'i alternatif URL alanlarını okur", async () => {
+    fetchKur([
+      ["altyazi.vtt", yanit(200, {}, "WEBVTT\n\n00:00.000 --> 00:02.000\nkurtarıldı")],
+      ["/task/", yanit(200, { status: "completed", result: "https://cdn/ses.mp3", result_meta: {}, result_url: "x", result_obj: {}, subtitles: { url: "https://cdn/altyazi.vtt" } })]
+    ]);
+    const r = await sayfadaSadecAltyazi("task_abcdef123456", "key");
+    esit(r.altyaziUrl, "https://cdn/altyazi.vtt");
+    dogru(/kurtarıldı/.test(r.vttMetin || ""), "kurtarma VTT içeriğini çekmeli");
   });
 }

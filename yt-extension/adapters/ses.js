@@ -63,7 +63,7 @@ export async function bekle(taskId, altyaziIstendi = false) {
   const r = enj?.result;
   if (!r) throw new Error("genaipro: enjeksiyon sonucu boş");
   if (!r.ok) throw new Error(r.hata);
-  return { url: r.url, altyaziUrl: r.altyaziUrl || null, hazir: r.hazir, altyaziIstendi: !!r.altyaziIstendi };
+  return { url: r.url, altyaziUrl: r.altyaziUrl || null, vttMetin: r.vttMetin || null, hazir: r.hazir, altyaziIstendi: !!r.altyaziIstendi };
 }
 
 // Sadece altyazı URL'sini çek (ses yeniden indirilmez). Montaj sırasında altyazi_srt boşsa çağrılır.
@@ -183,26 +183,48 @@ function sayfadaSesBaslat(metin, apiKey, voiceId, model, ayar) {
 // TEK SORGU — bloke etmez. Altyazı yoksa üretimi tetikler ve hemen döner;
 // çağıran sonraki alarm tikinde tekrar dener (bkz. background.js FFMPEG_MONTAJ altyazi_deneme).
 // VTT'yi sayfa bağlamında fetch etmek CORS/host_permissions sorununu önler.
-function sayfadaSadecAltyazi(taskId, apiKey) {
+export function sayfadaSadecAltyazi(taskId, apiKey) {
   return (async () => {
     try {
       const h = { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" };
       const res = await fetch("/api/v1/labs/task/" + taskId, { headers: h });
       if (!res.ok) return { ok: true, altyaziUrl: null, vttMetin: null };
       const t = await res.json();
-      if (t && t.subtitle) {
+      const altyaziUrl = altyaziUrlBul(t);
+      if (altyaziUrl) {
         try {
-          const vr = await fetch(t.subtitle);
+          const vr = await fetch(altyaziUrl);
           const vttMetin = vr.ok ? await vr.text() : null;
-          return { ok: true, altyaziUrl: t.subtitle, vttMetin };
+          return { ok: true, altyaziUrl, vttMetin };
         } catch (e) {
-          return { ok: true, altyaziUrl: t.subtitle, vttMetin: null };
+          return { ok: true, altyaziUrl, vttMetin: null };
         }
       }
       // Altyazı yok → üretimini tetikle (idempotent, birden fazla kez güvenli).
-      try { await fetch("/api/v1/labs/task/subtitle/" + taskId, { method: "POST", headers: h, body: JSON.stringify({}) }); } catch (e) {}
+      try { await fetch("/api/v1/labs/task/subtitle/" + taskId, { method: "POST", headers: h, body: JSON.stringify(altyaziGovdesi()) }); } catch (e) {}
       return { ok: true, altyaziUrl: null, vttMetin: null };
     } catch (e) { return { ok: false, hata: String((e && e.message) || e) }; }
+
+    function altyaziGovdesi() {
+      return { max_characters_per_line: 40, max_lines_per_cue: 2, max_seconds_per_cue: 5 };
+    }
+
+    function altyaziUrlBul(t) {
+      if (!t || typeof t !== "object") return null;
+      const adaylar = [
+        t.subtitle, t.subtitle_url, t.subtitleUrl, t.subtitles, t.srt, t.vtt,
+        t.result && t.result.subtitle, t.result && t.result.subtitle_url, t.result && t.result.subtitleUrl
+      ];
+      for (const a of adaylar) {
+        if (typeof a === "string" && a.trim()) return a.trim();
+        if (a && typeof a === "object") {
+          for (const k of ["url", "srt", "vtt", "subtitle", "subtitle_url"]) {
+            if (typeof a[k] === "string" && a[k].trim()) return a[k].trim();
+          }
+        }
+      }
+      return null;
+    }
   })();
 }
 
@@ -230,7 +252,7 @@ export function sayfadaSesBekle(taskId, apiKey, altyaziIstendi) {
 
       // Ses hazır. Altyazı: varsa URL'yi al ve VTT'yi SAYFA BAĞLAMINDA çek (CDN CORS sorunu yok).
       // Yoksa üretimini BİR KEZ tetikle — sonraki sorguda veya FFMPEG_MONTAJ adımında kurtarılır.
-      let altyaziUrl = t.subtitle || null;
+      let altyaziUrl = altyaziUrlBul(t);
       let vttMetin = null;
       let istendi = !!altyaziIstendi;
       if (altyaziUrl) {
@@ -240,13 +262,34 @@ export function sayfadaSesBekle(taskId, apiKey, altyaziIstendi) {
         } catch (e) { /* VTT çekilemedi, FFMPEG_MONTAJ tekrar dener */ }
       } else if (!istendi) {
         try {
-          await fetch("/api/v1/labs/task/subtitle/" + taskId, { method: "POST", headers: h, body: JSON.stringify({}) });
+          await fetch("/api/v1/labs/task/subtitle/" + taskId, { method: "POST", headers: h, body: JSON.stringify(altyaziGovdesi()) });
           istendi = true;
         } catch (e) { /* altyazı zorunlu değil */ }
       }
       return { ok: true, hazir: true, url: t.result, altyaziUrl, vttMetin, altyaziIstendi: istendi };
     } catch (e) {
       return { ok: false, hata: String((e && e.message) || e) };
+    }
+
+    function altyaziGovdesi() {
+      return { max_characters_per_line: 40, max_lines_per_cue: 2, max_seconds_per_cue: 5 };
+    }
+
+    function altyaziUrlBul(t) {
+      if (!t || typeof t !== "object") return null;
+      const adaylar = [
+        t.subtitle, t.subtitle_url, t.subtitleUrl, t.subtitles, t.srt, t.vtt,
+        t.result && t.result.subtitle, t.result && t.result.subtitle_url, t.result && t.result.subtitleUrl
+      ];
+      for (const a of adaylar) {
+        if (typeof a === "string" && a.trim()) return a.trim();
+        if (a && typeof a === "object") {
+          for (const k of ["url", "srt", "vtt", "subtitle", "subtitle_url"]) {
+            if (typeof a[k] === "string" && a[k].trim()) return a[k].trim();
+          }
+        }
+      }
+      return null;
     }
   })();
 }
