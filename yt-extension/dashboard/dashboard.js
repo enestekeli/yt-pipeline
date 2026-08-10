@@ -377,18 +377,6 @@ function renderDetails(job, montajDurum) {
   const words = script.trim() ? script.trim().split(/\s+/).length : 0;
   $("scriptStat").textContent = words ? `${words.toLocaleString("tr-TR")} kelimelik anlatı` : "Henüz hazırlanmadı";
   $("scriptPreview").textContent = script || "Senaryo oluştuğunda burada kısa bir önizleme göreceksin.";
-  if (job.gemini_notu) {
-    const qSatirlar = job.gemini_notu.split("\n").filter((s) => s.trim());
-    const qK = qSatirlar.filter((s) => s.includes("[KRİTİK]")).length;
-    const qU = qSatirlar.filter((s) => s.includes("[UYARI]")).length;
-    const qOK = qSatirlar.filter((s) => s.includes("[OK]")).length;
-    const qKarar = job.gemini_karar || (qK ? "DÜZELT" : "DEVAM");
-    $("qualityStat").textContent = qKarar === "DÜZELT" ? `${qK} kritik · ${qU} uyarı — düzeltme gerekiyor` : `Temiz — ${qOK} ok · ${qU} uyarı`;
-    $("qualityPreview").textContent = qSatirlar.join("\n") || "Senaryo Gemini kalite kontrolünden başarıyla geçti.";
-  } else {
-    $("qualityStat").textContent = "Gemini bekleniyor";
-    $("qualityPreview").textContent = "Editör notları burada görünecek.";
-  }
   const m = montajDurum && montajDurum.jobId === job.id ? montajDurum : null;
   const renderProg = m && m.asama === "render" && m.yuzde != null;
   if (job.durum === "TAMAM") {
