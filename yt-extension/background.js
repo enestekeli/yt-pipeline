@@ -15,7 +15,7 @@ import * as orkestra from "./lib/orkestra.js";
 import * as bildirim from "./lib/bildirim.js";
 import { ONAY_DURUMLARI, BITMIS_DURUMLARI, SONLANDIRILMIS_DURUMLARI, MONTAJ_DURUMLARI, BASLIK_SECIM_ADEDI, JOB_PATCH_ALANLARI, ARTIFACT_YENILE_DURUM } from "./lib/sozlesme.js";
 import * as artifact from "./lib/artifact.js";
-import { adimaDon } from "./lib/rewind.js";
+import { adimaDon, gorselRuntimeTemizle } from "./lib/rewind.js";
 
 const MAX_DENEME = 3;   // aynı adımda hızlı deneme sayısı
 const MAX_BUYUK = 6;    // soğuma süreli tur sayısı (her tur MAX_DENEME hızlı deneme + ~1 dk bekleme)
@@ -449,6 +449,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         await state.kaydet(j);
         await log.bilgi("adimaDon", `${hedef} adımına döndü (maliyet: ${maliyet})`, { jobId: j.id });
         cevapla({ ok: true, maliyet });
+        tik();
       } catch (e) {
         cevapla({ ok: false, hata: String(e && e.message || e) });
       }
@@ -753,6 +754,7 @@ async function adimIlerlet(job) {
       }
       job.senaryo = r.metin;
       delete job.senaryo_ham;
+      artifact.senaryoRevGuncelle(job);
       await log.basari("SENARYO_YAZILIYOR", `metin yazıldı: ${kelime} kelime, ${(r.metin || "").length} karakter`, { jobId: job.id });
       job.durum = "GEMINI_KONTROL";
       break;
@@ -803,6 +805,7 @@ async function adimIlerlet(job) {
       }
       job.senaryo = r.metin;
       delete job.senaryo_ham;
+      artifact.senaryoRevGuncelle(job);
       job.claudeOturum = r.oturum;
       job.gemini_notu = null;
       job.gemini_karar = null;
@@ -836,6 +839,7 @@ async function adimIlerlet(job) {
     case "GORSEL_PROMPT": {
       const r = await claude.gorselPromptYaz(job.senaryo, job.gemini_notu, job.claudeOturum);
       job.gorsel_promptlar = flowPromptlariniCogalt(r.promptlar);
+      gorselRuntimeTemizle(job);
       job.flow_x2 = true;
       job.flow_prompt_carpan = FLOW_PROMPT_CARPAN;
       job.claudeOturum = r.oturum;

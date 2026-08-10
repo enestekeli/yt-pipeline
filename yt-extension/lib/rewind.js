@@ -28,15 +28,18 @@ export const REWIND_POLITIKASI = {
     maliyet: "yok",
     hazirla(job, artifact) {
       // Senaryo metni silinmez; stale olur, yenisi üretilince üstüne yazılır.
+      downstreamRuntimeTemizle(job);
       artifact.invalidate(job, ["senaryo"]);
     }
   },
 
   GEMINI_KONTROL: {
     maliyet: "yok",
-    hazirla(job) {
+    hazirla(job, artifact) {
       job.gemini_notu = null;
       job.gemini_karar = null;
+      gorselRuntimeTemizle(job);
+      artifact.invalidate(job, ["gemini"]);
     }
   },
 
@@ -71,16 +74,7 @@ export const REWIND_POLITIKASI = {
     hazirla(job, artifact) {
       // Görsel promptlar tamamen yenileniyor: eski blob'lar silinmez, generation artar.
       job.gorsel_promptlar = [];
-      job.flow_index = 0;
-      delete job.flow_bekleyen;
-      delete job.flow_x2;
-      job.video_urller = [];
-      if (job.artifacts && job.artifacts.images) job.artifacts.images = {};
-      job.image_generation = (Number(job.image_generation) || 0) + 1;
-      job.gorsel_haric = [];
-      job.gorsel_revizyonlar = {};
-      job.montaj_revizyon = Number(job.montaj_revizyon || 0) + 1;
-      job.final_video = null;
+      gorselRuntimeTemizle(job);
       artifact.invalidate(job, ["gorselPromptlar"]);
     }
   },
@@ -98,15 +92,7 @@ export const REWIND_POLITIKASI = {
     hazirla(job) {
       // Promptlar korunur; yeni generation ile görseller yeniden üretilir.
       // Eski blob'lar IndexedDB'de kalır (kredi harcanmış asset = korunur).
-      job.flow_index = 0;
-      delete job.flow_bekleyen;
-      job.video_urller = [];
-      if (job.artifacts && job.artifacts.images) job.artifacts.images = {};
-      job.image_generation = (Number(job.image_generation) || 0) + 1;
-      job.gorsel_haric = [];
-      job.gorsel_revizyonlar = {};
-      job.montaj_revizyon = Number(job.montaj_revizyon || 0) + 1;
-      job.final_video = null;
+      gorselRuntimeTemizle(job);
     }
   },
 
@@ -119,18 +105,9 @@ export const REWIND_POLITIKASI = {
 
   SESLENDIRME: {
     maliyet: "tts",
-    hazirla(job) {
-      delete job.ses_task_id;
-      delete job.ses_url;
-      delete job.altyazi_srt;
-      delete job.altyazi_url;
-      delete job.ses_poll_sayaci;
-      delete job.altyazi_bekleme;
-      delete job.altyazi_deneme;
-      delete job.ses_zaman_asimi;
-      delete job.anlatim;
-      job.montaj_revizyon = Number(job.montaj_revizyon || 0) + 1;
-      job.final_video = null;
+    hazirla(job, artifact) {
+      sesRuntimeTemizle(job);
+      artifact.invalidate(job, ["ses"]);
     }
   },
 
@@ -153,6 +130,41 @@ export const REWIND_POLITIKASI = {
     }
   }
 };
+
+export function gorselRuntimeTemizle(job) {
+  job.flow_index = 0;
+  delete job.flow_bekleyen;
+  delete job.flow_x2;
+  job.video_urller = [];
+  if (job.artifacts && job.artifacts.images) job.artifacts.images = {};
+  job.image_generation = (Number(job.image_generation) || 0) + 1;
+  job.gorsel_haric = [];
+  job.gorsel_revizyonlar = {};
+  job.montaj_revizyon = Number(job.montaj_revizyon || 0) + 1;
+  job.final_video = null;
+}
+
+export function sesRuntimeTemizle(job) {
+  delete job.ses_task_id;
+  delete job.ses_url;
+  delete job.altyazi_srt;
+  delete job.altyazi_url;
+  delete job.ses_poll_sayaci;
+  delete job.altyazi_bekleme;
+  delete job.altyazi_deneme;
+  delete job.ses_zaman_asimi;
+  delete job.anlatim;
+  job.montaj_revizyon = Number(job.montaj_revizyon || 0) + 1;
+  job.final_video = null;
+}
+
+function downstreamRuntimeTemizle(job) {
+  const montajRevizyon = Number(job.montaj_revizyon || 0);
+  gorselRuntimeTemizle(job);
+  sesRuntimeTemizle(job);
+  job.montaj_revizyon = montajRevizyon + 1;
+  job.final_video = null;
+}
 
 function runtimeTemizle(job) {
   job.deneme = 0;
