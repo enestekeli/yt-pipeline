@@ -116,6 +116,8 @@ button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .baslik-card { text-align: left; padding: 16px 18px; background: var(--night-2); border: 1px solid var(--line); border-radius: 11px; cursor: pointer; display: flex; flex-direction: column; gap: 8px; transition: border-color .15s, transform .15s; }
 .baslik-card:hover { border-color: rgba(133,167,255,.45); transform: translateY(-2px); }
 .baslik-card.selected { border-color: var(--coral); background: rgba(242,84,84,.06); }
+.baslik-card.readonly { cursor: default; }
+.baslik-card.readonly:hover { transform: none; border-color: var(--coral); }
 .baslik-card .baslik-no { color: var(--coral); font: 9px var(--mono); letter-spacing: 1px; }
 .baslik-card.selected .baslik-no { color: var(--mint); }
 .baslik-bos { margin: 0; padding: 18px; color: var(--muted); background: var(--night-2); border: 1px solid var(--line); border-radius: 11px; }

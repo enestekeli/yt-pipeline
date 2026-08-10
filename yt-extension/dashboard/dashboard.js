@@ -220,8 +220,26 @@ function renderBaslikler(job) {
   const sec = $("baslikSection");
   if (!sec) return;
   const bekliyor = job.durum === "ONAY_BEKLIYOR_BASLIK";
-  sec.hidden = !bekliyor;
-  if (!bekliyor) return;
+  const secilenler = (job.secilen_basliklar || []).filter(Boolean);
+  const paketler = Array.isArray(job.baslik_paketleri) ? job.baslik_paketleri : [];
+  const kaliciBasliklar = secilenler.length ? secilenler : paketler.map((p) => p && p.baslik).filter(Boolean);
+  const gorunur = bekliyor || kaliciBasliklar.length;
+  sec.hidden = !gorunur;
+  if (!gorunur) return;
+
+  const baslikEl = sec.querySelector(".section-title h2");
+  const onayBtn = $("baslikOnayla");
+  if (baslikEl) baslikEl.textContent = bekliyor ? "A/B testi için 3 başlık seç" : "Seçilen A/B/C başlıklar";
+  if (onayBtn) onayBtn.hidden = !bekliyor;
+
+  if (!bekliyor) {
+    $("baslikGrid").innerHTML = kaliciBasliklar.map((b, i) => `<article class="baslik-card selected readonly">
+      <span class="baslik-no">SEÇİM ${["A", "B", "C"][i] || i + 1}</span>
+      <strong>${escapeHtml(b)}</strong>
+      <small>${String(b).length} karakter · seçili başlık</small>
+    </article>`).join("");
+    return;
+  }
 
   // Background BASLIK_VE_PAKET adımında baslik_onerileri yazar.
   const secenekler = (job.baslik_onerileri || []).filter(Boolean);
@@ -314,10 +332,10 @@ function renderGeminiGate(job) {
   const gate = $("geminiGate");
   if (!gate) return;
   const bekliyor = job.durum === "GEMINI_ONAY_BEKLIYOR";
-  gate.hidden = !bekliyor;
-  if (!bekliyor) return;
-
   const notu = job.gemini_notu || "";
+  gate.hidden = !notu;
+  if (!notu) return;
+
   const satirlar = notu.split("\n").filter((s) => s.trim());
   const kritikler = satirlar.filter((s) => s.includes("[KRİTİK]"));
   const uyarilar = satirlar.filter((s) => s.includes("[UYARI]"));
@@ -330,11 +348,16 @@ function renderGeminiGate(job) {
   const baslikEl = $("geminiGateBaslik");
   const altMetinEl = $("geminiGateAltMetin");
   if (baslikEl) baslikEl.textContent = karar === "DÜZELT" ? "Gemini kritik sorun buldu" : "Gemini raporu incelendi";
-  if (altMetinEl) altMetinEl.textContent = karar === "DÜZELT" ? "devam et mi yoksa Claude düzeltsin mi?" : "raporu gözden geçir ve devam et.";
+  if (altMetinEl) altMetinEl.textContent = bekliyor
+    ? "devam et veya Claude'a düzeltmeye gönder."
+    : "rapor kayıtlı kaldı.";
 
-  // Claude düzelt butonu: sadece DÜZELT kararında göster
+  const aksiyonlar = gate.querySelector(".gemini-gate-actions");
+  if (aksiyonlar) aksiyonlar.hidden = !bekliyor;
   const duzeltBtn = $("geminiDuzeltBtn");
-  if (duzeltBtn) duzeltBtn.hidden = karar !== "DÜZELT";
+  const onayBtn = $("geminiOnaylaBtn");
+  if (duzeltBtn) duzeltBtn.hidden = !bekliyor;
+  if (onayBtn) onayBtn.hidden = !bekliyor;
 
   // Raporu maddeler halinde HTML'e çevir
   const maddeHtml = satirlar.map((s) => {
