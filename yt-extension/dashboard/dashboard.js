@@ -361,8 +361,7 @@ function renderDetails(job, montajDurum) {
     const qOK = qSatirlar.filter((s) => s.includes("[OK]")).length;
     const qKarar = job.gemini_karar || (qK ? "DÜZELT" : "DEVAM");
     $("qualityStat").textContent = qKarar === "DÜZELT" ? `${qK} kritik · ${qU} uyarı — düzeltme gerekiyor` : `Temiz — ${qOK} ok · ${qU} uyarı`;
-    const ozet = qSatirlar.filter((s) => s.includes("[KRİTİK]") || s.includes("[UYARI]")).slice(0, 2).join(" · ");
-    $("qualityPreview").textContent = ozet || "Senaryo Gemini kalite kontrolünden başarıyla geçti.";
+    $("qualityPreview").textContent = qSatirlar.join("\n") || "Senaryo Gemini kalite kontrolünden başarıyla geçti.";
   } else {
     $("qualityStat").textContent = "Gemini bekleniyor";
     $("qualityPreview").textContent = "Editör notları burada görünecek.";
