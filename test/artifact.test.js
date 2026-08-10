@@ -9,7 +9,7 @@
 //  · duzenlendi → aynı değerde rev artmaz; farklı değerde artar
 
 import { test, grup, esit, dogru } from "./yardimci.js";
-import { invalidate, hash, uretildi, gorselUretildi, duzenlendi, staleDurumu, herhangiBiriStale, renderGirdileriGuncelMi } from "../yt-extension/lib/artifact.js";
+import { invalidate, staleEt, hash, uretildi, gorselUretildi, duzenlendi, staleDurumu, herhangiBiriStale, renderGirdileriGuncelMi } from "../yt-extension/lib/artifact.js";
 
 function isStaleni(job, ad) {
   return !!(job.artifacts && job.artifacts[ad] && job.artifacts[ad].stale);
@@ -81,9 +81,17 @@ export default async function calistir() {
   await test("ses stale → altyazi ve mp4 stale", () => {
     const job = tumUretilmis();
     invalidate(job, ["ses"]);
+    esit(isStaleni(job, "ses"),     false, "invalidate yalnız downstream'i stale yapar");
     esit(isStaleni(job, "altyazi"), true, "altyazi");
     esit(isStaleni(job, "mp4"),     true, "mp4");
     esit(gorselStaleMi(job, 0),    false, "images etkilenmez");
+  });
+
+  await test("staleEt → artifact'ın kendisini stale yapar", () => {
+    const job = tumUretilmis();
+    staleEt(job, "ses");
+    esit(isStaleni(job, "ses"), true, "ses");
+    esit(isStaleni(job, "altyazi"), false, "downstream'e dokunmaz");
   });
 
   grup("artifact — index-level invalidation");

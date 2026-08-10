@@ -66,6 +66,20 @@ export function invalidate(job, degisen, degisen_prompt_indeksler = []) {
   }
 }
 
+export function staleEt(job, ad) {
+  const a = art(job);
+  if (ad === "images") {
+    if (a.images) {
+      for (const k of Object.keys(a.images)) {
+        if (a.images[k]) a.images[k].stale = true;
+      }
+    }
+    return;
+  }
+  if (!a[ad]) a[ad] = {};
+  a[ad].stale = true;
+}
+
 // Senaryo yazıldığında çağrılır — rev+hash izlenir.
 export function senaryoRevGuncelle(job) {
   const a = art(job);

@@ -9,9 +9,17 @@ import { adimaDon, gorselRuntimeTemizle, REWIND_POLITIKASI } from "../yt-extensi
 // artifact stub: invalidate çağrılarını takip eder.
 function stubArtifact() {
   const cagrilar = [];
+  const staleCagrilari = [];
   return {
     invalidate(job, fields) { cagrilar.push(fields.slice()); },
+    staleEt(job, ad) {
+      staleCagrilari.push(ad);
+      if (!job.artifacts) job.artifacts = {};
+      if (!job.artifacts[ad]) job.artifacts[ad] = {};
+      job.artifacts[ad].stale = true;
+    },
     cagrilar,
+    staleCagrilari,
   };
 }
 
@@ -69,18 +77,32 @@ export default async function calistir() {
 
   grup("rewind — REWIND_POLITIKASI tüm state'ler");
 
-  await test("KONU_BULMA: konu_onerileri null, secilen_konu silindi", () => {
-    const job = baseJob({ konu_onerileri: ["a", "b"], secilen_konu: "a" });
-    adimaDon(job, "KONU_BULMA", stubArtifact());
+  await test("KONU_BULMA: konu ve downstream runtime temizlenir", () => {
+    const art = stubArtifact();
+    const job = baseJob({
+      konu_onerileri: ["a", "b"],
+      secilen_konu: "a",
+      ses_task_id: "old-task",
+      anlatim: "old",
+      secilen_basliklar: ["A", "B", "C"],
+      flow_index: 12,
+    });
+    adimaDon(job, "KONU_BULMA", art);
     esit(job.konu_onerileri, null);
     dogru(!("secilen_konu" in job), "secilen_konu silindi");
+    dogru(!("ses_task_id" in job), "eski TTS task'ı silindi");
+    dogru(!("anlatim" in job), "eski anlatım cache'i silindi");
+    dogru(!("secilen_basliklar" in job), "eski başlık seçimi silindi");
+    esit(job.flow_index, 0, "flow cursor sıfırlandı");
+    dogru(art.cagrilar.some((c) => c.includes("senaryo")), "senaryo invalidate");
   });
 
-  await test("ONAY_BEKLIYOR_KONU: secilen_konu silindi, onerileri korunur", () => {
-    const job = baseJob({ konu_onerileri: ["a"], secilen_konu: "a" });
+  await test("ONAY_BEKLIYOR_KONU: secilen_konu silindi, onerileri korunur, downstream temizlenir", () => {
+    const job = baseJob({ konu_onerileri: ["a"], secilen_konu: "a", ses_task_id: "old-task" });
     adimaDon(job, "ONAY_BEKLIYOR_KONU", stubArtifact());
     dogru(!("secilen_konu" in job), "secilen_konu silindi");
     esit(job.konu_onerileri.length, 1, "öneriler korundu");
+    dogru(!("ses_task_id" in job), "eski TTS task'ı silindi");
   });
 
   await test("SENARYO_YAZILIYOR: artifact.invalidate(['senaryo']) çağrıldı", () => {
@@ -97,6 +119,9 @@ export default async function calistir() {
       ses_url: "old.mp3",
       altyazi_srt: "old",
       anlatim: "old text",
+      secilen_basliklar: ["A-eski", "B-eski", "C-eski"],
+      baslik_onerileri: ["eski"],
+      baslik_paketleri: [{ baslik: "eski" }],
       montaj_revizyon: 4,
       final_video: "old.mp4",
       artifacts: { images: { "0": { stale: false } } },
@@ -112,17 +137,26 @@ export default async function calistir() {
     esit(Object.keys(job.artifacts.images).length, 0, "eski image artifact kayıtları aktif generation'dan ayrıldı");
     dogru(!("ses_task_id" in job), "eski TTS task'ı silindi");
     dogru(!("anlatim" in job), "eski anlatım cache'i silindi");
+    dogru(!("secilen_basliklar" in job), "eski başlık seçimi silindi");
+    esit(job.baslik_onerileri, null, "eski başlık önerileri temizlendi");
+    esit(job.baslik_paketleri, null, "eski başlık paketleri temizlendi");
     esit(job.montaj_revizyon, 5, "montaj bir kez invalid oldu");
     esit(job.final_video, null, "eski final video düşürüldü");
   });
 
   await test("GEMINI_KONTROL: gemini_notu temizlenir ve downstream stale olur", () => {
     const art = stubArtifact();
-    const job = baseJob({ gemini_notu: "iyi", gemini_karar: "onayla", flow_index: 12 });
+    const job = baseJob({
+      gemini_notu: "iyi",
+      gemini_karar: "onayla",
+      flow_index: 12,
+      secilen_basliklar: ["A-eski", "B-eski", "C-eski"],
+    });
     adimaDon(job, "GEMINI_KONTROL", art);
     esit(job.gemini_notu, null);
     esit(job.gemini_karar, null);
     esit(job.flow_index, 0, "görsel cursor sıfırlandı");
+    dogru(!("secilen_basliklar" in job), "eski başlık seçimi silindi");
     dogru(art.cagrilar.some((c) => c.includes("gemini")), "gemini invalidate");
   });
 
@@ -158,12 +192,16 @@ export default async function calistir() {
       gorsel_promptlar: ["a", "b"],
       image_generation: 1,
       flow_index: 5,
+      flow_x2: true,
+      flow_prompt_carpan: 2,
       montaj_revizyon: 0,
     });
     adimaDon(job, "FLOW_URETIM", stubArtifact());
     esit(job.image_generation, 2, "generation arttı");
     esit(job.flow_index, 0, "flow_index sıfırlandı");
     esit(job.gorsel_promptlar.length, 2, "promptlar korundu");
+    esit(job.flow_x2, true, "zaten x2 uygulanmış prompt listesi tekrar çoğaltılmamalı");
+    esit(job.flow_prompt_carpan, 2, "prompt çarpanı korundu");
   });
 
   await test("yeni prompt seti: Flow 0'dan ve yeni generation ile başlar", () => {
@@ -199,7 +237,9 @@ export default async function calistir() {
     dogru(!("altyazi_srt" in job), "altyazi_srt silindi");
     esit(job.montaj_revizyon, 4, "montaj_revizyon arttı");
     esit(job.final_video, null);
-    dogru(art.cagrilar.some((c) => c.includes("ses")), "ses invalidate");
+    dogru(art.staleCagrilari.includes("ses"), "ses artifact'ının kendisi stale");
+    dogru(art.cagrilar.some((c) => c.includes("ses")), "ses downstream invalidate");
+    esit(job.artifacts.ses.stale, true, "ses.stale true");
   });
 
   await test("FFMPEG_MONTAJ: final_video null, revizyon arttı", () => {
