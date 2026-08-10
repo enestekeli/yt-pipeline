@@ -358,13 +358,17 @@ function sayfadaClaudeGonder(mesaj, projectUuid, model, convIdIn, parentIdIn) {
       if (!res.ok) return { ok: false, hata: `HTTP ${res.status}`, ham };
 
       const akis = sseMetin(ham);
-      if (!akis.metin) return { ok: false, hata: "metin çıkarılamadı (SSE formatı beklenenden farklı)", ham };
       // SSE hataları HTTP 200'den SONRA gelir; yukarıdaki res.ok kontrolü onları göremez.
       // Kırpılmış bir cevabı tam cevaptan ayırt etmeden kabul etmek, yarım senaryonun
       // seslendirmeye kadar ilerleyip kredi harcamasına yol açıyordu.
       if (akis.hataTipi) {
-        return { ok: false, hata: `claude akış hatası (${akis.hataTipi}): ${akis.hataMesaji || "ayrıntı yok"}`, ham };
+        if (akis.hataKodu === "wiggle_container_in_use" || /Another response is already running/i.test(akis.hataMesaji || "")) {
+          return { ok: false, hata: "oturum: Claude aynı sohbette hâlâ yanıt üretiyor; mevcut yanıt bitince tekrar dene", ham };
+        }
+        const kod = akis.hataKodu ? `/${akis.hataKodu}` : "";
+        return { ok: false, hata: `claude akış hatası (${akis.hataTipi}${kod}): ${akis.hataMesaji || "ayrıntı yok"}`, ham };
       }
+      if (!akis.metin) return { ok: false, hata: "metin çıkarılamadı (SSE formatı beklenenden farklı)", ham };
       if (akis.kirpildi) {
         return { ok: false, hata: `claude cevabı kırpıldı (stop_reason: ${akis.kirpildi}) — ${akis.metin.length} karakter alındı, metin yarım`, ham };
       }
@@ -374,7 +378,7 @@ function sayfadaClaudeGonder(mesaj, projectUuid, model, convIdIn, parentIdIn) {
       // Metnin yanında AKIŞIN SAĞLIĞINI da döndürür: hata event'i ve stop_reason.
       function sseMetin(raw) {
         let out = "";
-        let hataTipi = null, hataMesaji = null, kirpildi = null;
+        let hataTipi = null, hataMesaji = null, hataKodu = null, kirpildi = null;
         for (const line of raw.split("\n")) {
           const t = line.trim();
           if (!t.startsWith("data:")) continue;
@@ -386,6 +390,7 @@ function sayfadaClaudeGonder(mesaj, projectUuid, model, convIdIn, parentIdIn) {
             const e = o.error || o;
             hataTipi = hataTipi || String(e.type || "error");
             hataMesaji = hataMesaji || String(e.message || "");
+            hataKodu = hataKodu || String((e.details && e.details.error_code) || e.error_code || "");
             continue;
           }
           // message_delta.stop_reason: "end_turn" normal bitiş; "max_tokens" kırpılma.
@@ -398,7 +403,7 @@ function sayfadaClaudeGonder(mesaj, projectUuid, model, convIdIn, parentIdIn) {
             for (const c of o.content) if (c && typeof c.text === "string") out += c.text;
           }
         }
-        return { metin: out.trim(), hataTipi, hataMesaji, kirpildi };
+        return { metin: out.trim(), hataTipi, hataMesaji, hataKodu, kirpildi };
       }
     } catch (e) {
       return { ok: false, hata: String((e && e.message) || e) };

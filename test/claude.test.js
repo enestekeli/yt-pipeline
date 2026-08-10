@@ -71,6 +71,19 @@ export default async function calistir() {
     esit(r.hataTipi, "rate_limit_error");
   });
 
+  await test("Claude code execution meşgul hatası koduyla yakalanır", () => {
+    const r = sseMetin(sse({
+      type: "error",
+      error: {
+        type: "invalid_request_error",
+        message: "Another response is already running in this conversation's code execution environment.",
+        details: { error_code: "wiggle_container_in_use" }
+      }
+    }));
+    esit(r.hataTipi, "invalid_request_error");
+    esit(r.hataKodu, "wiggle_container_in_use");
+  });
+
   await test("eski/alternatif SSE şekilleri hâlâ okunur", () => {
     esit(sseMetin(sse({ completion: "eski biçim" })).metin, "eski biçim");
     esit(sseMetin(sse({ content: [{ text: "dizi biçimi" }] })).metin, "dizi biçimi");
