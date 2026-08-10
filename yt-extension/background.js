@@ -413,6 +413,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         // Generation artır: eski blob'lar silinmez (kredi harcanmış asset = korunur).
         // montajla() sadece aktif generation'ı okur → kısmi regen karışması önlenir.
         j.image_generation = (Number(j.image_generation) || 0) + 1;
+        // Storyboard indeks semantiği sıfırlanıyor: eski haric ve revizyon listesi geçersiz.
+        j.gorsel_haric = [];
+        j.gorsel_revizyonlar = {};
         // Yeni görseller üretilecek → render önbelleği geçersiz.
         j.montaj_revizyon = Number(j.montaj_revizyon || 0) + 1;
         j.final_video = null;

@@ -84,8 +84,8 @@ export async function jobGorselleri(jobId, gen) {
   } finally { db.close(); }
 }
 
-// Montajdan once medya setini sikilastir: gorseller 0..N-1 araliginda, eksiksiz ve sirali olmali.
-// IndexedDB'de eski/bozuk kalinti varsa render yanlis siraya kaymasin; hata verip operatoru durdursun.
+// Montajdan once medya setini sikilastir: aktif (haric olmayan) gorseller 0..N-1 araliginda
+// eksiksiz olmali. Haric indekslerin blobu yoksa hata vermez — kullanim disi olduklari icin gerek yok.
 export function montajMedyaSeti(kayitlar, beklenenAdet, kaynak = "montaj", haricIndeksler = []) {
   const gorseller = (kayitlar || []).filter((x) => x && x.tur !== "ses").sort((a, b) => a.idx - b.idx);
   const sesler = (kayitlar || []).filter((x) => x && x.tur === "ses");
@@ -96,21 +96,24 @@ export function montajMedyaSeti(kayitlar, beklenenAdet, kaynak = "montaj", haric
   if (!gorseller.length) throw new Error(kaynak + ": dizecek gorsel yok (IndexedDB bos)");
   if (!Number.isInteger(beklenen) || beklenen < 1) throw new Error(kaynak + ": beklenen gorsel sayisi gecersiz");
 
+  // Haric listesi erken hesaplaniyor: eksik blob kontrolu haric indeksleri atlayacak.
+  const haric = new Set((haricIndeksler || []).map(Number).filter((i) => Number.isInteger(i) && i >= 0 && i < beklenen));
   const indeksler = new Set(gorseller.map((x) => Number(x.idx)));
   const eksikler = [];
-  for (let i = 0; i < beklenen; i++) if (!indeksler.has(i)) eksikler.push(i + 1);
+  for (let i = 0; i < beklenen; i++) {
+    if (haric.has(i)) continue; // kullanim disi → blob olmasa da engel degil
+    if (!indeksler.has(i)) eksikler.push(i + 1);
+  }
   const fazlalar = gorseller.map((x) => Number(x.idx)).filter((i) => !Number.isInteger(i) || i < 0 || i >= beklenen);
 
-  if (gorseller.length !== beklenen || eksikler.length || fazlalar.length) {
-    const parcalar = ["beklenen " + beklenen, "bulunan " + gorseller.length];
+  const kullanilacak = gorseller.filter((x) => !haric.has(Number(x.idx)));
+  if (!kullanilacak.length) throw new Error(kaynak + ": tum gorseller kullanim disi birakilmis");
+  if (eksikler.length || fazlalar.length) {
+    const parcalar = ["aktif beklenen " + (beklenen - haric.size), "aktif bulunan " + kullanilacak.length];
     if (eksikler.length) parcalar.push("eksik: " + eksikler.slice(0, 8).join(", ") + (eksikler.length > 8 ? " +" + (eksikler.length - 8) : ""));
     if (fazlalar.length) parcalar.push("fazla/bozuk idx: " + fazlalar.slice(0, 8).join(", ") + (fazlalar.length > 8 ? " +" + (fazlalar.length - 8) : ""));
     throw new Error(kaynak + ": gorsel sirasi gecersiz (" + parcalar.join("; ") + ")");
   }
-
-  const haric = new Set((haricIndeksler || []).map(Number).filter((i) => Number.isInteger(i) && i >= 0 && i < beklenen));
-  const kullanilacak = gorseller.filter((x) => !haric.has(Number(x.idx)));
-  if (!kullanilacak.length) throw new Error(kaynak + ": tum gorseller kullanim disi birakilmis");
 
   return { gorseller: kullanilacak, sesler, haricAdet: haric.size };
 }
@@ -129,7 +132,8 @@ export async function eskiGenerasyonlariSil(jobId, currentGen) {
         const c = req.result;
         if (c) {
           const r = c.value;
-          if (r && r.tur !== "ses" && r.gen != null && r.gen < currentGen) c.delete();
+          const rgen = r.gen == null ? 0 : Number(r.gen); // null = legacy ilk üretim = gen 0
+          if (r && r.tur !== "ses" && rgen < currentGen) c.delete();
           c.continue();
         }
       };
