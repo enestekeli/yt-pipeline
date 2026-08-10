@@ -964,8 +964,8 @@ async function adimIlerlet(job) {
       }
       delete job.ses_poll_sayaci;
       // Ses hazır olduğu ilk sorguda altyazı genelde HENÜZ üretilmemiştir (üretimi ses.bekle
-      // tetikler). Bu yüzden altyazıya birkaç tik şans tanınır; süre dolarsa altyazısız devam
-      // edilir — montaj adımı ayrıca kurtarmayı dener. Bu bekleme kredi harcamaz.
+      // tetikler). Bu yüzden altyazıya birkaç tik şans tanınır. Süre dolarsa iş durur:
+      // altyazısız video onayına geçmek sessiz kalite kaybı üretir.
       const ALTYAZI_AZAMI_TIK = 12; // 12 × ~1dk alarm = ~12 dk — subtitle ses bittikten 5-8 dk sonra hazır olabiliyor
       if (!s.altyaziUrl) {
         const bekleme = Number(job.altyazi_bekleme || 0);
@@ -977,7 +977,8 @@ async function adimIlerlet(job) {
           await log.bilgi("SESLENDIRME", `ses hazır, altyazı bekleniyor (${bekleme + 1}/${ALTYAZI_AZAMI_TIK})`, { jobId: job.id });
           break; // SESLENDIRME'de kal, sonraki tik tekrar baksın
         }
-        await log.uyari("SESLENDIRME", "altyazı zamanında üretilmedi → montajda yeniden denenecek", { jobId: job.id });
+        delete job.altyazi_bekleme;
+        throw new Error(`SES_ALTYAZI_YOK: ses hazır ama GenAIPro altyazı URL'si ${ALTYAZI_AZAMI_TIK} bekleme turunda dönmedi — task korunuyor; ↻ aynı task'tan altyazıyı tekrar dener`);
       }
       delete job.altyazi_bekleme;
       await log.basari("SESLENDIRME", "ses hazır" + (s.altyaziUrl ? " + altyazı" : " (altyazı yok)"), { jobId: job.id });
@@ -996,7 +997,7 @@ async function adimIlerlet(job) {
           job.altyazi_srt = srt;
           await log.basari("SESLENDIRME", `altyazı SRT hazır: ${cueSayisi} cue, ${srt.length} karakter`, { jobId: job.id });
         } else {
-          await log.uyari("SESLENDIRME", "VTT alındı ama SRT cue üretilmedi → montaj altyazısız", { jobId: job.id });
+          throw new Error("SES_ALTYAZI_YOK: GenAIPro VTT döndü ama geçerli SRT cue üretilemedi — render durduruldu");
         }
       } else if (s.altyaziUrl) {
         await log.uyari("SESLENDIRME", "VTT URL var ama içerik çekilemedi → FFMPEG_MONTAJ tekrar dener", { jobId: job.id });
@@ -1046,11 +1047,11 @@ async function adimIlerlet(job) {
             await state.kaydet(job);
             break;
           }
-          await log.uyari("FFMPEG_MONTAJ", `altyazı ${ALTYAZI_DENEME_MAKS} denemede alınamadı → video altyazısız render alınacak`, { jobId: job.id });
+          throw new Error(`SES_ALTYAZI_YOK: altyazı ${ALTYAZI_DENEME_MAKS} montaj denemesinde alınamadı — render durduruldu`);
         }
         delete job.altyazi_deneme;
       } else if (!job.altyazi_srt || !job.altyazi_srt.trim()) {
-        await log.uyari("FFMPEG_MONTAJ", "altyazi_srt boş ve ses_task_id yok → video altyazısız render alınacak", { jobId: job.id });
+        throw new Error("SES_ALTYAZI_YOK: altyazi_srt boş ve ses_task_id yok — render durduruldu");
       }
       // Freshness guard: kısmi regen veya prompt-hash uyuşmazlığı sessiz yanlış MP4 üretir.
       const rg = artifact.renderGirdileriGuncelMi(job);

@@ -14,8 +14,8 @@ export const SINIF = {
   // İstek sağlayıcıya ULAŞMIŞ olabilir ama sonucu bilinmiyor. Otomatik tekrar KREDİYİ İKİNCİ
   // KEZ harcayabilir → dur, operatörü çağır. Yarıda kalan işlem izi (op) KORUNUR.
   BELIRSIZ: "belirsiz",
-  // Seslendirme görevi kalıcı olarak kullanılamaz (sunucuda yok / failed) ya da makul sürede
-  // bitmedi. Aynı task'ı sorgulamak sonsuza dek aynı sonucu verir → dur.
+  // Seslendirme görevi kalıcı olarak kullanılamaz (sunucuda yok / failed), makul sürede bitmedi
+  // ya da zorunlu altyazı üretilemedi. Otomatik ilerleme/render durur.
   SES_DURDUR: "ses_durdur",
   // Oturum düşmüş. Ölümcül değil: sayaç ilerletmeden bekle, operatör giriş yapınca devam eder.
   OTURUM: "oturum",
@@ -29,7 +29,7 @@ export const SINIF = {
 // geçebilir; en spesifik ve en pahalı sonucu olan sınıf önce gelir.
 const DESENLER = [
   [SINIF.BELIRSIZ, /FLOW_BELIRSIZ|SES_BELIRSIZ/i],
-  [SINIF.SES_DURDUR, /SES_TASK_GECERSIZ|SES_ZAMAN_ASIMI/i],
+  [SINIF.SES_DURDUR, /SES_TASK_GECERSIZ|SES_ZAMAN_ASIMI|SES_ALTYAZI_YOK/i],
   [SINIF.OTURUM, /oturum/i],
   [SINIF.KOTA, /quota|exhausted|resource has been exhausted|rate.?limit/i]
 ];
@@ -53,7 +53,7 @@ export function hataMetni(mesaj) {
   return String(mesaj || "")
     .replace(/^Error:\s*/i, "")
     .replace(/(?:flow:\s*)?(?:FLOW|SES)_BELIRSIZ:\s*/i, "")
-    .replace(/SES_(?:TASK_GECERSIZ|ZAMAN_ASIMI):\s*/i, "")
+    .replace(/SES_(?:TASK_GECERSIZ|ZAMAN_ASIMI|ALTYAZI_YOK):\s*/i, "")
     .trim();
 }
 

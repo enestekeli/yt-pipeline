@@ -23,6 +23,7 @@ export default async function calistir() {
   await test("kullanılamaz ses görevi durdurma sınıfına düşer", () => {
     esit(hataSinifla("SES_TASK_GECERSIZ: ses görevi bulunamadı"), SINIF.SES_DURDUR);
     esit(hataSinifla("SES_ZAMAN_ASIMI: ses üretimi tamamlanmadı"), SINIF.SES_DURDUR);
+    esit(hataSinifla("SES_ALTYAZI_YOK: altyazı alınamadı"), SINIF.SES_DURDUR);
   });
 
   await test("oturum hatası sayaç ilerletmeyen sınıfa düşer", () => {
@@ -60,12 +61,14 @@ export default async function calistir() {
     // korunur: operatör sağlayıcıda kontrol edip karar verebilsin, boşuna kredi harcanmasın.
     dogru(sesTaskiOlduMu("SES_TASK_GECERSIZ: bulunamadı"), "kanıtlı ölü task");
     dogru(!sesTaskiOlduMu("SES_ZAMAN_ASIMI: tamamlanmadı"), "gecikme task'ı geçersiz kılmaz");
+    dogru(!sesTaskiOlduMu("SES_ALTYAZI_YOK: altyazı alınamadı"), "altyazı eksikliği task'ı geçersiz kılmaz");
   });
 
   await test("hata metni operatöre işaretsiz gösterilir", () => {
     esit(hataMetni("Error: SES_TASK_GECERSIZ: ses görevi bulunamadı"), "ses görevi bulunamadı");
     esit(hataMetni("flow: FLOW_BELIRSIZ: sekme kayboldu"), "sekme kayboldu");
     esit(hataMetni("SES_ZAMAN_ASIMI: tamamlanmadı"), "tamamlanmadı");
+    esit(hataMetni("SES_ALTYAZI_YOK: altyazı alınamadı"), "altyazı alınamadı");
     esit(hataMetni("HTTP 500"), "HTTP 500", "işaretsiz mesaj olduğu gibi kalmalı");
   });
 
