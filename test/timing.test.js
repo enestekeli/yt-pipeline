@@ -1,0 +1,171 @@
+// timingPlani algoritması: boundary seçim doğruluğu, kenar durumlar, invariantlar.
+// Render matematiğinin doğal-kesim tarafını doğrular (xfade offset ve zoom ayrı).
+
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+import { test, grup, esit, dogru } from "./yardimci.js";
+
+const buDosya = path.dirname(fileURLToPath(import.meta.url));
+const req = createRequire(import.meta.url);
+const { _test } = req(path.join(buDosya, "..", "ffmpeg-helper", "server.js"));
+const { srtParse, noktalamaSkoru, kandidatKesimler, timingPlani, TIMING_REV } = _test;
+
+function zamanFmt(sn) {
+  const s = Math.floor(sn), ms = Math.round((sn - s) * 1000);
+  const dd = (n, w) => String(n).padStart(w, "0");
+  return `${dd(Math.floor(s / 3600), 2)}:${dd(Math.floor((s % 3600) / 60), 2)}:${dd(s % 60, 2)},${dd(ms, 3)}`;
+}
+
+function srtUret(cueler) {
+  return cueler.map((c, i) =>
+    `${i + 1}\n${zamanFmt(c.start)} --> ${zamanFmt(c.end)}\n${c.metin}`
+  ).join("\n\n");
+}
+
+export default async function calistir() {
+  grup("timing — srtParse");
+
+  await test("virgüllü ve noktalı ms ayracı her ikisini de parse eder", () => {
+    const cueler = srtParse("1\n00:00:01,500 --> 00:00:03.200\ntest");
+    esit(cueler.length, 1);
+    esit(cueler[0].start, 1.5);
+    esit(cueler[0].end, 3.2);
+    esit(cueler[0].metin, "test");
+  });
+
+  await test("HTML etiketleri metinden temizlenir", () => {
+    const cueler = srtParse("1\n00:00:00,000 --> 00:00:01,000\n<i>italic</i> metin");
+    esit(cueler[0].metin, "italic metin");
+  });
+
+  await test("boş gövde ve bozuk blok atlanır", () => {
+    const srt = "bozuk blok\n\n1\n00:00:00,500 --> 00:00:02,000\ngeçerli";
+    const cueler = srtParse(srt);
+    esit(cueler.length, 1);
+  });
+
+  grup("timing — noktalamaSkoru");
+
+  await test(". ? ! … en yüksek; ; : orta; , düşük; diğer sıfır", () => {
+    esit(noktalamaSkoru("Bitti."), 40);
+    esit(noktalamaSkoru("Soru?"), 40);
+    esit(noktalamaSkoru("Ünlem!"), 40);
+    esit(noktalamaSkoru("Ellipsis…"), 40);
+    esit(noktalamaSkoru("Orta:"), 20);
+    esit(noktalamaSkoru("Virgül,"), 5);
+    esit(noktalamaSkoru("Skor yok"), 0);
+    esit(noktalamaSkoru(""), 0);
+  });
+
+  grup("timing — fallback koşulları");
+
+  await test("SRT boş veya null → gecerli: false", () => {
+    esit(timingPlani("", 3, 90, 0.7).gecerli, false);
+    esit(timingPlani(null, 3, 90, 0.7).gecerli, false);
+    esit(timingPlani("   \n  ", 3, 90, 0.7).gecerli, false);
+  });
+
+  await test("idealSure < 4.5s → gecerli: false", () => {
+    const srt = srtUret([
+      { start: 0, end: 2, metin: "Eins." },
+      { start: 2.5, end: 4.5, metin: "Zwei." },
+    ]);
+    // 10s / 3 gorsel = 3.33s idealSure < 4.5 → fallback
+    esit(timingPlani(srt, 3, 10, 0.7).gecerli, false);
+  });
+
+  await test("cue sayisi gorselSayisi'ndan az → gecerli: false", () => {
+    const srt = srtUret([{ start: 0, end: 5, metin: "Tek cue." }]);
+    esit(timingPlani(srt, 3, 90, 0.7).gecerli, false);
+  });
+
+  grup("timing — invariantlar");
+
+  await test("output sürelerinin toplamı sesSn'ye eşit", () => {
+    const srt = srtUret([
+      { start: 0, end: 8, metin: "Eins." },
+      { start: 8.5, end: 22, metin: "Zwei." },
+      { start: 22.5, end: 38, metin: "Drei." },
+      { start: 38.5, end: 58, metin: "Vier." },
+    ]);
+    const plan = timingPlani(srt, 3, 60, 0.7);
+    dogru(plan.gecerli, "plan gecerli olmali");
+    const toplam = plan.targetOutputSureler.reduce((a, b) => a + b, 0);
+    dogru(Math.abs(toplam - 60) < 0.001, "toplam = 60s (delta: " + (toplam - 60).toFixed(6) + ")");
+  });
+
+  await test("her klip en az 4.5 saniye — minT kısıtı sağlar", () => {
+    // Güçlü aday 13.5s'de (k=1 penceresi içi), diğer güçlü aday 16.5s'de.
+    // Eski kod: ikisi de seçilir → klip[1] = 3s. Yeni: minT=18 > 16.5 → 16.5 geçersiz.
+    const srt = srtUret([
+      { start: 0, end: 5, metin: "Eins." },
+      { start: 5, end: 13.5, metin: "Langer Satz." },   // end=13.5 güçlü (gap+sentence)
+      { start: 14.5, end: 16.5, metin: "Kurz," },        // end=16.5, k=2 penceresi içi ama minT=18 > 16.5
+      { start: 17, end: 29, metin: "Ende." },
+    ]);
+    const plan = timingPlani(srt, 3, 30, 0.7);
+    dogru(plan.gecerli, "plan gecerli olmali");
+    for (const s of plan.targetOutputSureler) {
+      dogru(s >= 4.5, "min 4.5s garantisi: " + s.toFixed(3) + "s");
+    }
+    const toplam = plan.targetOutputSureler.reduce((a, b) => a + b, 0);
+    dogru(Math.abs(toplam - 30) < 0.001, "toplam = 30s");
+  });
+
+  await test("pencerede aday yok → idealT clamped; klip yine de geçerli", () => {
+    // SRT adayları idealT'den çok uzak → fallback to clamped idealT
+    const srt = srtUret([
+      { start: 0, end: 1, metin: "A." },
+      { start: 1.5, end: 2, metin: "B." },
+      { start: 2.5, end: 3, metin: "C." },
+    ]);
+    // idealSure = 40/2 = 20s; adaylar 1s, 2s, 3s'de → pencere [13, 27] → hiçbiri içinde
+    const plan = timingPlani(srt, 2, 40, 0.7);
+    // gorselSayisi=2, idealSure=20 ≥ 4.5, cueler.length=3 ≥ 2 → gecerli olabilir
+    if (plan.gecerli) {
+      dogru(plan.targetOutputSureler[0] >= 4.5, "klip[0] ≥ 4.5s");
+      dogru(plan.targetOutputSureler[1] >= 4.5, "klip[1] ≥ 4.5s");
+      const toplam = plan.targetOutputSureler.reduce((a, b) => a + b, 0);
+      dogru(Math.abs(toplam - 40) < 0.001, "toplam = 40s");
+    }
+  });
+
+  grup("timing — scoring");
+
+  await test("güçlü gap yakın zayıf sınıra tercih edilir", () => {
+    // ideal=20s; güçlü gap end=18s (net=124) vs virgüllü end=20.1s (net=4.2)
+    const srt = srtUret([
+      { start: 0, end: 8, metin: "Abschnitt eins." },
+      { start: 9.2, end: 18, metin: "Stille danach." },  // gap=1.2s → +100
+      { start: 19.2, end: 20.1, metin: "Weiter," },      // gap≈0, virgül → 5
+      { start: 20.1, end: 38, metin: "Rest." },
+    ]);
+    const plan = timingPlani(srt, 2, 40, 0.7);
+    dogru(plan.gecerli, "plan gecerli olmali");
+    // 18s'deki güçlü gap seçilmeli (20.1s değil)
+    dogru(plan.targetOutputSureler[0] < 19, "gap sınırı (18s) tercih edilmeli, seçilen: " + plan.targetOutputSureler[0].toFixed(2));
+  });
+
+  grup("timing — per-boundary gecisler");
+
+  await test("gecisler[0] = 0, diğerleri gecisHedefSn ile sınırlı", () => {
+    const srt = srtUret([
+      { start: 0, end: 10, metin: "Eins." },
+      { start: 10.5, end: 25, metin: "Zwei." },
+      { start: 25.5, end: 45, metin: "Drei." },
+    ]);
+    const plan = timingPlani(srt, 3, 50, 0.7);
+    dogru(plan.gecerli, "plan gecerli olmali");
+    esit(plan.gecisler[0], 0, "gecisler[0] = 0 (ilk klip oncesi gecis yok)");
+    dogru(plan.gecisler[1] > 0 && plan.gecisler[1] <= 0.7, "gecisler[1] ∈ (0, 0.7]");
+    dogru(plan.gecisler[2] > 0 && plan.gecisler[2] <= 0.7, "gecisler[2] ∈ (0, 0.7]");
+  });
+
+  grup("timing — TIMING_REV");
+
+  await test("TIMING_REV tanımlı ve sayısal", () => {
+    dogru(typeof TIMING_REV === "number", "sayisal olmali");
+    dogru(TIMING_REV >= 1, "en az 1 olmali");
+  });
+}

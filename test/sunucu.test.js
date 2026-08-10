@@ -31,8 +31,11 @@ export default async function calistir() {
 
   const isimler = ["sayiSinirla", "ayarlariSinirla", "kararliJson", "parmakIzi", "presetSec"];
   const parcalar = isimler.map((isim) => govdeCikar(kaynak, isim));
-  // ayarlariSinirla preset kümelerine bakıyor; onları da kaynaktan al.
-  const kumeler = (kaynak.match(/^const (?:NVENC|X264)_PRESETLERI = new Set\(\[[^\]]*\]\);$/gm) || []).join("\n");
+  // ayarlariSinirla preset kümelerine, parmakIzi ise TIMING_REV sabitine bakıyor; kaynaktan al.
+  const kumeler = [
+    ...(kaynak.match(/^const (?:NVENC|X264)_PRESETLERI = new Set\(\[[^\]]*\]\);$/gm) || []),
+    ...(kaynak.match(/^const TIMING_REV = \d+;$/gm) || [])
+  ].join("\n");
   const S = new Function("crypto", `${kumeler}\n${parcalar.join("\n")}\nreturn { ${isimler.join(", ")} };`)(req("node:crypto"));
 
   grup("helper — render ayarı sınırlama");

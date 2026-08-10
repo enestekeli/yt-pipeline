@@ -399,35 +399,37 @@ function timingPlani(srt, gorselSayisi, sesSn, gecisHedefSn) {
     const cueler = srtParse(srt);
     const idealSure = sesSn / gorselSayisi;
     if (idealSure < 4.5 || cueler.length < gorselSayisi) return { gecerli: false };
-    const MAX_KLIP = idealSure * 1.7;
+    const MIN_KLIP = 4.5;
     const PENCERE = idealSure * 0.35;
     const UZAKLIK = 8; // skor/saniye uzaklik cezasi
     const adaylar = kandidatKesimler(cueler);
 
-    // N-1 kesim noktasi sec (N gorsel → N-1 sinir)
+    // N-1 kesim noktasi sec — strictly increasing, her klip en az MIN_KLIP.
+    // minT: onceki sinirdan MIN_KLIP sonrasi; maxT: kalan klipler icin yeterli alan.
+    // Ayni aday iki ardisik sinir icin secilmesini ve MIN_KLIP ihlaline engeller.
     const sinirlar = [0];
     for (let k = 1; k < gorselSayisi; k++) {
       const idealT = k * idealSure;
+      const minT = sinirlar[k - 1] + MIN_KLIP;
+      const maxT = sesSn - (gorselSayisi - k) * MIN_KLIP;
       let enIyi = null;
       for (const a of adaylar) {
+        if (a.zaman < minT || a.zaman > maxT) continue;
         const uzak = Math.abs(a.zaman - idealT);
         if (uzak > PENCERE) continue;
         const net = a.skor - uzak * UZAKLIK;
         if (!enIyi || net > enIyi.net) enIyi = { zaman: a.zaman, net };
       }
-      sinirlar.push(enIyi ? enIyi.zaman : idealT);
+      // Gecerli aday yok → idealT'yi hard constraints'e clamp et
+      sinirlar.push(enIyi ? enIyi.zaman : Math.min(maxT, Math.max(minT, idealT)));
     }
     sinirlar.push(sesSn);
 
-    // Ham output sureleri: [4.5s, MAX_KLIP] araliginda tut
-    const rawSureler = [];
+    // Sinirlar 0'dan sesSn'ye kadar → toplam otomatik sesSn, scaling gereksiz.
+    const targetOutputSureler = [];
     for (let i = 0; i < gorselSayisi; i++) {
-      rawSureler.push(Math.max(4.5, Math.min(MAX_KLIP, sinirlar[i + 1] - sinirlar[i])));
+      targetOutputSureler.push(sinirlar[i + 1] - sinirlar[i]);
     }
-
-    // Clamp sonrasi toplam kaymasini oransal olarak duzelt
-    const olcek = sesSn / rawSureler.reduce((a, b) => a + b, 0);
-    const targetOutputSureler = rawSureler.map((s) => s * olcek);
 
     // Per-boundary gecis sureleri: gecisler[0] = 0 (ilk klip oncesi gecis yok)
     const gecisler = [0];
