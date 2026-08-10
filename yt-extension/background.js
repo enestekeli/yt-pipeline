@@ -270,6 +270,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         await log.bilgi("GORSEL_DEGISTIRME", `gorsel ${idx + 1} yeniden üretim kuyruğa alındı`, { jobId: j.id });
         cevapla({ ok: true });
         tik();
+      }
     } else if (msg.tip === "gorselPromptEkle") {
       // v0.24: Claude çağrısı (dakikalar) mesaj handler'ından EK_GORSEL_YAZILIYOR adımına taşındı.
       // Handler yalnızca isteği doğrular, adet'i yazar ve tik'i tetikler.
@@ -288,6 +289,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         await log.bilgi("EK_GORSEL_YAZILIYOR", `${adet * FLOW_PROMPT_CARPAN} kare (${adet} prompt x${FLOW_PROMPT_CARPAN}) kuyruğa alındı`, { jobId: j.id });
         cevapla({ ok: true });
         tik();
+      }
     } else if (msg.tip === "kredi") {
       try { cevapla({ ok: true, kalan: await ses.kredi() }); }
       catch (e) { cevapla({ ok: false, hata: String(e && e.message || e) }); }
