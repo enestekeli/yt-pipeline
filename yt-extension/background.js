@@ -974,7 +974,8 @@ async function adimIlerlet(job) {
       // tetikler). Bu yüzden altyazıya birkaç tik şans tanınır. Süre dolarsa iş durur:
       // altyazısız video onayına geçmek sessiz kalite kaybı üretir.
       const ALTYAZI_AZAMI_TIK = 12; // 12 × ~1dk alarm = ~12 dk — subtitle ses bittikten 5-8 dk sonra hazır olabiliyor
-      if (!s.altyaziUrl) {
+      // İçerik elde edildiyse URL olmasa da yeterli: export sonucu doğrudan cevapta gelebiliyor.
+      if (!s.altyaziUrl && !s.vttMetin) {
         const bekleme = Number(job.altyazi_bekleme || 0);
         if (bekleme < ALTYAZI_AZAMI_TIK) {
           job.altyazi_bekleme = bekleme + 1;

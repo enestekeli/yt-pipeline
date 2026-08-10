@@ -84,10 +84,45 @@ export default async function calistir() {
     const ilk = await sayfadaSesBekle("task_abcdef123456", "key", false);
     esit(ilk.altyaziIstendi, true, "ilk sorgu altyazıyı tetiklemeli");
     esit(tetik, 1);
-    esit(govde.max_seconds_per_cue, 5, "GenAIPro subtitle POST'u boş body almamalı");
+    esit(govde.max_seconds_per_cue, 7, "GenAIPro subtitle POST'u boş body almamalı (spec varsayılanı)");
     esit(govde.max_lines_per_cue, 2);
     await sayfadaSesBekle("task_abcdef123456", "key", true);
     esit(tetik, 1, "istendi bayrağı geldiyse tekrar tetiklenmemeli");
+    // Tek seferlik bayrak ölümcüldü: POST sessizce başarısız olunca altyazı bir daha HİÇ
+    // tetiklenmiyor, iş 12 tur boşuna sorgulayıp duruyordu. 4 turda bir yeniden denenir.
+    await sayfadaSesBekle("task_abcdef123456", "key", true, 4);
+    esit(tetik, 2, "4. turda export yeniden tetiklenmeli");
+  });
+
+  await test("export POST'u reddedilirse istendi işaretlenmez", async () => {
+    globalThis.fetch = async (url) => {
+      if (String(url).includes("/task/subtitle/")) return yanit(422, {}, "gecersiz parametre");
+      return yanit(200, { status: "completed", result: "https://cdn/ses.mp3" });
+    };
+    const r = await sayfadaSesBekle("task_abcdef123456", "key", false);
+    esit(r.altyaziIstendi, false, "başarısız POST 'istendi' sayılmamalı — sonraki tur tekrar dener");
+    dogru(/422/.test(r.tani || ""), "tanı reddedilme sebebini göstermeli");
+  });
+
+  await test("export sonucu POST cevabında gelirse kullanılır", async () => {
+    // GenAIPro export'u sonucu doğrudan cevapta döndürebiliyor; gövdeyi atmak
+    // hazır altyazıyı görmezden gelip tur saymaya devam etmek demekti.
+    globalThis.fetch = async (url) => {
+      if (String(url).includes("/task/subtitle/")) return yanit(200, {}, "WEBVTT\n\n00:00.000 --> 00:02.000\nselam");
+      return yanit(200, { status: "completed", result: "https://cdn/ses.mp3" });
+    };
+    const r = await sayfadaSesBekle("task_abcdef123456", "key", false);
+    dogru(/selam/.test(r.vttMetin || ""), "POST cevabındaki ham VTT kullanılmalı");
+  });
+
+  await test("POST cevabındaki URL indirilir", async () => {
+    globalThis.fetch = async (url) => {
+      if (String(url).includes("/task/subtitle/")) return yanit(200, {}, JSON.stringify({ subtitle: "https://cdn/a.vtt" }));
+      if (String(url).includes("a.vtt")) return yanit(200, {}, "WEBVTT\n\n00:00.000 --> 00:01.000\nurl");
+      return yanit(200, { status: "completed", result: "https://cdn/ses.mp3" });
+    };
+    const r = await sayfadaSesBekle("task_abcdef123456", "key", false);
+    dogru(/url/.test(r.vttMetin || ""), "POST cevabındaki URL'nin içeriği çekilmeli");
   });
 
   await test("alternatif altyazı URL alanları yakalanır", async () => {

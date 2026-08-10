@@ -229,8 +229,10 @@ export function sayfadaSadecAltyazi(taskId, apiKey) {
       return { ok: true, altyaziUrl: null, vttMetin: null, tani };
     } catch (e) { return { ok: false, hata: String((e && e.message) || e) }; }
 
+    // Spec varsayılanları (42/2/7). Projenin ilk sürümünde bunlar kullanılıyordu ve altyazı
+    // sorunsuz geliyordu; 40/2/5'e çekmenin bir gerekçesi yoktu, varsayılana dönüldü.
     function altyaziGovdesi() {
-      return { max_characters_per_line: 40, max_lines_per_cue: 2, max_seconds_per_cue: 5 };
+      return { max_characters_per_line: 42, max_lines_per_cue: 2, max_seconds_per_cue: 7 };
     }
 
     // Export POST'unun cevabından altyazı çıkar: gövde ya ham VTT, ya URL içeren JSON olabilir.
@@ -356,8 +358,10 @@ export function sayfadaSesBekle(taskId, apiKey, altyaziIstendi, bekleme) {
       return { ok: false, hata: String((e && e.message) || e) };
     }
 
+    // Spec varsayılanları (42/2/7). Projenin ilk sürümünde bunlar kullanılıyordu ve altyazı
+    // sorunsuz geliyordu; 40/2/5'e çekmenin bir gerekçesi yoktu, varsayılana dönüldü.
     function altyaziGovdesi() {
-      return { max_characters_per_line: 40, max_lines_per_cue: 2, max_seconds_per_cue: 5 };
+      return { max_characters_per_line: 42, max_lines_per_cue: 2, max_seconds_per_cue: 7 };
     }
 
     // Export POST'unun cevabından altyazı çıkar: gövde ya ham VTT, ya URL içeren JSON olabilir.
