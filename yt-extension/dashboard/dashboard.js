@@ -428,15 +428,25 @@ function renderStaleBanner(job) {
   );
   $("staleDetay").textContent = adlar.join(", ");
 
-  // En erken yenilenebilir artifact (images özel akış — storyboard üzerinden).
-  const ilk = STALE_SIRASI.find((ad) => stale.some((s) => s.ad === ad) && ARTIFACT_YENILE_DURUM[ad]);
   const gorselStale = stale.find((s) => s.ad === "images");
+  // Stale görseller varken mp4 yenilenmez — FFmpeg eski blob'u tekrar render eder.
+  // Önce stale görseller yenilenmelidir (storyboard → "Bu görseli değiştir").
+  const ilk = STALE_SIRASI.find((ad) => {
+    if (!stale.some((s) => s.ad === ad)) return false;
+    if (!ARTIFACT_YENILE_DURUM[ad]) return false;
+    if (ad === "mp4" && gorselStale) return false; // stale görsel varken mp4 regen engellendi
+    return true;
+  });
   const btn = $("staleYenileBtn");
   if (btn) {
     if (ilk) {
       btn.textContent = `${STALE_ETIKET[ilk]}'den yeniden üret`;
       btn.onclick = () => action({ tip: "artifactYenile", id: job.id, dan: ilk }, `${STALE_ETIKET[ilk]} yeniden başlatıldı.`);
     } else if (gorselStale) {
+      // Stale images ve mp4 var ama upstream regen yok — storyboard'a yönlendir.
+      btn.textContent = `${gorselStale.indeksler.length} görseli storyboard'dan yenile`;
+      btn.onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL("popup/isler.html") + "?id=" + encodeURIComponent(job.id) });
+    } else {
       btn.textContent = "Storyboard'dan yeniden üret";
       btn.onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL("popup/isler.html") + "?id=" + encodeURIComponent(job.id) });
     }

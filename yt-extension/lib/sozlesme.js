@@ -115,14 +115,31 @@ export const JOB_PATCH_ALANLARI = ["senaryo", "baslik", "gemini_notu", "gorsel_p
 
 // --- Artifact bağımlılık sistemi — v0.23 -------------------------------------
 
-// DAG: bir alan değişince hangi downstream artifact'lar stale olur.
-// Düz zincir değil — görsel değişimi sesi etkilemez; ses senaryodan üretilir.
-export const INVALIDASYON_HARITASI = {
-  senaryo:         ["gemini", "baslik", "gorselPromptlar", "ses", "altyazi", "mp4"],
-  gemini_notu:     ["baslik", "gorselPromptlar", "mp4"],   // ses/altyazı etkilenmez
-  baslik:          [],                                      // YouTube metadata, render değil
+// Artifact bağımlılık DAG'ı — SADECE doğrudan kenarlar.
+// artifact.invalidate() BFS ile tüm torunları stale yapar; geçişlilik burada yazılmaz.
+//
+// Anahtarlar iki türlü:
+//   1. Job alan adları (senaryo, gemini_notu) — jobPatch'ten tetiklenirken kullanılır.
+//   2. Artifact adları (gemini, gorselPromptlar, images, ses, altyazi) — BFS traversal sırasında
+//      bir artifact stale olunca onun torunlarına ulaşmak için kullanılır.
+//
+// Kural: görsel değişimi sesi etkilemez — ses senaryodan üretilir; bu bağlantı yoktur.
+export const INVALIDASYON_DAG = {
+  // --- Job alanı → doğrudan etkilenen artifact'lar ---
+  senaryo:          ["gemini", "gorselPromptlar", "ses"],   // doğrudan; baslik/images/mp4 BFS ile
+  gemini_notu:      ["baslik", "gorselPromptlar"],           // ses/altyazı etkilenmez
+
+  // --- Artifact → doğrudan downstream artifact'lar ---
+  gemini:           ["baslik", "gorselPromptlar"],
+  gorselPromptlar:  ["images", "mp4"],                       // images: tüm üretilmiş kareler
+  images:           ["mp4"],
+  ses:              ["altyazi", "mp4"],
+  altyazi:          ["mp4"],
+
+  // Terminaller (downstream yok)
+  baslik:           [],
   baslik_paketleri: [],
-  // gorsel_promptlar: index-level, artifact.invalidate() özel işler
+  mp4:              [],
 };
 
 // "Buradan yeniden üret" → artifact adı : başlatılacak durum.

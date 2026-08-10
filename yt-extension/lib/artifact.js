@@ -2,7 +2,7 @@
 // Çıktılar silinmez; stale işaretlenir. invalid ≠ deleted.
 // Her artifact, hangi girdi revizyonundan üretildiğini source{} ile taşır.
 
-import { INVALIDASYON_HARITASI } from "./sozlesme.js";
+import { INVALIDASYON_DAG } from "./sozlesme.js";
 
 // Basit senkron hash — değişim tespiti için (güvenlik değil).
 export function hash(deger) {
@@ -18,16 +18,42 @@ function art(job) {
   return job.artifacts;
 }
 
-// jobPatch'ten sonra çağrılır. degisen: yazılan alan adları dizisi.
-// degisen_prompt_indeksler: hangi prompt metinleri değişti (gorsel_promptlar için).
+// BFS traversal: degisen (alan/artifact adları) → tüm torunlar stale.
+// degisen_prompt_indeksler: yalnızca belirli prompt index'leri değiştiyse (images index-level).
 export function invalidate(job, degisen, degisen_prompt_indeksler = []) {
   const a = art(job);
-  for (const alan of degisen) {
-    for (const hedef of (INVALIDASYON_HARITASI[alan] || [])) {
+
+  // BFS: INVALIDASYON_DAG'daki doğrudan kenarları izleyerek tüm torunları bul.
+  const toStale = new Set();
+  const kuyruk = [...degisen];
+  while (kuyruk.length) {
+    const kaynak = kuyruk.shift();
+    for (const hedef of (INVALIDASYON_DAG[kaynak] || [])) {
+      if (!toStale.has(hedef)) {
+        toStale.add(hedef);
+        kuyruk.push(hedef); // torunların torunlarına devam
+      }
+    }
+  }
+
+  for (const hedef of toStale) {
+    if (hedef === "images") {
+      // gorselPromptlar stale oldu → üretilmiş TÜM kareler stale.
+      // (Henüz üretilmemiş index'lerin kaydı yok — onlar zaten olmayan bir şey.)
+      if (a.images) {
+        for (const k of Object.keys(a.images)) {
+          if (a.images[k]) a.images[k].stale = true;
+        }
+      }
+    } else {
       if (!a[hedef]) a[hedef] = {};
       a[hedef].stale = true;
     }
   }
+
+  // Index-level: yalnızca belirli prompt metinleri değiştiyse o kareler stale olur.
+  // "gorselPromptlar" alanı BFS'e SOKULMAZ — aksi halde ayrı prompt düzenlemesi de
+  // tüm kareleri stale yapardı. Bu yol sadece index bazlı hedefler.
   if (degisen_prompt_indeksler.length) {
     if (!a.images) a.images = {};
     for (const i of degisen_prompt_indeksler) {
@@ -51,7 +77,23 @@ export function senaryoRevGuncelle(job) {
   }
 }
 
+// Manuel düzenleme izleme: değer hash'i değişmişse rev artar.
+// "Kaydet" butonuna aynı metinle basılırsa rev artmaz → false invalidation önlenir.
+// Geri dönüş değeri: gerçekten değişti mi (boolean).
+export function duzenlendi(job, ad, deger) {
+  const a = art(job);
+  const h = hash(deger);
+  if (!a[ad]) a[ad] = { rev: 0, hash: "" };
+  if (a[ad].hash !== h) {
+    a[ad].rev = (a[ad].rev || 0) + 1;
+    a[ad].hash = h;
+    return true;
+  }
+  return false;
+}
+
 // Bir adım başarıyla tamamlandığında çağrılır. rev++, stale = false.
+// stale YALNIZCA buradan temizlenir — yenileme başladığında değil, bittiğinde.
 export function uretildi(job, ad, source = {}) {
   const a = art(job);
   const onceki = a[ad] || {};

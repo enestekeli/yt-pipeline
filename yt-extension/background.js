@@ -335,15 +335,24 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
       // Görsel promptlar için: hangi index'lerin metni değişti (index-level invalidation).
       const eskiPromptlar = Array.isArray(j.gorsel_promptlar) ? j.gorsel_promptlar.slice() : [];
+      // Karşılaştırma için eski değerleri sakla (false-invalidation önleme).
+      const eskiDegerler = {};
 
       const yazilan = [];
       for (const alan of JOB_PATCH_ALANLARI) {
-        if (Object.prototype.hasOwnProperty.call(degisiklikler, alan)) { j[alan] = degisiklikler[alan]; yazilan.push(alan); }
+        if (Object.prototype.hasOwnProperty.call(degisiklikler, alan)) {
+          eskiDegerler[alan] = j[alan];
+          j[alan] = degisiklikler[alan];
+          yazilan.push(alan);
+        }
       }
       if (!yazilan.length) { cevapla({ ok: false, hata: "güncellenebilir alan yok" }); return; }
 
       // Senaryo rev'ini güncelle (hash değişmişse rev artar).
       if (yazilan.includes("senaryo")) artifact.senaryoRevGuncelle(j);
+
+      // gemini_notu elle düzenlendi — artifact rev/hash izle.
+      if (yazilan.includes("gemini_notu")) artifact.duzenlendi(j, "gemini", j.gemini_notu);
 
       // Hangi prompt index'leri değişti?
       const degisen_prompt_indeksler = [];
@@ -354,8 +363,19 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         }
       }
 
-      // Downstream artifact'ları stale işaretle (silme!).
-      artifact.invalidate(j, yazilan, degisen_prompt_indeksler);
+      // Sadece gerçekten değişen alanları invalidate et — "Kaydet" spam'ini önler.
+      // gorsel_promptlar index-level yoldan işlenir; BFS'e sokulmaz.
+      const gercektenDegisen = yazilan.filter((alan) => {
+        if (alan === "gorsel_promptlar") return false; // index path handles it
+        const eski = eskiDegerler[alan];
+        const yeni = j[alan];
+        if (typeof eski !== typeof yeni) return true;
+        if (typeof eski === "string") return eski !== yeni;
+        return JSON.stringify(eski) !== JSON.stringify(yeni);
+      });
+
+      // Downstream artifact'ları stale işaretle — BFS ile transitif (silme!).
+      artifact.invalidate(j, gercektenDegisen, degisen_prompt_indeksler);
 
       await state.kaydet(j);
       await log.bilgi(j.durum, "iş ekranından düzenlendi: " + yazilan.join(", "), { jobId: j.id });
@@ -375,11 +395,17 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         delete j.ses_task_id; delete j.ses_url; delete j.altyazi_srt; delete j.altyazi_url;
         delete j.ses_poll_sayaci; delete j.altyazi_bekleme; delete j.altyazi_deneme; delete j.ses_zaman_asimi;
         delete j.anlatim;
+        // Ses değişecek → render önbelleği geçersiz.
+        j.montaj_revizyon = Number(j.montaj_revizyon || 0) + 1;
+        j.final_video = null;
       } else if (dan === "mp4") {
         j.final_video = null;
       } else if (dan === "gorselPromptlar") {
         j.gorsel_promptlar = []; j.flow_index = 0;
         delete j.flow_bekleyen; delete j.flow_x2;
+        // Yeni görseller üretilecek → render önbelleği geçersiz.
+        j.montaj_revizyon = Number(j.montaj_revizyon || 0) + 1;
+        j.final_video = null;
       } else if (dan === "gemini") {
         j.gemini_notu = null; j.gemini_karar = null;
       } else if (dan === "baslik") {
@@ -387,10 +413,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         delete j.secilen_basliklar;
       }
 
-      // Stale flag'leri temizle (üretim başlayınca uretildi() dolduracak).
-      if (j.artifacts) {
-        if (j.artifacts[dan]) j.artifacts[dan].stale = false;
-      }
+      // STALE FLAG'LERİ BURADA TEMİZLEME — yalnızca başarılı uretildi() temizler.
+      // Erken temizlemek: "ses stale=false" ama GenAIPro hata → eski blob, yanlış metadata.
       j.durum = hedefDurum;
       j.hata = null;
       j.onayIstendi = false;
@@ -981,6 +1005,8 @@ async function adimIlerlet(job) {
         if (!job.altyazi_srt?.trim()) {
           if (deneme < ALTYAZI_DENEME_MAKS) {
             job.altyazi_deneme = deneme + 1;
+            // sonrakiKontrol olmadan 250 ms zincirlemesiyle 6 deneme saniyeler içinde tükenir.
+            job.sonrakiKontrol = Date.now() + SES_POLL_ARALIK_MS;
             await log.bilgi("FFMPEG_MONTAJ", `altyazı henüz hazır değil (${deneme + 1}/${ALTYAZI_DENEME_MAKS}), sonraki tike ertelendi`, { jobId: job.id });
             await state.kaydet(job);
             break;
