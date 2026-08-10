@@ -13,7 +13,7 @@ import * as gorseldb from "./lib/gorseldb.js";
 import * as parsers from "./lib/parsers.js";
 import * as orkestra from "./lib/orkestra.js";
 import * as bildirim from "./lib/bildirim.js";
-import { ONAY_DURUMLARI, BITMIS_DURUMLARI, MONTAJ_DURUMLARI, BASLIK_SECIM_ADEDI, JOB_PATCH_ALANLARI } from "./lib/sozlesme.js";
+import { ONAY_DURUMLARI, BITMIS_DURUMLARI, SONLANDIRILMIS_DURUMLARI, MONTAJ_DURUMLARI, BASLIK_SECIM_ADEDI, JOB_PATCH_ALANLARI } from "./lib/sozlesme.js";
 
 const MAX_DENEME = 3;   // aynı adımda hızlı deneme sayısı
 const MAX_BUYUK = 6;    // soğuma süreli tur sayısı (her tur MAX_DENEME hızlı deneme + ~1 dk bekleme)
@@ -92,7 +92,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         cevapla({ ok: false, hata: String(e && e.message || e) });
       }
     } else if (msg.tip === "gecmisiTemizle") {
-      const silinenler = await state.bitmisleriSil(BITMIS_DURUMLARI);
+      const silinenler = await state.bitmisleriSil(SONLANDIRILMIS_DURUMLARI); // HATA'ya dokunmaz
       for (const j of silinenler) {
         try { await gorseldb.jobSil(j.id); } catch (e) {}
       }

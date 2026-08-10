@@ -36,6 +36,10 @@ export const AKIS_DURUMLARI = [
 // İşin artık ilerlemediği durumlar.
 export const BITMIS_DURUMLARI = ["TAMAM", "IPTAL", "HATA"];
 
+// "Biteni temizle" yalnızca bunları siler — HATA hariç.
+// HATA: kredi harcanmış medya içerebilir; explicit sil + confirm gerekir.
+export const SONLANDIRILMIS_DURUMLARI = ["TAMAM", "IPTAL"];
+
 export const TUM_DURUMLAR = [...AKIS_DURUMLARI, ...BITMIS_DURUMLARI];
 
 // Montaj sürerken storyboard dondurulur: render'a giren medya altından değişmemeli.
