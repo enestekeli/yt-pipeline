@@ -139,7 +139,11 @@ export function renderGirdileriGuncelMi(job) {
     const kayit = a.images[String(i)];
     if (!kayit) return { guncel: false, neden: `images[${i}] üretilmemiş` };
     if (kayit.stale) return { guncel: false, neden: `images[${i}] stale — yeniden üretim gerekli` };
-    if (kayit.source && kayit.source.promptHash && kayit.source.promptHash !== hash(promptlar[i]))
+    // promptHash zorunlu: artifact sistemi başlamışsa hash kaydedilmiş olmalı.
+    // Legacy job zaten !a.images ile yukarıda pass-through yapıyor.
+    if (!kayit.source || !kayit.source.promptHash)
+      return { guncel: false, neden: `images[${i}] prompt hash eksik` };
+    if (kayit.source.promptHash !== hash(promptlar[i]))
       return { guncel: false, neden: `images[${i}] farklı bir promptla üretilmiş` };
   }
   return { guncel: true };

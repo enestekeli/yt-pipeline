@@ -227,7 +227,7 @@ function renderBaslikler(job) {
 async function renderStoryboard(job, token) {
   objectUrls.forEach(URL.revokeObjectURL); objectUrls = [];
   let records = [];
-  try { records = await gorseldb.jobGorselleri(job.id); } catch (e) { console.warn(e); }
+  try { records = await gorseldb.jobGorselleri(job.id, job.image_generation ?? null); } catch (e) { console.warn(e); }
   if (token !== renderToken) return;
   const images = new Map(records.filter((r) => r.tur !== "ses").map((r) => [Number(r.idx), r]));
   const prompts = job.gorsel_promptlar || [];

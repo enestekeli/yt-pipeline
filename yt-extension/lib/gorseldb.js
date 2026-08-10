@@ -1,9 +1,18 @@
 // Flow görsellerini IndexedDB'de Blob olarak saklar.
 // 100-120 görsel/video için base64 (chrome.storage) şişmesini önler; binary + silinebilir.
+//
+// Generation sistemi (v0.24.4):
+//   job.image_generation = null → ilk üretim, eski key formatı (legacy uyum)
+//   job.image_generation = 1, 2... → gorselPromptlar regen'den sonra artan sayaç
+// Key formatı: gen null → "gorsel:jobId:idx" (eski), gen 0+ → "gorsel:jobId:gen:idx" (yeni).
+// Regen sadece sayacı artırır; eski blob'lar silinmez (kredi harcanmış asset = korunur).
+// montajla() sadece aktif generation'ı okur → kısmi regen karışması önlenir.
 
 const DB = "yt_gorseller";
 const STORE = "gorseller";
-const gorselId = (jobId, idx) => `gorsel:${jobId}:${idx}`;
+// gen null → eski format (legacy); gen 0+ → yeni format.
+const gorselId = (jobId, gen, idx) =>
+  gen != null ? `gorsel:${jobId}:${gen}:${idx}` : `gorsel:${jobId}:${idx}`;
 const sesId = (jobId) => `ses:${jobId}`;
 
 function ac() {
@@ -21,14 +30,16 @@ function ac() {
   });
 }
 
-// Bir görseli yaz (Blob doğrudan saklanır — base64 yok). Kararlı ID + put sayesinde aynı
-// job/index yeniden denenirse kopya eklenmez, mevcut kayıt güvenle güncellenir.
-export async function ekle(jobId, idx, blob) {
+// Bir görseli yaz. gen: job.image_generation (null=legacy, 0+=yeni generation).
+// Kararlı ID + put sayesinde aynı job/gen/index yeniden denenirse kopya eklenmez.
+export async function ekle(jobId, gen, idx, blob) {
   const db = await ac();
   try {
     await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE, "readwrite");
-      tx.objectStore(STORE).put({ id: gorselId(jobId, idx), jobId, idx, tur: "gorsel", blob, mime: blob.type || "image/jpeg", boyut: blob.size });
+      const kayit = { id: gorselId(jobId, gen, idx), jobId, idx, tur: "gorsel", blob, mime: blob.type || "image/jpeg", boyut: blob.size };
+      if (gen != null) kayit.gen = gen; // filtreleme için; null kayıtları eski formattır
+      tx.objectStore(STORE).put(kayit);
       tx.oncomplete = resolve;
       tx.onerror = () => reject(tx.error);
     });
@@ -48,8 +59,9 @@ export async function sesEkle(jobId, blob) {
   } finally { db.close(); }
 }
 
-// Bir job'ın tüm görselleri, idx sırasıyla.
-export async function jobGorselleri(jobId) {
+// Bir job'ın görselleri — sadece aktif generation'a ait + ses her zaman dahil.
+// gen null → legacy kayıtlar (gen alanı olmayan); gen 0+ → sadece r.gen === gen kayıtlar.
+export async function jobGorselleri(jobId, gen) {
   const db = await ac();
   try {
     const liste = await new Promise((resolve, reject) => {
@@ -58,11 +70,14 @@ export async function jobGorselleri(jobId) {
       req.onsuccess = () => resolve(req.result || []);
       req.onerror = () => reject(req.error);
     });
-    // v1'den kalmış autoIncrement kayıtları bulunabilir. Mantıksal medya anahtarına göre son
-    // kaydı seçerek eski kopyaların montaja birden fazla girmesini de engelle.
+    const istenenGen = gen != null ? gen : null;
     const tekil = new Map();
     for (const kayit of liste) {
-      const anahtar = kayit.tur === "ses" ? "ses" : `gorsel:${kayit.idx}`;
+      if (kayit.tur === "ses") { tekil.set("ses", kayit); continue; }
+      // Gen filtresi: kayit.gen null ise eski format; gen alanı sayısal ise yeni format.
+      const kayitGen = kayit.gen != null ? kayit.gen : null;
+      if (kayitGen !== istenenGen) continue;
+      const anahtar = `gorsel:${kayit.idx}`;
       tekil.set(anahtar, kayit);
     }
     return [...tekil.values()].sort((a, b) => a.idx - b.idx);
@@ -100,10 +115,11 @@ export function montajMedyaSeti(kayitlar, beklenenAdet, kaynak = "montaj", haric
   return { gorseller: kullanilacak, sesler, haricAdet: haric.size };
 }
 
-// Bir job'ın YALNIZCA görsel blob'larını sil (ses blob'u korunur).
-// gorselPromptlar yeniden üretiminde eski IndexedDB kareleri temizlenir; yeni
-// üretim bittikten sonra montajMedyaSeti "fazla idx" hatası vermez.
-export async function gorsellerSil(jobId) {
+// Tamamlanan regen'den sonra eski generation blob'larını temizle.
+// Çağırılmadan güvenli — eski generasyonlar sessizce IndexedDB'de kalır.
+// jobSil(jobId) zaten tüm generasyonları siler ("Biteni temizle").
+export async function eskiGenerasyonlariSil(jobId, currentGen) {
+  if (currentGen == null || currentGen <= 0) return;
   const db = await ac();
   try {
     await new Promise((resolve, reject) => {
@@ -111,7 +127,11 @@ export async function gorsellerSil(jobId) {
       const req = tx.objectStore(STORE).index("jobId").openCursor(IDBKeyRange.only(jobId));
       req.onsuccess = () => {
         const c = req.result;
-        if (c) { if (c.value && c.value.tur !== "ses") c.delete(); c.continue(); }
+        if (c) {
+          const r = c.value;
+          if (r && r.tur !== "ses" && r.gen != null && r.gen < currentGen) c.delete();
+          c.continue();
+        }
       };
       tx.oncomplete = resolve;
       tx.onerror = () => reject(tx.error);
@@ -119,7 +139,7 @@ export async function gorsellerSil(jobId) {
   } finally { db.close(); }
 }
 
-// Bir job'ın görsellerini sil (montaj bitince temizlik → şişmeyi önler).
+// Bir job'ın tüm kayıtlarını sil — tüm generasyonlar + ses ("Biteni temizle").
 export async function jobSil(jobId) {
   const db = await ac();
   try {
@@ -133,8 +153,9 @@ export async function jobSil(jobId) {
   } finally { db.close(); }
 }
 
-// Özet: adet + toplam byte.
-export async function sayac(jobId) {
-  const g = await jobGorselleri(jobId);
-  return { adet: g.length, toplamByte: g.reduce((s, x) => s + (x.boyut || 0), 0) };
+// Özet: aktif generation adet + toplam byte.
+export async function sayac(jobId, gen) {
+  const g = await jobGorselleri(jobId, gen);
+  const gorseller = g.filter((x) => x.tur !== "ses");
+  return { adet: gorseller.length, toplamByte: g.reduce((s, x) => s + (x.boyut || 0), 0) };
 }

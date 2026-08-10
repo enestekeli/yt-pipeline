@@ -81,9 +81,10 @@ async function blobYukle(c, isId, yol, blob) {
 }
 
 // jobId'nin görsellerini + sesini + altyazısını yardımcıya aktar → doğrulanmış MP4 dosya yolu.
-export async function montajla(jobId, altyaziSrt, ekAyar, beklenenGorselSayisi, haricIndeksler, renderAnahtari) {
+// gen: job.image_generation (null=legacy, 0+=generation-based). Sadece aktif gen okunur.
+export async function montajla(jobId, gen, altyaziSrt, ekAyar, beklenenGorselSayisi, haricIndeksler, renderAnahtari) {
   const c = await cfg();
-  const kayitlar = await gorseldb.jobGorselleri(jobId);
+  const kayitlar = await gorseldb.jobGorselleri(jobId, gen);
   const { gorseller, sesler } = gorseldb.montajMedyaSeti(kayitlar, beklenenGorselSayisi, "ffmpeg", haricIndeksler);
   if (!gorseller.length) throw new Error("ffmpeg: dizecek görsel yok (IndexedDB boş)");
   if (!sesler.length) throw new Error("ffmpeg: ses dosyası yok");

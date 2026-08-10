@@ -272,6 +272,16 @@ export default async function calistir() {
     esit(renderGirdileriGuncelMi({ gorsel_promptlar: ["A"] }).guncel, true, "artifacts bile yoksa pass-through");
   });
 
+  await test("source.promptHash eksik → fail-closed (artifact sistemi başlamışsa hash zorunlu)", () => {
+    const job = {
+      gorsel_promptlar: ["A"],
+      artifacts: { images: { "0": { stale: false, source: {} } } } // hash kaydedilmemiş
+    };
+    const r = renderGirdileriGuncelMi(job);
+    esit(r.guncel, false);
+    dogru(r.neden.includes("hash"), "neden hash içermeli");
+  });
+
   await test("hash — null ve undefined tutarlı", () => {
     esit(hash(null),      hash(null),      "null kararlı");
     esit(hash(undefined), hash(undefined), "undefined kararlı");

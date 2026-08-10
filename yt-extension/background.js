@@ -410,7 +410,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         // Eski indeks haritası geçersiz — yeni prompta göre sıfırdan yazılacak.
         j.video_urller = [];
         if (j.artifacts && j.artifacts.images) j.artifacts.images = {};
-        await gorseldb.gorsellerSil(j.id); // eski IndexedDB kareleri temizle: fazla idx hatası önlenir
+        // Generation artır: eski blob'lar silinmez (kredi harcanmış asset = korunur).
+        // montajla() sadece aktif generation'ı okur → kısmi regen karışması önlenir.
+        j.image_generation = (Number(j.image_generation) || 0) + 1;
         // Yeni görseller üretilecek → render önbelleği geçersiz.
         j.montaj_revizyon = Number(j.montaj_revizyon || 0) + 1;
         j.final_video = null;
@@ -865,7 +867,7 @@ async function adimIlerlet(job) {
       }
 
       // IndexedDB yazımları mantıksal anahtarla idempotenttir; worker ölürse aynı kayıtlar güncellenir.
-      for (let i = 0; i < bloblar.length; i++) await gorseldb.ekle(job.id, idx + i, bloblar[i]);
+      for (let i = 0; i < bloblar.length; i++) await gorseldb.ekle(job.id, job.image_generation ?? null, idx + i, bloblar[i]);
       for (let i = 0; i < urller.length; i++) job.video_urller[idx + i] = urller[i];
       // Her görsel için artifact kaydı: hangi prompt hash'iyle üretildiği saklanır.
       for (let i = 0; i < bloblar.length; i++) {
@@ -1030,7 +1032,7 @@ async function adimIlerlet(job) {
       if (!rg.guncel) throw new Error(`render engellendi: ${rg.neden}. Dashboard'dan stale görselleri yenile.`);
       await log.bilgi("FFMPEG_MONTAJ", "yerel ffmpeg ile montaj başladı (görseller yardımcıya gönderiliyor)", { jobId: job.id });
       const renderAnahtari = `${job.id}_rev${Number(job.montaj_revizyon || 0)}_flt${FFMPEG_FILTRE_REV}`;
-      const r = await ffmpeg.montajla(job.id, job.altyazi_srt, undefined, (job.gorsel_promptlar || []).length, job.gorsel_haric || [], renderAnahtari);
+      const r = await ffmpeg.montajla(job.id, job.image_generation ?? null, job.altyazi_srt, undefined, (job.gorsel_promptlar || []).length, job.gorsel_haric || [], renderAnahtari);
       if (!r || typeof r.dosya !== "string" || !/\.mp4$/i.test(r.dosya)) throw new Error("ffmpeg: geçerli MP4 dönmedi");
       job.final_video = "ffmpeg. Çıktı: " + r.dosya;
       job.montaj_ozet = "ffmpeg montaj";
@@ -1073,7 +1075,7 @@ async function adimIlerlet(job) {
       }
       // Faz 2: indirme (tekrar maliyetsiz)
       const blob = await blobIndir(bekleyen.url, `gorsel ${idx + 1} revizyon`);
-      await gorseldb.ekle(job.id, idx, blob);
+      await gorseldb.ekle(job.id, job.image_generation ?? null, idx, blob);
       artifact.gorselUretildi(job, idx, artifact.hash(job.gorsel_promptlar[idx]));
       job.video_urller = job.video_urller || [];
       job.video_urller[idx] = bekleyen.url; // provenance: hangi URL'den üretildi
