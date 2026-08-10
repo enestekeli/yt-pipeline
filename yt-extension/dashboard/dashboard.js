@@ -8,7 +8,7 @@ const STEPS = [
   { key: "senaryo", label: "Senaryo", states: ["SENARYO_YAZILIYOR"] },
   { key: "kalite", label: "Kalite", states: ["GEMINI_KONTROL", "GEMINI_ONAY_BEKLIYOR", "SENARYO_DUZELTILIYOR"] },
   { key: "paket", label: "Yayın paketi", states: ["BASLIK_VE_PAKET", "ONAY_BEKLIYOR_BASLIK", "BASLIK_PAKETI"] },
-  { key: "gorsel", label: "Görseller", states: ["GORSEL_PROMPT", "ONAY_BEKLIYOR_PROMPT", "FLOW_URETIM", "ONAY_BEKLIYOR_GORSEL"] },
+  { key: "gorsel", label: "Görseller", states: ["GORSEL_PROMPT", "ONAY_BEKLIYOR_PROMPT", "FLOW_URETIM", "ONAY_BEKLIYOR_GORSEL", "GORSEL_DEGISTIRME", "EK_GORSEL_YAZILIYOR"] },
   { key: "ses", label: "Ses", states: ["SESLENDIRME", "ONAY_BEKLIYOR_VIDEO"] },
   { key: "montaj", label: "Montaj", states: ["FFMPEG_MONTAJ", "TAMAM"] }
 ];
@@ -25,6 +25,8 @@ const STATUS = {
   GORSEL_PROMPT: ["Sahneler yazılıyor", "Storyboard promptları hazırlanıyor"], ONAY_BEKLIYOR_PROMPT: ["Prompt onayı", "Flow üretimi için onay bekliyor"],
   FLOW_URETIM: ["Görseller üretiliyor", "Flow kareleri sırayla hazırlıyor"], ONAY_BEKLIYOR_GORSEL: ["Görsel onayı", "Storyboard revizyonu bekliyor"], SESLENDIRME: ["Seslendiriliyor", "Anlatım ve altyazı hazırlanıyor"],
   ONAY_BEKLIYOR_VIDEO: ["Montaj onayı", "Storyboard son kontrolü bekliyor"], FFMPEG_MONTAJ: ["Render alınıyor", "FFmpeg videoyu kuruyor"],
+  GORSEL_DEGISTIRME: ["Görsel yenileniyor", "Flow tek kare üretiyor (kredi harcar)"],
+  EK_GORSEL_YAZILIYOR: ["Sahneler ekleniyor", "Claude yeni görsel promptları yazıyor"],
   TAMAM: ["Yayın hazır", "MP4 başarıyla oluşturuldu"], HATA: ["Akış durdu", "Müdahale gerekiyor"], IPTAL: ["İptal", "İş durduruldu"]
 };
 

@@ -10,6 +10,8 @@ const DURUM_ROZET = {
   ONAY_BEKLIYOR_PROMPT: ["Onay", "sari"], FLOW_URETIM: ["Üretim", "mavi"], ONAY_BEKLIYOR_GORSEL: ["Görsel onayı", "sari"],
   SESLENDIRME: ["Ses", "mavi"], ONAY_BEKLIYOR_VIDEO: ["Onay", "sari"],
   FFMPEG_MONTAJ: ["Montaj (ffmpeg)", "mavi"],
+  GORSEL_DEGISTIRME: ["Görsel yenileniyor", "mavi"],
+  EK_GORSEL_YAZILIYOR: ["Sahne ekleniyor", "mavi"],
   TAMAM: ["Tamam", "yesil"], HATA: ["Hata", "kirmizi"], IPTAL: ["İptal", "gri"]
 };
 

@@ -40,7 +40,14 @@ export const BITMIS_DURUMLARI = ["TAMAM", "IPTAL", "HATA"];
 // HATA: kredi harcanmış medya içerebilir; explicit sil + confirm gerekir.
 export const SONLANDIRILMIS_DURUMLARI = ["TAMAM", "IPTAL"];
 
-export const TUM_DURUMLAR = [...AKIS_DURUMLARI, ...BITMIS_DURUMLARI];
+// Ana akış dışı durmlar: operatör tarafından tetiklenen, kısa ömürlü işlem durumları.
+// AKIS_DURUMLARI'nda değiller — ilerleme çubuğu sırası yoktur — ama TUM_DURUMLAR'a dahiller.
+export const YAN_DURUMLAR = [
+  "GORSEL_DEGISTIRME", // operatör tek bir kareyi yeniden ürettiriyor (Flow kredisi harcar)
+  "EK_GORSEL_YAZILIYOR", // operatör storyboard'a ek sahne ekliyor (Claude)
+];
+
+export const TUM_DURUMLAR = [...AKIS_DURUMLARI, ...BITMIS_DURUMLARI, ...YAN_DURUMLAR];
 
 // Montaj sürerken storyboard dondurulur: render'a giren medya altından değişmemeli.
 export const MONTAJ_DURUMLARI = ["FFMPEG_MONTAJ"];

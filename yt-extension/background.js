@@ -230,7 +230,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       const kilitliDurum = !!j && MONTAJ_DURUMLARI.includes(j.durum);
       if (!j || !Number.isInteger(idx) || idx < 0 || idx >= (j.gorsel_promptlar || []).length) {
         cevapla({ ok: false, hata: "gorsel bulunamadi" });
-      } else if (calisiyor || kilitliDurum) {
+      } else if (calisiyor.has(j.id) || kilitliDurum) {
         cevapla({ ok: false, hata: "aktif adim biterken storyboard degistirilemez; biraz sonra tekrar dene" });
       } else {
         const haric = new Set((j.gorsel_haric || []).map(Number));
@@ -248,83 +248,46 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         }
       }
     } else if (msg.tip === "gorselDegistir") {
+      // v0.24: bu işlem artık mesaj handler'ında koşmuyor; GORSEL_DEGISTIRME durum makine
+      // adımına taşındı. Handler yalnızca isteği doğrular, state'e yazar ve tik'i tetikler.
+      // Böylece worker ölümüne karşı dayanıklı (op-lease korunur) ve global kilit gerekmez.
       const j = await state.bul(msg.id);
       const idx = Number(msg.indeks);
       const kilitliDurum = !!j && MONTAJ_DURUMLARI.includes(j.durum);
       if (!j || !Number.isInteger(idx) || !j.gorsel_promptlar || !j.gorsel_promptlar[idx]) {
         cevapla({ ok: false, hata: "gorsel promptu bulunamadi" });
-      } else if (calisiyor || kilitliDurum || idx >= Number(j.flow_index || 0)) {
+      } else if (calisiyor.has(j.id) || kilitliDurum || j.durum === "GORSEL_DEGISTIRME" || idx >= Number(j.flow_index || 0)) {
         cevapla({ ok: false, hata: "bu kare henuz hazir degil veya akis su anda mesgul" });
       } else if (j.op) {
         cevapla({ ok: false, hata: "yarida kalmis bir islem var; once ↻ ile durumu netlestir" });
       } else {
-        // Bu yol KREDİ HARCAR (Flow'a yeni üretim isteği). Tik ile aynı korumalar gerekiyordu:
-        // (1) `calisiyor` yalnız OKUNUYOR, set edilmiyordu → 1 dk'lık alarm tiki bu istek
-        //     sürerken başlayıp aynı anda ikinci bir kredi harcayan adım koşturabiliyordu.
-        // (2) op-lease yoktu → worker bu dakikalarca sürebilen istek sırasında ölürse hiçbir iz
-        //     kalmıyor, operatör tekrar tıklıyor ve kredi ikinci kez gidiyordu.
-        calisiyor = true;
-        try {
-          await log.bilgi("STORYBOARD", `gorsel ${idx + 1} yeniden uretiliyor`, { jobId: j.id });
-          await opBasla(j, "FLOW_URETIM"); // KREDİ harcanmak üzere — worker ölürse iz kalsın
-          const urller = await flow.uretCoklu([j.gorsel_promptlar[idx]]);
-          if (!urller.length) throw new Error("flow: yeni gorsel URL'si donmedi");
-          // URL'yi indirmeden ÖNCE kalıcılaştır: indirme yarıda kalırsa yeni üretim istenmesin.
-          j.video_urller = j.video_urller || [];
-          j.video_urller[idx] = urller[0];
-          await opBitir(j);
-          await state.kaydet(j);
-          const blob = await blobIndir(urller[0], `gorsel ${idx + 1} revizyon`);
-          await gorseldb.ekle(j.id, idx, blob);
-          j.gorsel_revizyonlar = Object.assign({}, j.gorsel_revizyonlar, { [idx]: Number((j.gorsel_revizyonlar || {})[idx] || 0) + 1 });
-          j.medya_degisti = true;
-          j.montaj_revizyon = Number(j.montaj_revizyon || 0) + 1;
-          if (j.durum === "TAMAM") { j.durum = "ONAY_BEKLIYOR_VIDEO"; j.final_video = null; }
-          await state.kaydet(j);
-          await log.basari("STORYBOARD", `gorsel ${idx + 1} degistirildi`, { jobId: j.id });
-          cevapla({ ok: true, revizyon: j.gorsel_revizyonlar[idx] });
-        } catch (e) {
-          const mesaj = String(e && e.message || e);
-          // Sonucu bilinen istemci hatasında iz temizlenir; FLOW_BELIRSIZ'de KORUNUR ki
-          // sonraki tik körlemesine tekrar etmesin (tik başında opDogrula işi durdurur).
-          if (!/FLOW_BELIRSIZ/i.test(mesaj)) { delete j.op; await state.kaydet(j); }
-          await log.hata("STORYBOARD", `gorsel ${idx + 1} degistirilemedi: ${mesaj}`, { jobId: j.id });
-          cevapla({ ok: false, hata: mesaj });
-        } finally {
-          calisiyor = false;
-        }
-      }
+        j.gorsel_degistir_idx = idx;
+        // donDurum: TAMAM'daki iş → onay kapısına geri çekilir (final_video geçersiz).
+        j.gorsel_degistir_sonra = j.durum === "TAMAM" ? "ONAY_BEKLIYOR_VIDEO" : j.durum;
+        j.durum = "GORSEL_DEGISTIRME";
+        j.hata = null;
+        await state.kaydet(j);
+        await log.bilgi("GORSEL_DEGISTIRME", `gorsel ${idx + 1} yeniden üretim kuyruğa alındı`, { jobId: j.id });
+        cevapla({ ok: true });
+        tik();
     } else if (msg.tip === "gorselPromptEkle") {
+      // v0.24: Claude çağrısı (dakikalar) mesaj handler'ından EK_GORSEL_YAZILIYOR adımına taşındı.
+      // Handler yalnızca isteği doğrular, adet'i yazar ve tik'i tetikler.
       const j = await state.bul(msg.id);
       const kilitliDurum = !!j && MONTAJ_DURUMLARI.includes(j.durum);
       if (!j || !j.senaryo) {
         cevapla({ ok: false, hata: "senaryo hazir olmadan yeni sahne eklenemez" });
-      } else if (calisiyor || kilitliDurum) {
+      } else if (calisiyor.has(j.id) || kilitliDurum || j.durum === "EK_GORSEL_YAZILIYOR") {
         cevapla({ ok: false, hata: "akis su anda mesgul; aktif adim bitince tekrar dene" });
       } else {
-        try {
-          const adet = Math.min(20, Math.max(1, Math.round(Number(msg.adet) || 10)));
-          const oncekiAdet = (j.gorsel_promptlar || []).length;
-          const r = await claude.ekGorselPromptYaz(j.senaryo, j.gorsel_promptlar, adet, j.claudeOturum);
-          const eklenecekPromptlar = flowPromptlariniCogalt(r.promptlar);
-          j.gorsel_promptlar = (j.gorsel_promptlar || []).concat(eklenecekPromptlar);
-          j.flow_x2 = true;
-          j.flow_prompt_carpan = FLOW_PROMPT_CARPAN;
-          j.claudeOturum = r.oturum;
-          j.flow_index = Math.min(Number(j.flow_index || 0), oncekiAdet);
-          j.flow_bekleyen = null;
-          j.durum = j.flow_index < j.gorsel_promptlar.length ? "FLOW_URETIM" : j.durum;
-          j.medya_degisti = true;
-          j.montaj_revizyon = Number(j.montaj_revizyon || 0) + 1;
-          j.final_video = null;
-          await state.kaydet(j);
-          await log.basari("STORYBOARD", `${eklenecekPromptlar.length} yeni görsel kuyruğa eklendi (${r.promptlar.length} prompt x${FLOW_PROMPT_CARPAN})`, { jobId: j.id });
-          cevapla({ ok: true, eklenen: eklenecekPromptlar.length, toplam: j.gorsel_promptlar.length });
-          tik();
-        } catch (e) {
-          cevapla({ ok: false, hata: String(e && e.message || e) });
-        }
-      }
+        const adet = Math.min(20, Math.max(1, Math.round(Number(msg.adet) || 10)));
+        j.ek_gorsel_adet = adet;
+        j.durum = "EK_GORSEL_YAZILIYOR";
+        j.hata = null;
+        await state.kaydet(j);
+        await log.bilgi("EK_GORSEL_YAZILIYOR", `${adet * FLOW_PROMPT_CARPAN} kare (${adet} prompt x${FLOW_PROMPT_CARPAN}) kuyruğa alındı`, { jobId: j.id });
+        cevapla({ ok: true });
+        tik();
     } else if (msg.tip === "kredi") {
       try { cevapla({ ok: true, kalan: await ses.kredi() }); }
       catch (e) { cevapla({ ok: false, hata: String(e && e.message || e) }); }
@@ -359,7 +322,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       if (Object.prototype.hasOwnProperty.call(degisiklikler, "gorsel_promptlar")) {
         const yeni = degisiklikler.gorsel_promptlar;
         if (!Array.isArray(yeni)) { cevapla({ ok: false, hata: "gorsel_promptlar dizi olmalı" }); return; }
-        if (calisiyor || MONTAJ_DURUMLARI.includes(j.durum)) {
+        if (calisiyor.has(j.id) || MONTAJ_DURUMLARI.includes(j.durum)) {
           cevapla({ ok: false, hata: "akış şu anda meşgul; aktif adım bitince tekrar dene" }); return;
         }
         const uretilen = Number(j.flow_index || 0);
@@ -405,7 +368,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       const dan = String(msg.dan || "");
       const hedefDurum = ARTIFACT_YENILE_DURUM[dan];
       if (!hedefDurum) { cevapla({ ok: false, hata: "bilinmeyen artifact: " + dan }); return; }
-      if (calisiyor) { cevapla({ ok: false, hata: "akış şu an meşgul; bitince tekrar dene" }); return; }
+      if (calisiyor.has(j.id)) { cevapla({ ok: false, hata: "akış şu an meşgul; bitince tekrar dene" }); return; }
 
       // Artifact-özel sıfırlama.
       if (dan === "ses") {
@@ -445,7 +408,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   return true;
 });
 
-let calisiyor = false;
+// tikKilidi: tik() kendi kendini yeniden çağırmasın. RAM-only; worker ölünce sıfırlanır.
+let tikKilidi = false;
+// calisiyor: işlem süresi boyunca hangi job'lar meşgul — mesaj handler'ları çakışmasın.
+// Set<jobId>; worker ölünce boşalır (opBasla/opBitir kalıcı iz bırakır, bu değil).
+const calisiyor = new Set();
 
 // --- Kalıcı işlem kaydı (operation lease) ---
 // `calisiyor` yalnızca RAM'de; MV3 worker'ı ölüp dirildiğinde kaybolur. Kredi harcayan bir
@@ -496,9 +463,10 @@ async function opDogrula(job) {
 // Temizlik yalnızca dashboard'daki "Biteni temizle" ile elle yapılır (gecmisiTemizle mesajı).
 
 async function tik() {
-  if (calisiyor) return;
-  calisiyor = true;
+  if (tikKilidi) return;
+  tikKilidi = true;
   let zincirle = false;
+  let aktifJobId = null;
   try {
     // NOT: tamamlanan işlerin medyası artık OTOMATİK silinmiyor — re-montaj (↺) mümkün olsun diye
     // görseller/ses korunuyor. Temizlik yalnızca "Biteni temizle" ile (elle) yapılır.
@@ -508,6 +476,8 @@ async function tik() {
     await bildirim.izleriBudama(tumu.map((j) => j.id));
     const job = await state.aktifJob();
     if (!job) return;
+    aktifJobId = job.id;
+    calisiyor.add(job.id); // mesaj handler'larına "bu job şu an işleniyor" sinyali
     // Önceki worker kredi harcayan bir isteğin ortasında ölmüş olabilir; öyleyse adımı
     // körlemesine tekrarlamak yerine dur ve operatöre sor.
     if (await opDogrula(job)) return;
@@ -624,7 +594,8 @@ async function tik() {
       if (!bekliyor && !bitti && !oturumHatasi && !bekleCooldown && !pollBekliyor) zincirle = true;
     }
   } finally {
-    calisiyor = false;
+    if (aktifJobId) calisiyor.delete(aktifJobId);
+    tikKilidi = false;
     if (zincirle) setTimeout(tik, 250);
   }
 }
@@ -1033,6 +1004,60 @@ async function adimIlerlet(job) {
       await state.kaydet(job);
       await ffmpeg.ilerlemeTemizle();
       // Medya SİLİNMİYOR (re-montaj/↺ için korunuyor; elle "Biteni temizle" ile silinir).
+      break;
+    }
+
+    case "GORSEL_DEGISTIRME": {
+      // v0.24: operatörün "Bu görseli değiştir" isteği artık buraya gelir.
+      // Mesaj handler'ında koşmak yerine state makine adımı: op-lease + retry + worker-death
+      // dayanıklılığı otomatik olarak devralınır.
+      const idx = Number(job.gorsel_degistir_idx ?? -1);
+      if (!Number.isInteger(idx) || idx < 0 || !job.gorsel_promptlar || !job.gorsel_promptlar[idx]) {
+        throw new Error("GORSEL_DEGISTIRME: geçerli indeks veya prompt bulunamadı");
+      }
+      await log.bilgi("GORSEL_DEGISTIRME", `gorsel ${idx + 1} yeniden üretiliyor (Flow kredisi)`, { jobId: job.id });
+      await opBasla(job, "GORSEL_DEGISTIRME"); // FLOW_URETIM değil: opTamamlandiMi ayrı okur
+      const urller = await flow.uretCoklu([job.gorsel_promptlar[idx]]);
+      if (!urller.length) throw new Error("flow: yeni gorsel URL'si donmedi");
+      job.video_urller = job.video_urller || [];
+      job.video_urller[idx] = urller[0];
+      await opBitir(job);
+      await state.kaydet(job); // URL kalıcı: indirme hatasında yeni Flow isteği yapılmaz
+      const blob = await blobIndir(urller[0], `gorsel ${idx + 1} revizyon`);
+      await gorseldb.ekle(job.id, idx, blob);
+      artifact.gorselUretildi(job, idx, artifact.hash(job.gorsel_promptlar[idx]));
+      job.gorsel_revizyonlar = Object.assign({}, job.gorsel_revizyonlar, { [idx]: Number((job.gorsel_revizyonlar || {})[idx] || 0) + 1 });
+      job.medya_degisti = true;
+      job.montaj_revizyon = Number(job.montaj_revizyon || 0) + 1;
+      const donDurum = job.gorsel_degistir_sonra || "ONAY_BEKLIYOR_GORSEL";
+      if (donDurum === "ONAY_BEKLIYOR_VIDEO") job.final_video = null;
+      delete job.gorsel_degistir_idx;
+      delete job.gorsel_degistir_sonra;
+      job.durum = donDurum;
+      await log.basari("GORSEL_DEGISTIRME", `gorsel ${idx + 1} değiştirildi → ${donDurum}`, { jobId: job.id });
+      break;
+    }
+
+    case "EK_GORSEL_YAZILIYOR": {
+      // v0.24: "20 görsel ekle" isteği artık buraya gelir.
+      // Claude çağrısı (dakikalar) mesaj handler'ından alındı — worker ölümüne dayanıklı.
+      const adet = Math.min(20, Math.max(1, Math.round(Number(job.ek_gorsel_adet) || 10)));
+      const oncekiAdet = (job.gorsel_promptlar || []).length;
+      await log.bilgi("EK_GORSEL_YAZILIYOR", `Claude'dan ${adet} ek sahne isteniyor`, { jobId: job.id });
+      const r = await claude.ekGorselPromptYaz(job.senaryo, job.gorsel_promptlar, adet, job.claudeOturum);
+      const eklenecekPromptlar = flowPromptlariniCogalt(r.promptlar);
+      job.gorsel_promptlar = (job.gorsel_promptlar || []).concat(eklenecekPromptlar);
+      job.flow_x2 = true;
+      job.flow_prompt_carpan = FLOW_PROMPT_CARPAN;
+      job.claudeOturum = r.oturum;
+      job.flow_index = Math.min(Number(job.flow_index || 0), oncekiAdet);
+      job.flow_bekleyen = null;
+      job.medya_degisti = true;
+      job.montaj_revizyon = Number(job.montaj_revizyon || 0) + 1;
+      job.final_video = null;
+      delete job.ek_gorsel_adet;
+      job.durum = "FLOW_URETIM";
+      await log.basari("EK_GORSEL_YAZILIYOR", `${eklenecekPromptlar.length} yeni görsel kuyruğa eklendi (${r.promptlar.length} prompt x${FLOW_PROMPT_CARPAN})`, { jobId: job.id });
       break;
     }
 
