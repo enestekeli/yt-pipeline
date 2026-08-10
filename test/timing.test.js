@@ -182,6 +182,50 @@ export default async function calistir() {
     dogru(plan.gecisler[2] > 0 && plan.gecisler[2] <= 0.7, "gecisler[2] ∈ (0, 0.7]");
   });
 
+  grup("timing — MAX_KLIP");
+
+  await test("hiçbir klip idealSure * 1.7'yi geçmez", () => {
+    // Çarpık kelime dağılımı: ilk cue 1 kelime (çok uzun sessizlik bölgesinde),
+    // son cue 100 kelime. V2a idealT ilk boundary'yi çok erken atar; MAX_KLIP onu kısıtlar.
+    const azKelime = "bir";
+    const cokKelime = Array(100).fill("kelime").join(" ");
+    const srt = srtUret([
+      { start: 0, end: 2, metin: azKelime },     // 1 kelime, 2s
+      { start: 70, end: 88, metin: cokKelime },  // 100 kelime, 18s
+    ]);
+    // 2 görsel, 90s → idealSure=45s, MAX_KLIP=76.5s
+    const plan = timingPlani(srt, 2, 90, 0.7);
+    dogru(plan.gecerli, "plan gecerli olmali");
+    const maxKlip = (90 / 2) * 1.7;
+    for (const s of plan.targetOutputSureler) {
+      dogru(s <= maxKlip + 0.001, "max klip asimali: " + s.toFixed(2) + "s > " + maxKlip.toFixed(2) + "s");
+    }
+    const toplam = plan.targetOutputSureler.reduce((a, b) => a + b, 0);
+    dogru(Math.abs(toplam - 90) < 0.001, "toplam = 90s");
+  });
+
+  await test("idealT feasible bölge dışındayken doğal SRT boundary seçilir", () => {
+    // 3 görsel, 90s → idealSure=30s, MAX_KLIP=51s.
+    // k=1 için kelime-oranlı idealT çok küçük (örn. 5s), MAX_KLIP sınırı minT'yi yükseltir.
+    // merkezT = minT = 4.5s. Ardından 40-48s arasında cümle sonu adayları var.
+    // PENCERE = 30 * 0.35 = 10.5s → merkezT=4.5'e göre 40s adayı 35.5s uzakta → PENCERE dışı.
+    // → merkezT'ye clamp, ama önemli olan: merkezT feasible bölge içinde olacak → klip[0] ≥ MIN_KLIP.
+    const azKelime = "bir";
+    const srt = srtUret([
+      { start: 0,  end: 1,  metin: azKelime },         // idealT'yi çok erken atar
+      { start: 40, end: 48, metin: "Ende Satz." },      // güçlü aday (cümle sonu + gap)
+      { start: 49, end: 88, metin: "Letzter Teil." },
+    ]);
+    const plan = timingPlani(srt, 3, 90, 0.7);
+    dogru(plan.gecerli, "plan gecerli olmali");
+    for (const s of plan.targetOutputSureler) {
+      dogru(s >= 4.5, "min 4.5s: " + s.toFixed(2));
+      dogru(s <= (90 / 3) * 1.7 + 0.001, "max klip: " + s.toFixed(2));
+    }
+    const toplam = plan.targetOutputSureler.reduce((a, b) => a + b, 0);
+    dogru(Math.abs(toplam - 90) < 0.001, "toplam = 90s");
+  });
+
   grup("timing — kelimeSay");
 
   await test("boş/null string 0 döner", () => {

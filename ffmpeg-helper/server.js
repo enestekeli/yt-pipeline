@@ -435,16 +435,18 @@ function timingPlani(srt, gorselSayisi, sesSn, gecisHedefSn) {
       const kalanKlip = gorselSayisi - k;
       const minT = Math.max(sinirlar[k - 1] + MIN_KLIP, sesSn - kalanKlip * MAX_KLIP);
       const maxT = Math.min(sinirlar[k - 1] + MAX_KLIP, sesSn - kalanKlip * MIN_KLIP);
+      // idealT, MAX_KLIP kistasi nedeniyle feasible bolgeden cikabilir.
+      // Uzaklik cezasini her zaman gercekten ulasabilecegimiz en iyi noktaya gore hesapla.
+      const merkezT = Math.min(maxT, Math.max(minT, idealT));
       let enIyi = null;
       for (const a of adaylar) {
         if (a.zaman < minT || a.zaman > maxT) continue;
-        const uzak = Math.abs(a.zaman - idealT);
+        const uzak = Math.abs(a.zaman - merkezT);
         if (uzak > PENCERE) continue;
         const net = a.skor - uzak * UZAKLIK;
         if (!enIyi || net > enIyi.net) enIyi = { zaman: a.zaman, net };
       }
-      // Gecerli aday yok → idealT'yi hard constraints'e clamp et
-      sinirlar.push(enIyi ? enIyi.zaman : Math.min(maxT, Math.max(minT, idealT)));
+      sinirlar.push(enIyi ? enIyi.zaman : merkezT);
     }
     sinirlar.push(sesSn);
 
