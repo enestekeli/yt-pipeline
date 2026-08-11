@@ -82,3 +82,24 @@ export function vttToSrt(vtt) {
 export function srtCueSayisi(srt) {
   return (String(srt || "").match(/^\d+$/gm) || []).length;
 }
+
+// SRT cue'larını [{start, end, metin}] olarak ayrıştır.
+// Scene Planner pre-check ve prompt oluşturma için kullanılır.
+export function srtCuelerAyistir(srt) {
+  const cueler = [];
+  const bloklar = String(srt || "").split(/\n[ \t]*\n/);
+  const zamanRe = /(\d+):(\d+):(\d+)[,.](\d{1,3})\s*-->\s*(\d+):(\d+):(\d+)[,.](\d{1,3})/;
+  for (const blok of bloklar) {
+    const satirlar = blok.trim().split(/\r?\n/);
+    for (let j = 0; j < satirlar.length; j++) {
+      const m = satirlar[j].match(zamanRe);
+      if (!m) continue;
+      const start = +m[1] * 3600 + +m[2] * 60 + +m[3] + +m[4] / 1000;
+      const end   = +m[5] * 3600 + +m[6] * 60 + +m[7] + +m[8] / 1000;
+      const metin = satirlar.slice(j + 1).join(" ").replace(/<[^>]+>/g, "").trim();
+      if (end > start) cueler.push({ start, end, metin });
+      break;
+    }
+  }
+  return cueler;
+}

@@ -82,7 +82,7 @@ async function blobYukle(c, isId, yol, blob) {
 
 // jobId'nin görsellerini + sesini + altyazısını yardımcıya aktar → doğrulanmış MP4 dosya yolu.
 // gen: job.image_generation (null=legacy, 0+=generation-based). Sadece aktif gen okunur.
-export async function montajla(jobId, gen, altyaziSrt, ekAyar, beklenenGorselSayisi, haricIndeksler, renderAnahtari) {
+export async function montajla(jobId, gen, altyaziSrt, ekAyar, beklenenGorselSayisi, haricIndeksler, renderAnahtari, scenePlan) {
   const c = await cfg();
   const kayitlar = await gorseldb.jobGorselleri(jobId, gen);
   const { gorseller, sesler } = gorseldb.montajMedyaSeti(kayitlar, beklenenGorselSayisi, "ffmpeg", haricIndeksler);
@@ -110,7 +110,8 @@ export async function montajla(jobId, gen, altyaziSrt, ekAyar, beklenenGorselSay
       jobId: renderAnahtari || jobId,
       gorselSayisi: gorseller.length,
       srt: altyaziSrt || "",
-      ayar
+      ayar,
+      ...(scenePlan ? { scenePlan } : {})
     })
   }, 30000);
 

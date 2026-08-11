@@ -1066,9 +1066,24 @@ async function adimIlerlet(job) {
       // Freshness guard: kısmi regen veya prompt-hash uyuşmazlığı sessiz yanlış MP4 üretir.
       const rg = artifact.renderGirdileriGuncelMi(job);
       if (!rg.guncel) throw new Error(`render engellendi: ${rg.neden}. Dashboard'dan stale görselleri yenile.`);
+      // Scene Plan V2.0: SRT cue'larını görsellere eşler → daha doğal görsel geçişler.
+      // Başarısız/geçersizse null döner; server-side V2a timing'e fallback yapar.
+      let scenePlan = null;
+      if (job.altyazi_srt?.trim()) {
+        try {
+          scenePlan = await claude.scenePlanOlustur(job.altyazi_srt, (job.gorsel_promptlar || []).length);
+          if (scenePlan) {
+            await log.bilgi("FFMPEG_MONTAJ", `scene plan hazır: ${scenePlan.plan.length} sahne → SRT cue mapping aktif`, { jobId: job.id });
+          } else {
+            await log.bilgi("FFMPEG_MONTAJ", "scene plan oluşturulamadı (pre-check veya parse) → V2a timing kullanılacak", { jobId: job.id });
+          }
+        } catch (e) {
+          await log.uyari("FFMPEG_MONTAJ", "scene plan hatası → V2a timing: " + String(e?.message || e), { jobId: job.id });
+        }
+      }
       await log.bilgi("FFMPEG_MONTAJ", "yerel ffmpeg ile montaj başladı (görseller yardımcıya gönderiliyor)", { jobId: job.id });
       const renderAnahtari = `${job.id}_rev${Number(job.montaj_revizyon || 0)}_flt${FFMPEG_FILTRE_REV}`;
-      const r = await ffmpeg.montajla(job.id, job.image_generation ?? null, job.altyazi_srt, undefined, (job.gorsel_promptlar || []).length, job.gorsel_haric || [], renderAnahtari);
+      const r = await ffmpeg.montajla(job.id, job.image_generation ?? null, job.altyazi_srt, undefined, (job.gorsel_promptlar || []).length, job.gorsel_haric || [], renderAnahtari, scenePlan);
       if (!r || typeof r.dosya !== "string" || !/\.mp4$/i.test(r.dosya)) throw new Error("ffmpeg: geçerli MP4 dönmedi");
       job.final_video = "ffmpeg. Çıktı: " + r.dosya;
       job.montaj_ozet = "ffmpeg montaj";

@@ -251,6 +251,72 @@ function anlatimAyikla(s) {
     .trim();
 }
 
+// Scene Planner V2.0 — SRT cue'larını N görsele eşler.
+// Başarısız/geçersiz çıktıda null döner; server V2a'ya fallback yapar.
+export async function scenePlanOlustur(srtMetni, gorselSayisi) {
+  try {
+    const cueler = parsers.srtCuelerAyistir(srtMetni);
+    if (cueler.length < gorselSayisi) return null;
+    const idealSure = cueler[cueler.length - 1].end / gorselSayisi;
+    if (idealSure < 4.5) return null;
+
+    const maxKlip = (idealSure * 1.7).toFixed(1);
+    const cueListesi = cueler
+      .map((c, i) => `${i}: ${c.start.toFixed(1)}→${c.end.toFixed(1)} "${c.metin.slice(0, 50)}"`)
+      .join("\n");
+    const istek =
+`Assign ${gorselSayisi} images to subtitle cue ranges for a video.
+
+Cues (index: start→end seconds "text"):
+${cueListesi}
+
+Requirements:
+- Output a JSON array of [cueStart,cueEnd] pairs, one per image
+- Ranges must be CONTIGUOUS and cover ALL cues (no gaps, no overlaps)
+- Image 0 must use cueStart=0; image ${gorselSayisi - 1} must use cueEnd=${cueler.length - 1}
+- Each image's boundary duration must be between 4.5s and ${maxKlip}s
+- Match scene changes to natural pauses and topic shifts in the text
+
+Output ONLY the JSON array, no explanation:
+[[0,5],[6,12],...]`;
+
+    let plan = null;
+    for (let deneme = 0; deneme < 2 && !plan; deneme++) {
+      try {
+        const r = await gonder(istek, null);
+        plan = jsonPlanAyikla(r.metin, gorselSayisi, cueler.length);
+      } catch (e) {}
+    }
+    if (!plan) return null;
+
+    return {
+      scenePlanVersion: 1,
+      plan: plan.map((p, i) => ({ imageIndex: i, cueStart: p[0], cueEnd: p[1] }))
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+// Claude'un döndürdüğü metinden [[cueStart,cueEnd],...] dizisini çıkarır.
+// Geçersiz/ayrıştırılamayan çıktıda null döner.
+function jsonPlanAyikla(metin, gorselSayisi, cueSayisi) {
+  try {
+    const m = String(metin || "").match(/\[\s*\[[\s\S]*?\]\s*\]/);
+    if (!m) return null;
+    const arr = JSON.parse(m[0]);
+    if (!Array.isArray(arr) || arr.length !== gorselSayisi) return null;
+    for (const p of arr) {
+      if (!Array.isArray(p) || p.length < 2) return null;
+      if (typeof p[0] !== "number" || typeof p[1] !== "number") return null;
+      if (p[0] < 0 || p[1] >= cueSayisi || p[0] > p[1]) return null;
+    }
+    return arr;
+  } catch (e) {
+    return null;
+  }
+}
+
 // Config: ayarlardan claude seçimlerini oku.
 // claude.projectUuid → belirli bir projede üret (opsiyonel)
 // claude.model       → model kimliği (varsayılan claude-sonnet-5)
