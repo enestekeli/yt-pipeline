@@ -200,12 +200,22 @@ function kararliJson(v) {
   return "{" + Object.keys(v).sort().map((k) => JSON.stringify(k) + ":" + kararliJson(v[k])).join(",") + "}";
 }
 
-function parmakIzi(gorselSayisi, srt, ayar) {
+function parmakIzi(gorselSayisi, srt, ayar, scenePlan) {
+  // scenePlan'dan sadece imageIndex/cueStart/cueEnd + version hash'e girer.
+  // reason/visualSubject gibi debug alanları değişince cache bozulmasın.
+  let planOzet = null;
+  if (scenePlan && Array.isArray(scenePlan.plan)) {
+    planOzet = {
+      v: scenePlan.scenePlanVersion || 1,
+      p: scenePlan.plan.map((s) => [s.imageIndex, s.cueStart, s.cueEnd])
+    };
+  }
   return crypto.createHash("sha256").update(kararliJson({
     gorselSayisi: Number(gorselSayisi) || 0,
     srt: String(srt || ""),
     ayar: ayar || {},
-    timingRev: TIMING_REV
+    timingRev: TIMING_REV,
+    scenePlan: planOzet
   })).digest("hex");
 }
 
@@ -395,12 +405,59 @@ function kelimeSay(metin) {
   return String(metin || "").trim().split(/\s+/).filter(Boolean).length;
 }
 
-function timingPlani(srt, gorselSayisi, sesSn, gecisHedefSn) {
+// scenePlan defensive validator — extension doğrulasa bile server kendi kontrol yapar.
+// Hatalıysa exception değil false döner; caller V2a'ya düşer.
+function scenePlanGecerli(scenePlan, cues, gorselSayisi, sesSn) {
+  try {
+    if (!scenePlan || !Array.isArray(scenePlan.plan)) return false;
+    const plan = scenePlan.plan;
+    if (plan.length !== gorselSayisi) return false;
+    const MIN_KLIP = 4.5;
+    const idealSure = sesSn / gorselSayisi;
+    const MAX_KLIP = idealSure * 1.7;
+    for (let i = 0; i < plan.length; i++) {
+      const s = plan[i];
+      if (s.imageIndex !== i) return false;
+      if (typeof s.cueStart !== "number" || typeof s.cueEnd !== "number") return false;
+      if (s.cueStart > s.cueEnd) return false;
+      if (s.cueStart < 0 || s.cueEnd >= cues.length) return false;
+      if (i === 0 && s.cueStart !== 0) return false;
+      if (i === plan.length - 1 && s.cueEnd !== cues.length - 1) return false;
+      if (i > 0 && s.cueStart !== plan[i - 1].cueEnd + 1) return false;
+      const sure = cues[s.cueEnd].end - cues[s.cueStart].start;
+      if (sure < MIN_KLIP || sure > MAX_KLIP) return false;
+    }
+    return true;
+  } catch (e) { return false; }
+}
+
+// scenePlan geçerliyse SRT cue zamanlarından timing üret.
+// gecisler: komşu kliplerin min süresinin %12'si (mevcut V2a mantığıyla aynı).
+function srtSceneTiming(scenePlan, cues, sesSn, gecisHedefSn) {
+  const plan = scenePlan.plan;
+  const targetOutputSureler = plan.map((s) => cues[s.cueEnd].end - cues[s.cueStart].start);
+  const gecisler = [0];
+  for (let i = 1; i < plan.length; i++) {
+    const g = Math.min(gecisHedefSn, Math.min(targetOutputSureler[i - 1], targetOutputSureler[i]) * 0.12);
+    gecisler.push(Math.max(0.1, g));
+  }
+  return { gecerli: true, targetOutputSureler, gecisler };
+}
+
+function timingPlani(srt, gorselSayisi, sesSn, gecisHedefSn, scenePlan) {
   // Basarili: { gecerli: true, targetOutputSureler: number[], gecisler: number[] }
   // Basarisiz: { gecerli: false }
   try {
     if (!srt || !srt.trim()) return { gecerli: false };
     const cueler = srtParse(srt);
+    // V2.0 Scene Plan: extension'dan gelen cue mapping geçerliyse direkt kullan.
+    if (scenePlan) {
+      if (scenePlanGecerli(scenePlan, cueler, gorselSayisi, sesSn)) {
+        console.log("[timing] scene plan gecerli — SRT cue mapping kullaniliyor (v" + (scenePlan.scenePlanVersion || 1) + ")");
+        return srtSceneTiming(scenePlan, cueler, sesSn, gecisHedefSn);
+      }
+      console.log("[timing] scene plan gecersiz — V2a'ya donuluyor");
+    }
     const idealSure = sesSn / gorselSayisi;
     if (idealSure < 4.5 || cueler.length < gorselSayisi) return { gecerli: false };
     // SRT coverage: son cue'nun sesi ne kadar kapsamasi gerekiyor?
@@ -495,12 +552,13 @@ async function montajYap(isId, meta, geciciCikti) {
   // SRT'den akilli sahne zamanlama: her gecis noktasini konusmadan cikar.
   // plan.gecerli = false ise asagidaki esit dagilim fallback'i calisir.
   const plan = gecisAcik && meta.srt && meta.srt.trim()
-    ? timingPlani(meta.srt, gorselSayisi, sesSn, istenenGecisSn)
+    ? timingPlani(meta.srt, gorselSayisi, sesSn, istenenGecisSn, meta.scenePlan || null)
     : { gecerli: false };
   if (plan.gecerli) {
     const minS = Math.min(...plan.targetOutputSureler).toFixed(1);
     const maxS = Math.max(...plan.targetOutputSureler).toFixed(1);
-    console.log("[render] akilli sahne zamanlama (v" + TIMING_REV + " kelime-oranli): min=" + minS + "s max=" + maxS + "s ort=" + (sesSn / gorselSayisi).toFixed(1) + "s");
+    const kaynak = (meta.scenePlan && plan.gecerli) ? "scene-plan" : "v" + TIMING_REV + " kelime-oranli";
+    console.log("[render] akilli sahne zamanlama (" + kaynak + "): min=" + minS + "s max=" + maxS + "s ort=" + (sesSn / gorselSayisi).toFixed(1) + "s");
   }
 
   // PASS 1 — Her görsel için ayrı klip: -vf kullanır (filter_complex YOK).
@@ -639,7 +697,7 @@ async function renderla(isId) {
     const durum = yuklemeDurumu(isId, meta);
     if (!durum.ses || durum.gorseller.some((x) => !x)) throw new Error("medya yüklemeleri eksik");
     const cikti = path.join(CIKTI_DIR, meta.dosyaAdi);
-    const izi = parmakIzi(meta.gorselSayisi, meta.srt, meta.ayar);
+    const izi = parmakIzi(meta.gorselSayisi, meta.srt, meta.ayar, meta.scenePlan);
     // Yalnızca parmak izi TUTUYORSA yeniden kullan. İzi bilinmeyen eski çıktılar yeniden render edilir.
     const oncekiCiktiMeta = ciktiMetaOku(isId);
     if (oncekiCiktiMeta && oncekiCiktiMeta.izi === izi && (await ciktiDogrula(cikti))) {
@@ -897,6 +955,8 @@ module.exports = {
     kandidatKesimler,
     kelimeSay,
     timingPlani,
+    scenePlanGecerli,
+    srtSceneTiming,
     TIMING_REV
   }
 };

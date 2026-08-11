@@ -9,7 +9,7 @@ import { test, grup, esit, dogru } from "./yardimci.js";
 const buDosya = path.dirname(fileURLToPath(import.meta.url));
 const req = createRequire(import.meta.url);
 const { _test } = req(path.join(buDosya, "..", "ffmpeg-helper", "server.js"));
-const { srtParse, noktalamaSkoru, kandidatKesimler, kelimeSay, timingPlani, TIMING_REV } = _test;
+const { srtParse, noktalamaSkoru, kandidatKesimler, kelimeSay, timingPlani, scenePlanGecerli, srtSceneTiming, TIMING_REV } = _test;
 
 function zamanFmt(sn) {
   const s = Math.floor(sn), ms = Math.round((sn - s) * 1000);
@@ -272,5 +272,118 @@ export default async function calistir() {
   await test("TIMING_REV tanımlı ve sayısal", () => {
     dogru(typeof TIMING_REV === "number", "sayisal olmali");
     dogru(TIMING_REV >= 1, "en az 1 olmali");
+  });
+
+  grup("timing — scenePlanGecerli");
+
+  const ornek3CueSrt = srtUret([
+    { start: 0, end: 10, metin: "Birinci." },
+    { start: 10.5, end: 25, metin: "İkinci." },
+    { start: 25.5, end: 45, metin: "Üçüncü." },
+  ]);
+  const ornek3Cue = srtParse(ornek3CueSrt);
+
+  await test("geçerli plan → true", () => {
+    const plan = {
+      scenePlanVersion: 1,
+      plan: [
+        { imageIndex: 0, cueStart: 0, cueEnd: 0 }, // 10s ≥ 4.5
+        { imageIndex: 1, cueStart: 1, cueEnd: 1 }, // 14.5s
+        { imageIndex: 2, cueStart: 2, cueEnd: 2 }, // 19.5s
+      ]
+    };
+    dogru(scenePlanGecerli(plan, ornek3Cue, 3, 45), "gecerli olmali");
+  });
+
+  await test("imageIndex sırası bozuksa → false", () => {
+    const plan = {
+      scenePlanVersion: 1,
+      plan: [
+        { imageIndex: 0, cueStart: 0, cueEnd: 0 },
+        { imageIndex: 2, cueStart: 1, cueEnd: 1 }, // 2 beklenirken 1
+        { imageIndex: 1, cueStart: 2, cueEnd: 2 },
+      ]
+    };
+    dogru(!scenePlanGecerli(plan, ornek3Cue, 3, 45), "bozuk index → false olmali");
+  });
+
+  await test("cue gap varsa → false", () => {
+    // imageIndex 1 cueStart=2 ama önceki cueEnd=0 → cue 1 atlanmış
+    const plan = {
+      scenePlanVersion: 1,
+      plan: [
+        { imageIndex: 0, cueStart: 0, cueEnd: 0 },
+        { imageIndex: 1, cueStart: 2, cueEnd: 2 },
+        { imageIndex: 2, cueStart: 3, cueEnd: 3 },
+      ]
+    };
+    dogru(!scenePlanGecerli(plan, ornek3Cue, 3, 45), "cue gap → false olmali");
+  });
+
+  await test("son cue kapsamıyorsa → false", () => {
+    const plan = {
+      scenePlanVersion: 1,
+      plan: [
+        { imageIndex: 0, cueStart: 0, cueEnd: 0 },
+        { imageIndex: 1, cueStart: 1, cueEnd: 1 },
+        // cueEnd 1, son cue index 2 — son cue kapsanmamış
+      ]
+    };
+    dogru(!scenePlanGecerli(plan, ornek3Cue, 3, 45), "son cue kapsanmamissa false olmali");
+  });
+
+  await test("sahne süresi MIN_KLIP altındaysa → false", () => {
+    const kisaCueSrt = srtUret([
+      { start: 0,   end: 2,  metin: "Kısa." },  // 2s < 4.5
+      { start: 2.5, end: 30, metin: "Uzun." },
+    ]);
+    const kisaCue = srtParse(kisaCueSrt);
+    const plan = {
+      scenePlanVersion: 1,
+      plan: [
+        { imageIndex: 0, cueStart: 0, cueEnd: 0 }, // 2s → geçersiz
+        { imageIndex: 1, cueStart: 1, cueEnd: 1 },
+      ]
+    };
+    dogru(!scenePlanGecerli(plan, kisaCue, 2, 30), "kisa sahne → false olmali");
+  });
+
+  grup("timing — srtSceneTiming");
+
+  await test("cue zamanları doğrudan output sürelerine yansır", () => {
+    const plan = {
+      scenePlanVersion: 1,
+      plan: [
+        { imageIndex: 0, cueStart: 0, cueEnd: 0 }, // 0→10 = 10s
+        { imageIndex: 1, cueStart: 1, cueEnd: 2 }, // 10.5→45 = 34.5s
+      ]
+    };
+    const sonuc = srtSceneTiming(plan, ornek3Cue, 45, 0.7);
+    dogru(sonuc.gecerli, "gecerli olmali");
+    dogru(Math.abs(sonuc.targetOutputSureler[0] - 10) < 0.01, "klip[0] = 10s");
+    dogru(Math.abs(sonuc.targetOutputSureler[1] - 34.5) < 0.01, "klip[1] = 34.5s");
+    esit(sonuc.gecisler[0], 0, "gecisler[0] = 0");
+    dogru(sonuc.gecisler[1] > 0, "gecisler[1] > 0");
+  });
+
+  await test("timingPlani scenePlan geçerliyse onu kullanır", () => {
+    const plan = {
+      scenePlanVersion: 1,
+      plan: [
+        { imageIndex: 0, cueStart: 0, cueEnd: 0 },
+        { imageIndex: 1, cueStart: 1, cueEnd: 1 },
+        { imageIndex: 2, cueStart: 2, cueEnd: 2 },
+      ]
+    };
+    const sonuc = timingPlani(ornek3CueSrt, 3, 45, 0.7, plan);
+    dogru(sonuc.gecerli, "plan gecerli kabul edilmeli");
+    dogru(Math.abs(sonuc.targetOutputSureler[0] - 10) < 0.01, "klip[0] cue zamanindan gelmeli");
+  });
+
+  await test("timingPlani geçersiz scenePlan'da V2a'ya düşer", () => {
+    const bozukPlan = { scenePlanVersion: 1, plan: [] }; // boş → geçersiz
+    const sonuc = timingPlani(ornek3CueSrt, 3, 45, 0.7, bozukPlan);
+    // V2a çalışır, gecerli olabilir ya da olmayabilir; en önemli şey crash yok
+    dogru(typeof sonuc.gecerli === "boolean", "crash olmamali, gecerli boolean olmali");
   });
 }
