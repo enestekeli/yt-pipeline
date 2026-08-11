@@ -83,6 +83,38 @@ export function srtCueSayisi(srt) {
   return (String(srt || "").match(/^\d+$/gm) || []).length;
 }
 
+// Scene Planner extension-side yapısal doğrulama.
+// Duration sınırları server'da kontrol edilir (sesSn orada biliniyor).
+// Döner: { gecerli: bool, hata: string|null }
+export function scenePlanDogrula(arr, cueSayisi, gorselSayisi) {
+  if (!Array.isArray(arr) || arr.length !== gorselSayisi) {
+    return { gecerli: false, hata: `array length ${Array.isArray(arr) ? arr.length : "null"} !== ${gorselSayisi}` };
+  }
+  for (let i = 0; i < arr.length; i++) {
+    const p = arr[i];
+    if (!Array.isArray(p) || p.length < 2) {
+      return { gecerli: false, hata: `image ${i}: not a [cueStart,cueEnd] pair` };
+    }
+    const cs = p[0], ce = p[1];
+    if (!Number.isInteger(cs) || !Number.isInteger(ce)) {
+      return { gecerli: false, hata: `image ${i}: cueStart/cueEnd must be integers (got ${cs},${ce})` };
+    }
+    if (cs < 0 || ce >= cueSayisi || cs > ce) {
+      return { gecerli: false, hata: `image ${i}: [${cs},${ce}] out of bounds (valid: 0-${cueSayisi - 1})` };
+    }
+    if (i === 0 && cs !== 0) {
+      return { gecerli: false, hata: `image 0 must start at cue 0 (got ${cs})` };
+    }
+    if (i === arr.length - 1 && ce !== cueSayisi - 1) {
+      return { gecerli: false, hata: `last image must end at cue ${cueSayisi - 1} (got ${ce})` };
+    }
+    if (i > 0 && cs !== arr[i - 1][1] + 1) {
+      return { gecerli: false, hata: `gap between image ${i - 1} (ends cue ${arr[i - 1][1]}) and image ${i} (starts cue ${cs})` };
+    }
+  }
+  return { gecerli: true, hata: null };
+}
+
 // SRT cue'larını [{start, end, metin}] olarak ayrıştır.
 // Scene Planner pre-check ve prompt oluşturma için kullanılır.
 export function srtCuelerAyistir(srt) {

@@ -6,7 +6,9 @@ import {
   gorselPromptlariAyristir,
   flowSonuclariniEslestir,
   vttToSrt,
-  srtCueSayisi
+  srtCueSayisi,
+  srtCuelerAyistir,
+  scenePlanDogrula
 } from "../yt-extension/lib/parsers.js";
 
 const uzun = (n) => "sahne aciklamasi metni ornegi " + n;
@@ -103,5 +105,87 @@ export default async function calistir() {
     esit(vttToSrt("WEBVTT\n\n"), "");
     esit(vttToSrt(""), "");
     esit(srtCueSayisi(""), 0);
+  });
+
+  grup("scene planner — srtCuelerAyistir");
+
+  const ornek3Srt =
+    "1\n00:00:00,000 --> 00:00:10,000\nBirinci cümle.\n\n" +
+    "2\n00:00:10,500 --> 00:00:25,000\nİkinci cümle.\n\n" +
+    "3\n00:00:25,500 --> 00:00:45,000\nÜçüncü cümle.\n";
+
+  await test("zaman ve metin doğru ayrıştırılır", () => {
+    const cueler = srtCuelerAyistir(ornek3Srt);
+    esit(cueler.length, 3, "3 cue olmalı");
+    dogru(Math.abs(cueler[0].start - 0) < 0.01, "cue0.start = 0");
+    dogru(Math.abs(cueler[0].end - 10) < 0.01, "cue0.end = 10");
+    esit(cueler[0].metin, "Birinci cümle.", "metin doğru olmalı");
+    dogru(Math.abs(cueler[2].end - 45) < 0.01, "cue2.end = 45");
+  });
+
+  await test("boş SRT boş dizi döner", () => {
+    esit(srtCuelerAyistir("").length, 0);
+    esit(srtCuelerAyistir(null).length, 0);
+  });
+
+  await test("HTML etiketleri metinden temizlenir", () => {
+    const srt = "1\n00:00:01,000 --> 00:00:02,000\n<i>İtalik</i> metin\n";
+    esit(srtCuelerAyistir(srt)[0].metin, "İtalik metin");
+  });
+
+  grup("scene planner — scenePlanDogrula");
+
+  const cue3 = [{ start: 0, end: 10, metin: "" }, { start: 10.5, end: 25, metin: "" }, { start: 25.5, end: 45, metin: "" }];
+  const C = 3; // cueSayisi
+  const G = 3; // gorselSayisi
+
+  await test("geçerli plan → gecerli:true", () => {
+    const { gecerli } = scenePlanDogrula([[0,0],[1,1],[2,2]], C, G);
+    dogru(gecerli, "gecerli olmali");
+  });
+
+  await test("yanlış array uzunluğu → false", () => {
+    const { gecerli } = scenePlanDogrula([[0,0],[1,2]], C, G);
+    dogru(!gecerli, "uzunluk hatasi");
+  });
+
+  await test("null giriş → false", () => {
+    const { gecerli } = scenePlanDogrula(null, C, G);
+    dogru(!gecerli);
+  });
+
+  await test("cue gap (6 kayıp) → false + hata mesajında gap", () => {
+    const sonuc = scenePlanDogrula([[0,0],[2,2]], 3, 2);
+    dogru(!sonuc.gecerli, "gap tespit edilmeli");
+    dogru(sonuc.hata.includes("gap"), "hata mesajinda 'gap' olmali: " + sonuc.hata);
+  });
+
+  await test("cue overlap (2 kez kullanım) → false", () => {
+    // [[0,1],[1,2]] → image1 starts at 1 ama image0 ends at 1 → gap değil overlap
+    const sonuc = scenePlanDogrula([[0,1],[1,2]], 3, 2);
+    dogru(!sonuc.gecerli, "overlap gap olarak yakalanmali");
+  });
+
+  await test("ilk cue 0 değil → false", () => {
+    const { gecerli, hata } = scenePlanDogrula([[1,1],[2,2]], 3, 2);
+    dogru(!gecerli, "ilk cue 0 olmali");
+    dogru(hata.includes("cue 0"), "hata mesaji cue 0'dan bahsetmeli");
+  });
+
+  await test("son cue cueSayisi-1 değil → false", () => {
+    const { gecerli } = scenePlanDogrula([[0,0],[1,1]], 3, 2);
+    dogru(!gecerli, "son cue cueSayisi-1 olmali");
+  });
+
+  await test("float index → false (integer zorunlu)", () => {
+    const { gecerli } = scenePlanDogrula([[0,0.5],[1,2]], 3, 2);
+    dogru(!gecerli, "float cue indexi reddedilmeli");
+  });
+
+  await test("gorsel_haric senaryosu: 5 görselden 2 hariç → 3 görsel plan", () => {
+    // 5 prompt, haric=[1,3], aktif=[0,2,4] → gorselSayisi=3, cueSayisi≥3
+    const plan = [[0,1],[2,3],[4,5]];
+    const { gecerli } = scenePlanDogrula(plan, 6, 3);
+    dogru(gecerli, "aktif gorsel sayisiyla plan gecerli olmali");
   });
 }

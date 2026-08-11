@@ -1066,16 +1066,19 @@ async function adimIlerlet(job) {
       // Freshness guard: kısmi regen veya prompt-hash uyuşmazlığı sessiz yanlış MP4 üretir.
       const rg = artifact.renderGirdileriGuncelMi(job);
       if (!rg.guncel) throw new Error(`render engellendi: ${rg.neden}. Dashboard'dan stale görselleri yenile.`);
-      // Scene Plan V2.0: SRT cue'larını görsellere eşler → daha doğal görsel geçişler.
-      // Başarısız/geçersizse null döner; server-side V2a timing'e fallback yapar.
+      // Scene Plan V2.0: görsel promptları + SRT cue'larını Claude'a vererek
+      // hangi görselin ne zaman gösterileceğini planlatır.
+      // gorsel_haric'teki indeksler montajdan çıkarıldığından plan aynı aktif sayıyla üretilmeli.
+      const haricSet = new Set(job.gorsel_haric || []);
+      const aktifPromptlar = (job.gorsel_promptlar || []).filter((_, i) => !haricSet.has(i));
       let scenePlan = null;
-      if (job.altyazi_srt?.trim()) {
+      if (job.altyazi_srt?.trim() && aktifPromptlar.length > 0) {
         try {
-          scenePlan = await claude.scenePlanOlustur(job.altyazi_srt, (job.gorsel_promptlar || []).length);
+          scenePlan = await claude.scenePlanOlustur(job.altyazi_srt, aktifPromptlar);
           if (scenePlan) {
-            await log.bilgi("FFMPEG_MONTAJ", `scene plan hazır: ${scenePlan.plan.length} sahne → SRT cue mapping aktif`, { jobId: job.id });
+            await log.bilgi("FFMPEG_MONTAJ", `scene plan adayı hazır: ${scenePlan.plan.length} sahne (server validation bekliyor)`, { jobId: job.id });
           } else {
-            await log.bilgi("FFMPEG_MONTAJ", "scene plan oluşturulamadı (pre-check veya parse) → V2a timing kullanılacak", { jobId: job.id });
+            await log.bilgi("FFMPEG_MONTAJ", "scene plan oluşturulamadı (pre-check veya validate başarısız) → V2a timing kullanılacak", { jobId: job.id });
           }
         } catch (e) {
           await log.uyari("FFMPEG_MONTAJ", "scene plan hatası → V2a timing: " + String(e?.message || e), { jobId: job.id });

@@ -251,67 +251,87 @@ function anlatimAyikla(s) {
     .trim();
 }
 
-// Scene Planner V2.0 — SRT cue'larını N görsele eşler.
+// Scene Planner V2.0 — görsel promptları + SRT cue'larını Claude'a verir,
+// her görsel için hangi cue aralığında gösterileceğini planlatır.
+// aktifPromptlar: gorsel_haric sonrası kalan aktif promptlar (one per image, no x2).
 // Başarısız/geçersiz çıktıda null döner; server V2a'ya fallback yapar.
-export async function scenePlanOlustur(srtMetni, gorselSayisi) {
+export async function scenePlanOlustur(srtMetni, aktifPromptlar) {
   try {
+    const gorselSayisi = aktifPromptlar.length;
     const cueler = parsers.srtCuelerAyistir(srtMetni);
     if (cueler.length < gorselSayisi) return null;
     const idealSure = cueler[cueler.length - 1].end / gorselSayisi;
     if (idealSure < 4.5) return null;
 
     const maxKlip = (idealSure * 1.7).toFixed(1);
+    const gorselListesi = aktifPromptlar
+      .map((p, i) => `${i}: ${String(p).slice(0, 80)}`)
+      .join("\n");
     const cueListesi = cueler
       .map((c, i) => `${i}: ${c.start.toFixed(1)}→${c.end.toFixed(1)} "${c.metin.slice(0, 50)}"`)
       .join("\n");
-    const istek =
+
+    const anaIstek =
 `Assign ${gorselSayisi} images to subtitle cue ranges for a video.
 
-Cues (index: start→end seconds "text"):
+IMAGES (index: visual description):
+${gorselListesi}
+
+CUES (index: start→end seconds "narration"):
 ${cueListesi}
 
-Requirements:
+Rules:
 - Output a JSON array of [cueStart,cueEnd] pairs, one per image
 - Ranges must be CONTIGUOUS and cover ALL cues (no gaps, no overlaps)
 - Image 0 must use cueStart=0; image ${gorselSayisi - 1} must use cueEnd=${cueler.length - 1}
-- Each image's boundary duration must be between 4.5s and ${maxKlip}s
-- Match scene changes to natural pauses and topic shifts in the text
+- Match each image's visual content to the narration that describes it
+- Each image boundary duration must be between 4.5s and ${maxKlip}s
 
 Output ONLY the JSON array, no explanation:
 [[0,5],[6,12],...]`;
 
-    let plan = null;
-    for (let deneme = 0; deneme < 2 && !plan; deneme++) {
+    let sonucArr = null;
+    let oturum = null;
+    let oncekiHam = null;
+    let oncekiHata = null;
+
+    for (let deneme = 0; deneme < 2 && !sonucArr; deneme++) {
       try {
-        const r = await gonder(istek, null);
-        plan = jsonPlanAyikla(r.metin, gorselSayisi, cueler.length);
-      } catch (e) {}
+        const prompt = (deneme === 0 || !oncekiHata)
+          ? anaIstek
+          : `Your output was invalid. Error: "${oncekiHata}"\nPrevious output: ${oncekiHam}\n\nOutput ONLY the corrected JSON array:`;
+
+        const r = await gonder(prompt, oturum);
+        oturum = r.oturum; // aynı sohbette devam → Claude önceki çıktısını görür
+
+        const m = String(r.metin || "").match(/\[\s*\[[\s\S]*?\]\s*\]/);
+        if (!m) {
+          oncekiHam = String(r.metin || "").slice(0, 300);
+          oncekiHata = "no JSON array found in response";
+          continue;
+        }
+        let arr;
+        try { arr = JSON.parse(m[0]); } catch (pe) {
+          oncekiHam = m[0].slice(0, 300);
+          oncekiHata = "JSON parse error";
+          continue;
+        }
+        const dogrulama = parsers.scenePlanDogrula(arr, cueler.length, gorselSayisi);
+        if (dogrulama.gecerli) {
+          sonucArr = arr;
+        } else {
+          oncekiHam = m[0].slice(0, 500);
+          oncekiHata = dogrulama.hata;
+        }
+      } catch (e) { /* bir sonraki denemeye */ }
     }
-    if (!plan) return null;
+
+    if (!sonucArr) return null;
 
     return {
       scenePlanVersion: 1,
-      plan: plan.map((p, i) => ({ imageIndex: i, cueStart: p[0], cueEnd: p[1] }))
+      plan: sonucArr.map((p, i) => ({ imageIndex: i, cueStart: p[0], cueEnd: p[1] }))
     };
-  } catch (e) {
-    return null;
-  }
-}
-
-// Claude'un döndürdüğü metinden [[cueStart,cueEnd],...] dizisini çıkarır.
-// Geçersiz/ayrıştırılamayan çıktıda null döner.
-function jsonPlanAyikla(metin, gorselSayisi, cueSayisi) {
-  try {
-    const m = String(metin || "").match(/\[\s*\[[\s\S]*?\]\s*\]/);
-    if (!m) return null;
-    const arr = JSON.parse(m[0]);
-    if (!Array.isArray(arr) || arr.length !== gorselSayisi) return null;
-    for (const p of arr) {
-      if (!Array.isArray(p) || p.length < 2) return null;
-      if (typeof p[0] !== "number" || typeof p[1] !== "number") return null;
-      if (p[0] < 0 || p[1] >= cueSayisi || p[0] > p[1]) return null;
-    }
-    return arr;
   } catch (e) {
     return null;
   }
