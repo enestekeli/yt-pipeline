@@ -9,7 +9,7 @@ import { test, grup, esit, dogru } from "./yardimci.js";
 const buDosya = path.dirname(fileURLToPath(import.meta.url));
 const req = createRequire(import.meta.url);
 const { _test } = req(path.join(buDosya, "..", "ffmpeg-helper", "server.js"));
-const { srtParse, noktalamaSkoru, kandidatKesimler, kelimeSay, timingPlani, scenePlanGecerli, srtSceneTiming, TIMING_REV } = _test;
+const { srtParse, noktalamaSkoru, kandidatKesimler, kelimeSay, timingPlani, scenePlanSureleri, scenePlanGecerli, srtSceneTiming, TIMING_REV } = _test;
 
 function zamanFmt(sn) {
   const s = Math.floor(sn), ms = Math.round((sn - s) * 1000);
@@ -284,15 +284,28 @@ export default async function calistir() {
   const ornek3Cue = srtParse(ornek3CueSrt);
 
   await test("geçerli plan → true", () => {
+    // boundary model: image0 = 0→10.5, image1 = 10.5→25.5, image2 = 25.5→45
     const plan = {
       scenePlanVersion: 1,
       plan: [
-        { imageIndex: 0, cueStart: 0, cueEnd: 0 }, // 10s ≥ 4.5
-        { imageIndex: 1, cueStart: 1, cueEnd: 1 }, // 14.5s
-        { imageIndex: 2, cueStart: 2, cueEnd: 2 }, // 19.5s
+        { imageIndex: 0, cueStart: 0, cueEnd: 0 },
+        { imageIndex: 1, cueStart: 1, cueEnd: 1 },
+        { imageIndex: 2, cueStart: 2, cueEnd: 2 },
       ]
     };
     dogru(scenePlanGecerli(plan, ornek3Cue, 3, 45), "gecerli olmali");
+  });
+
+  await test("scenePlanVersion !== 1 → false", () => {
+    const plan = {
+      scenePlanVersion: 2, // server sadece v1 biliyor
+      plan: [
+        { imageIndex: 0, cueStart: 0, cueEnd: 0 },
+        { imageIndex: 1, cueStart: 1, cueEnd: 1 },
+        { imageIndex: 2, cueStart: 2, cueEnd: 2 },
+      ]
+    };
+    dogru(!scenePlanGecerli(plan, ornek3Cue, 3, 45), "bilinmeyen version → false olmali");
   });
 
   await test("imageIndex sırası bozuksa → false", () => {
@@ -332,16 +345,17 @@ export default async function calistir() {
     dogru(!scenePlanGecerli(plan, ornek3Cue, 3, 45), "son cue kapsanmamissa false olmali");
   });
 
-  await test("sahne süresi MIN_KLIP altındaysa → false", () => {
+  await test("sahne süresi MIN_KLIP altındaysa → false (boundary model)", () => {
+    // boundary model: image0 = 0→2.5 = 2.5s < 4.5 → geçersiz
     const kisaCueSrt = srtUret([
-      { start: 0,   end: 2,  metin: "Kısa." },  // 2s < 4.5
+      { start: 0,   end: 2,  metin: "Kısa." },
       { start: 2.5, end: 30, metin: "Uzun." },
     ]);
     const kisaCue = srtParse(kisaCueSrt);
     const plan = {
       scenePlanVersion: 1,
       plan: [
-        { imageIndex: 0, cueStart: 0, cueEnd: 0 }, // 2s → geçersiz
+        { imageIndex: 0, cueStart: 0, cueEnd: 0 },
         { imageIndex: 1, cueStart: 1, cueEnd: 1 },
       ]
     };
@@ -350,23 +364,58 @@ export default async function calistir() {
 
   grup("timing — srtSceneTiming");
 
-  await test("cue zamanları doğrudan output sürelerine yansır", () => {
+  await test("boundary model: cue arası sessizlikler kaybolmaz, toplam = sesSn", () => {
+    // Cue 0: 0→10, Cue 1: 10.5→25, Cue 2: 25.5→45 (iki adet 0.5s boşluk)
+    // boundary: [0, 10.5, 25.5, 45] → süreler: 10.5, 15.0, 19.5 → toplam 45
     const plan = {
       scenePlanVersion: 1,
       plan: [
-        { imageIndex: 0, cueStart: 0, cueEnd: 0 }, // 0→10 = 10s
-        { imageIndex: 1, cueStart: 1, cueEnd: 2 }, // 10.5→45 = 34.5s
+        { imageIndex: 0, cueStart: 0, cueEnd: 0 },
+        { imageIndex: 1, cueStart: 1, cueEnd: 1 },
+        { imageIndex: 2, cueStart: 2, cueEnd: 2 },
       ]
     };
     const sonuc = srtSceneTiming(plan, ornek3Cue, 45, 0.7);
     dogru(sonuc.gecerli, "gecerli olmali");
-    dogru(Math.abs(sonuc.targetOutputSureler[0] - 10) < 0.01, "klip[0] = 10s");
-    dogru(Math.abs(sonuc.targetOutputSureler[1] - 34.5) < 0.01, "klip[1] = 34.5s");
+    const toplam = sonuc.targetOutputSureler.reduce((a, b) => a + b, 0);
+    dogru(Math.abs(toplam - 45) < 0.001, "sum(sureler) === sesSn olmali, bulduk: " + toplam);
+    dogru(Math.abs(sonuc.targetOutputSureler[0] - 10.5) < 0.01, "klip[0] = 10.5s (pause onceki gorselde)");
+    dogru(Math.abs(sonuc.targetOutputSureler[1] - 15.0) < 0.01, "klip[1] = 15.0s");
+    dogru(Math.abs(sonuc.targetOutputSureler[2] - 19.5) < 0.01, "klip[2] = 19.5s");
     esit(sonuc.gecisler[0], 0, "gecisler[0] = 0");
     dogru(sonuc.gecisler[1] > 0, "gecisler[1] > 0");
   });
 
-  await test("timingPlani scenePlan geçerliyse onu kullanır", () => {
+  await test("iki görsel — toplam sesSn'ye eşit", () => {
+    // image0: cue 0, image1: cue 1-2
+    // boundary: [0, 10.5, 45] → 10.5 + 34.5 = 45
+    const plan = {
+      scenePlanVersion: 1,
+      plan: [
+        { imageIndex: 0, cueStart: 0, cueEnd: 0 },
+        { imageIndex: 1, cueStart: 1, cueEnd: 2 },
+      ]
+    };
+    const sonuc = srtSceneTiming(plan, ornek3Cue, 45, 0.7);
+    const toplam = sonuc.targetOutputSureler.reduce((a, b) => a + b, 0);
+    dogru(Math.abs(toplam - 45) < 0.001, "toplam = 45s olmali");
+    dogru(Math.abs(sonuc.targetOutputSureler[0] - 10.5) < 0.01, "klip[0] = 10.5s");
+    dogru(Math.abs(sonuc.targetOutputSureler[1] - 34.5) < 0.01, "klip[1] = 34.5s");
+  });
+
+  await test("kaynak alanı 'scene-plan' döner", () => {
+    const plan = {
+      scenePlanVersion: 1,
+      plan: [
+        { imageIndex: 0, cueStart: 0, cueEnd: 0 },
+        { imageIndex: 1, cueStart: 1, cueEnd: 2 },
+      ]
+    };
+    const sonuc = srtSceneTiming(plan, ornek3Cue, 45, 0.7);
+    esit(sonuc.kaynak, "scene-plan", "kaynak 'scene-plan' olmali");
+  });
+
+  await test("timingPlani scenePlan geçerliyse onu kullanır ve kaynak='scene-plan'", () => {
     const plan = {
       scenePlanVersion: 1,
       plan: [
@@ -377,13 +426,19 @@ export default async function calistir() {
     };
     const sonuc = timingPlani(ornek3CueSrt, 3, 45, 0.7, plan);
     dogru(sonuc.gecerli, "plan gecerli kabul edilmeli");
-    dogru(Math.abs(sonuc.targetOutputSureler[0] - 10) < 0.01, "klip[0] cue zamanindan gelmeli");
+    esit(sonuc.kaynak, "scene-plan", "kaynak 'scene-plan' olmali");
+    // boundary model: klip[0] = 0→10.5 = 10.5s
+    dogru(Math.abs(sonuc.targetOutputSureler[0] - 10.5) < 0.01, "klip[0] = 10.5s");
+    const toplam = sonuc.targetOutputSureler.reduce((a, b) => a + b, 0);
+    dogru(Math.abs(toplam - 45) < 0.001, "toplam = sesSn");
   });
 
-  await test("timingPlani geçersiz scenePlan'da V2a'ya düşer", () => {
+  await test("timingPlani geçersiz scenePlan'da V2a'ya düşer ve kaynak V2a'dır", () => {
     const bozukPlan = { scenePlanVersion: 1, plan: [] }; // boş → geçersiz
     const sonuc = timingPlani(ornek3CueSrt, 3, 45, 0.7, bozukPlan);
-    // V2a çalışır, gecerli olabilir ya da olmayabilir; en önemli şey crash yok
-    dogru(typeof sonuc.gecerli === "boolean", "crash olmamali, gecerli boolean olmali");
+    dogru(typeof sonuc.gecerli === "boolean", "crash olmamali");
+    if (sonuc.gecerli) {
+      dogru(sonuc.kaynak !== "scene-plan", "V2a fallback: kaynak scene-plan olmamali");
+    }
   });
 }

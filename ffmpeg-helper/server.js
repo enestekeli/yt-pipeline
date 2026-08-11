@@ -405,11 +405,23 @@ function kelimeSay(metin) {
   return String(metin || "").trim().split(/\s+/).filter(Boolean).length;
 }
 
+// Sahne sürelerini boundary modeliyle hesaplar: görsel i, kendine atanmış ilk cue
+// konuşulmaya başladığında ekrana geçer; cue aralarındaki sessizlikler bir önceki
+// görselde kalır. Böylece sum(sureler) === sesSn garantisi sağlanır.
+function scenePlanSureleri(plan, cues, sesSn) {
+  return plan.map((s, i) => {
+    const baslangic = i === 0 ? 0 : cues[plan[i].cueStart].start;
+    const bitis = i === plan.length - 1 ? sesSn : cues[plan[i + 1].cueStart].start;
+    return bitis - baslangic;
+  });
+}
+
 // scenePlan defensive validator — extension doğrulasa bile server kendi kontrol yapar.
 // Hatalıysa exception değil false döner; caller V2a'ya düşer.
 function scenePlanGecerli(scenePlan, cues, gorselSayisi, sesSn) {
   try {
     if (!scenePlan || !Array.isArray(scenePlan.plan)) return false;
+    if (scenePlan.scenePlanVersion !== 1) return false;
     const plan = scenePlan.plan;
     if (plan.length !== gorselSayisi) return false;
     const MIN_KLIP = 4.5;
@@ -424,24 +436,28 @@ function scenePlanGecerli(scenePlan, cues, gorselSayisi, sesSn) {
       if (i === 0 && s.cueStart !== 0) return false;
       if (i === plan.length - 1 && s.cueEnd !== cues.length - 1) return false;
       if (i > 0 && s.cueStart !== plan[i - 1].cueEnd + 1) return false;
-      const sure = cues[s.cueEnd].end - cues[s.cueStart].start;
-      if (sure < MIN_KLIP || sure > MAX_KLIP) return false;
+    }
+    // Gerçek output sürelerini boundary modeliyle hesapla; cue-span değil.
+    const sureler = scenePlanSureleri(plan, cues, sesSn);
+    for (let i = 0; i < plan.length; i++) {
+      if (sureler[i] < MIN_KLIP || sureler[i] > MAX_KLIP) return false;
     }
     return true;
   } catch (e) { return false; }
 }
 
 // scenePlan geçerliyse SRT cue zamanlarından timing üret.
+// Süreler boundary modeliyle: sum(targetOutputSureler) === sesSn.
 // gecisler: komşu kliplerin min süresinin %12'si (mevcut V2a mantığıyla aynı).
 function srtSceneTiming(scenePlan, cues, sesSn, gecisHedefSn) {
   const plan = scenePlan.plan;
-  const targetOutputSureler = plan.map((s) => cues[s.cueEnd].end - cues[s.cueStart].start);
+  const targetOutputSureler = scenePlanSureleri(plan, cues, sesSn);
   const gecisler = [0];
   for (let i = 1; i < plan.length; i++) {
     const g = Math.min(gecisHedefSn, Math.min(targetOutputSureler[i - 1], targetOutputSureler[i]) * 0.12);
     gecisler.push(Math.max(0.1, g));
   }
-  return { gecerli: true, targetOutputSureler, gecisler };
+  return { gecerli: true, kaynak: "scene-plan", targetOutputSureler, gecisler };
 }
 
 function timingPlani(srt, gorselSayisi, sesSn, gecisHedefSn, scenePlan) {
@@ -519,7 +535,7 @@ function timingPlani(srt, gorselSayisi, sesSn, gecisHedefSn, scenePlan) {
       const g = Math.min(gecisHedefSn, Math.min(targetOutputSureler[i - 1], targetOutputSureler[i]) * 0.12);
       gecisler.push(Math.max(0.1, g));
     }
-    return { gecerli: true, targetOutputSureler, gecisler };
+    return { gecerli: true, kaynak: "v" + TIMING_REV, targetOutputSureler, gecisler };
   } catch (e) {
     console.log("[timing] SRT analizi basarisiz → esit dagilima donuluyor:", String(e.message || e));
     return { gecerli: false };
@@ -557,8 +573,7 @@ async function montajYap(isId, meta, geciciCikti) {
   if (plan.gecerli) {
     const minS = Math.min(...plan.targetOutputSureler).toFixed(1);
     const maxS = Math.max(...plan.targetOutputSureler).toFixed(1);
-    const kaynak = (meta.scenePlan && plan.gecerli) ? "scene-plan" : "v" + TIMING_REV + " kelime-oranli";
-    console.log("[render] akilli sahne zamanlama (" + kaynak + "): min=" + minS + "s max=" + maxS + "s ort=" + (sesSn / gorselSayisi).toFixed(1) + "s");
+    console.log("[render] akilli sahne zamanlama (" + plan.kaynak + "): min=" + minS + "s max=" + maxS + "s ort=" + (sesSn / gorselSayisi).toFixed(1) + "s");
   }
 
   // PASS 1 — Her görsel için ayrı klip: -vf kullanır (filter_complex YOK).
@@ -955,6 +970,7 @@ module.exports = {
     kandidatKesimler,
     kelimeSay,
     timingPlani,
+    scenePlanSureleri,
     scenePlanGecerli,
     srtSceneTiming,
     TIMING_REV
