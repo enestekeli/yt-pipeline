@@ -83,17 +83,23 @@ export function srtCueSayisi(srt) {
   return (String(srt || "").match(/^\d+$/gm) || []).length;
 }
 
-// Scene Planner extension-side yapısal doğrulama.
-// Duration sınırları server'da kontrol edilir (sesSn orada biliniyor).
+// Scene Planner extension-side doğrulama: yapısal + duration kontrolü.
+// Server authoritative validator olarak kalır; bu retry fırsatını kullanmak için erken filtre.
+// sesSn extension'da bilinmediğinden son sahne için lastCue.end kullanılır (±birkaç yüz ms kabul edilebilir).
 // Döner: { gecerli: bool, hata: string|null }
-export function scenePlanDogrula(arr, cueSayisi, gorselSayisi) {
+export function scenePlanDogrula(arr, cueler, gorselSayisi) {
+  const cueSayisi = cueler.length;
   if (!Array.isArray(arr) || arr.length !== gorselSayisi) {
     return { gecerli: false, hata: `array length ${Array.isArray(arr) ? arr.length : "null"} !== ${gorselSayisi}` };
   }
+  const MIN_KLIP = 4.5;
+  const sonCueEnd = cueler[cueSayisi - 1].end;
+  const idealSure = sonCueEnd / gorselSayisi;
+  const MAX_KLIP = idealSure * 1.7;
   for (let i = 0; i < arr.length; i++) {
     const p = arr[i];
-    if (!Array.isArray(p) || p.length < 2) {
-      return { gecerli: false, hata: `image ${i}: not a [cueStart,cueEnd] pair` };
+    if (!Array.isArray(p) || p.length !== 2) {
+      return { gecerli: false, hata: `image ${i}: not a 2-element [cueStart,cueEnd] pair` };
     }
     const cs = p[0], ce = p[1];
     if (!Number.isInteger(cs) || !Number.isInteger(ce)) {
@@ -110,6 +116,16 @@ export function scenePlanDogrula(arr, cueSayisi, gorselSayisi) {
     }
     if (i > 0 && cs !== arr[i - 1][1] + 1) {
       return { gecerli: false, hata: `gap between image ${i - 1} (ends cue ${arr[i - 1][1]}) and image ${i} (starts cue ${cs})` };
+    }
+    // Boundary model ile süre: server'daki scenePlanSureleri() ile aynı mantık.
+    const baslangic = i === 0 ? 0 : cueler[cs].start;
+    const bitis = i === arr.length - 1 ? cueler[ce].end : cueler[arr[i + 1][0]].start;
+    const sure = bitis - baslangic;
+    if (sure < MIN_KLIP) {
+      return { gecerli: false, hata: `image ${i}: duration ${sure.toFixed(1)}s < MIN ${MIN_KLIP}s` };
+    }
+    if (sure > MAX_KLIP) {
+      return { gecerli: false, hata: `image ${i}: duration ${sure.toFixed(1)}s > MAX ${MAX_KLIP.toFixed(1)}s` };
     }
   }
   return { gecerli: true, hata: null };

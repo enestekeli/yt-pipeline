@@ -1069,7 +1069,7 @@ async function adimIlerlet(job) {
       // Scene Plan V2.0: görsel promptları + SRT cue'larını Claude'a vererek
       // hangi görselin ne zaman gösterileceğini planlatır.
       // gorsel_haric'teki indeksler montajdan çıkarıldığından plan aynı aktif sayıyla üretilmeli.
-      const haricSet = new Set(job.gorsel_haric || []);
+      const haricSet = new Set((job.gorsel_haric || []).map(Number).filter(Number.isInteger));
       const aktifPromptlar = (job.gorsel_promptlar || []).filter((_, i) => !haricSet.has(i));
       let scenePlan = null;
       if (job.altyazi_srt?.trim() && aktifPromptlar.length > 0) {

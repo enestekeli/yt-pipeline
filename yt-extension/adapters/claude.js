@@ -265,7 +265,7 @@ export async function scenePlanOlustur(srtMetni, aktifPromptlar) {
 
     const maxKlip = (idealSure * 1.7).toFixed(1);
     const gorselListesi = aktifPromptlar
-      .map((p, i) => `${i}: ${String(p).slice(0, 80)}`)
+      .map((p, i) => `${i}: ${String(p).slice(0, 180)}`)
       .join("\n");
     const cueListesi = cueler
       .map((c, i) => `${i}: ${c.start.toFixed(1)}→${c.end.toFixed(1)} "${c.metin.slice(0, 50)}"`)
@@ -316,7 +316,7 @@ Output ONLY the JSON array, no explanation:
           oncekiHata = "JSON parse error";
           continue;
         }
-        const dogrulama = parsers.scenePlanDogrula(arr, cueler.length, gorselSayisi);
+        const dogrulama = parsers.scenePlanDogrula(arr, cueler, gorselSayisi);
         if (dogrulama.gecerli) {
           sonucArr = arr;
         } else {
