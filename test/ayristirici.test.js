@@ -158,6 +158,17 @@ export default async function calistir() {
     dogru(!gecerli);
   });
 
+  await test("null element içeren array → false, throw değil", () => {
+    const sonuc = scenePlanDogrula([[0,0], null, [2,2]], cue3, G);
+    dogru(!sonuc.gecerli, "null pair reddedilmeli");
+    dogru(typeof sonuc.hata === "string", "hata mesaji olmali, exception degil");
+  });
+
+  await test("boş cueler → false (guard)", () => {
+    const { gecerli } = scenePlanDogrula([[0,0]], [], 1);
+    dogru(!gecerli, "bos cueler reddedilmeli");
+  });
+
   await test("cue gap → false + hata mesajında 'gap'", () => {
     // [[0,0],[2,2]] → cue 1 atlanmış
     const sonuc = scenePlanDogrula([[0,0],[2,2]], cue3, 2);

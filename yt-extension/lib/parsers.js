@@ -88,14 +88,16 @@ export function srtCueSayisi(srt) {
 // sesSn extension'da bilinmediğinden son sahne için lastCue.end kullanılır (±birkaç yüz ms kabul edilebilir).
 // Döner: { gecerli: bool, hata: string|null }
 export function scenePlanDogrula(arr, cueler, gorselSayisi) {
+  if (!Array.isArray(cueler) || cueler.length === 0 || !Number.isInteger(gorselSayisi) || gorselSayisi < 1) {
+    return { gecerli: false, hata: "invalid cues/image count" };
+  }
   const cueSayisi = cueler.length;
   if (!Array.isArray(arr) || arr.length !== gorselSayisi) {
     return { gecerli: false, hata: `array length ${Array.isArray(arr) ? arr.length : "null"} !== ${gorselSayisi}` };
   }
-  const MIN_KLIP = 4.5;
-  const sonCueEnd = cueler[cueSayisi - 1].end;
-  const idealSure = sonCueEnd / gorselSayisi;
-  const MAX_KLIP = idealSure * 1.7;
+
+  // PASS 1 — yapısal kontrol: pair shape, integer, bounds, coverage, contiguity.
+  // Duration için sonraki pair'e erişmeden önce tüm pair'lerin geçerli olduğu garantilenir.
   for (let i = 0; i < arr.length; i++) {
     const p = arr[i];
     if (!Array.isArray(p) || p.length !== 2) {
@@ -117,9 +119,15 @@ export function scenePlanDogrula(arr, cueler, gorselSayisi) {
     if (i > 0 && cs !== arr[i - 1][1] + 1) {
       return { gecerli: false, hata: `gap between image ${i - 1} (ends cue ${arr[i - 1][1]}) and image ${i} (starts cue ${cs})` };
     }
-    // Boundary model ile süre: server'daki scenePlanSureleri() ile aynı mantık.
-    const baslangic = i === 0 ? 0 : cueler[cs].start;
-    const bitis = i === arr.length - 1 ? cueler[ce].end : cueler[arr[i + 1][0]].start;
+  }
+
+  // PASS 2 — duration kontrolü: tüm pair'ler geçerli garantili; arr[i+1][0] güvenle okunur.
+  const MIN_KLIP = 4.5;
+  const idealSure = cueler[cueSayisi - 1].end / gorselSayisi;
+  const MAX_KLIP = idealSure * 1.7;
+  for (let i = 0; i < arr.length; i++) {
+    const baslangic = i === 0 ? 0 : cueler[arr[i][0]].start;
+    const bitis = i === arr.length - 1 ? cueler[arr[i][1]].end : cueler[arr[i + 1][0]].start;
     const sure = bitis - baslangic;
     if (sure < MIN_KLIP) {
       return { gecerli: false, hata: `image ${i}: duration ${sure.toFixed(1)}s < MIN ${MIN_KLIP}s` };
