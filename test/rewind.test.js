@@ -264,13 +264,14 @@ export default async function calistir() {
   grup("rewind — REWIND_POLITIKASI kapsam kontrolü");
 
   await test("tüm AKIS_DURUMLARI geri-dönülebilir (rewind.js'de tanımlı)", () => {
-    // SIRADA, BASLIK_PAKETI, SENARYO_DUZELTILIYOR hariç — bunlar sistem otomatik geçişleri
-    const istisnalar = new Set(["SIRADA", "BASLIK_PAKETI", "SENARYO_DUZELTILIYOR"]);
+    // SIRADA, SENARYO_DUZELTILIYOR, ACIKLAMA_YAZILIYOR hariç — bunlar sistem otomatik geçişleri.
+    // ACIKLAMA_YAZILIYOR'a dönmek için dashboard'daki artifact yenileme yolu kullanılır.
+    const istisnalar = new Set(["SIRADA", "SENARYO_DUZELTILIYOR", "ACIKLAMA_YAZILIYOR"]);
     const AKIS = [
       "KONU_BULMA", "ONAY_BEKLIYOR_KONU", "SENARYO_YAZILIYOR", "GEMINI_KONTROL",
       "GEMINI_ONAY_BEKLIYOR", "BASLIK_VE_PAKET", "ONAY_BEKLIYOR_BASLIK",
       "GORSEL_PROMPT", "ONAY_BEKLIYOR_PROMPT", "FLOW_URETIM", "ONAY_BEKLIYOR_GORSEL",
-      "SESLENDIRME", "ONAY_BEKLIYOR_VIDEO", "FFMPEG_MONTAJ"
+      "SESLENDIRME", "ACIKLAMA_YAZILIYOR", "ONAY_BEKLIYOR_VIDEO", "FFMPEG_MONTAJ"
     ];
     for (const durum of AKIS) {
       if (istisnalar.has(durum)) continue;

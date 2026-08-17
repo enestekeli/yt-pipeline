@@ -40,23 +40,33 @@ export async function konuOnerileri(mevcutBasliklar, oturum) {
   return { oneriler: fikirAyikla(r.metin), oturum: r.oturum, ham: r.metin };
 }
 
-// ###FIKIR### bloklarından fikir listesi çıkar: [{baslik, aciklama, neden}]
+// Kategori etiketini normalize et. Model "VIRAL", "Viral (FOMO)", "3 - VIRAL" gibi varyantlar
+// yazabiliyor; arayüz gruplaması sabit üç anahtardan birine ihtiyaç duyar. Tanınmayan değer
+// "benzer" sayılır — fikir kaybolmaktansa yanlış grupta görünsün.
+function kategoriNormalize(ham) {
+  const s = String(ham || "").toUpperCase();
+  if (/VIRAL|VİRAL|FOMO/.test(s)) return "viral";
+  if (/FARKL|DISINDA|DIŞINDA/.test(s)) return "farkli";
+  return "benzer";
+}
+
+// ###FIKIR### bloklarından fikir listesi çıkar: [{baslik, aciklama, neden, kategori}]
 function fikirAyikla(metin) {
   const oneriler = [];
   const re = /###\s*FIKIR\s*###([\s\S]*?)(?:###\s*BITIS\s*###|###\s*FIKIR\s*###|$)/gi;
   let m;
-  while ((m = re.exec(metin)) && oneriler.length < 12) {
+  while ((m = re.exec(metin)) && oneriler.length < 24) {
     const blok = m[1];
     const al = (et) => { const x = blok.match(new RegExp(et + "\\s*:?\\s*(.+)", "i")); return x ? x[1].trim().replace(/^["'“”*\-\s]+|["'“”*\s]+$/g, "") : ""; };
     const baslik = al("BASLIK");
-    if (baslik) oneriler.push({ baslik, aciklama: al("ACIKLAMA"), neden: al("NEDEN") });
+    if (baslik) oneriler.push({ baslik, aciklama: al("ACIKLAMA"), neden: al("NEDEN"), kategori: kategoriNormalize(al("KATEGORI")) });
   }
   return oneriler;
 }
 
-// Farklı 7 fikir daha iste (operatör "↻ Farklı fikirler"e bastığında). Aynı sohbette devam
+// Farklı 15 fikir daha iste (operatör "↻ Farklı fikirler"e bastığında). Aynı sohbette devam
 // eder → Claude öncekileri zaten biliyor; ayrıca tekrarı kesin önlemek için önceki başlıkları
-// da açıkça yasaklarız. Dönen: { oneriler:[{baslik,aciklama,neden}], oturum }.
+// da açıkça yasaklarız. Dönen: { oneriler:[{baslik,aciklama,neden,kategori}], oturum }.
 export async function konuYenile(oncekiBasliklar, oturum) {
   const liste = (oncekiBasliklar || []).slice(-300).map((b) => "- " + b).join("\n") || "(önceki liste alınamadı, yine de daha önce önerdiklerini tekrar etme)";
   const istek = promptlar.doldur(await promptlar.al("konuYenile"), { liste });
@@ -254,21 +264,32 @@ function anlatimAyikla(s) {
 // Scene Planner V2.0 — görsel promptları + SRT cue'larını Claude'a verir,
 // her görsel için hangi cue aralığında gösterileceğini planlatır.
 // aktifPromptlar: gorsel_haric sonrası kalan aktif promptlar (one per image, no x2).
-// Başarısız/geçersiz çıktıda null döner; server V2a'ya fallback yapar.
+//
+// HER ZAMAN { plan, onarildi, hata } döner — başarısızlıkta plan null olur ve `hata`
+// sebebi taşır. Eskiden düz null dönüyordu: neden düştüğü yalnızca service worker
+// konsolundan okunabiliyordu, dolayısıyla pratikte hiç görülmüyordu.
 export async function scenePlanOlustur(srtMetni, aktifPromptlar) {
   try {
     const gorselSayisi = aktifPromptlar.length;
     const cueler = parsers.srtCuelerAyistir(srtMetni);
-    if (cueler.length < gorselSayisi) return null;
-    const idealSure = cueler[cueler.length - 1].end / gorselSayisi;
-    if (idealSure < 4.5) return null;
+    if (!cueler.length) {
+      return { plan: null, onarildi: false, hata: "altyazıdan hiç cue çıkarılamadı (SRT boş ya da bozuk)" };
+    }
+    if (cueler.length < gorselSayisi) {
+      return { plan: null, onarildi: false, hata: `altyazıda ${cueler.length} cue var ama ${gorselSayisi} görsel — her görsele en az bir cue düşmüyor` };
+    }
+    const toplamSn = cueler[cueler.length - 1].end;
+    const idealSure = toplamSn / gorselSayisi;
+    if (idealSure < 4.5) {
+      return { plan: null, onarildi: false, hata: `ortalama sahne ${idealSure.toFixed(1)}s (${Math.round(toplamSn)}s ses / ${gorselSayisi} görsel) — 4.5s alt sınırın altında, görsel sayısı fazla` };
+    }
 
-    const maxKlip = (idealSure * 1.7).toFixed(1);
+    const maxKlip = (idealSure * parsers.SCENE_MAX_KAT).toFixed(1);
     const gorselListesi = aktifPromptlar
-      .map((p, i) => `${i}: ${String(p).slice(0, 180)}`)
+      .map((p, i) => `${i}: ${String(p).slice(0, 80)}`)
       .join("\n");
     const cueListesi = cueler
-      .map((c, i) => `${i}: ${c.start.toFixed(1)}→${c.end.toFixed(1)} "${c.metin.slice(0, 50)}"`)
+      .map((c, i) => `${i}: ${c.start.toFixed(0)}s "${c.metin.slice(0, 30)}"`)
       .join("\n");
 
     const anaIstek =
@@ -281,16 +302,18 @@ CUES (index: start→end seconds "narration"):
 ${cueListesi}
 
 Rules:
-- Output a JSON array of [cueStart,cueEnd] pairs, one per image
-- Ranges must be CONTIGUOUS and cover ALL cues (no gaps, no overlaps)
-- Image 0 must use cueStart=0; image ${gorselSayisi - 1} must use cueEnd=${cueler.length - 1}
+- Output a JSON array of [cueStart,cueEnd] pairs, one per image (EXCLUSIVE end: cueEnd = first cue of next image)
+- Adjacent images share the boundary: image[i].cueEnd === image[i+1].cueStart
+- Image 0 must use cueStart=0; image ${gorselSayisi - 1} must use cueEnd=${cueler.length}
 - Match each image's visual content to the narration that describes it
-- Each image boundary duration must be between 4.5s and ${maxKlip}s
+- Target: each image on screen at least 4.5s and at most ${maxKlip}s (average is ${idealSure.toFixed(1)}s)
+- Prioritise content matching over hitting the duration target exactly
 
 Output ONLY the JSON array, no explanation:
-[[0,5],[6,12],...]`;
+[[0,5],[5,12],...]`;
 
     let sonucArr = null;
+    let onarildi = false;
     let oturum = null;
     let oncekiHam = null;
     let oncekiHata = null;
@@ -301,39 +324,55 @@ Output ONLY the JSON array, no explanation:
           ? anaIstek
           : `Your output was invalid. Error: "${oncekiHata}"\nPrevious output: ${oncekiHam}\n\nOutput ONLY the corrected JSON array:`;
 
-        const r = await gonder(prompt, oturum);
+        const r = await gonder(prompt, oturum, { thinkingMode: "off", effort: "low" });
         oturum = r.oturum; // aynı sohbette devam → Claude önceki çıktısını görür
 
         const m = String(r.metin || "").match(/\[\s*\[[\s\S]*?\]\s*\]/);
         if (!m) {
           oncekiHam = String(r.metin || "").slice(0, 300);
-          oncekiHata = "no JSON array found in response";
+          oncekiHata = "cevapta JSON dizisi bulunamadı";
           continue;
         }
         let arr;
         try { arr = JSON.parse(m[0]); } catch (pe) {
           oncekiHam = m[0].slice(0, 300);
-          oncekiHata = "JSON parse error";
+          oncekiHata = "JSON ayrıştırılamadı";
           continue;
         }
-        const dogrulama = parsers.scenePlanDogrula(arr, cueler, gorselSayisi);
-        if (dogrulama.gecerli) {
-          sonucArr = arr;
+        // Süre ihlalleri burada onarılır: içerik eşleştirmesi korunur, yalnızca sahne
+        // sınırları en yakın uygun cue'ya kaydırılır. Yapısal bozuklukta düzeltme turu atılır.
+        const sonuc = parsers.scenePlanDuzelt(arr, cueler, gorselSayisi);
+        if (sonuc.plan) {
+          sonucArr = sonuc.plan;
+          onarildi = sonuc.onarildi;
         } else {
           oncekiHam = m[0].slice(0, 500);
-          oncekiHata = dogrulama.hata;
+          oncekiHata = sonuc.hata;
         }
-      } catch (e) { /* bir sonraki denemeye */ }
+      } catch (e) {
+        oncekiHata = "istek hatası: " + (e?.message || String(e));
+        console.warn("[scenePlan] deneme", deneme + 1, "hatası:", oncekiHata);
+      }
     }
 
-    if (!sonucArr) return null;
+    if (!sonucArr) {
+      const hata = `2 denemede geçerli plan alınamadı — son hata: ${oncekiHata || "bilinmiyor"}`;
+      console.warn("[scenePlan]", hata, "| ham:", oncekiHam);
+      return { plan: null, onarildi: false, hata };
+    }
 
+    if (onarildi) console.log("[scenePlan] süre ihlalleri onarıldı — sahne sınırları en yakın uygun cue'ya kaydırıldı");
     return {
-      scenePlanVersion: 1,
-      plan: sonucArr.map((p, i) => ({ imageIndex: i, cueStart: p[0], cueEnd: p[1] }))
+      plan: {
+        scenePlanVersion: 1,
+        plan: sonucArr.map((p, i) => ({ imageIndex: i, cueStart: p[0], cueEnd: p[1] }))
+      },
+      onarildi,
+      hata: null
     };
   } catch (e) {
-    return null;
+    // Buraya düşmek beklenmedik bir çökme demek; sebebi yutulmasın, çağıran loglayabilsin.
+    return { plan: null, onarildi: false, hata: "beklenmedik hata: " + (e?.message || String(e)) };
   }
 }
 
@@ -345,14 +384,15 @@ async function secim() {
   return (a.claude) || {};
 }
 
-async function gonder(mesaj, oturum) {
+async function gonder(mesaj, oturum, opts = {}) {
   const cfg = await secim();
   const tabId = await claudeTabHazirla();
   const [enjekte] = await chrome.scripting.executeScript({
     target: { tabId },
     world: "MAIN",
     args: [mesaj, cfg.projectUuid || null, cfg.model || "claude-sonnet-5",
-           (oturum && oturum.convId) || null, (oturum && oturum.parentId) || null],
+           (oturum && oturum.convId) || null, (oturum && oturum.parentId) || null,
+           opts.thinkingMode || "auto", opts.effort || "medium"],
     func: sayfadaClaudeGonder
   });
   const r = enjekte?.result;
@@ -387,7 +427,7 @@ async function claudeTabHazirla() {
 
 // --- Sayfa bağlamında çalışır (MAIN world). ---
 // convIdIn/parentIdIn verilirse AYNI sohbette devam eder; yoksa yeni sohbet açar.
-function sayfadaClaudeGonder(mesaj, projectUuid, model, convIdIn, parentIdIn) {
+function sayfadaClaudeGonder(mesaj, projectUuid, model, convIdIn, parentIdIn, thinkingMode, effort) {
   return (async () => {
     try {
       const ck = document.cookie;
@@ -408,8 +448,8 @@ function sayfadaClaudeGonder(mesaj, projectUuid, model, convIdIn, parentIdIn) {
         timezone: "Europe/Istanbul",
         locale: "en-US",
         model: model,
-        effort: "medium",
-        thinking_mode: "auto",
+        effort: effort || "medium",
+        thinking_mode: thinkingMode || "auto",
         tools: [],
         turn_message_uuids: { human_message_uuid: uuid(), assistant_message_uuid: asstId },
         attachments: [],

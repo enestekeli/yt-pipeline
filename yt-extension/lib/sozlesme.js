@@ -23,12 +23,14 @@ export const AKIS_DURUMLARI = [
   "SENARYO_DUZELTILIYOR",
   "BASLIK_VE_PAKET",
   "ONAY_BEKLIYOR_BASLIK",
-  "BASLIK_PAKETI",
   "GORSEL_PROMPT",
   "ONAY_BEKLIYOR_PROMPT",
   "FLOW_URETIM",
   "ONAY_BEKLIYOR_GORSEL",
   "SESLENDIRME",
+  // Açıklama + bölümlendirme SRT'ye dayanır; bu yüzden seslendirmeden ÖNCE üretilemez.
+  // Eski BASLIK_PAKETI adımı (4b) buraya taşındı ve tek açıklamaya indi.
+  "ACIKLAMA_YAZILIYOR",
   "ONAY_BEKLIYOR_VIDEO",
   "FFMPEG_MONTAJ"
 ];
@@ -112,7 +114,7 @@ export const MESAJ_TIPLERI = [
 
 // jobPatch ile ekranlardan yazılabilen alanlar. Buraya eklenmeyen bir alan sessizce
 // yok sayılır — ekranda "kaydedildi" görünüp hiçbir şey yazılmaması bu yüzden oluyordu.
-export const JOB_PATCH_ALANLARI = ["senaryo", "baslik", "gemini_notu", "gorsel_promptlar", "baslik_paketleri"];
+export const JOB_PATCH_ALANLARI = ["senaryo", "baslik", "gemini_notu", "gorsel_promptlar", "baslik_paketleri", "aciklama", "bolumler"];
 
 // --- Artifact bağımlılık sistemi — v0.23 -------------------------------------
 
@@ -135,11 +137,12 @@ export const INVALIDASYON_DAG = {
   gorselPromptlar:  ["images", "mp4"],                       // images: tüm üretilmiş kareler
   images:           ["mp4"],
   ses:              ["altyazi", "mp4"],
-  altyazi:          ["mp4"],
+  altyazi:          ["mp4", "aciklama"],                     // bölümlendirme SRT'den türer
 
   // Terminaller (downstream yok)
   baslik:           [],
   baslik_paketleri: [],
+  aciklama:         [],
   mp4:              [],
 };
 
@@ -150,5 +153,6 @@ export const ARTIFACT_YENILE_DURUM = {
   baslik:          "BASLIK_VE_PAKET",
   gorselPromptlar: "GORSEL_PROMPT",
   ses:             "SESLENDIRME",
+  aciklama:        "ACIKLAMA_YAZILIYOR",
   mp4:             "ONAY_BEKLIYOR_VIDEO",
 };

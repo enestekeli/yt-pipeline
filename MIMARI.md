@@ -103,19 +103,19 @@ test/                       # Bağımlılıksız test koşucusu — `npm test`
 | --- | --- | --- |
 | `SIRADA` | — | `KONU_BULMA` |
 | `KONU_BULMA` | Claude | `ONAY_BEKLIYOR_KONU` |
-| `ONAY_BEKLIYOR_KONU` | operatör (fikir seçimi) | `SENARYO_YAZILIYOR` |
+| `ONAY_BEKLIYOR_KONU` | operatör (15 fikirden 1 seçer: 5 benzer / 5 farklı / 5 viral) | `SENARYO_YAZILIYOR` |
 | `SENARYO_YAZILIYOR` | Claude | `GEMINI_KONTROL` |
 | `GEMINI_KONTROL` | Gemini | `GEMINI_ONAY_BEKLIYOR` (rapor temiz olsa da) |
 | `GEMINI_ONAY_BEKLIYOR` | operatör | `BASLIK_VE_PAKET` veya `SENARYO_DUZELTILIYOR` |
 | `SENARYO_DUZELTILIYOR` | Claude | `GEMINI_KONTROL` (düzeltilmiş metin tekrar denetlenir) |
-| `BASLIK_VE_PAKET` | Claude | `ONAY_BEKLIYOR_BASLIK` |
-| `ONAY_BEKLIYOR_BASLIK` | operatör (6 öneriden 3 seçer: A/B/C) | `BASLIK_PAKETI` |
-| `BASLIK_PAKETI` | Gemini (açıklama + kapak yazısı) | `GORSEL_PROMPT` |
+| `BASLIK_VE_PAKET` | Gemini (20 öneri: 10 proje analizi + 10 özgün, her biri EN karşılığı + 2 kapak yazısıyla) | `ONAY_BEKLIYOR_BASLIK` |
+| `ONAY_BEKLIYOR_BASLIK` | operatör (20 öneriden 3 seçer: A/B/C) | `GORSEL_PROMPT` |
 | `GORSEL_PROMPT` | Claude | `ONAY_BEKLIYOR_PROMPT` |
 | `ONAY_BEKLIYOR_PROMPT` | operatör | `FLOW_URETIM` |
 | `FLOW_URETIM` | Flow (gruplar hâlinde) | `ONAY_BEKLIYOR_GORSEL` |
 | `ONAY_BEKLIYOR_GORSEL` | operatör | `SESLENDIRME` |
-| `SESLENDIRME` | GenAIPro | `ONAY_BEKLIYOR_VIDEO` |
+| `SESLENDIRME` | GenAIPro | `ACIKLAMA_YAZILIYOR` |
+| `ACIKLAMA_YAZILIYOR` | Gemini (tek açıklama + SRT'den bölümlendirme) | `ONAY_BEKLIYOR_VIDEO` |
 | `ONAY_BEKLIYOR_VIDEO` | operatör | `FFMPEG_MONTAJ` |
 | `FFMPEG_MONTAJ` | yerel helper | `TAMAM` |
 | `HATA` | operatör | yeniden dene veya sil |

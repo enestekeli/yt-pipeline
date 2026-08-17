@@ -7,16 +7,25 @@ import * as state from "./state.js";
 // Her şablon: { ad, aciklama, yerTutucular:[...], metin }. Sıra editör sayfasındaki sıradır.
 export const VARSAYILAN = {
   konu: {
-    ad: "Konu bulma (7 fikir)",
+    ad: "Konu bulma (15 fikir · 3 kategori)",
     sira: "1", hedef: "Claude",
-    nezaman: "En başta çalışır. Konu kutusu boşsa Claude projeyi/kanalı analiz edip 7 fikir üretir → operatör birini seçer.",
-    aciklama: "Kanalı analiz edip 7 video fikri önerir. {yasak} = zaten yapılmış videoların 'tekrarlama' listesi (otomatik eklenir).",
+    nezaman: "En başta çalışır. Konu kutusu boşsa Claude projeyi/kanalı analiz edip 15 fikir üretir (5 benzer + 5 farklı + 5 viral) → operatör birini seçer.",
+    aciklama: "Kanalı analiz edip 15 video fikri önerir: 5 kanala benzer, 5 sınırın biraz dışında, 5 viral/FOMO. {yasak} = zaten yapılmış videoların 'tekrarlama' listesi (otomatik eklenir).",
     yerTutucular: ["{yasak}"],
     metin:
-`Merhaba! YouTube kanalım için video içerikleri hazırlıyorum. youtube videosu metni yazacaksın. Bu projedeki tüm video başlık ve metinlerimi detaylı şekilde analiz et. Baştan sona çok detaylı analiz et. zamanımız bol. Şunlara dikkat et: - Hangi konuları işliyorum - Hedef kitlem kimler olabilir - Ton ve üslubum nasıl - Hikaye anlatım tarzım ne - İçeriklerimde öne çıkan temalar neler Bu analizden sonra, mevcut tarzıma ve konularıma uygun ve benzer 7 yeni video fikri öner. Her öneri için: - Video başlığı - Kısa açıklama (ne anlatacağım) - Neden bu konunun kanalıma uyduğunu açıkla. Hazır mısın?{yasak}
+`Merhaba! YouTube kanalım için video içerikleri hazırlıyorum. youtube videosu metni yazacaksın. Bu projedeki tüm video başlık ve metinlerimi detaylı şekilde analiz et. Baştan sona çok detaylı analiz et. zamanımız bol. Şunlara dikkat et: - Hangi konuları işliyorum - Hedef kitlem kimler olabilir - Ton ve üslubum nasıl - Hikaye anlatım tarzım ne - İçeriklerimde öne çıkan temalar neler
 
-Ek olarak, önerdiğin 7 fikri EN SONDA tam olarak şu biçimde de tekrarla (arayüzde seçim yapabilmem için, her fikir için ayrı blok, 7 kez):
+Bu analizden sonra TOPLAM 15 video fikri öner — üç ayrı kategoride, her kategoride TAM OLARAK 5 tane:
+
+KATEGORI 1 — BENZER (5 fikir): Mevcut tarzıma ve konularıma birebir uygun, kanalın bilinen çizgisinde. Güvenli oyun.
+KATEGORI 2 — FARKLI (5 fikir): Kanalın çizgisinin biraz DIŞINA çıkan, ama hedef kitlemi kaybetmeyecek komşu konular. Kanalı büyütecek yeni açılar.
+KATEGORI 3 — VIRAL (5 fikir): Viral potansiyeli çok yüksek. FOMO (kaçırma korkusu) ve curiosity gap (merak boşluğu) yaratan, tıklanmadan durulamayacak fikirler. Başlık okunduğunda cevabı öğrenmeden geçilemesin. Yine de clickbait tuzağına düşme: içerik başlığın vaadini karşılayabilmeli.
+
+Her öneri için: - Video başlığı - Kısa açıklama (ne anlatacağım) - Neden bu konunun kanalıma uyduğunu açıkla. Hazır mısın?{yasak}
+
+Ek olarak, önerdiğin 15 fikri EN SONDA tam olarak şu biçimde de tekrarla (arayüzde seçim yapabilmem için, her fikir için ayrı blok, 15 kez):
 ###FIKIR###
+KATEGORI: (yalnızca şu üç kelimeden biri: BENZER / FARKLI / VIRAL)
 BASLIK: (video başlığı — kanal dili olan Almanca)
 ACIKLAMA: (kısa açıklama — TÜRKÇE yaz, ben seçim yaparken okuyabileyim)
 NEDEN: (neden kanala uyduğu — TÜRKÇE)
@@ -26,15 +35,21 @@ NEDEN: (neden kanala uyduğu — TÜRKÇE)
   konuYenile: {
     ad: "Farklı fikirler (yenile)",
     sira: "1↻", hedef: "Claude",
-    nezaman: "Opsiyonel. Operatör 7 fikri beğenmeyip '↻ Farklı fikirler'e basınca çalışır; öncekilerden farklı 7 fikir üretir.",
+    nezaman: "Opsiyonel. Operatör 15 fikri beğenmeyip '↻ Farklı fikirler'e basınca çalışır; öncekilerden farklı 15 fikir üretir.",
     aciklama: "'↻ Farklı fikirler'e basınca çalışır. {liste} = şimdiye dek gösterilen + mevcut kanal videoları (dışlanır).",
     yerTutucular: ["{liste}"],
     metin:
-`Bu önerdiğin fikirleri beğenmedim. Şimdi bana TAMAMEN FARKLI 7 yeni video fikri öner. Aşağıdaki başlıklarla aynı ya da onlara benzer OLMASIN, yeni açılar bul:
+`Bu önerdiğin fikirleri beğenmedim. Şimdi bana TAMAMEN FARKLI 15 yeni video fikri öner. Aşağıdaki başlıklarla aynı ya da onlara benzer OLMASIN, yeni açılar bul:
 {liste}
 
-Yine aynı biçimde: her fikir için Video başlığı, Kısa açıklama ve neden kanalıma uyduğu. Ayrıca 7 fikri EN SONDA yine şu biçimde blok blok tekrarla:
+Yine aynı üç kategoride, her kategoride TAM OLARAK 5 tane:
+KATEGORI 1 — BENZER (5): kanalın bilinen çizgisinde.
+KATEGORI 2 — FARKLI (5): çizginin biraz dışında, komşu konular.
+KATEGORI 3 — VIRAL (5): FOMO ve curiosity gap yaratan, yüksek tıklanma potansiyelli.
+
+Her fikir için Video başlığı, Kısa açıklama ve neden kanalıma uyduğu. Ayrıca 15 fikri EN SONDA yine şu biçimde blok blok tekrarla:
 ###FIKIR###
+KATEGORI: (yalnızca şu üç kelimeden biri: BENZER / FARKLI / VIRAL)
 BASLIK: (video başlığı — kanal dili olan Almanca)
 ACIKLAMA: (kısa açıklama — TÜRKÇE yaz, ben seçim yaparken okuyabileyim)
 NEDEN: (neden kanala uyduğu — TÜRKÇE)
@@ -50,6 +65,8 @@ NEDEN: (neden kanala uyduğu — TÜRKÇE)
     metin:
 `{konuBasi} senden MİNİMUM {kelimeMin} kelime yazmanı istiyorum — bu alt sınır, bunun altında teslim etme. kübler rossu çok nadir katarak. metnin sadece bir iki yerinde. NASIL KURGULAYACAKSIN ?YAZMA METNİ HEMEN. senden istediklerim şu. ilk 30 saniye özellikle çok önemli. insanlara sonuna kadar izletmemiz lazım. bütün psikolojik teknikleri gözden geçir ve kullanmak istediğini kullan. bir yandan da metin boş ve kendini tekrar eden bir metin olmayacak. sadece kapağı değil içeriği de güzel dolu olan bir içerik olması şart!
 
+REHOOK (bölüm bölüm yeniden kancalama): Metni mantıksal bölümlere ayır ve HER bölümün sonunda izleyiciyi bir sonraki bölüme bağlayan bir kanca bırak — cevaplanmamış bir soru, yarım kalan bir bilgi, gelecek bir açıklamanın vaadi. Böylece izleyici her bölüm geçişinde videoyu kapatmak yerine devam etsin. AMA bunu zorlama: kanca yapay, ucuz ya da tekrarlayan bir kalıba dönüşüyorsa ("birazdan anlatacağım", "buna birazdan geleceğiz" gibi klişeler art arda geliyorsa) o bölümü kancasız bırak. Doğal akış her zaman zorlama kancadan iyidir. Kancalar birbirinin aynısı olmasın, her biri farklı bir teknikle kursun.
+
 tamamdır metin MİNİMUM {kelimeMin} kelime olacak. Bu kesin alt sınır — {kelimeMin} kelimeyi doldurmadan metni bitirme, gerekirse bölümleri derinleştir. yazım hatası yapma. yazım kurallarına dikkat et. yazım hatası yapma. ve bu metin direkt seslendirme yapay zekasına verilecek. bu yüzden çizgiler ya da saçma sapan karakterler kullanma metinde. yazım hatası sakın ama sakın yapma. Artikellere dikkat et. Metinde çocuk, çocuk örneği vs. geçmesin. Sayıları yazı olarak değil sayı olarak yaz. Youtube politikalarına uymayan kelimeleri ve ifadeleri kesinlikle kullanma!
 
 (Metni AYNEN şu iki işaretin arasına yaz, dışına hiçbir şey yazma; sadece seslendirilecek düz metin olsun.)
@@ -59,27 +76,44 @@ tamamdır metin MİNİMUM {kelimeMin} kelime olacak. Bu kesin alt sınır — {k
   },
 
   baslik: {
-    ad: "Başlık üretimi (6 öneri)",
+    ad: "Başlık üretimi (20 öneri)",
     sira: "4", hedef: "Gemini",
-    nezaman: "Gemini kontrolünden sonra Gemini'ye gider. Senaryo ve editör notuna dayanarak 6 başlık önerisi üretir; operatör 3 tanesini A/B/C seçer.",
-    aciklama: "Gemini'ye giden başlık üretimi. {senaryo} = video metni, {geminiNotu} = Gemini editör notu (varsa).",
+    nezaman: "Gemini kontrolünden sonra Gemini'ye gider. 20 başlık önerisi üretir (10 proje analizinden + 10 özgün), her biri İngilizce karşılığı ve 2 kapak yazısıyla; operatör 3 tanesini A/B/C seçer.",
+    aciklama: "Gemini'ye giden başlık üretimi: 10 tanesi projedeki başlıkların analizinden, 10 tanesi özgün. Her başlık İngilizce karşılığı + 2 kapak yazısı (İngilizceleriyle) taşır. {senaryo} = video metni, {geminiNotu} = Gemini editör notu (varsa).",
     yerTutucular: ["{senaryo}", "{geminiNotu}"],
     metin:
-`Şimdi projedeki tüm başlıkları baştan sona çok detaylı analiz et. ne anlatılmış neye yer vermiş anla. Nasıl bir cümle yapısı var, nasıl kelimeler kullanılmış ne sıklıkla kullanılmış bunların hepsini analiz et. o başlıklardan yola çıkarak bu video için başlık önerileri ver ingilizce karşılıklarıyla. Maksimum 95 karakter olacak. Vereceğin başlık önerileri metinle alakasız olmasın. Yoksa insanlar videodan çıkar. TAM OLARAK 6 başlık öner — daha fazla daha az değil.{geminiNotu}
+`Şimdi projedeki tüm başlıkları baştan sona çok detaylı analiz et. ne anlatılmış neye yer vermiş anla. Nasıl bir cümle yapısı var, nasıl kelimeler kullanılmış ne sıklıkla kullanılmış bunların hepsini analiz et.
 
-(Arayüz için: 6 başlığı tam olarak aşağıdaki biçimde yaz, başka hiçbir şey yazma.)
-###BASLIK_1###
-(1. başlık — Almanca / ingilizce karşılığı)
-###BASLIK_2###
-(2. başlık — Almanca / ingilizce karşılığı)
-###BASLIK_3###
-(3. başlık — Almanca / ingilizce karşılığı)
-###BASLIK_4###
-(4. başlık — Almanca / ingilizce karşılığı)
-###BASLIK_5###
-(5. başlık — Almanca / ingilizce karşılığı)
-###BASLIK_6###
-(6. başlık — Almanca / ingilizce karşılığı)
+Bu analizden sonra bu video için TOPLAM 20 başlık önerisi ver — iki grupta, her grupta TAM OLARAK 10 tane:
+
+GRUP 1 — PROJE (10 başlık): Projedeki mevcut başlıkları analiz ederek, onların cümle yapısını, kelime seçimini ve kalıbını izleyen başlıklar. Kanalın bilinen sesini koru.
+GRUP 2 — OZGUN (10 başlık): Projedeki kalıplara bağlı kalmayan, tamamen özgün başlıklar. Yeni bir açı, yeni bir kurgu dene.
+
+Her başlık için kurallar:
+- Maksimum 95 karakter.
+- Almanca yaz, hemen ardından İngilizce karşılığını ver.
+- Metinle alakasız OLMASIN. Yoksa insanlar videodan çıkar.
+- Her başlık için 2 FARKLI kapak yazısı öner (thumbnail üzerine yazılacak metin), her birinin İngilizce karşılığıyla.
+
+KAPAK YAZISI KURALLARI (çok önemli):
+- Maksimum 4 kelime. Kısa, vurucu, uzaktan okunabilir.
+- Başlığı TEKRAR ETME. Başlığı TAMAMLA ve güçlendir: başlık ile kapak yazısı yan yana okunduğunda birbirini bütünleyen tek bir anlam çıksın.
+- Başlık soruyu soruyorsa kapak yazısı gerilimi artırsın; başlık iddia ediyorsa kapak yazısı merakı açsın.
+- İki kapak önerisi birbirinin varyasyonu olmasın, farklı açılardan yaklaşsın.{geminiNotu}
+
+(Arayüz için: 20 öneriyi tam olarak aşağıdaki biçimde yaz, başka hiçbir şey yazma. ###ONERI_1### ile ###ONERI_20### arası numaralandır; 1-10 arası GRUP 1, 11-20 arası GRUP 2 olsun.)
+###ONERI_1###
+KAYNAK: PROJE
+BASLIK_DE: (Almanca başlık, maks 95 karakter)
+BASLIK_EN: (İngilizce karşılığı)
+KAPAK1_DE: (Almanca kapak yazısı, maks 4 kelime)
+KAPAK1_EN: (İngilizce karşılığı)
+KAPAK2_DE: (ikinci Almanca kapak yazısı, maks 4 kelime)
+KAPAK2_EN: (İngilizce karşılığı)
+###ONERI_2###
+KAYNAK: PROJE
+BASLIK_DE: ...
+(… bu biçimde 20 öneriye kadar devam et; 11'den itibaren KAYNAK: OZGUN yaz …)
 ###BITIS###
 
 ---
@@ -87,39 +121,43 @@ Video senaryosu (başlık buna uygun olmalı):
 {senaryo}`
   },
 
-  baslikPaketi: {
-    ad: "A/B/C yayın paketi",
-    sira: "4b", hedef: "Gemini",
-    nezaman: "Operatör 3 başlık seçtikten sonra Gemini'ye gider. Her başlık için açıklama + kapak yazısı üretir.",
-    aciklama: "Seçilen 3 başlık için YouTube açıklaması + kapak fotoğrafı yazısı. {baslikA/B/C} = seçilen başlıklar, {senaryo} = metin, {geminiNotu} = editör notu.",
-    yerTutucular: ["{baslikA}", "{baslikB}", "{baslikC}", "{senaryo}", "{geminiNotu}"],
+  aciklama: {
+    ad: "Video açıklaması (+ bölümler)",
+    sira: "8b", hedef: "Gemini",
+    nezaman: "Seslendirme bitip altyazı (SRT) hazır olduktan sonra çalışır. Tek bir YouTube açıklaması üretir; bölüm (kapitel) zaman damgaları SRT'den çıkarılır.",
+    aciklama: "Tek video açıklaması + SRT'den türetilmiş bölümlendirme. {baslik} = seçilen A başlığı, {senaryo} = metin, {zamanCizelgesi} = SRT'den üretilen zaman damgalı özet, {geminiNotu} = editör notu.",
+    yerTutucular: ["{baslik}", "{senaryo}", "{zamanCizelgesi}", "{geminiNotu}"],
     metin:
-`A, B ve C olmak üzere 3 farklı başlık için YouTube yayın paketi hazırla. Her başlık için şunları üret:
+`Bu video için TEK bir YouTube açıklaması yaz — Almanca. Kapsayıcı ve kaliteli olsun, geçiştirme.
 
-1. ACIKLAMA: YouTube video açıklaması — Almanca. İlk 2 cümle merak uyandırsın (arama sonucunda görünen kısım). Sonra 4-5 cümle özet. Yoruma davet et. Emoji ve tire kullanma.
-2. KAPAK: Kapak fotoğrafına eklenecek kısa Almanca metin — maksimum 6 kelime, çarpıcı, izleyiciyi tıklatacak kadar merak uyandıran.{geminiNotu}
+ACIKLAMA KURALLARI:
+- İlk 2 cümle merak uyandırsın (arama sonucunda ve "daha fazla göster" öncesinde görünen kısım burası).
+- Sonra videonun içeriğini gerçekten anlatan 6-8 cümlelik doyurucu bir özet. Videoda ne işlendiğini, izleyicinin ne öğreneceğini somut şekilde yaz. Boş, genel geçer cümle kurma.
+- Sonunda izleyiciyi yoruma ve abone olmaya davet et.
+- Emoji kullanma. Tire ve uzun çizgi kullanma.
 
-Başlık A: {baslikA}
-Başlık B: {baslikB}
-Başlık C: {baslikC}
+BÖLÜMLER (Kapitel) KURALLARI:
+- Aşağıdaki ZAMAN ÇİZELGESİ videonun altyazısından üretildi: her satır "dakika:saniye — o anda söylenen söz" biçiminde.
+- Bu çizelgeyi okuyup videonun konu değiştirdiği gerçek anları bul ve bölümleri O ANLARA göre yerleştir. Zaman damgalarını uydurma, çizelgedeki gerçek zamanları kullan.
+- İlk bölüm MUTLAKA 00:00 olacak.
+- En az 5, en fazla 12 bölüm.
+- Her bölüm en az 30 saniye sürsün; birbirine çok yakın iki bölüm açma.
+- Bölüm adları Almanca, kısa (2-5 kelime) ve o bölümde gerçekten ne anlatıldığını söylesin.
+- Biçim: "MM:SS Bölüm adı" (saat gerekiyorsa "H:MM:SS").{geminiNotu}
+
+Video başlığı: {baslik}
 
 (Arayüz için: tam olarak aşağıdaki biçimi kullan, başka hiçbir şey yazma.)
-###PAKET_A###
 ###ACIKLAMA###
 (Almanca video açıklaması)
-###KAPAK###
-(kısa kapak yazısı, maks 6 kelime)
-###PAKET_B###
-###ACIKLAMA###
-(Almanca video açıklaması)
-###KAPAK###
-(kısa kapak yazısı, maks 6 kelime)
-###PAKET_C###
-###ACIKLAMA###
-(Almanca video açıklaması)
-###KAPAK###
-(kısa kapak yazısı, maks 6 kelime)
+###BOLUMLER###
+00:00 (ilk bölüm adı)
+(MM:SS bölüm adı — her satırda bir bölüm)
 ###BITIS###
+
+---
+ZAMAN ÇİZELGESİ (altyazıdan):
+{zamanCizelgesi}
 
 ---
 Video senaryosu:

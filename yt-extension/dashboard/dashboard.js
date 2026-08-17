@@ -8,9 +8,9 @@ const STEPS = [
   { key: "konu", label: "Konu", states: ["SIRADA", "KONU_BULMA", "ONAY_BEKLIYOR_KONU"] },
   { key: "senaryo", label: "Senaryo", states: ["SENARYO_YAZILIYOR"] },
   { key: "kalite", label: "Kalite", states: ["GEMINI_KONTROL", "GEMINI_ONAY_BEKLIYOR", "SENARYO_DUZELTILIYOR"] },
-  { key: "paket", label: "Yayın paketi", states: ["BASLIK_VE_PAKET", "ONAY_BEKLIYOR_BASLIK", "BASLIK_PAKETI"] },
+  { key: "paket", label: "Yayın paketi", states: ["BASLIK_VE_PAKET", "ONAY_BEKLIYOR_BASLIK"] },
   { key: "gorsel", label: "Görseller", states: ["GORSEL_PROMPT", "ONAY_BEKLIYOR_PROMPT", "FLOW_URETIM", "ONAY_BEKLIYOR_GORSEL", "GORSEL_DEGISTIRME", "EK_GORSEL_YAZILIYOR"] },
-  { key: "ses", label: "Ses", states: ["SESLENDIRME", "ONAY_BEKLIYOR_VIDEO"] },
+  { key: "ses", label: "Ses", states: ["SESLENDIRME", "ACIKLAMA_YAZILIYOR", "ONAY_BEKLIYOR_VIDEO"] },
   { key: "montaj", label: "Montaj", states: ["FFMPEG_MONTAJ", "TAMAM"] }
 ];
 
@@ -33,13 +33,13 @@ const ADIM_REWIND = {
 
 const STATUS = {
   SIRADA: ["Sırada", "İş kuyruğa alındı"], KONU_BULMA: ["Konu aranıyor", "Claude kanal arşivini tarıyor"],
-  ONAY_BEKLIYOR_KONU: ["Seçim bekliyor", "7 fikirden birini seç"], SENARYO_YAZILIYOR: ["Senaryo yazılıyor", "Anlatı kuruluyor"],
+  ONAY_BEKLIYOR_KONU: ["Seçim bekliyor", "15 fikirden birini seç"], SENARYO_YAZILIYOR: ["Senaryo yazılıyor", "Anlatı kuruluyor"],
   GEMINI_KONTROL: ["Kalite kontrolü", "Gemini editör incelemesinde"],
   GEMINI_ONAY_BEKLIYOR: ["Gemini bulguları", "Operatör kararı bekleniyor"],
   SENARYO_DUZELTILIYOR: ["Senaryo düzeltiliyor", "Claude editör notlarına göre yeniden yazıyor"],
   ONAY_BEKLIYOR_BASLIK: ["Başlık seçimi", "A/B testi için 3 başlık seç"],
-  BASLIK_VE_PAKET: ["Başlık önerileri", "Gemini 6 başlık hazırlıyor"],
-  BASLIK_PAKETI: ["Yayın paketi", "Açıklama ve kapak yazısı yazılıyor"],
+  BASLIK_VE_PAKET: ["Başlık önerileri", "Gemini 20 başlık + kapak yazısı hazırlıyor"],
+  ACIKLAMA_YAZILIYOR: ["Açıklama yazılıyor", "Altyazıdan bölümlendirme çıkarılıyor"],
   GORSEL_PROMPT: ["Sahneler yazılıyor", "Storyboard promptları hazırlanıyor"], ONAY_BEKLIYOR_PROMPT: ["Prompt onayı", "Flow üretimi için onay bekliyor"],
   FLOW_URETIM: ["Görseller üretiliyor", "Flow kareleri sırayla hazırlıyor"], ONAY_BEKLIYOR_GORSEL: ["Görsel onayı", "Storyboard revizyonu bekliyor"], SESLENDIRME: ["Seslendiriliyor", "Anlatım ve altyazı hazırlanıyor"],
   ONAY_BEKLIYOR_VIDEO: ["Montaj onayı", "Storyboard son kontrolü bekliyor"], FFMPEG_MONTAJ: ["Render alınıyor", "FFmpeg videoyu kuruyor"],
@@ -187,13 +187,17 @@ function renderIdeas(job) {
   // eskiden akışın sonuna kadar ekranda duruyor, seçim yapılmış işte de tıklanabiliyordu.
   $("ideasSection").hidden = !ideas.length || job.durum !== "ONAY_BEKLIYOR_KONU";
   if ($("ideasSection").hidden) return;
-  $("ideaGrid").innerHTML = ideas.slice(0, 7).map((idea, i) => {
+  // Kategori rozeti: BENZER / FARKLI / VIRAL. Eski işlerde kategori yoksa sadece numara yazılır.
+  const KATEGORI_ETIKET = { benzer: "BENZER", farkli: "ÇİZGİ DIŞI", viral: "VİRAL · FOMO" };
+  $("ideaGrid").innerHTML = ideas.map((idea, i) => {
     const baslik = typeof idea === "string" ? idea : idea.baslik;
     const aciklama = typeof idea === "object" && idea.aciklama ? idea.aciklama : "";
+    const kategori = typeof idea === "object" ? idea.kategori : null;
     const selected = job.secilen_konu && (job.secilen_konu.baslik || job.secilen_konu) === baslik;
     const gorunenBaslik = aciklama || baslik;
     const altyazi = aciklama ? `<small class="idea-de">${escapeHtml(baslik)}</small>` : "";
-    return `<button class="idea-card ${selected ? "selected" : ""}" data-idea="${i}"><span class="idea-no">FİKİR ${String(i + 1).padStart(2, "0")}</span><strong>${escapeHtml(gorunenBaslik)}</strong>${altyazi}<small>${selected ? "SEÇİLDİ" : "SEÇMEK İÇİN TIKLA →"}</small></button>`;
+    const rozet = KATEGORI_ETIKET[kategori] || `FİKİR ${String(i + 1).padStart(2, "0")}`;
+    return `<button class="idea-card ${selected ? "selected" : ""} ${kategori ? "kat-" + kategori : ""}" data-idea="${i}"><span class="idea-no">${rozet}</span><strong>${escapeHtml(gorunenBaslik)}</strong>${altyazi}<small>${selected ? "SEÇİLDİ" : "SEÇMEK İÇİN TIKLA →"}</small></button>`;
   }).join("");
   $("ideaGrid").querySelectorAll("[data-idea]").forEach((el) => el.addEventListener("click", async () => {
     if (!confirm("Bu konu seçilsin ve senaryo üretimi başlasın mı?")) return;
@@ -217,14 +221,83 @@ function baslikOnayDurumu() {
   btn.textContent = `Seç ve devam et (${n}/${BASLIK_SECIM_ADEDI})`;
 }
 
+// Başlık önerisi artık nesne: { baslikDe, baslikEn, kapaklar:[{de,en}], kaynak }.
+// Eski işlerde düz string kalmış olabilir — ekran ikisini de okuyabilmeli.
+function baslikMetni(b) {
+  return typeof b === "string" ? b : String((b && b.baslikDe) || "");
+}
+
+// Kapak yazılarını "DE (EN)" satırları olarak yazdırır; yoksa boş döner.
+function kapakSatirlari(b) {
+  const kapaklar = (b && b.kapaklar) || [];
+  if (!kapaklar.length) return "";
+  return `<span class="baslik-kapaklar">` + kapaklar.map((k, ki) =>
+    `<em>Kapak ${ki + 1}: ${escapeHtml(k.de || "")}${k.en ? ` <i>(${escapeHtml(k.en)})</i>` : ""}</em>`
+  ).join("") + `</span>`;
+}
+
+// --- Senaryo düzenleme ---------------------------------------------------
+// Taslak modül kapsamında tutulur, DOM'da değil: dashboard her storage değişiminde yeniden
+// çiziliyor. Metin doğrudan textarea'dan okunsaydı, arka planda bir adım ilerlediği anda
+// (ör. log yazımı) kullanıcının yazdıkları silinirdi — başlık seçiminde yaşanan hatanın aynısı.
+let senaryoTaslak = { jobId: null, metin: null };
+
+// Senaryodan sonra üretilen ve metin değişince geçersizleşen adımlar.
+// jobPatch zaten artifact.invalidate ile bunları stale işaretliyor; buradaki uyarı
+// kullanıcıya BEDELİ önceden söylemek için — ses yeniden üretmek kredi harcar.
+const SENARYO_SONRASI = {
+  ses: "Ses zaten üretilmiş — metni kaydedersen mevcut seslendirme metinle uyumsuz kalır. Yeni ses üretmek KREDİ harcar.",
+  gorselPromptlar: "Görsel promptları bu metinden yazılmıştı — kaydedince eskimiş sayılacaklar.",
+  gemini: "Kalite raporu bu metne aitti — kaydedince eskimiş sayılacak."
+};
+
+function senaryoUyariMetni(job) {
+  if (job.ses_task_id || job.altyazi_srt) return SENARYO_SONRASI.ses;
+  if ((job.gorsel_promptlar || []).length) return SENARYO_SONRASI.gorselPromptlar;
+  if (job.gemini_notu) return SENARYO_SONRASI.gemini;
+  return null;
+}
+
+function renderSenaryo(job) {
+  const sec = $("senaryoSection");
+  if (!sec) return;
+  const kayitli = String(job.senaryo || "");
+  sec.hidden = !kayitli;
+  if (sec.hidden) { senaryoTaslak = { jobId: null, metin: null }; return; }
+
+  const alan = $("senaryoAlan");
+  // İş değiştiyse taslağı düşür — başka bir yayının metni taşınmasın.
+  if (senaryoTaslak.jobId !== job.id) senaryoTaslak = { jobId: job.id, metin: null };
+  // Gösterilecek metin: taslak varsa o, yoksa kayıtlı olan.
+  const mevcut = senaryoTaslak.metin === null ? kayitli : senaryoTaslak.metin;
+  // Yazarken bu bir no-op'tur (input handler ikisini eşit tutuyor), dolayısıyla imleç kaymaz.
+  // Yalnızca dışarıdan bir değişiklik olduğunda ya da başarısız kayıttan sonra taslak geri
+  // yüklenirken gerçekten yazar.
+  if (alan.value !== mevcut) alan.value = mevcut;
+
+  const kirli = mevcut !== kayitli;
+  const kelime = mevcut.trim() ? mevcut.trim().split(/\s+/).length : 0;
+  $("senaryoSayac").textContent = `${kelime.toLocaleString("tr-TR")} kelime${kirli ? " · kaydedilmedi" : ""}`;
+  $("senaryoSayac").classList.toggle("kirli", kirli);
+  $("senaryoKaydet").disabled = !kirli;
+  $("senaryoGeriAl").hidden = !kirli;
+
+  const uyari = kirli ? senaryoUyariMetni(job) : null;
+  $("senaryoUyari").hidden = !uyari;
+  if (uyari) $("senaryoUyari").textContent = uyari;
+}
+
 function renderBaslikler(job) {
   const sec = $("baslikSection");
   if (!sec) return;
   const bekliyor = job.durum === "ONAY_BEKLIYOR_BASLIK";
   const secilenler = (job.secilen_basliklar || []).filter(Boolean);
   const paketler = Array.isArray(job.baslik_paketleri) ? job.baslik_paketleri : [];
-  const kaliciBasliklar = secilenler.length ? secilenler : paketler.map((p) => p && p.baslik).filter(Boolean);
-  const gorunur = bekliyor || kaliciBasliklar.length;
+  // Kalıcı görünüm paketlerden okunur; paket yoksa (henüz kurulmadıysa) seçimden.
+  const kalici = paketler.length
+    ? paketler.map((p) => ({ baslikDe: p.baslik, baslikEn: p.baslikEn, kapaklar: [{ de: p.kapakYazisi, en: p.kapakYazisiEn }, { de: p.kapakYazisi2, en: p.kapakYazisi2En }].filter((k) => k.de) }))
+    : secilenler;
+  const gorunur = bekliyor || kalici.length;
   sec.hidden = !gorunur;
   if (!gorunur) return;
 
@@ -234,11 +307,16 @@ function renderBaslikler(job) {
   if (onayBtn) onayBtn.hidden = !bekliyor;
 
   if (!bekliyor) {
-    $("baslikGrid").innerHTML = kaliciBasliklar.map((b, i) => `<article class="baslik-card selected readonly">
+    $("baslikGrid").innerHTML = kalici.map((b, i) => {
+      const de = baslikMetni(b);
+      return `<article class="baslik-card selected readonly">
       <span class="baslik-no">SEÇİM ${["A", "B", "C"][i] || i + 1}</span>
-      <strong>${escapeHtml(b)}</strong>
-      <small>${String(b).length} karakter · seçili başlık</small>
-    </article>`).join("");
+      <strong>${escapeHtml(de)}</strong>
+      ${b && b.baslikEn ? `<span class="baslik-en">${escapeHtml(b.baslikEn)}</span>` : ""}
+      ${kapakSatirlari(b)}
+      <small>${de.length} karakter · seçili başlık</small>
+    </article>`;
+    }).join("");
     return;
   }
 
@@ -257,11 +335,15 @@ function renderBaslikler(job) {
   $("baslikGrid").innerHTML = secenekler.map((b, i) => {
     const sira = baslikSecim.indeksler.indexOf(i);
     const secili = sira >= 0;
-    const etiket = secili ? `SEÇİM ${["A", "B", "C"][sira] || sira + 1}` : `ÖNERİ ${String(i + 1).padStart(2, "0")}`;
+    const de = baslikMetni(b);
+    const kaynak = b && b.kaynak === "ozgun" ? "ÖZGÜN" : "PROJE";
+    const etiket = secili ? `SEÇİM ${["A", "B", "C"][sira] || sira + 1}` : `${kaynak} ${String(i + 1).padStart(2, "0")}`;
     return `<button class="baslik-card ${secili ? "selected" : ""}" data-baslik-idx="${i}">
       <span class="baslik-no">${etiket}</span>
-      <strong>${escapeHtml(b)}</strong>
-      <small>${b.length} karakter · ${secili ? "SEÇİMDEN ÇIKAR ←" : "SEÇMEK İÇİN TIKLA →"}</small>
+      <strong>${escapeHtml(de)}</strong>
+      ${b && b.baslikEn ? `<span class="baslik-en">${escapeHtml(b.baslikEn)}</span>` : ""}
+      ${kapakSatirlari(b)}
+      <small>${de.length} karakter · ${secili ? "SEÇİMDEN ÇIKAR ←" : "SEÇMEK İÇİN TIKLA →"}</small>
     </button>`;
   }).join("");
 
@@ -382,7 +464,11 @@ function renderDetails(job, montajDurum) {
   const script = String(job.senaryo || "");
   const words = script.trim() ? script.trim().split(/\s+/).length : 0;
   $("scriptStat").textContent = words ? `${words.toLocaleString("tr-TR")} kelimelik anlatı` : "Henüz hazırlanmadı";
-  $("scriptPreview").textContent = script || "Senaryo oluştuğunda burada kısa bir önizleme göreceksin.";
+  // Metnin tamamı artık yukarıdaki düzenleme bölümünde; burada yalnızca kısa bir özet kalır.
+  // İkisinde birden tam metni göstermek sayfayı gereksiz uzatıyordu.
+  $("scriptPreview").textContent = script
+    ? script.slice(0, 180).trim() + (script.length > 180 ? "…" : "")
+    : "Senaryo oluştuğunda burada kısa bir önizleme göreceksin.";
   const m = montajDurum && montajDurum.jobId === job.id ? montajDurum : null;
   const renderProg = m && m.asama === "render" && m.yuzde != null;
   if (job.durum === "TAMAM") {
@@ -432,7 +518,7 @@ async function render() {
   $("systemState").textContent = job.durum === "HATA" ? "Müdahale gerekiyor" : job.durum === "TAMAM" ? "Yayın hazır" : "Akış canlı";
   $("lastUpdate").textContent = job.guncellendi ? `GÜNCEL ${new Date(job.guncellendi).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}` : "—";
   renderStaleBanner(job);
-  renderPipeline(job); renderIdeas(job); renderBaslikler(job);
+  renderPipeline(job); renderIdeas(job); renderSenaryo(job); renderBaslikler(job);
   const { montajDurum = null } = await chrome.storage.local.get("montajDurum");
   renderDetails(job, montajDurum);
   renderJobActions(job);
@@ -533,15 +619,53 @@ $("refresh").addEventListener("click", load);
 $("forceTick").addEventListener("click", () => action({ tip: "tik" }, "Akış ilerletildi."));
 $("openSettings").addEventListener("click", () => setView("settings"));
 $("openContent").addEventListener("click", () => selectedId && chrome.tabs.create({ url: chrome.runtime.getURL("popup/isler.html") + "?id=" + encodeURIComponent(selectedId) }));
+
+$("senaryoAlan").addEventListener("input", () => {
+  const job = jobs.find((j) => j.id === selectedId);
+  if (!job) return;
+  senaryoTaslak = { jobId: job.id, metin: $("senaryoAlan").value };
+  renderSenaryo(job); // sayaç + Kaydet düğmesi anında güncellensin
+});
+
+$("senaryoGeriAl").addEventListener("click", () => {
+  const job = jobs.find((j) => j.id === selectedId);
+  if (!job) return;
+  senaryoTaslak = { jobId: job.id, metin: null };
+  $("senaryoAlan").value = String(job.senaryo || "");
+  renderSenaryo(job);
+});
+
+$("senaryoKaydet").addEventListener("click", async () => {
+  const job = jobs.find((j) => j.id === selectedId);
+  if (!job || senaryoTaslak.jobId !== job.id || senaryoTaslak.metin === null) return;
+  const metin = senaryoTaslak.metin.trim();
+  if (!metin) { toast("Senaryo boş bırakılamaz.", true); return; }
+  const uyari = senaryoUyariMetni(job);
+  if (uyari && !confirm(`${uyari}\n\nYine de kaydedilsin mi?`)) return;
+  $("senaryoKaydet").disabled = true;
+  // Taslak ÖNCE düşürülür: action() kendi içinde load() çağırıyor ve taslak dururken
+  // renderSenaryo kayıtlı metni göstermez. Kayıt başarısız olursa geri konur — kullanıcının
+  // yazdığı metin, kaydedilemediği hâlde ekrandan silinmemeli.
+  const yedek = senaryoTaslak;
+  senaryoTaslak = { jobId: null, metin: null };
+  const r = await action({ tip: "jobPatch", id: job.id, degisiklikler: { senaryo: metin } }, "Senaryo kaydedildi.");
+  if (!r) {
+    senaryoTaslak = yedek;
+    renderSenaryo(job);
+  }
+});
 $("renewIdeas").addEventListener("click", () => selectedId && action({ tip: "konuYenile", id: selectedId }, "7 yeni fikir hazırlandı."));
 $("baslikOnayla").addEventListener("click", async () => {
   const job = jobs.find((j) => j.id === selectedId);
   if (!job || baslikSecim.jobId !== job.id) return;
-  const basliklar = baslikSecim.indeksler.map((i) => (job.baslik_onerileri || [])[i]).filter(Boolean);
+  // Background indeks bekler: öneri nesnesi kapak yazılarını da taşıyor, metinden geri
+  // eşleme yapılırsa o alanlar kaybolur.
+  const indeksler = baslikSecim.indeksler.slice().sort((a, b) => a - b);
+  const basliklar = indeksler.map((i) => baslikMetni((job.baslik_onerileri || [])[i])).filter(Boolean);
   if (basliklar.length !== BASLIK_SECIM_ADEDI) { toast(`Tam ${BASLIK_SECIM_ADEDI} başlık seçmelisin.`, true); return; }
   if (!confirm(`Bu 3 başlık A/B/C olarak kullanılsın mı?\n\nA: ${basliklar[0]}\nB: ${basliklar[1]}\nC: ${basliklar[2]}`)) return;
   $("baslikOnayla").disabled = true;
-  const r = await action({ tip: "baslikSec", id: job.id, basliklar }, "Başlıklar seçildi; yayın paketleri hazırlanıyor.");
+  const r = await action({ tip: "baslikSec", id: job.id, indeksler }, "Başlıklar seçildi; görsel promptlarına geçiliyor.");
   if (r) baslikSecim = { jobId: null, indeksler: [] };
   else baslikOnayDurumu();
 });

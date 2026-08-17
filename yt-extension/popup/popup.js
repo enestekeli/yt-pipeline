@@ -6,12 +6,12 @@ const DURUM_BILGI = {
   GEMINI_KONTROL:       ["Kontrol", "mavi"],
   BASLIK_VE_PAKET:      ["Başlık", "mavi"],
   ONAY_BEKLIYOR_BASLIK: ["Başlık seç", "sari"],
-  BASLIK_PAKETI:        ["A/B/C paket", "mavi"],
   GORSEL_PROMPT:        ["Prompt", "mavi"],
   ONAY_BEKLIYOR_PROMPT: ["Onay", "sari"],
   FLOW_URETIM:          ["Üretim", "mavi"],
   ONAY_BEKLIYOR_GORSEL: ["Görsel onayı", "sari"],
   SESLENDIRME:          ["Seslendirme", "mavi"],
+  ACIKLAMA_YAZILIYOR:   ["Açıklama", "mavi"],
   ONAY_BEKLIYOR_VIDEO:  ["Onay", "sari"],
   FFMPEG_MONTAJ:        ["Montaj (ffmpeg)", "mavi"],
   CAPCUT_MONTAJ:        ["Montaj", "mavi"],
@@ -26,8 +26,8 @@ const iki = (n) => String(n).padStart(2, "0");
 // Aşama adlarını kısa ve okunur etikete çevir (akış listesi için)
 const ASAMA_KISA = {
   SIRADA: "sırada", KONU_BULMA: "konu", ONAY_BEKLIYOR_KONU: "konu seç", SENARYO_YAZILIYOR: "senaryo", GEMINI_KONTROL: "kontrol",
-  BASLIK_VE_PAKET: "başlık", ONAY_BEKLIYOR_BASLIK: "başlık seç", BASLIK_PAKETI: "a/b/c", GORSEL_PROMPT: "prompt", ONAY_BEKLIYOR_PROMPT: "onay",
-  FLOW_URETIM: "görsel", ONAY_BEKLIYOR_GORSEL: "görsel onay", SESLENDIRME: "ses", ONAY_BEKLIYOR_VIDEO: "onay",
+  BASLIK_VE_PAKET: "başlık", ONAY_BEKLIYOR_BASLIK: "başlık seç", GORSEL_PROMPT: "prompt", ONAY_BEKLIYOR_PROMPT: "onay",
+  FLOW_URETIM: "görsel", ONAY_BEKLIYOR_GORSEL: "görsel onay", SESLENDIRME: "ses", ACIKLAMA_YAZILIYOR: "açıklama", ONAY_BEKLIYOR_VIDEO: "onay",
   FFMPEG_MONTAJ: "montaj", CAPCUT_MONTAJ: "montaj", CAPCUT_EXPORT: "export", TAMAM: "tamam", HATA: "hata"
 };
 const sureYaz = (ms) => {
@@ -166,12 +166,16 @@ async function yenile() {
       j.baslik_paketleri.forEach((p, ix) => {
         const harf = ["A", "B", "C"][ix] || (ix + 1);
         kopyaSatiri("", `${harf}: ${p.baslik}`, true);
-        kopyaSatiri(`↓ ${harf} açıklama`, p.aciklama);
-        kopyaSatiri(`↓ ${harf} kapak yazısı`, p.kapakYazisi);
+        if (p.baslikEn) kopyaSatiri(`↓ ${harf} başlık (EN)`, p.baslikEn);
+        kopyaSatiri(`↓ ${harf} kapak 1`, p.kapakYazisi);
+        kopyaSatiri(`↓ ${harf} kapak 2`, p.kapakYazisi2);
       });
     } else {
       kopyaSatiri("", j.baslik, true);
     }
+    // Açıklama artık başlık başına değil, video başına tek — seslendirme sonrası üretilir.
+    kopyaSatiri("↓ video açıklaması", j.aciklama);
+    kopyaSatiri("↓ bölümler (kapitel)", j.bolumler);
 
     // "İçeriği aç" — iş içeriklerini (senaryo, Gemini raporu, görsel promptları, yayın paketi)
     // ayrı bir tam sayfada göster/düzenle. Popup dar; ayrıntı işleri orada kolay.
@@ -185,15 +189,21 @@ async function yenile() {
     });
     li.appendChild(icerikBtn);
 
-    // Konu seçim kapısı: 7 fikri göster, operatör birini seçsin (müşteri akışındaki seçim noktası)
+    // Konu seçim kapısı: 15 fikri kategori kategori göster, operatör birini seçsin.
     if (j.durum === "ONAY_BEKLIYOR_KONU" && j.konu_onerileri && j.konu_onerileri.length) {
       const kutu = document.createElement("div");
       kutu.className = "konu-sec";
       const bas = document.createElement("div");
       bas.className = "konu-sec-bas";
-      bas.textContent = "Bir konu seç:";
+      bas.textContent = `Bir konu seç (${j.konu_onerileri.length} fikir):`;
       kutu.appendChild(bas);
-      j.konu_onerileri.forEach((o, ix) => {
+      // Kategori sırası sabit: önce güvenli, sonra yeni açı, en sonda viral.
+      const KATEGORILER = [
+        ["benzer", "KANALA BENZER"],
+        ["farkli", "ÇİZGİNİN DIŞINDA"],
+        ["viral", "VİRAL · FOMO"]
+      ];
+      const fikirDugmesi = (o, ix) => {
         const btn = document.createElement("button");
         btn.className = "konu-oge" + (j.secilen_konu && j.secilen_konu.baslik === o.baslik ? " secili" : "");
         btn.innerHTML = `<b>${(ix + 1)}. ${(o.baslik || "").replace(/</g, "&lt;")}</b>` +
@@ -204,8 +214,25 @@ async function yenile() {
           await chrome.runtime.sendMessage({ tip: "konuSec", id: j.id, indeks: ix });
           yenile();
         });
-        kutu.appendChild(btn);
-      });
+        return btn;
+      };
+      // Kategorisiz eski işler tek liste olarak gösterilir (grup başlığı çıkmaz).
+      const kategorili = j.konu_onerileri.some((o) => o && o.kategori);
+      if (!kategorili) {
+        j.konu_onerileri.forEach((o, ix) => kutu.appendChild(fikirDugmesi(o, ix)));
+      } else {
+        for (const [anahtar, etiket] of KATEGORILER) {
+          const grup = j.konu_onerileri
+            .map((o, ix) => ({ o, ix }))
+            .filter(({ o }) => (o.kategori || "benzer") === anahtar);
+          if (!grup.length) continue;
+          const grupBas = document.createElement("div");
+          grupBas.className = "konu-grup-bas";
+          grupBas.textContent = `${etiket} (${grup.length})`;
+          kutu.appendChild(grupBas);
+          grup.forEach(({ o, ix }) => kutu.appendChild(fikirDugmesi(o, ix)));
+        }
+      }
       // Farklı fikirler iste (öncekilerden farklı 7 yeni öneri)
       const yeniBtn = document.createElement("button");
       yeniBtn.className = "konu-yenile";
@@ -222,20 +249,33 @@ async function yenile() {
       li.appendChild(kutu);
     }
 
-    // Başlık seçimi: 6 öneri checkbox, tam 3 seçilince "Onayla" aktif olur.
+    // Başlık seçimi: 20 öneri checkbox (İngilizcesi + kapak yazılarıyla), tam 3 seçilince onay aktif.
     if (j.durum === "ONAY_BEKLIYOR_BASLIK" && j.baslik_onerileri && j.baslik_onerileri.length) {
       const kutu = document.createElement("div");
       kutu.className = "konu-sec";
       const bas = document.createElement("div");
       bas.className = "konu-sec-bas";
-      bas.textContent = "3 başlık seç (A / B / C):";
+      bas.textContent = `3 başlık seç (A / B / C) — ${j.baslik_onerileri.length} öneri:`;
       kutu.appendChild(bas);
       const secilen = new Set();
       const onayBtn = document.createElement("button");
       onayBtn.className = "onay-btn";
       onayBtn.textContent = "✓ Seç ve devam et (0/3)";
       onayBtn.disabled = true;
+      let sonKaynak = null;
       j.baslik_onerileri.forEach((b, ix) => {
+        // Eski işlerde öneri düz string olabilir; ikisini de karşıla.
+        const de = typeof b === "string" ? b : String((b && b.baslikDe) || "");
+        const en = typeof b === "string" ? "" : String((b && b.baslikEn) || "");
+        const kapaklar = (typeof b === "string" ? [] : (b && b.kapaklar) || []).filter((k) => k && k.de);
+        const kaynak = typeof b === "string" ? null : (b && b.kaynak) || "proje";
+        if (kaynak && kaynak !== sonKaynak) {
+          sonKaynak = kaynak;
+          const grupBas = document.createElement("div");
+          grupBas.className = "konu-grup-bas";
+          grupBas.textContent = kaynak === "ozgun" ? "ÖZGÜN BAŞLIKLAR" : "PROJE ANALİZİNDEN";
+          kutu.appendChild(grupBas);
+        }
         const satir = document.createElement("label");
         satir.className = "baslik-oneri";
         satir.style.cssText = "display:flex;align-items:flex-start;gap:8px;padding:6px 0;cursor:pointer;";
@@ -249,16 +289,22 @@ async function yenile() {
           onayBtn.textContent = `✓ Seç ve devam et (${secilen.size}/3)`;
         });
         const txt = document.createElement("span");
-        txt.textContent = `${ix + 1}. ${b}`;
         txt.style.lineHeight = "1.4";
+        const esc = (s) => String(s).replace(/</g, "&lt;");
+        txt.innerHTML = `<b>${ix + 1}. ${esc(de)}</b>` +
+          (en ? `<br><i style="opacity:.65">${esc(en)}</i>` : "") +
+          (kapaklar.length
+            ? `<br><span style="opacity:.8;font-size:11px">${kapaklar.map((k) => `▸ ${esc(k.de)}${k.en ? ` <i style="opacity:.6">(${esc(k.en)})</i>` : ""}`).join("<br>")}</span>`
+            : "");
         satir.append(cb, txt);
         kutu.appendChild(satir);
       });
       onayBtn.addEventListener("click", async (e) => {
         e.stopPropagation();
         onayBtn.disabled = true; onayBtn.textContent = "gönderiliyor…";
-        const basliklar = [...secilen].sort((a, b) => a - b).map(i => j.baslik_onerileri[i]);
-        const r = await chrome.runtime.sendMessage({ tip: "baslikSec", id: j.id, basliklar });
+        // Background indeks bekler — nesne önerilerinde kapak yazıları metinden geri türetilemez.
+        const indeksler = [...secilen].sort((a, b) => a - b);
+        const r = await chrome.runtime.sendMessage({ tip: "baslikSec", id: j.id, indeksler });
         if (r && !r.ok) { onayBtn.textContent = "hata, tekrar dene"; onayBtn.disabled = false; }
         else yenile();
       });

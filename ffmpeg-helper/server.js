@@ -38,6 +38,38 @@ const aktifRenderlar = new Map();
 const aktifYuklemeler = new Set();
 const renderIlerlemesi = new Map(); // isId → { yuzde, sn, ts }
 
+// -filter_complex_script desteği: ilk çağrıda test edilir, sonuç cache'lenir.
+let filterScriptCache = null;
+async function filterScriptDestekliMi() {
+  if (filterScriptCache !== null) return filterScriptCache;
+  const testDosya = path.join(os.tmpdir(), "yt_fcs_test.txt");
+  try {
+    fs.writeFileSync(testDosya, "color=black:s=2x2[v]", "utf8");
+    await new Promise((resolve, reject) => {
+      const p = spawn(FFMPEG, [
+        "-y", "-filter_complex_script", testDosya,
+        "-map", "[v]", "-frames:v", "1", "-f", "null",
+        process.platform === "win32" ? "NUL" : "/dev/null"
+      ]);
+      let err = "";
+      p.stderr.on("data", (d) => (err += d));
+      p.on("error", () => reject(new Error("spawn")));
+      p.on("close", () => {
+        // Sadece "Unrecognized option" → gerçekten desteklenmiyor.
+        // Diğer hatalar (filtre sözdizimi vb.) → seçenek tanındı, destekleniyor.
+        if (/Unrecognized option 'filter_complex_script'/i.test(err)) reject(new Error("desteklenmiyor"));
+        else resolve();
+      });
+    });
+    filterScriptCache = true;
+  } catch (e) {
+    filterScriptCache = false;
+  }
+  try { fs.rmSync(testDosya, { force: true }); } catch (e2) {}
+  console.log("[ffmpeg] filter_complex_script: " + (filterScriptCache ? "✓ destekleniyor" : "✗ desteklenmiyor → büyük render iki geçiş kullanır"));
+  return filterScriptCache;
+}
+
 function ffmpegSurum() {
   return new Promise((resolve) => {
     try {
@@ -425,22 +457,27 @@ function scenePlanGecerli(scenePlan, cues, gorselSayisi, sesSn) {
     const plan = scenePlan.plan;
     if (plan.length !== gorselSayisi) return false;
     const MIN_KLIP = 4.5;
-    const idealSure = sesSn / gorselSayisi;
-    const MAX_KLIP = idealSure * 1.7;
+    const MAX_KLIP = (sesSn / gorselSayisi) * 2.5;
     for (let i = 0; i < plan.length; i++) {
       const s = plan[i];
       if (s.imageIndex !== i) return false;
       if (typeof s.cueStart !== "number" || typeof s.cueEnd !== "number") return false;
-      if (s.cueStart > s.cueEnd) return false;
-      if (s.cueStart < 0 || s.cueEnd >= cues.length) return false;
+      if (s.cueStart >= s.cueEnd) return false;
+      if (s.cueStart < 0 || s.cueEnd > cues.length) return false;
       if (i === 0 && s.cueStart !== 0) return false;
-      if (i === plan.length - 1 && s.cueEnd !== cues.length - 1) return false;
-      if (i > 0 && s.cueStart !== plan[i - 1].cueEnd + 1) return false;
+      if (i === plan.length - 1 && s.cueEnd !== cues.length) return false;
+      if (i > 0 && s.cueStart !== plan[i - 1].cueEnd) return false;
     }
     // Gerçek output sürelerini boundary modeliyle hesapla; cue-span değil.
     const sureler = scenePlanSureleri(plan, cues, sesSn);
+    // Son klip, altyazının bittiği andan SESİN bittiği ana kadar ekranda kalır. Aradaki
+    // sondaki sessizlik planlayıcının hatası değil ve hiçbir plan onu kısaltamaz; bu yüzden
+    // yalnızca son klibin üst sınırına o kadar pay eklenir. Extension bu farkı bilemez
+    // (sesSn'ye erişimi yok), pay olmadan geçerli planlar burada reddediliyordu.
+    const sondakiSessizlik = Math.max(0, sesSn - cues[cues.length - 1].end);
     for (let i = 0; i < plan.length; i++) {
-      if (sureler[i] < MIN_KLIP || sureler[i] > MAX_KLIP) return false;
+      const ustSinir = i === plan.length - 1 ? MAX_KLIP + sondakiSessizlik : MAX_KLIP;
+      if (sureler[i] < MIN_KLIP || sureler[i] > ustSinir) return false;
     }
     return true;
   } catch (e) { return false; }
@@ -576,16 +613,12 @@ async function montajYap(isId, meta, geciciCikti) {
     console.log("[render] akilli sahne zamanlama (" + plan.kaynak + "): min=" + minS + "s max=" + maxS + "s ort=" + (sesSn / gorselSayisi).toFixed(1) + "s");
   }
 
-  // PASS 1 — Her görsel için ayrı klip: -vf kullanır (filter_complex YOK).
-  // Neden iki geçiş? filter_complex tüm sahneleri tek string'e koyuyor; çok sayıda sahne
-  // (>~20) Windows'un 32KB spawn argüman limitini aşıyor → ENAMETOOLONG. -vf çok daha kısa.
-  const inputArgs = [];
-  const filtreler = [];
-  const sureler = []; // Klip GİRİS süreleri (ffmpeg -t'ye verilecek, saniye)
+  // Her görsel için süre ve zoom vf'ini önceden hesapla (her iki render yolu da kullanır).
+  const sureler = []; // Klip GİRİŞ süreleri — xfade örtüşme dahil
+  const vfStr = [];   // Per-clip vf string (filter_complex label'siz)
   for (let i = 0; i < gorselSayisi; i++) {
-    // clipOutSn: izleyicinin gördügü süre. klipSn: ffmpeg'e verilen giriş süresi.
-    // Akilli timing: klipSn = clipOutSn + sonraki gecis (xfade bu alanı kullanır).
-    // Ispat: D[i] = out[i] + gecis[i+1] → offset[k] = sum(out[0..k-1]) (gecisler elenir).
+    // clipOutSn: izleyicinin gördüğü süre. klipSn: ffmpeg'e verilen giriş süresi.
+    // Akıllı timing: klipSn = clipOutSn + sonraki geçiş (xfade bu alanı kullanır).
     let clipOutSn, klipSn;
     if (plan.gecerli) {
       clipOutSn = plan.targetOutputSureler[i];
@@ -593,17 +626,15 @@ async function montajYap(isId, meta, geciciCikti) {
     } else {
       const eqD = tabanKare + (i < fazlaKare ? 1 : 0);
       klipSn = eqD / F;
-      clipOutSn = klipSn; // Fallback: offset formulu zaten kompanzasyon yapiyor.
+      clipOutSn = klipSn;
     }
     sureler.push(klipSn);
 
-    // Zoom hedefi: ZOOM_HIZI ile sabit tempo — kisa sahne 1.09x, uzun sahne 1.4x (tavan).
     const hedefZoom = ayar.zoom === false ? 1.0 : Math.min(zoomHedef, 1 + clipOutSn * ZOOM_HIZI);
     const artisI = Math.max(0, hedefZoom - 1).toFixed(8);
     const kareD = Math.max(1, Math.round(klipSn * F));
     const kareBoleni = Math.max(1, kareD - 1);
     const z = "(1+" + artisI + "*min(on/" + kareBoleni + "\\,1))";
-    inputArgs.push("-loop", "1", "-framerate", String(F), "-t", klipSn.toFixed(9), "-i", gorselYolu(isId, i));
     const sol = "'(W-W/" + z + ")/2'", sag = "'(W+W/" + z + ")/2'";
     const ust = "'(H-H/" + z + ")/2'", alt = "'(H+H/" + z + ")/2'";
     const zoomFiltre = ayar.zoom === false ? "" :
@@ -613,93 +644,200 @@ async function montajYap(isId, meta, geciciCikti) {
       "x2=" + sol + ":y2=" + alt + ":" +
       "x3=" + sag + ":y3=" + alt +
       ":sense=source:eval=frame:interpolation=cubic";
-    filtreler.push(
-      "[" + i + ":v]scale=" + W + ":" + H + ":force_original_aspect_ratio=increase:flags=lanczos," +
+    vfStr.push(
+      "scale=" + W + ":" + H + ":force_original_aspect_ratio=increase:flags=lanczos," +
       "crop=" + W + ":" + H + ":x=(iw-ow)/2:y=(ih-oh)/2" +
       zoomFiltre +
       ",trim=end_frame=" + kareD + ",fps=" + F +
-      ",setsar=1,format=yuv420p,settb=AVTB,setpts=PTS-STARTPTS[v" + i + "]"
+      ",setsar=1,format=yuv420p"
     );
   }
-  const sesIdx = gorselSayisi;
-  inputArgs.push("-i", sesP);
-  if (plan.gecerli) {
-    // Akilli timing: offset[k] = sum(targetOutputSureler[0..k-1])
-    let onceki = "v0";
-    let offsetBiriken = 0;
-    for (let i = 1; i < gorselSayisi; i++) {
-      const etiket = i === gorselSayisi - 1 ? "vcat" : "xf" + i;
-      offsetBiriken += plan.targetOutputSureler[i - 1];
-      const gecis = plan.gecisler[i];
-      filtreler.push(
-        "[" + onceki + "][v" + i + "]xfade=transition=fade:duration=" + gecis.toFixed(6) +
-        ":offset=" + Math.max(0, offsetBiriken).toFixed(6) + "[" + etiket + "]"
-      );
-      onceki = etiket;
-    }
-  } else if (gecisKare > 0) {
-    // Esit dagilim fallback: orijinal formul
-    let onceki = "v0";
-    let birikenSn = sureler[0];
-    for (let i = 1; i < gorselSayisi; i++) {
-      const etiket = i === gorselSayisi - 1 ? "vcat" : "xf" + i;
-      const offset = Math.max(0, birikenSn - gecisSn * i);
-      filtreler.push(
-        "[" + onceki + "][v" + i + "]xfade=transition=fade:duration=" + gecisSn.toFixed(6) +
-        ":offset=" + offset.toFixed(6) + "[" + etiket + "]"
-      );
-      onceki = etiket;
-      birikenSn += sureler[i];
-    }
-  } else if (gorselSayisi === 1) {
-    filtreler.push("[v0]null[vcat]");
-  } else {
-    filtreler.push(Array.from({ length: gorselSayisi }, (_, i) => "[v" + i + "]").join("") + "concat=n=" + gorselSayisi + ":v=1:a=0[vcat]");
-  }
-  if (meta.srt && meta.srt.trim()) {
-    const srtP = path.join(workdir, "altyazi.srt");
-    fs.writeFileSync(srtP, meta.srt, "utf8");
-    const varsayilanFontSize = Number(ayar.altyaziFontSize) || 16;
-    const stil = ayar.altyaziStil || ("FontName=Arial,FontSize=" + varsayilanFontSize + ",Bold=1,PrimaryColour=&H00FFFFFF&,OutlineColour=&H00000000&,BorderStyle=1,Outline=2,Shadow=0,Alignment=2,MarginV=28");
-    filtreler.push("[vcat]subtitles='" + altyaziYolKacis(srtP) + "':force_style='" + stil + "'[vout]");
-  } else {
-    filtreler.push("[vcat]null[vout]");
-  }
 
-  // filtre içeriği: -filter_complex_script FFmpeg 7.0'da kaldırıldı; içeriği direkt geç.
-  const filtreDosya = path.join(workdir, "filtre.txt");
-  const filtreIcerik = filtreler.join(";\n");
-  fs.writeFileSync(filtreDosya, filtreIcerik, "utf8");
-  console.log("[render] filtre.txt yazıldı: " + filtreIcerik.length + " karakter, " + gorselSayisi + " görsel");
+  // SRT dosyası (her iki yol da kullanır)
+  let srtP = null;
+  if (meta.srt && meta.srt.trim()) {
+    srtP = path.join(workdir, "altyazi.srt");
+    fs.writeFileSync(srtP, meta.srt, "utf8");
+  }
+  const varsayilanFontSize = Number(ayar.altyaziFontSize) || 16;
+  const altyaziStil = ayar.altyaziStil || ("FontName=Arial,FontSize=" + varsayilanFontSize + ",Bold=1,PrimaryColour=&H00FFFFFF&,OutlineColour=&H00000000&,BorderStyle=1,Outline=2,Shadow=0,Alignment=2,MarginV=28");
+
+  // xfade + altyazı filtre zinciri — her iki render yolu aynı mantığı kullanır.
+  // inLabels: [i:v] (iki geçiş için dosya indeksleri) veya vi (tek geçiş için etiketler).
+  function xfadeFiltreler(inLabels) {
+    const f = [];
+    if (plan.gecerli) {
+      let onceki = inLabels[0];
+      let offsetBiriken = 0;
+      for (let i = 1; i < gorselSayisi; i++) {
+        const etiket = i === gorselSayisi - 1 ? "vcat" : "xf" + i;
+        offsetBiriken += plan.targetOutputSureler[i - 1];
+        const gecis = plan.gecisler[i];
+        f.push("[" + onceki + "][" + inLabels[i] + "]xfade=transition=fade:duration=" + gecis.toFixed(6) + ":offset=" + Math.max(0, offsetBiriken).toFixed(6) + "[" + etiket + "]");
+        onceki = etiket;
+      }
+    } else if (gecisKare > 0) {
+      let onceki = inLabels[0];
+      let birikenSn = sureler[0];
+      for (let i = 1; i < gorselSayisi; i++) {
+        const etiket = i === gorselSayisi - 1 ? "vcat" : "xf" + i;
+        const offset = Math.max(0, birikenSn - gecisSn * i);
+        f.push("[" + onceki + "][" + inLabels[i] + "]xfade=transition=fade:duration=" + gecisSn.toFixed(6) + ":offset=" + offset.toFixed(6) + "[" + etiket + "]");
+        onceki = etiket;
+        birikenSn += sureler[i];
+      }
+    } else if (gorselSayisi === 1) {
+      f.push("[" + inLabels[0] + "]null[vcat]");
+    } else {
+      f.push(inLabels.map((l) => "[" + l + "]").join("") + "concat=n=" + gorselSayisi + ":v=1:a=0[vcat]");
+    }
+    if (srtP) {
+      f.push("[vcat]subtitles='" + altyaziYolKacis(srtP) + "':force_style='" + altyaziStil + "'[vout]");
+    } else {
+      f.push("[vcat]null[vout]");
+    }
+    return f;
+  }
 
   const nvenc = ayar.hwEncoderKapali === true ? false : await nvencVarMi();
   const encoderArgs = (hw) => (hw
     ? ["-c:v", "h264_nvenc", "-preset", presetSec(true, ayar.preset), "-tune", "hq", "-rc", "vbr", "-cq", String(ayar.crf || 22), "-b:v", "0"]
     : ["-c:v", "libx264", "-preset", presetSec(false, ayar.preset), "-crf", String(ayar.crf || 23)]);
-  const argsUret = (hw) => [
-    "-y", ...inputArgs,
-    "-filter_complex", filtreIcerik,
-    "-map", "[vout]", "-map", sesIdx + ":a",
-    ...encoderArgs(hw),
-    "-c:a", "aac", "-b:a", "192k", "-pix_fmt", "yuv420p", "-r", String(F), "-shortest",
-    geciciCikti
-  ];
   const ilerlemeCb = sesSn > 0 ? (gelenSn) => {
     const yuzde = Math.min(99, Math.round(gelenSn / sesSn * 100));
     renderIlerlemesi.set(isId, { yuzde, sn: gelenSn, ts: Date.now() });
   } : null;
 
   const t0 = Date.now();
-  try {
-    await ffmpegCalistir(argsUret(nvenc), workdir, ilerlemeCb);
-  } catch (e) {
-    if (!nvenc) throw e;
-    nvencCache = false;
-    console.log("[encoder] NVENC render sırasında başarısız → libx264 ile yeniden deneniyor: " + String((e && e.message) || e));
-    try { fs.rmSync(geciciCikti, { force: true }); } catch (e2) {}
-    renderIlerlemesi.delete(isId);
-    await ffmpegCalistir(argsUret(false), workdir, ilerlemeCb);
+
+  // Büyük görsel sayısında tek filter_complex Windows 32KB komut satırı limitini (ENAMETOOLONG) aşar.
+  // Çözüm önceliği: ① filter_complex_script (tek geçiş, hızlı) → ② iki geçiş (yavaş ama garantili).
+  const TWO_PASS_LIMIT = 20;
+
+  if (gorselSayisi > TWO_PASS_LIMIT) {
+    // Tam filter'ı dosyaya yaz (her iki yol da kullanabilir)
+    const inputArgs = [];
+    const filtreler = [];
+    for (let i = 0; i < gorselSayisi; i++) {
+      inputArgs.push("-loop", "1", "-framerate", String(F), "-t", sureler[i].toFixed(9), "-i", gorselYolu(isId, i));
+      filtreler.push("[" + i + ":v]" + vfStr[i] + ",settb=AVTB,setpts=PTS-STARTPTS[v" + i + "]");
+    }
+    const sesIdx = gorselSayisi;
+    inputArgs.push("-i", sesP);
+    filtreler.push(...xfadeFiltreler(Array.from({ length: gorselSayisi }, (_, i) => "v" + i)));
+    const filtreIcerik = filtreler.join(";\n");
+    const filtreDosya = path.join(workdir, "filtre.txt");
+    fs.writeFileSync(filtreDosya, filtreIcerik, "utf8");
+    console.log("[render] filtre.txt: " + filtreIcerik.length + " karakter, " + gorselSayisi + " görsel");
+
+    const scriptDest = await filterScriptDestekliMi();
+    if (scriptDest) {
+      // ① filter_complex_script: tek geçiş, orijinal hız
+      console.log("[render] büyük render: filter_complex_script (tek geçiş)");
+      const filtreDosyaFfmpeg = filtreDosya.replace(/\\/g, "/");
+      const argsUret = (hw) => [
+        "-y", ...inputArgs,
+        "-filter_complex_script", filtreDosyaFfmpeg,
+        "-map", "[vout]", "-map", sesIdx + ":a",
+        ...encoderArgs(hw),
+        "-c:a", "aac", "-b:a", "192k", "-pix_fmt", "yuv420p", "-r", String(F), "-shortest",
+        geciciCikti
+      ];
+      try {
+        await ffmpegCalistir(argsUret(nvenc), workdir, ilerlemeCb);
+      } catch (e) {
+        if (!nvenc) throw e;
+        nvencCache = false;
+        console.log("[encoder] NVENC başarısız → libx264: " + String((e && e.message) || e));
+        try { fs.rmSync(geciciCikti, { force: true }); } catch (e2) {}
+        renderIlerlemesi.delete(isId);
+        await ffmpegCalistir(argsUret(false), workdir, ilerlemeCb);
+      }
+    } else {
+      // ② İki geçiş: filter_complex_script desteklenmiyor, PASS1 klip + PASS2 concat
+      console.log("[render] büyük render: iki geçiş (filter_complex_script yok)");
+      const klipDosyalari = Array(gorselSayisi);
+      const BATCH = Math.min(4, os.cpus().length || 2);
+      for (let bas = 0; bas < gorselSayisi; bas += BATCH) {
+        const son = Math.min(bas + BATCH, gorselSayisi);
+        await Promise.all(Array.from({ length: son - bas }, async (_, j) => {
+          const i = bas + j;
+          const klipDosya = path.join(workdir, "klip_" + String(i).padStart(4, "0") + ".mp4");
+          klipDosyalari[i] = klipDosya;
+          await ffmpegCalistir([
+            "-y", "-loop", "1", "-framerate", String(F), "-t", sureler[i].toFixed(9),
+            "-i", gorselYolu(isId, i),
+            "-vf", vfStr[i],
+            "-c:v", "libx264", "-preset", "ultrafast", "-crf", "10",
+            "-pix_fmt", "yuv420p", "-r", String(F), "-an", klipDosya
+          ], workdir, null);
+        }));
+        console.log("[render] PASS1: " + son + "/" + gorselSayisi + " klip hazır");
+      }
+      const p2InputArgs = klipDosyalari.flatMap((f) => ["-i", f]);
+      const sesIdx2 = gorselSayisi;
+      p2InputArgs.push("-i", sesP);
+      const p2FiltreIcerik = xfadeFiltreler(Array.from({ length: gorselSayisi }, (_, i) => i + ":v")).join(";\n");
+      console.log("[render] PASS2 filtre: " + p2FiltreIcerik.length + " karakter");
+      const p2ArgsUret = (hw) => [
+        "-y", ...p2InputArgs,
+        "-filter_complex", p2FiltreIcerik,
+        "-map", "[vout]", "-map", sesIdx2 + ":a",
+        ...encoderArgs(hw),
+        "-c:a", "aac", "-b:a", "192k", "-pix_fmt", "yuv420p", "-r", String(F), "-shortest",
+        geciciCikti
+      ];
+      try {
+        await ffmpegCalistir(p2ArgsUret(nvenc), workdir, ilerlemeCb);
+      } catch (e) {
+        if (!nvenc) throw e;
+        nvencCache = false;
+        console.log("[encoder] NVENC PASS2'de başarısız → libx264: " + String((e && e.message) || e));
+        try { fs.rmSync(geciciCikti, { force: true }); } catch (e2) {}
+        renderIlerlemesi.delete(isId);
+        await ffmpegCalistir(p2ArgsUret(false), workdir, ilerlemeCb);
+      }
+      for (const f of klipDosyalari) { try { fs.rmSync(f, { force: true }); } catch (e2) {} }
+    }
+  } else {
+    // ─── TEK GEÇİŞ (≤20 görsel) ───────────────────────────────────────────────
+    const inputArgs = [];
+    const filtreler = [];
+    for (let i = 0; i < gorselSayisi; i++) {
+      inputArgs.push("-loop", "1", "-framerate", String(F), "-t", sureler[i].toFixed(9), "-i", gorselYolu(isId, i));
+      filtreler.push("[" + i + ":v]" + vfStr[i] + ",settb=AVTB,setpts=PTS-STARTPTS[v" + i + "]");
+    }
+    const sesIdx = gorselSayisi;
+    inputArgs.push("-i", sesP);
+    // Tek geçişte girdi etiketleri filter_complex çıktı etiketleri: "v0", "v1", ...
+    const inLabels = Array.from({ length: gorselSayisi }, (_, i) => "v" + i);
+    filtreler.push(...xfadeFiltreler(inLabels));
+
+    const filtreIcerik = filtreler.join(";\n");
+    const filtreDosya = path.join(workdir, "filtre.txt");
+    fs.writeFileSync(filtreDosya, filtreIcerik, "utf8");
+    console.log("[render] tek geçiş filtre.txt: " + filtreIcerik.length + " karakter");
+
+    const argsUret = (hw) => [
+      "-y", ...inputArgs,
+      "-filter_complex", filtreIcerik,
+      "-map", "[vout]", "-map", sesIdx + ":a",
+      ...encoderArgs(hw),
+      "-c:a", "aac", "-b:a", "192k", "-pix_fmt", "yuv420p", "-r", String(F), "-shortest",
+      geciciCikti
+    ];
+    try {
+      await ffmpegCalistir(argsUret(nvenc), workdir, ilerlemeCb);
+    } catch (e) {
+      if (!nvenc) throw e;
+      nvencCache = false;
+      console.log("[encoder] NVENC render sırasında başarısız → libx264: " + String((e && e.message) || e));
+      try { fs.rmSync(geciciCikti, { force: true }); } catch (e2) {}
+      renderIlerlemesi.delete(isId);
+      await ffmpegCalistir(argsUret(false), workdir, ilerlemeCb);
+    }
   }
+
   renderIlerlemesi.delete(isId);
   return Date.now() - t0;
 }
@@ -864,7 +1002,7 @@ const sunucu = http.createServer(async (req, res) => {
       if (await ciktiDogrula(cikti)) {
         // Girdiler (görsel sayısı + SRT + ayarlar) aynıysa mevcut MP4'ü yeniden kullan.
         // Karşılaştırma çıktının yanındaki parmak izinden yapılır; iş klasörü silinmiş olabilir.
-        const yeniIz = parmakIzi(gorselSayisi, veri.srt, veri.ayar);
+        const yeniIz = parmakIzi(gorselSayisi, veri.srt, veri.ayar, veri.scenePlan || null);
         const ciktiMeta = ciktiMetaOku(isId);
         if (ciktiMeta && ciktiMeta.izi === yeniIz) {
           cevap(res, 200, { ok: true, tamam: true, dosya: cikti, sure_ms: 0, yenidenKullanildi: true });
@@ -882,7 +1020,8 @@ const sunucu = http.createServer(async (req, res) => {
       }
       meta = Object.assign({}, meta || {}, {
         jobId, gorselSayisi, dosyaAdi,
-        srt: String(veri.srt || ""), ayar: veri.ayar || {}, guncellendi: Date.now()
+        srt: String(veri.srt || ""), ayar: veri.ayar || {}, guncellendi: Date.now(),
+        ...(veri.scenePlan ? { scenePlan: veri.scenePlan } : { scenePlan: null })
       });
       metaYaz(isId, meta);
       cevap(res, 200, { ok: true, tamam: false, isId, renderSuruyor: aktifRenderlar.has(isId), ...yuklemeDurumu(isId, meta) });

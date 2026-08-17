@@ -8,7 +8,11 @@ import {
   vttToSrt,
   srtCueSayisi,
   srtCuelerAyistir,
-  scenePlanDogrula
+  scenePlanDogrula,
+  scenePlanOnar,
+  scenePlanDuzelt,
+  SCENE_MIN_KLIP,
+  SCENE_MAX_KAT
 } from "../yt-extension/lib/parsers.js";
 
 const uzun = (n) => "sahne aciklamasi metni ornegi " + n;
@@ -143,13 +147,16 @@ export default async function calistir() {
   ];
   const G = 3;
 
+  // NOT: aralıklar YARI AÇIK — [cueStart, cueEnd) ve cueEnd === sonraki görselin cueStart'ı.
+  // Son görselin cueEnd'i cue SAYISINA eşittir (son indekse değil). Claude doğal olarak bu
+  // biçimi ürettiği için inclusive kuraldan buna geçildi.
   await test("geçerli plan → gecerli:true", () => {
-    const { gecerli } = scenePlanDogrula([[0,0],[1,1],[2,2]], cue3, G);
+    const { gecerli } = scenePlanDogrula([[0,1],[1,2],[2,3]], cue3, G);
     dogru(gecerli, "gecerli olmali");
   });
 
   await test("yanlış array uzunluğu → false", () => {
-    const { gecerli } = scenePlanDogrula([[0,0],[1,2]], cue3, G);
+    const { gecerli } = scenePlanDogrula([[0,1],[1,3]], cue3, G);
     dogru(!gecerli, "uzunluk hatasi");
   });
 
@@ -159,72 +166,154 @@ export default async function calistir() {
   });
 
   await test("null element içeren array → false, throw değil", () => {
-    const sonuc = scenePlanDogrula([[0,0], null, [2,2]], cue3, G);
+    const sonuc = scenePlanDogrula([[0,1], null, [2,3]], cue3, G);
     dogru(!sonuc.gecerli, "null pair reddedilmeli");
     dogru(typeof sonuc.hata === "string", "hata mesaji olmali, exception degil");
   });
 
   await test("boş cueler → false (guard)", () => {
-    const { gecerli } = scenePlanDogrula([[0,0]], [], 1);
+    const { gecerli } = scenePlanDogrula([[0,1]], [], 1);
     dogru(!gecerli, "bos cueler reddedilmeli");
   });
 
   await test("cue gap → false + hata mesajında 'gap'", () => {
-    // [[0,0],[2,2]] → cue 1 atlanmış
-    const sonuc = scenePlanDogrula([[0,0],[2,2]], cue3, 2);
+    // [[0,1],[2,3]] → image1 cue 2'den başlıyor ama image0 cue 1'de bitmiş: cue 1 atlanmış
+    const sonuc = scenePlanDogrula([[0,1],[2,3]], cue3, 2);
     dogru(!sonuc.gecerli, "gap tespit edilmeli");
     dogru(sonuc.hata.includes("gap"), "hata mesajinda 'gap' olmali: " + sonuc.hata);
   });
 
   await test("cue overlap → false", () => {
-    // [[0,1],[1,2]] → image1 starts at 1 ama image0 ends at 1 → contiguity ihlali
-    const sonuc = scenePlanDogrula([[0,1],[1,2]], cue3, 2);
+    // [[0,2],[1,3]] → image1 cue 1'den başlıyor, image0 cue 2'ye kadar sürüyor → örtüşme
+    const sonuc = scenePlanDogrula([[0,2],[1,3]], cue3, 2);
     dogru(!sonuc.gecerli, "overlap tespit edilmeli");
   });
 
   await test("ilk cue 0 değil → false", () => {
-    const { gecerli, hata } = scenePlanDogrula([[1,1],[2,2]], cue3, 2);
+    const { gecerli, hata } = scenePlanDogrula([[1,2],[2,3]], cue3, 2);
     dogru(!gecerli, "ilk cue 0 olmali");
     dogru(hata.includes("cue 0"), "hata mesaji cue 0'dan bahsetmeli");
   });
 
-  await test("son cue cueSayisi-1 değil → false", () => {
-    const { gecerli } = scenePlanDogrula([[0,0],[1,1]], cue3, 2);
+  await test("son cueEnd cue sayısına eşit değil → false", () => {
+    // 3 cue varken son cueEnd 2 → 3 olmalıydı (yarı açık aralık)
+    const { gecerli } = scenePlanDogrula([[0,1],[1,2]], cue3, 2);
     dogru(!gecerli, "son cue son olmali");
   });
 
+  await test("boş aralık (cueStart === cueEnd) → false", () => {
+    const { gecerli } = scenePlanDogrula([[0,0],[0,3]], cue3, 2);
+    dogru(!gecerli, "bos aralik reddedilmeli");
+  });
+
   await test("float index → false (integer zorunlu)", () => {
-    const { gecerli } = scenePlanDogrula([[0,0.5],[0.5,2]], cue3, 2);
+    const { gecerli } = scenePlanDogrula([[0,0.5],[0.5,3]], cue3, 2);
     dogru(!gecerli, "float cue indexi reddedilmeli");
   });
 
   await test("3-element pair → false (length !== 2)", () => {
-    const { gecerli } = scenePlanDogrula([[0,0,999],[1,1,999],[2,2,999]], cue3, G);
+    const { gecerli } = scenePlanDogrula([[0,1,999],[1,2,999],[2,3,999]], cue3, G);
     dogru(!gecerli, "3-element pair reddedilmeli");
   });
 
   await test("duration MIN_KLIP altında → false + hata mesajında MIN", () => {
     // cue0: 0→2, cue1: 2.5→30 → image0 boundary: 0→2.5 = 2.5s < 4.5
     const kisaCue = [{ start: 0, end: 2, metin: "" }, { start: 2.5, end: 30, metin: "" }];
-    const { gecerli, hata } = scenePlanDogrula([[0,0],[1,1]], kisaCue, 2);
+    const { gecerli, hata } = scenePlanDogrula([[0,1],[1,2]], kisaCue, 2);
     dogru(!gecerli, "kisa sahne yakalanmali");
     dogru(hata.includes("MIN"), "hata mesajinda MIN olmali: " + hata);
   });
 
   await test("duration MAX_KLIP üstünde → false + hata mesajında MAX", () => {
-    // 2 cue, 2 görsel: cue0=0→100, cue1=100.5→105. idealSure=105/2=52.5s, MAX=89.25s
-    // image0 boundary: 0→100.5=100.5s > MAX → fail
-    const uzunCue = [{ start: 0, end: 100, metin: "" }, { start: 100.5, end: 105, metin: "" }];
-    const { gecerli, hata } = scenePlanDogrula([[0,0],[1,1]], uzunCue, 2);
+    // 3 cue, 3 görsel: toplam 100s → idealSure=33.3s, MAX=33.3*2.5=83.3s
+    // image0 boundary: 0→cue1.start=90.5 = 90.5s > MAX → fail
+    // (2 görselle MAX aşılamaz: tek klip toplamın en fazla %100'ünü alır, sınır ise %125.)
+    const uzunCue = [
+      { start: 0, end: 90, metin: "" },
+      { start: 90.5, end: 95, metin: "" },
+      { start: 95.5, end: 100, metin: "" }
+    ];
+    const { gecerli, hata } = scenePlanDogrula([[0,1],[1,2],[2,3]], uzunCue, 3);
     dogru(!gecerli, "cok uzun sahne yakalanmali");
     dogru(hata.includes("MAX"), "hata mesajinda MAX olmali: " + hata);
   });
 
   await test("gorsel_haric: aktif 3 görsel için 6 cue'luk plan geçerli", () => {
-    // 6 cue × 10s = 60s, 3 görsel: idealSure=20s, MAX=34s
+    // 6 cue × 10s = 60s, 3 görsel: idealSure≈19.8s, MAX≈49.6s
     const altiCue = Array.from({ length: 6 }, (_, i) => ({ start: i * 10, end: (i + 1) * 10 - 0.5, metin: "" }));
     // boundaries: [0,cue2.start=20,cue4.start=40,cue5.end=59.5] → 20,20,19.5 ✓
-    const { gecerli } = scenePlanDogrula([[0,1],[2,3],[4,5]], altiCue, 3);
+    const { gecerli } = scenePlanDogrula([[0,2],[2,4],[4,6]], altiCue, 3);
     dogru(gecerli, "aktif gorsel sayisiyla plan gecerli olmali");
+  });
+
+  await test("hata türü ayırt edilir: yapısal vs süre", () => {
+    const { tur: t1 } = scenePlanDogrula([[0,1],[2,3]], cue3, 2);
+    esit(t1, "yapisal", "gap yapisal olmali");
+    const kisaCue = [{ start: 0, end: 2, metin: "" }, { start: 2.5, end: 30, metin: "" }];
+    const { tur: t2 } = scenePlanDogrula([[0,1],[1,2]], kisaCue, 2);
+    esit(t2, "sure", "kisa klip sure hatasi olmali");
+  });
+
+  grup("scene planner — scenePlanOnar / scenePlanDuzelt");
+
+  // 20 cue × 5s = 100s. 5 görsel → ideal 20s, onarım MAX = 20*2.3 = 46s, MIN 4.5s.
+  const yirmiCue = Array.from({ length: 20 }, (_, i) => ({ start: i * 5, end: (i + 1) * 5 - 0.2, metin: "c" + i }));
+  const sureler = (plan, cueler) => plan.map(([cs], i) => {
+    const bas = i === 0 ? 0 : cueler[cs].start;
+    const bit = i === plan.length - 1 ? cueler[cueler.length - 1].end : cueler[plan[i + 1][0]].start;
+    return bit - bas;
+  });
+
+  await test("çok uzun sahne onarılır — tüm süreler sınırlar içine çekilir", () => {
+    // Claude sahne 0'a 16 cue veriyor (80s), kalan 4 sahne 1'er cue → hem MAX hem MIN ihlali.
+    const bozuk = [[0,16],[16,17],[17,18],[18,19],[19,20]];
+    const onarilmis = scenePlanOnar(bozuk, yirmiCue, 5);
+    dogru(onarilmis, "onarim basarili olmali");
+    const s = sureler(onarilmis, yirmiCue);
+    const maxIzin = (yirmiCue[yirmiCue.length - 1].end / 5) * SCENE_MAX_KAT;
+    for (const x of s) {
+      dogru(x >= SCENE_MIN_KLIP, "her klip MIN uzerinde olmali, bulundu: " + x.toFixed(1));
+      dogru(x <= maxIzin, "her klip MAX altinda olmali, bulundu: " + x.toFixed(1));
+    }
+  });
+
+  await test("çok kısa sahne onarılır", () => {
+    // Sahne 0'a tek cue (5s), sahne 1'e 1 cue, kalan hepsi son sahnede → son sahne çok uzun.
+    const bozuk = [[0,1],[1,2],[2,3],[3,4],[4,20]];
+    const onarilmis = scenePlanOnar(bozuk, yirmiCue, 5);
+    dogru(onarilmis, "onarim basarili olmali");
+    const s = sureler(onarilmis, yirmiCue);
+    for (const x of s) dogru(x >= SCENE_MIN_KLIP, "MIN ihlali kalmamali: " + x.toFixed(1));
+  });
+
+  await test("onarım Claude'un niyetine yakın kalır", () => {
+    // Zaten geçerli bir plan onarıma girerse aynen çıkmalı (sınırlar kaymamalı).
+    const gecerliPlan = [[0,4],[4,8],[8,12],[12,16],[16,20]];
+    const sonuc = scenePlanDuzelt(gecerliPlan, yirmiCue, 5);
+    dogru(sonuc.plan, "gecerli plan kabul edilmeli");
+    dogru(!sonuc.onarildi, "gecerli plan onarilmamali");
+    esit(JSON.stringify(sonuc.plan), JSON.stringify(gecerliPlan), "plan degismemeli");
+  });
+
+  await test("scenePlanDuzelt: süre ihlalini onarır ve onarildi:true döner", () => {
+    const bozuk = [[0,16],[16,17],[17,18],[18,19],[19,20]];
+    const sonuc = scenePlanDuzelt(bozuk, yirmiCue, 5);
+    dogru(sonuc.plan, "plan onarilmis olarak donmeli");
+    dogru(sonuc.onarildi, "onarildi bayragi true olmali");
+    dogru(!sonuc.hata, "hata olmamali");
+    dogru(scenePlanDogrula(sonuc.plan, yirmiCue, 5).gecerli, "onarilmis plan dogrulamayi gecmeli");
+  });
+
+  await test("scenePlanDuzelt: yapısal bozukluk ONARILMAZ (Claude'a düzeltme turu gerekir)", () => {
+    const gapli = [[0,4],[8,12],[12,16],[16,18],[18,20]]; // cue 4-7 atlanmış
+    const sonuc = scenePlanDuzelt(gapli, yirmiCue, 5);
+    dogru(!sonuc.plan, "yapisal bozukluk onarilmamali");
+    dogru(/gap|overlap/i.test(sonuc.hata), "hata gap'ten bahsetmeli: " + sonuc.hata);
+  });
+
+  await test("scenePlanOnar: matematiksel olarak imkânsızsa null", () => {
+    // 10s toplam, 5 görsel → her birine 2s düşer, MIN 4.5s sağlanamaz.
+    const kisaCueler = Array.from({ length: 5 }, (_, i) => ({ start: i * 2, end: (i + 1) * 2 - 0.1, metin: "" }));
+    esit(scenePlanOnar([[0,1],[1,2],[2,3],[3,4],[4,5]], kisaCueler, 5), null, "imkansiz onarim null donmeli");
   });
 }

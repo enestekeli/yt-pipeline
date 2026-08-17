@@ -283,14 +283,16 @@ export default async function calistir() {
   ]);
   const ornek3Cue = srtParse(ornek3CueSrt);
 
+  // NOT: cueEnd YARI AÇIK — bir sonraki görselin cueStart'ına eşittir, son görselde ise
+  // cue SAYISINA (son indekse değil). Extension tarafıyla aynı sözleşme.
   await test("geçerli plan → true", () => {
     // boundary model: image0 = 0→10.5, image1 = 10.5→25.5, image2 = 25.5→45
     const plan = {
       scenePlanVersion: 1,
       plan: [
-        { imageIndex: 0, cueStart: 0, cueEnd: 0 },
-        { imageIndex: 1, cueStart: 1, cueEnd: 1 },
-        { imageIndex: 2, cueStart: 2, cueEnd: 2 },
+        { imageIndex: 0, cueStart: 0, cueEnd: 1 },
+        { imageIndex: 1, cueStart: 1, cueEnd: 2 },
+        { imageIndex: 2, cueStart: 2, cueEnd: 3 },
       ]
     };
     dogru(scenePlanGecerli(plan, ornek3Cue, 3, 45), "gecerli olmali");
@@ -300,9 +302,9 @@ export default async function calistir() {
     const plan = {
       scenePlanVersion: 2, // server sadece v1 biliyor
       plan: [
-        { imageIndex: 0, cueStart: 0, cueEnd: 0 },
-        { imageIndex: 1, cueStart: 1, cueEnd: 1 },
-        { imageIndex: 2, cueStart: 2, cueEnd: 2 },
+        { imageIndex: 0, cueStart: 0, cueEnd: 1 },
+        { imageIndex: 1, cueStart: 1, cueEnd: 2 },
+        { imageIndex: 2, cueStart: 2, cueEnd: 3 },
       ]
     };
     dogru(!scenePlanGecerli(plan, ornek3Cue, 3, 45), "bilinmeyen version → false olmali");
@@ -312,37 +314,36 @@ export default async function calistir() {
     const plan = {
       scenePlanVersion: 1,
       plan: [
-        { imageIndex: 0, cueStart: 0, cueEnd: 0 },
-        { imageIndex: 2, cueStart: 1, cueEnd: 1 }, // 2 beklenirken 1
-        { imageIndex: 1, cueStart: 2, cueEnd: 2 },
+        { imageIndex: 0, cueStart: 0, cueEnd: 1 },
+        { imageIndex: 2, cueStart: 1, cueEnd: 2 }, // 1 beklenirken 2
+        { imageIndex: 1, cueStart: 2, cueEnd: 3 },
       ]
     };
     dogru(!scenePlanGecerli(plan, ornek3Cue, 3, 45), "bozuk index → false olmali");
   });
 
   await test("cue gap varsa → false", () => {
-    // imageIndex 1 cueStart=2 ama önceki cueEnd=0 → cue 1 atlanmış
+    // image1 cueStart=2 ama önceki cueEnd=1 → cue 1 hiçbir görsele atanmamış
     const plan = {
       scenePlanVersion: 1,
       plan: [
-        { imageIndex: 0, cueStart: 0, cueEnd: 0 },
-        { imageIndex: 1, cueStart: 2, cueEnd: 2 },
-        { imageIndex: 2, cueStart: 3, cueEnd: 3 },
+        { imageIndex: 0, cueStart: 0, cueEnd: 1 },
+        { imageIndex: 1, cueStart: 2, cueEnd: 3 },
       ]
     };
-    dogru(!scenePlanGecerli(plan, ornek3Cue, 3, 45), "cue gap → false olmali");
+    dogru(!scenePlanGecerli(plan, ornek3Cue, 2, 45), "cue gap → false olmali");
   });
 
   await test("son cue kapsamıyorsa → false", () => {
     const plan = {
       scenePlanVersion: 1,
       plan: [
-        { imageIndex: 0, cueStart: 0, cueEnd: 0 },
-        { imageIndex: 1, cueStart: 1, cueEnd: 1 },
-        // cueEnd 1, son cue index 2 — son cue kapsanmamış
+        { imageIndex: 0, cueStart: 0, cueEnd: 1 },
+        // cueEnd 2 ama 3 cue var → son cue kapsanmamış (yarı açık: cueEnd 3 olmalıydı)
+        { imageIndex: 1, cueStart: 1, cueEnd: 2 },
       ]
     };
-    dogru(!scenePlanGecerli(plan, ornek3Cue, 3, 45), "son cue kapsanmamissa false olmali");
+    dogru(!scenePlanGecerli(plan, ornek3Cue, 2, 45), "son cue kapsanmamissa false olmali");
   });
 
   await test("sahne süresi MIN_KLIP altındaysa → false (boundary model)", () => {
@@ -355,8 +356,8 @@ export default async function calistir() {
     const plan = {
       scenePlanVersion: 1,
       plan: [
-        { imageIndex: 0, cueStart: 0, cueEnd: 0 },
-        { imageIndex: 1, cueStart: 1, cueEnd: 1 },
+        { imageIndex: 0, cueStart: 0, cueEnd: 1 },
+        { imageIndex: 1, cueStart: 1, cueEnd: 2 },
       ]
     };
     dogru(!scenePlanGecerli(plan, kisaCue, 2, 30), "kisa sahne → false olmali");
@@ -419,9 +420,9 @@ export default async function calistir() {
     const plan = {
       scenePlanVersion: 1,
       plan: [
-        { imageIndex: 0, cueStart: 0, cueEnd: 0 },
-        { imageIndex: 1, cueStart: 1, cueEnd: 1 },
-        { imageIndex: 2, cueStart: 2, cueEnd: 2 },
+        { imageIndex: 0, cueStart: 0, cueEnd: 1 },
+        { imageIndex: 1, cueStart: 1, cueEnd: 2 },
+        { imageIndex: 2, cueStart: 2, cueEnd: 3 },
       ]
     };
     const sonuc = timingPlani(ornek3CueSrt, 3, 45, 0.7, plan);

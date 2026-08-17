@@ -143,12 +143,17 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         tik();
       } else cevapla({ ok: false, hata: "fikir bulunamadı" });
     } else if (msg.tip === "baslikSec") {
+      // Ekran artık başlık METNİ değil İNDEKS gönderir: öneriler {baslikDe, baslikEn, kapaklar[]}
+      // nesneleri olduğundan metinden geri eşleme kapak yazılarını kaybediyordu.
       const j = await state.bul(msg.id);
-      const basliklar = Array.isArray(msg.basliklar) ? msg.basliklar.map(s => String(s).trim()).filter(Boolean) : null;
-      if (j && j.durum === "ONAY_BEKLIYOR_BASLIK" && basliklar && basliklar.length === BASLIK_SECIM_ADEDI) {
-        j.secilen_basliklar = basliklar;
+      const oneriler = Array.isArray(j && j.baslik_onerileri) ? j.baslik_onerileri : [];
+      const indeksler = Array.isArray(msg.indeksler)
+        ? [...new Set(msg.indeksler.map(Number))].filter((i) => Number.isInteger(i) && i >= 0 && i < oneriler.length)
+        : null;
+      if (j && j.durum === "ONAY_BEKLIYOR_BASLIK" && indeksler && indeksler.length === BASLIK_SECIM_ADEDI) {
+        j.secilen_basliklar = indeksler.sort((a, b) => a - b).map((i) => oneriler[i]);
         await state.kaydet(j);
-        await log.basari("ONAY_BEKLIYOR_BASLIK", `A/B/C seçildi: ${basliklar[0].slice(0, 60)}…`, { jobId: j.id });
+        await log.basari("ONAY_BEKLIYOR_BASLIK", `A/B/C seçildi: ${String(j.secilen_basliklar[0].baslikDe || "").slice(0, 60)}…`, { jobId: j.id });
         cevapla({ ok: true });
         tik();
       } else cevapla({ ok: false, hata: `tam ${BASLIK_SECIM_ADEDI} başlık seçilmeli (A/B/C)` });
@@ -408,6 +413,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         j.final_video = null;
       } else if (dan === "mp4") {
         j.final_video = null;
+        // "Videoyu yeniden üret" = sahne planını da tazele. ↺ (montajaDon) ise önbelleği
+        // korur — o yol hızlı yeniden kurma içindir. Eşleştirmeyi beğenmediyse kullanıcının
+        // yeni bir plan isteyebileceği yol burasıdır.
+        delete j.scene_plan;
       } else if (dan === "gorselPromptlar") {
         j.gorsel_promptlar = []; j.flow_index = 0;
         delete j.flow_bekleyen; delete j.flow_x2;
@@ -428,6 +437,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       } else if (dan === "baslik") {
         j.baslik_onerileri = null; j.baslik_paketleri = null;
         delete j.secilen_basliklar;
+      } else if (dan === "aciklama") {
+        // Açıklama SRT'den bölüm çıkarır; ses/altyazı korunur, yalnızca metin yeniden yazılır.
+        delete j.aciklama; delete j.bolumler;
       }
 
       // STALE FLAG'LERİ BURADA TEMİZLEME — yalnızca başarılı uretildi() temizler.
@@ -789,10 +801,21 @@ async function adimIlerlet(job) {
     }
 
     case "ONAY_BEKLIYOR_BASLIK": {
-      if (!job.secilen_basliklar || job.secilen_basliklar.length < 3) break;
-      job.baslik = job.secilen_basliklar[0];
-      await log.basari("ONAY_BEKLIYOR_BASLIK", `3 başlık A/B/C onaylandı`, { jobId: job.id });
-      job.durum = "BASLIK_PAKETI";
+      if (!job.secilen_basliklar || job.secilen_basliklar.length < BASLIK_SECIM_ADEDI) break;
+      // Kapak yazıları artık başlık adımında geliyor → ayrı bir "paket" Gemini çağrısı gerekmiyor.
+      // A/B/C paketi doğrudan seçimden kurulur; açıklama SRT hazır olunca ayrıca üretilir.
+      job.baslik_paketleri = job.secilen_basliklar.map((s) => ({
+        baslik: s.baslikDe || "",
+        baslikEn: s.baslikEn || "",
+        kapakYazisi: (s.kapaklar && s.kapaklar[0] && s.kapaklar[0].de) || "",
+        kapakYazisiEn: (s.kapaklar && s.kapaklar[0] && s.kapaklar[0].en) || "",
+        kapakYazisi2: (s.kapaklar && s.kapaklar[1] && s.kapaklar[1].de) || "",
+        kapakYazisi2En: (s.kapaklar && s.kapaklar[1] && s.kapaklar[1].en) || ""
+      }));
+      job.baslik = job.baslik_paketleri[0].baslik;
+      artifact.uretildi(job, "baslik", { senaryoRev: job.artifacts?.senaryo?.rev || 0, geminiRev: job.artifacts?.gemini?.rev || 0 });
+      await log.basari("ONAY_BEKLIYOR_BASLIK", `3 başlık A/B/C onaylandı (kapak yazılarıyla birlikte)`, { jobId: job.id });
+      job.durum = "GORSEL_PROMPT";
       break;
     }
 
@@ -820,22 +843,14 @@ async function adimIlerlet(job) {
     }
 
     case "BASLIK_VE_PAKET": {
-      // Başlık Gemini'ye gider: senaryo + Gemini kontrolü notu → 6 öneri → operatör 3 seçer (A/B/C).
+      // Başlık Gemini'ye gider: senaryo + Gemini kontrolü notu → 20 öneri (10 proje analizi +
+      // 10 özgün), her biri İngilizce karşılığı ve 2 kapak yazısıyla → operatör 3 seçer (A/B/C).
       const oneriler = await gemini.baslikUret(job.senaryo, job.gemini_notu);
       job.baslik_onerileri = oneriler;
-      await log.basari("BASLIK_VE_PAKET", `${oneriler.length} başlık önerisi hazır`, { jobId: job.id });
+      job.secilen_basliklar = null; // eski seçim yeni önerilere taşınmasın
+      const projeSayisi = oneriler.filter((o) => o.kaynak === "proje").length;
+      await log.basari("BASLIK_VE_PAKET", `${oneriler.length} başlık önerisi hazır (${projeSayisi} proje analizi + ${oneriler.length - projeSayisi} özgün)`, { jobId: job.id });
       job.durum = "ONAY_BEKLIYOR_BASLIK";
-      break;
-    }
-
-    case "BASLIK_PAKETI": {
-      // Seçilen 3 başlık için Gemini açıklama + kapak yazısı üretir.
-      const paketler = await gemini.baslikPaketleri(job.senaryo, job.gemini_notu, job.secilen_basliklar);
-      job.baslik_paketleri = paketler;
-      job.baslik = paketler[0]?.baslik || job.secilen_basliklar[0];
-      await log.basari("BASLIK_PAKETI", "A/B/C yayın paketleri hazır (başlık+açıklama+kapak yazısı)", { jobId: job.id });
-      artifact.uretildi(job, "baslik", { senaryoRev: job.artifacts?.senaryo?.rev || 0, geminiRev: job.artifacts?.gemini?.rev || 0 });
-      job.durum = "GORSEL_PROMPT";
       break;
     }
 
@@ -1015,6 +1030,25 @@ async function adimIlerlet(job) {
       artifact.uretildi(job, "ses", { senaryoRev: job.artifacts?.senaryo?.rev || 0 });
       if (job.altyazi_srt) artifact.uretildi(job, "altyazi", { senaryoRev: job.artifacts?.senaryo?.rev || 0 });
       job.onayIstendi = false;
+      job.durum = "ACIKLAMA_YAZILIYOR";
+      break;
+    }
+
+    case "ACIKLAMA_YAZILIYOR": {
+      // Tek YouTube açıklaması + bölümlendirme. Bölüm zaman damgaları SRT'den çıkarılır, bu
+      // yüzden adım seslendirmeden ÖNCE çalışamaz. Açıklama üretilemezse iş durmaz: video
+      // hazır, açıklama elle yazılabilir — render'ı metin yüzünden bloklamak kaliteyi düşürmez.
+      try {
+        const r = await gemini.aciklamaUret(job.senaryo, job.gemini_notu, job.baslik, job.altyazi_srt);
+        job.aciklama = r.aciklama;
+        job.bolumler = r.bolumler;
+        const bolumSayisi = r.bolumler ? r.bolumler.split("\n").filter(Boolean).length : 0;
+        artifact.uretildi(job, "aciklama", { senaryoRev: job.artifacts?.senaryo?.rev || 0, altyaziRev: job.artifacts?.altyazi?.rev || 0 });
+        await log.basari("ACIKLAMA_YAZILIYOR", `açıklama hazır (${r.aciklama.length} karakter, ${bolumSayisi} bölüm)`, { jobId: job.id });
+      } catch (e) {
+        await log.uyari("ACIKLAMA_YAZILIYOR", "açıklama üretilemedi → elle yazılabilir, akış devam ediyor: " + String(e && e.message || e), { jobId: job.id });
+      }
+      job.onayIstendi = false;
       job.durum = "ONAY_BEKLIYOR_VIDEO";
       break;
     }
@@ -1073,15 +1107,45 @@ async function adimIlerlet(job) {
       const aktifPromptlar = (job.gorsel_promptlar || []).filter((_, i) => !haricSet.has(i));
       let scenePlan = null;
       if (job.altyazi_srt?.trim() && aktifPromptlar.length > 0) {
-        try {
-          scenePlan = await claude.scenePlanOlustur(job.altyazi_srt, aktifPromptlar);
-          if (scenePlan) {
-            await log.bilgi("FFMPEG_MONTAJ", `scene plan adayı hazır: ${scenePlan.plan.length} sahne (server validation bekliyor)`, { jobId: job.id });
-          } else {
-            await log.bilgi("FFMPEG_MONTAJ", "scene plan oluşturulamadı (pre-check veya validate başarısız) → V2a timing kullanılacak", { jobId: job.id });
+        // Önbellek izi: planı belirleyen TEK şey altyazı cue'ları + eşleştirilecek prompt
+        // metinleri. İkisi de aynıysa Claude aynı planı üretir — yeniden sormak 90 saniye
+        // ve bir tur bekleme demek. ↺ ile montaj yeniden kurulduğunda bu bedel her seferinde
+        // ödeniyordu. Girdi değişirse iz tutmaz ve plan kendiliğinden yenilenir.
+        const scenePlanIzi = artifact.hash({ srt: job.altyazi_srt, promptlar: aktifPromptlar });
+        const onbellek = job.scene_plan;
+        if (onbellek && onbellek.izi === scenePlanIzi && onbellek.plan) {
+          scenePlan = onbellek.plan;
+          job.scene_plan_hatasi = null;
+          job.scene_plan_onarildi = !!onbellek.onarildi;
+          await log.bilgi("FFMPEG_MONTAJ", `scene plan önbellekten alındı: ${scenePlan.plan.length} sahne (Claude'a sorulmadı)`, { jobId: job.id });
+        } else {
+          try {
+            const sonuc = await Promise.race([
+              claude.scenePlanOlustur(job.altyazi_srt, aktifPromptlar),
+              new Promise((res) => setTimeout(() => res({ plan: null, hata: "90 saniyede tamamlanmadı (zaman aşımı)" }), 90000))
+            ]);
+            scenePlan = (sonuc && sonuc.plan) || null;
+            // Sebep job'a yazılır: iş sayfasında görünsün. Eskiden yalnızca service worker
+            // konsoluna düşüyordu ve pratikte hiç okunmuyordu.
+            job.scene_plan_hatasi = (sonuc && sonuc.hata) || null;
+            job.scene_plan_onarildi = !!(sonuc && sonuc.onarildi);
+            if (scenePlan) {
+              // Yalnızca BAŞARI önbelleklenir: başarısızlık çoğu zaman geçici (zaman aşımı,
+              // oturum) ve sonraki ↺'da yeniden denenmeli.
+              job.scene_plan = { izi: scenePlanIzi, plan: scenePlan, onarildi: job.scene_plan_onarildi, uretildi: Date.now() };
+              // Render dakikalarca sürüyor ve MV3 worker'ı bu sırada ölebilir; plan tik
+              // sonundaki kaydı beklerse o emek çöpe gider. Hemen kalıcı yap.
+              await state.kaydet(job);
+              const ek = job.scene_plan_onarildi ? " · süre ihlalleri onarıldı" : "";
+              await log.basari("FFMPEG_MONTAJ", `scene plan hazır: ${scenePlan.plan.length} sahne${ek}`, { jobId: job.id });
+            } else {
+              delete job.scene_plan;
+              await log.uyari("FFMPEG_MONTAJ", "scene plan yok → V2a timing: " + job.scene_plan_hatasi, { jobId: job.id });
+            }
+          } catch (e) {
+            job.scene_plan_hatasi = String(e?.message || e);
+            await log.uyari("FFMPEG_MONTAJ", "scene plan hatası → V2a timing: " + job.scene_plan_hatasi, { jobId: job.id });
           }
-        } catch (e) {
-          await log.uyari("FFMPEG_MONTAJ", "scene plan hatası → V2a timing: " + String(e?.message || e), { jobId: job.id });
         }
       }
       await log.bilgi("FFMPEG_MONTAJ", "yerel ffmpeg ile montaj başladı (görseller yardımcıya gönderiliyor)", { jobId: job.id });

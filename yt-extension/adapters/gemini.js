@@ -8,6 +8,7 @@
 
 import * as state from "../lib/state.js";
 import * as promptlar from "../lib/promptlar.js";
+import * as parsers from "../lib/parsers.js";
 
 const HAZIRLIK_TIMEOUT = 12000;
 
@@ -25,57 +26,109 @@ export async function kontrolEt(senaryo) {
   return rapor;
 }
 
-// Senaryo + editör notu verilince 6 başlık önerisi üretir.
+const BASLIK_HEDEF = 20;
+
+function temizle(s) {
+  return String(s || "").trim().replace(/^["'""«»\-–—*\d.)\s]+/, "").replace(/["'""«»\s]+$/, "").trim();
+}
+
+// Senaryo + editör notu verilince 20 başlık önerisi üretir.
+// Her öneri: { baslikDe, baslikEn, kapaklar:[{de,en},{de,en}], kaynak:"proje"|"ozgun" }
+// Eski sürüm düz string dizisi döndürüyordu; ekranlar ve seçim akışı artık nesne bekler.
 export async function baslikUret(senaryo, geminiNotu) {
   const istek = promptlar.doldur(await promptlar.al("baslik"), {
     senaryo: String(senaryo || "").slice(0, 10000),
     geminiNotu: geminiNotu ? `\n\nEditör notu: ${geminiNotu}` : ""
   });
   const metin = await gonder(istek);
-  const temiz = (s) => String(s || "").trim().replace(/^["'""«»\-–—*\d.)\s]+/, "").replace(/["'""«»\s]+$/, "").trim();
   const oneriler = [];
-  for (let i = 1; i <= 6; i++) {
-    const m = metin.match(new RegExp(`###\\s*BASLIK_${i}\\s*###([\\s\\S]*?)(?=###|$)`, "i"));
-    if (m) {
-      const satir = m[1].split("\n").map(temiz).filter(Boolean)[0] || "";
-      if (satir) oneriler.push(satir);
+  for (let i = 1; i <= BASLIK_HEDEF; i++) {
+    const m = metin.match(new RegExp(`###\\s*ONERI_${i}\\s*###([\\s\\S]*?)(?=###\\s*ONERI_${i + 1}\\s*###|###\\s*BITIS\\s*###|$)`, "i"));
+    if (!m) continue;
+    const blok = m[1];
+    const al = (et) => {
+      const x = blok.match(new RegExp("^\\s*" + et + "\\s*:\\s*(.+)$", "im"));
+      return x ? temizle(x[1]) : "";
+    };
+    const baslikDe = al("BASLIK_DE");
+    if (!baslikDe) continue;
+    const kapaklar = [
+      { de: al("KAPAK1_DE"), en: al("KAPAK1_EN") },
+      { de: al("KAPAK2_DE"), en: al("KAPAK2_EN") }
+    ].filter((k) => k.de);
+    oneriler.push({
+      baslikDe,
+      baslikEn: al("BASLIK_EN"),
+      kapaklar,
+      kaynak: /OZGUN|ÖZGÜN|OZGÜN/i.test(al("KAYNAK")) ? "ozgun" : "proje"
+    });
+  }
+  // Biçim tutmadıysa (model blokları atladı) en azından başlık satırlarını kurtar: seçim
+  // ekranı boş kalmasın. Kapak yazıları bu yolda gelmez, operatör elle yazabilir.
+  if (oneriler.length < 3) {
+    const yedek = metin.split("\n")
+      .map((s) => temizle(s.replace(/^\d+[.)]\s*/, "")))
+      .filter((s) => s.length > 15 && s.length < 140 && !/^###/.test(s));
+    for (const s of yedek) {
+      if (oneriler.length >= BASLIK_HEDEF) break;
+      if (!oneriler.some((o) => o.baslikDe === s)) {
+        oneriler.push({ baslikDe: s, baslikEn: "", kapaklar: [], kaynak: "proje" });
+      }
     }
   }
-  // Fallback: numaralı liste parse
-  if (oneriler.length < 3) {
-    const extra = metin.split("\n")
-      .map(s => temiz(s.replace(/^\d+[.)]\s*/, "")))
-      .filter(Boolean);
-    for (const s of extra) if (!oneriler.includes(s)) oneriler.push(s);
-  }
-  return oneriler.slice(0, 6);
+  if (!oneriler.length) throw new Error("gemini: başlık önerisi çıkarılamadı — cevap beklenen biçimde değil");
+  return oneriler.slice(0, BASLIK_HEDEF);
 }
 
-// Seçilen 3 başlık için açıklama + kapak yazısı — A/B/C paketi.
-export async function baslikPaketleri(senaryo, geminiNotu, basliklar) {
-  const istek = promptlar.doldur(await promptlar.al("baslikPaketi"), {
+// SRT cue'larından bölümlendirme için zaman çizelgesi üretir: "MM:SS — söz".
+// Tüm cue'lar gönderilirse istek şişer; bu yüzden ~10 saniyede bir örnekleme yapılır —
+// bölüm sınırı bulmak için bu çözünürlük yeterli, model gerçek zaman damgalarını görür.
+export function zamanCizelgesiKur(srt, azamiSatir = 160) {
+  const cueler = parsers.srtCuelerAyistir(srt);
+  if (!cueler.length) return "";
+  const toplam = cueler[cueler.length - 1].end;
+  const adim = Math.max(10, toplam / azamiSatir);
+  const bicim = (sn) => {
+    const t = Math.max(0, Math.round(sn));
+    const s = String(t % 60).padStart(2, "0");
+    const d = Math.floor(t / 60);
+    if (d < 60) return `${String(d).padStart(2, "0")}:${s}`;
+    return `${Math.floor(d / 60)}:${String(d % 60).padStart(2, "0")}:${s}`;
+  };
+  const satirlar = [];
+  let sonrakiZaman = 0;
+  for (const c of cueler) {
+    if (c.start < sonrakiZaman) continue;
+    const soz = c.metin.replace(/\s+/g, " ").trim().slice(0, 110);
+    if (soz) satirlar.push(`${bicim(c.start)} — ${soz}`);
+    sonrakiZaman = c.start + adim;
+  }
+  return satirlar.join("\n");
+}
+
+// Tek YouTube açıklaması + SRT'den türetilmiş bölümler. Seslendirme bittikten sonra çalışır.
+// Dönen: { aciklama, bolumler } — bolumler "MM:SS Ad" satırlarından oluşan düz metin.
+export async function aciklamaUret(senaryo, geminiNotu, baslik, srt) {
+  const zamanCizelgesi = zamanCizelgesiKur(srt);
+  const istek = promptlar.doldur(await promptlar.al("aciklama"), {
     senaryo: String(senaryo || "").slice(0, 10000),
     geminiNotu: geminiNotu ? `\n\nEditör notu: ${geminiNotu}` : "",
-    baslikA: basliklar[0] || "",
-    baslikB: basliklar[1] || "",
-    baslikC: basliklar[2] || ""
+    baslik: String(baslik || ""),
+    zamanCizelgesi: zamanCizelgesi || "(altyazı alınamadı — bölüm üretme, sadece açıklama yaz)"
   });
   const metin = await gonder(istek);
-  const harfler = ["A", "B", "C"];
-  return harfler.map((harf, ix) => {
-    const sonHarf = harfler[ix + 1];
-    const blokM = metin.match(
-      new RegExp(`###\\s*PAKET_${harf}\\s*###([\\s\\S]*?)(?=###\\s*PAKET_${sonHarf || "BITIS"}\\s*###|###\\s*BITIS\\s*###|$)`, "i")
-    );
-    const blok = blokM ? blokM[1] : "";
-    const aciklamaM = blok.match(/###\s*ACIKLAMA\s*###([\s\S]*?)(?=###|$)/i);
-    const kapakM = blok.match(/###\s*KAPAK\s*###([\s\S]*?)(?=###|$)/i);
-    return {
-      baslik: basliklar[ix] || "",
-      aciklama: aciklamaM ? aciklamaM[1].trim() : "",
-      kapakYazisi: kapakM ? kapakM[1].trim() : ""
-    };
-  });
+  const aciklamaM = metin.match(/###\s*ACIKLAMA\s*###([\s\S]*?)(?=###\s*BOLUMLER\s*###|###\s*BITIS\s*###|$)/i);
+  const bolumM = metin.match(/###\s*BOLUMLER\s*###([\s\S]*?)(?=###\s*BITIS\s*###|$)/i);
+  const aciklama = aciklamaM ? aciklamaM[1].trim() : temizle(metin).slice(0, 4000);
+  // Yalnızca "MM:SS Ad" kalıbına uyan satırları al — model araya açıklama cümlesi karıştırabiliyor.
+  const bolumler = bolumM
+    ? bolumM[1].split("\n")
+        .map((s) => s.trim().replace(/^[-*•\s]+/, ""))
+        .filter((s) => /^\d{1,2}:\d{2}(:\d{2})?\s+\S/.test(s))
+        .join("\n")
+    : "";
+  if (!aciklama) throw new Error("gemini: açıklama boş döndü");
+  return { aciklama, bolumler };
 }
 
 // Config: ayarlardan gemini seçimlerini oku.

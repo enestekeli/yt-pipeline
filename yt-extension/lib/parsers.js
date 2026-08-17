@@ -83,17 +83,25 @@ export function srtCueSayisi(srt) {
   return (String(srt || "").match(/^\d+$/gm) || []).length;
 }
 
+export const SCENE_MIN_KLIP = 4.5;
+// Klip üst sınırı ideal sürenin katı olarak. Onarımda biraz daha dar bir kat kullanılır:
+// server son klibi SES süresine göre ölçer, extension ise altyazının bittiği ana göre.
+// Aradaki sondaki sessizlik farkı server'ı reddettirmesin diye pay bırakılır.
+export const SCENE_MAX_KAT = 2.5;
+const ONARIM_MAX_KAT = 2.3;
+
 // Scene Planner extension-side doğrulama: yapısal + duration kontrolü.
 // Server authoritative validator olarak kalır; bu retry fırsatını kullanmak için erken filtre.
 // sesSn extension'da bilinmediğinden son sahne için lastCue.end kullanılır (±birkaç yüz ms kabul edilebilir).
-// Döner: { gecerli: bool, hata: string|null }
+// Döner: { gecerli: bool, hata: string|null, tur: "yapisal"|"sure"|null }
+//   tur === "sure" → plan onarılabilir (bkz. scenePlanDuzelt); "yapisal" → plan güvenilmez.
 export function scenePlanDogrula(arr, cueler, gorselSayisi) {
   if (!Array.isArray(cueler) || cueler.length === 0 || !Number.isInteger(gorselSayisi) || gorselSayisi < 1) {
-    return { gecerli: false, hata: "invalid cues/image count" };
+    return { gecerli: false, hata: "invalid cues/image count", tur: "yapisal" };
   }
   const cueSayisi = cueler.length;
   if (!Array.isArray(arr) || arr.length !== gorselSayisi) {
-    return { gecerli: false, hata: `array length ${Array.isArray(arr) ? arr.length : "null"} !== ${gorselSayisi}` };
+    return { gecerli: false, hata: `array length ${Array.isArray(arr) ? arr.length : "null"} !== ${gorselSayisi}`, tur: "yapisal" };
   }
 
   // PASS 1 — yapısal kontrol: pair shape, integer, bounds, coverage, contiguity.
@@ -101,42 +109,101 @@ export function scenePlanDogrula(arr, cueler, gorselSayisi) {
   for (let i = 0; i < arr.length; i++) {
     const p = arr[i];
     if (!Array.isArray(p) || p.length !== 2) {
-      return { gecerli: false, hata: `image ${i}: not a 2-element [cueStart,cueEnd] pair` };
+      return { gecerli: false, hata: `image ${i}: not a 2-element [cueStart,cueEnd] pair`, tur: "yapisal" };
     }
     const cs = p[0], ce = p[1];
     if (!Number.isInteger(cs) || !Number.isInteger(ce)) {
-      return { gecerli: false, hata: `image ${i}: cueStart/cueEnd must be integers (got ${cs},${ce})` };
+      return { gecerli: false, hata: `image ${i}: cueStart/cueEnd must be integers (got ${cs},${ce})`, tur: "yapisal" };
     }
-    if (cs < 0 || ce >= cueSayisi || cs > ce) {
-      return { gecerli: false, hata: `image ${i}: [${cs},${ce}] out of bounds (valid: 0-${cueSayisi - 1})` };
+    if (cs < 0 || ce > cueSayisi || cs >= ce) {
+      return { gecerli: false, hata: `image ${i}: [${cs},${ce}] out of bounds or empty (valid cueStart: 0-${cueSayisi - 1}, cueEnd: 1-${cueSayisi})`, tur: "yapisal" };
     }
     if (i === 0 && cs !== 0) {
-      return { gecerli: false, hata: `image 0 must start at cue 0 (got ${cs})` };
+      return { gecerli: false, hata: `image 0 must start at cue 0 (got ${cs})`, tur: "yapisal" };
     }
-    if (i === arr.length - 1 && ce !== cueSayisi - 1) {
-      return { gecerli: false, hata: `last image must end at cue ${cueSayisi - 1} (got ${ce})` };
+    if (i === arr.length - 1 && ce !== cueSayisi) {
+      return { gecerli: false, hata: `last image must have cueEnd=${cueSayisi} (got ${ce})`, tur: "yapisal" };
     }
-    if (i > 0 && cs !== arr[i - 1][1] + 1) {
-      return { gecerli: false, hata: `gap between image ${i - 1} (ends cue ${arr[i - 1][1]}) and image ${i} (starts cue ${cs})` };
+    if (i > 0 && cs !== arr[i - 1][1]) {
+      return { gecerli: false, hata: `gap/overlap between image ${i - 1} (cueEnd ${arr[i - 1][1]}) and image ${i} (cueStart ${cs})`, tur: "yapisal" };
     }
   }
 
-  // PASS 2 — duration kontrolü: tüm pair'ler geçerli garantili; arr[i+1][0] güvenle okunur.
-  const MIN_KLIP = 4.5;
+  // PASS 2 — duration kontrolü: çok kısa klip titreme, çok uzun klip durağan görüntü yaratır.
   const idealSure = cueler[cueSayisi - 1].end / gorselSayisi;
-  const MAX_KLIP = idealSure * 1.7;
+  const MAX_KLIP = idealSure * SCENE_MAX_KAT;
   for (let i = 0; i < arr.length; i++) {
     const baslangic = i === 0 ? 0 : cueler[arr[i][0]].start;
-    const bitis = i === arr.length - 1 ? cueler[arr[i][1]].end : cueler[arr[i + 1][0]].start;
+    const bitis = i === arr.length - 1 ? cueler[cueSayisi - 1].end : cueler[arr[i + 1][0]].start;
     const sure = bitis - baslangic;
-    if (sure < MIN_KLIP) {
-      return { gecerli: false, hata: `image ${i}: duration ${sure.toFixed(1)}s < MIN ${MIN_KLIP}s` };
+    if (sure < SCENE_MIN_KLIP) {
+      return { gecerli: false, hata: `image ${i}: duration ${sure.toFixed(1)}s < MIN ${SCENE_MIN_KLIP}s`, tur: "sure" };
     }
     if (sure > MAX_KLIP) {
-      return { gecerli: false, hata: `image ${i}: duration ${sure.toFixed(1)}s > MAX ${MAX_KLIP.toFixed(1)}s` };
+      return { gecerli: false, hata: `image ${i}: duration ${sure.toFixed(1)}s > MAX ${MAX_KLIP.toFixed(1)}s`, tur: "sure" };
     }
   }
-  return { gecerli: true, hata: null };
+  return { gecerli: true, hata: null, tur: null };
+}
+
+// Süre ihlallerini onarır: sahne SINIRLARINI en yakın uygun cue'ya kaydırır.
+//
+// Neden gerekli: 82 sahnelik bir planda tek bir sahnenin 0.3 saniye uzun olması, geri kalan
+// 81 doğru eşleşmeyi de çöpe atıyordu. Claude'un içerik eşleştirmesi değerli; bozuk olan
+// yalnızca zamanlama aritmetiği. Bu yüzden plan reddedilmek yerine düzeltilir.
+//
+// Yöntem V2a'daki sınır seçimiyle aynı: her sınır için, kalan kliplere yer bırakan uygun
+// [minT, maxT] zaman aralığı hesaplanır ve o aralığa düşen cue'lardan Claude'un önerdiğine
+// EN YAKIN olanı seçilir. Böylece hem süre garantisi sağlanır hem de niyet korunur.
+//
+// Döner: onarılmış [cueStart, cueEnd] dizisi | null (matematiksel olarak imkânsızsa).
+export function scenePlanOnar(arr, cueler, gorselSayisi) {
+  const N = gorselSayisi;
+  const C = cueler.length;
+  if (!Array.isArray(arr) || arr.length !== N || C < N) return null;
+  const toplam = cueler[C - 1].end;
+  const MAX = (toplam / N) * ONARIM_MAX_KAT;
+  // N klibin hepsi MIN kadar sürerse toplama sığmalı; MAX ile de toplam doldurulabilmeli.
+  if (toplam < N * SCENE_MIN_KLIP || toplam > N * MAX) return null;
+
+  const sinirlar = [0];  // sahne başlangıç cue indeksleri
+  const zamanlar = [0];  // karşılık gelen zamanlar (sahne 0 her zaman t=0'da başlar)
+  for (let k = 1; k < N; k++) {
+    const kalan = N - k; // bu sınırdan sonra yerleştirilecek klip sayısı
+    const minT = Math.max(zamanlar[k - 1] + SCENE_MIN_KLIP, toplam - kalan * MAX);
+    const maxT = Math.min(zamanlar[k - 1] + MAX, toplam - kalan * SCENE_MIN_KLIP);
+    const hedefIdx = arr[k][0]; // Claude'un bu sahne için önerdiği başlangıç cue'su
+    // Aday aralığı: önceki sınırdan sonra başlamalı, kalan kliplere de cue bırakmalı.
+    const enAz = sinirlar[k - 1] + 1;
+    const enCok = C - kalan;
+    let secilen = -1, enIyi = Infinity;
+    for (let j = enAz; j <= enCok; j++) {
+      const t = cueler[j].start;
+      if (t < minT || t > maxT) continue;
+      const uzaklik = Math.abs(j - hedefIdx);
+      if (uzaklik < enIyi) { enIyi = uzaklik; secilen = j; }
+    }
+    if (secilen < 0) return null; // uygun cue yok → onarım başarısız, V2a devralır
+    sinirlar.push(secilen);
+    zamanlar.push(cueler[secilen].start);
+  }
+  sinirlar.push(C);
+  return Array.from({ length: N }, (_, i) => [sinirlar[i], sinirlar[i + 1]]);
+}
+
+// Doğrula → gerekiyorsa onar → yeniden doğrula. Scene planner'ın tek giriş noktası.
+// Döner: { plan: [[cs,ce],...]|null, onarildi: bool, hata: string|null }
+export function scenePlanDuzelt(arr, cueler, gorselSayisi) {
+  const ilk = scenePlanDogrula(arr, cueler, gorselSayisi);
+  if (ilk.gecerli) return { plan: arr, onarildi: false, hata: null };
+  // Yapısal bozukluk (gap, sıra hatası, bozuk tip) onarılmaz: plan zaten güvenilmez,
+  // Claude'a düzeltme turu atılır. Yalnızca süre ihlalleri onarılabilir.
+  if (ilk.tur !== "sure") return { plan: null, onarildi: false, hata: ilk.hata };
+  const onarilmis = scenePlanOnar(arr, cueler, gorselSayisi);
+  if (!onarilmis) return { plan: null, onarildi: false, hata: ilk.hata + " — onarılamadı" };
+  const son = scenePlanDogrula(onarilmis, cueler, gorselSayisi);
+  if (!son.gecerli) return { plan: null, onarildi: false, hata: `onarım sonrası hâlâ geçersiz: ${son.hata}` };
+  return { plan: onarilmis, onarildi: true, hata: null };
 }
 
 // SRT cue'larını [{start, end, metin}] olarak ayrıştır.

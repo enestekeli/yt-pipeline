@@ -295,4 +295,36 @@ export default async function calistir() {
     esit(hash(undefined), hash(undefined), "undefined kararlı");
     dogru(hash("a") !== hash("b"), "farklı string farklı hash");
   });
+
+  grup("artifact — scene plan önbellek izi");
+
+  // background.js FFMPEG_MONTAJ'daki iz ile AYNI girdiler: altyazı + aktif promptlar.
+  // Planı belirleyen tek şey bunlar; ikisi de sabitse Claude'a yeniden sormak gereksiz.
+  const spIz = (srt, promptlar) => hash({ srt, promptlar });
+
+  await test("aynı SRT + aynı promptlar → iz tutar (Claude'a sorulmaz)", () => {
+    esit(spIz("1\n00:00:00,000 --> 00:00:05,000\nmerhaba", ["a", "b"]),
+         spIz("1\n00:00:00,000 --> 00:00:05,000\nmerhaba", ["a", "b"]),
+         "degismeyen girdi ayni iz uretmeli");
+  });
+
+  await test("altyazı değişirse iz tutmaz (ses yenilendi → plan yenilenmeli)", () => {
+    dogru(spIz("eski srt", ["a", "b"]) !== spIz("yeni srt", ["a", "b"]),
+      "farkli srt farkli iz uretmeli");
+  });
+
+  await test("prompt metni değişirse iz tutmaz (içerik eşleşmesi geçersiz)", () => {
+    dogru(spIz("srt", ["a", "b"]) !== spIz("srt", ["a", "c"]),
+      "farkli prompt farkli iz uretmeli");
+  });
+
+  await test("görsel kullanım dışı bırakılırsa iz tutmaz (aktif liste kısaldı)", () => {
+    dogru(spIz("srt", ["a", "b", "c"]) !== spIz("srt", ["a", "c"]),
+      "haric sonrasi aktif liste degisince iz degismeli");
+  });
+
+  await test("prompt SIRASI değişirse iz tutmaz (sahne eşleşmesi indekse bağlı)", () => {
+    dogru(spIz("srt", ["a", "b"]) !== spIz("srt", ["b", "a"]),
+      "sira degisimi iz degistirmeli");
+  });
 }

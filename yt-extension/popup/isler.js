@@ -6,9 +6,9 @@ const DURUM_ROZET = {
   SENARYO_YAZILIYOR: ["Senaryo", "mavi"], GEMINI_KONTROL: ["Kontrol", "mavi"],
   GEMINI_ONAY_BEKLIYOR: ["Rapor onayı", "sari"], SENARYO_DUZELTILIYOR: ["Düzeltiliyor", "mavi"],
   BASLIK_VE_PAKET: ["Başlık", "mavi"], ONAY_BEKLIYOR_BASLIK: ["Başlık seç", "sari"],
-  BASLIK_PAKETI: ["Yayın paketi", "mavi"], GORSEL_PROMPT: ["Prompt", "mavi"],
+  GORSEL_PROMPT: ["Prompt", "mavi"],
   ONAY_BEKLIYOR_PROMPT: ["Onay", "sari"], FLOW_URETIM: ["Üretim", "mavi"], ONAY_BEKLIYOR_GORSEL: ["Görsel onayı", "sari"],
-  SESLENDIRME: ["Ses", "mavi"], ONAY_BEKLIYOR_VIDEO: ["Onay", "sari"],
+  SESLENDIRME: ["Ses", "mavi"], ACIKLAMA_YAZILIYOR: ["Açıklama", "mavi"], ONAY_BEKLIYOR_VIDEO: ["Onay", "sari"],
   FFMPEG_MONTAJ: ["Montaj (ffmpeg)", "mavi"],
   GORSEL_DEGISTIRME: ["Görsel yenileniyor", "mavi"],
   EK_GORSEL_YAZILIYOR: ["Sahne ekleniyor", "mavi"],
@@ -93,23 +93,33 @@ function kopyalayici(btn, deger) {
 }
 
 // Yayın paketi: pipeline'ın nihai çıktısı — YouTube'a yüklerken buradan kopyalanır.
-// A/B/C başlıkların her biri için açıklama ve kapak yazısı; hepsi düzenlenebilir.
+// A/B/C başlıkların her biri: Almanca + İngilizce başlık ve 2 kapak yazısı (İngilizceleriyle).
+// Açıklama artık başlık başına değil — video başına tek, ayrı kartta (bkz. aciklamaKart).
+const PAKET_ALANLARI = [
+  ["baslik", "Başlık (Almanca)", 38],
+  ["baslikEn", "Başlık (İngilizce)", 38],
+  ["kapakYazisi", "Kapak yazısı 1 (thumbnail)", 34],
+  ["kapakYazisiEn", "Kapak yazısı 1 — İngilizce", 34],
+  ["kapakYazisi2", "Kapak yazısı 2 (alternatif)", 34],
+  ["kapakYazisi2En", "Kapak yazısı 2 — İngilizce", 34]
+];
+
 function paketKart() {
   const j = window.__job;
   const paketler = Array.isArray(j.baslik_paketleri) ? j.baslik_paketleri : [];
   const kart = el("div", { class: "kart" });
   kart.appendChild(el("h2", null, "Yayın paketi (A / B / C)"));
   kart.appendChild(el("p", { class: "meta" }, paketler.length
-    ? paketler.length + " paket · YouTube'a yüklerken kullanılacak nihai çıktı"
+    ? paketler.length + " başlık · her biri 2 kapak yazısı önerisiyle"
     : "Başlıklar seçildikten sonra üretilir"));
   if (!paketler.length) { kart.appendChild(el("p", { class: "yok" }, "— henüz üretilmedi —")); return kart; }
 
   // Düzenlemeler yerel kopyada birikir; Kaydet tüm diziyi tek jobPatch ile gönderir.
-  const yerel = paketler.map((p) => ({
-    baslik: String((p && p.baslik) || ""),
-    aciklama: String((p && p.aciklama) || ""),
-    kapakYazisi: String((p && p.kapakYazisi) || "")
-  }));
+  const yerel = paketler.map((p) => {
+    const o = {};
+    for (const [anahtar] of PAKET_ALANLARI) o[anahtar] = String((p && p[anahtar]) || "");
+    return o;
+  });
 
   const alan = (kutu, etiket, ix, anahtar, minH) => {
     const sar = el("div", { class: "alan" });
@@ -133,13 +143,11 @@ function paketKart() {
     const ust = el("div", { class: "paket-ust" });
     ust.appendChild(el("span", { class: "paket-harf" }, harf));
     ust.appendChild(el("span", { class: "paket-ad" }, "seçenek " + harf));
-    const tumu = el("button", { class: "sade" }, "Başlık + açıklama kopyala");
-    kopyalayici(tumu, () => `${yerel[ix].baslik}\n\n${yerel[ix].aciklama}`);
+    const tumu = el("button", { class: "sade" }, "Başlık + kapak kopyala");
+    kopyalayici(tumu, () => `${yerel[ix].baslik}\n${yerel[ix].kapakYazisi}`);
     ust.appendChild(tumu);
     kutu.appendChild(ust);
-    alan(kutu, "Başlık", ix, "baslik", 38);
-    alan(kutu, "Açıklama (YouTube)", ix, "aciklama", 120);
-    alan(kutu, "Kapak yazısı (thumbnail)", ix, "kapakYazisi", 38);
+    for (const [anahtar, etiket, minH] of PAKET_ALANLARI) alan(kutu, etiket, ix, anahtar, minH);
     kart.appendChild(kutu);
   });
 
@@ -148,7 +156,11 @@ function paketKart() {
   const durum = el("span", { class: "durum" }, "kaydedildi ✓");
   kaydet.addEventListener("click", async () => {
     try {
-      const temiz = yerel.map((p) => ({ baslik: p.baslik.trim(), aciklama: p.aciklama.trim(), kapakYazisi: p.kapakYazisi.trim() }));
+      const temiz = yerel.map((p) => {
+        const o = {};
+        for (const [anahtar] of PAKET_ALANLARI) o[anahtar] = p[anahtar].trim();
+        return o;
+      });
       await jobGuncelle(JOB_ID, { baslik_paketleri: temiz });
       window.__job.baslik_paketleri = temiz;
       durum.textContent = "kaydedildi ✓";
@@ -159,6 +171,63 @@ function paketKart() {
     }
   });
   satir.append(kaydet, durum);
+  kart.appendChild(satir);
+  return kart;
+}
+
+// Video açıklaması + bölümlendirme. Tek açıklama (başlık başına değil); bölüm zaman damgaları
+// altyazıdan (SRT) çıkarıldığı için bu kart ancak seslendirme bittikten sonra dolar.
+function aciklamaKart() {
+  const j = window.__job;
+  const kart = el("div", { class: "kart" });
+  kart.appendChild(el("h2", null, "Video açıklaması + bölümler"));
+  const bolumSayisi = String(j.bolumler || "").split("\n").filter(Boolean).length;
+  kart.appendChild(el("p", { class: "meta" }, j.aciklama
+    ? `${String(j.aciklama).length} karakter · ${bolumSayisi} bölüm · YouTube açıklama alanına yapıştırılır`
+    : "Seslendirme bittikten sonra altyazıdan üretilir"));
+
+  const yerel = { aciklama: String(j.aciklama || ""), bolumler: String(j.bolumler || "") };
+  const alan = (etiket, anahtar, minH, ipucu) => {
+    const sar = el("div", { class: "alan" });
+    sar.appendChild(el("label", null, etiket));
+    const ta = el("textarea");
+    ta.value = yerel[anahtar];
+    ta.placeholder = ipucu || "";
+    ta.style.minHeight = minH + "px";
+    ta.addEventListener("input", () => { yerel[anahtar] = ta.value; });
+    sar.appendChild(ta);
+    const satir = el("div", { class: "satir" });
+    const kopya = el("button", { class: "sade" }, "Kopyala");
+    kopyalayici(kopya, () => ta.value);
+    satir.appendChild(kopya);
+    sar.appendChild(satir);
+    kart.appendChild(sar);
+  };
+  alan("Açıklama", "aciklama", 160, "Henüz üretilmedi — elle de yazabilirsin.");
+  alan("Bölümler (kapitel)", "bolumler", 110, "00:00 Einleitung");
+
+  const satir = el("div", { class: "satir" });
+  // YouTube'da bölümlerin çalışması için açıklamanın İÇİNDE olmaları gerekir; iki alan ayrı
+  // tutuluyor ki düzenlenebilsinler, kopyalarken birleştirilir.
+  const tumu = el("button", { class: "sade" }, "Açıklama + bölümler kopyala");
+  kopyalayici(tumu, () => yerel.bolumler.trim()
+    ? `${yerel.aciklama.trim()}\n\n${yerel.bolumler.trim()}`
+    : yerel.aciklama.trim());
+  const kaydet = el("button", { class: "birincil" }, "Kaydet");
+  const durum = el("span", { class: "durum" }, "kaydedildi ✓");
+  kaydet.addEventListener("click", async () => {
+    try {
+      const temiz = { aciklama: yerel.aciklama.trim(), bolumler: yerel.bolumler.trim() };
+      await jobGuncelle(JOB_ID, temiz);
+      Object.assign(window.__job, temiz);
+      durum.textContent = "kaydedildi ✓";
+      durumGoster(durum);
+    } catch (e) {
+      durum.textContent = "kaydedilemedi: " + ((e && e.message) || e);
+      durumGoster(durum);
+    }
+  });
+  satir.append(kaydet, tumu, durum);
   kart.appendChild(satir);
   return kart;
 }
@@ -231,6 +300,33 @@ function gorselPromptKart() {
   return kart;
 }
 
+// Scene plan tanısı. Plan üretilemediyse SEBEBİNİ gösterir — bu bilgi olmadan "görseller
+// neden anlatımla eşleşmedi" sorusunun cevabı yalnızca service worker konsolunda kalıyordu.
+// Plan varsa yalnızca kısa bir durum satırı çizilir (önbellekte mi, onarıldı mı).
+function scenePlanKart(j) {
+  const plan = j.scene_plan && j.scene_plan.plan;
+  if (!j.scene_plan_hatasi && !plan) return null;
+  const kart = el("div", { class: "kart" });
+
+  if (plan) {
+    kart.appendChild(el("h2", null, "Sahne planı"));
+    const sahneSayisi = (plan.plan || []).length;
+    const notlar = [`${sahneSayisi} sahne`, "önbellekte — ↺ ile yeniden kurarken Claude'a tekrar sorulmaz"];
+    if (j.scene_plan.onarildi) notlar.push("süre ihlalleri onarıldı (sınırlar en yakın cue'ya kaydırıldı)");
+    kart.appendChild(el("p", { class: "meta" }, notlar.join(" · ")));
+    kart.appendChild(el("p", { class: "meta" }, "Eşleştirmeyi beğenmediysen dashboard'dan “mp4 → yeniden üret” dersen plan sıfırdan kurulur."));
+    return kart;
+  }
+
+  kart.appendChild(el("h2", null, "⚠ Sahne planı kullanılamadı"));
+  kart.appendChild(el("p", { class: "meta" }, "Görseller anlatım içeriğine göre değil, altyazı zamanlamasına göre (V2a) dizildi. Video yine de düzgün üretilir; eşleşme daha kaba olur."));
+  const kutu = el("p", { class: "yok" }, j.scene_plan_hatasi);
+  kutu.style.whiteSpace = "pre-wrap";
+  kart.appendChild(kutu);
+  kart.appendChild(el("p", { class: "meta" }, "Montajı ↺ ile yeniden kurarsan plan tekrar denenir."));
+  return kart;
+}
+
 async function render() {
   const j = await jobBul(JOB_ID);
   if (!j) {
@@ -250,12 +346,15 @@ async function render() {
 
   const g = document.getElementById("govde");
   g.innerHTML = "";
+  const sp = scenePlanKart(j);
+  if (sp) g.appendChild(sp);
   g.appendChild(paketKart());
+  g.appendChild(aciklamaKart());
   g.appendChild(metinKart("Senaryo", (j.senaryo || "").trim().split(/\s+/).filter(Boolean).length + " kelime · TTS'e giden metin", "senaryo", 260));
   g.appendChild(metinKart("Başlık", "Seçilen A başlığı — montaj/arşiv adı olarak kullanılır", "baslik", 60));
-  // Not: aciklama / post / kapak_prompt kartları kaldırıldı. Bu alanları hiçbir adım üretmiyordu
-  // ve jobPatch izin listesinde de yoklar — kaydet her koşulda reddediliyordu. Gerçek karşılıkları
-  // yayın paketi kartında (baslik_paketleri).
+  // Not: post / kapak_prompt kartları kaldırıldı — bu alanları hiçbir adım üretmiyordu ve
+  // jobPatch izin listesinde de yoklardı, kaydet her koşulda reddediliyordu.
+  // aciklama artık ACIKLAMA_YAZILIYOR adımında üretiliyor → yukarıdaki aciklamaKart'ta.
   g.appendChild(metinKart("Gemini kalite raporu", "Görsel adımına 'editör notu' olarak eklenir", "gemini_notu", 180));
   g.appendChild(gorselPromptKart());
 }
