@@ -108,7 +108,7 @@ test/                       # Bağımlılıksız test koşucusu — `npm test`
 | `GEMINI_KONTROL` | Gemini | `GEMINI_ONAY_BEKLIYOR` (rapor temiz olsa da) |
 | `GEMINI_ONAY_BEKLIYOR` | operatör | `BASLIK_VE_PAKET` veya `SENARYO_DUZELTILIYOR` |
 | `SENARYO_DUZELTILIYOR` | Claude | `GEMINI_KONTROL` (düzeltilmiş metin tekrar denetlenir) |
-| `BASLIK_VE_PAKET` | Gemini (20 öneri: 10 proje analizi + 10 özgün, her biri EN karşılığı + 2 kapak yazısıyla) | `ONAY_BEKLIYOR_BASLIK` |
+| `BASLIK_VE_PAKET` | Claude, senaryoyla AYNI sohbette (20 öneri: 10 proje analizi + 10 özgün, her biri EN karşılığı + 2 kapak yazısıyla) | `ONAY_BEKLIYOR_BASLIK` |
 | `ONAY_BEKLIYOR_BASLIK` | operatör (20 öneriden 3 seçer: A/B/C) | `GORSEL_PROMPT` |
 | `GORSEL_PROMPT` | Claude | `ONAY_BEKLIYOR_PROMPT` |
 | `ONAY_BEKLIYOR_PROMPT` | operatör | `FLOW_URETIM` |

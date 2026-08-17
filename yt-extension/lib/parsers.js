@@ -83,6 +83,68 @@ export function srtCueSayisi(srt) {
   return (String(srt || "").match(/^\d+$/gm) || []).length;
 }
 
+export const BASLIK_HEDEF = 20;
+
+function baslikTemizle(s) {
+  return String(s || "").trim().replace(/^["'""«»\-–—*\d.)\s]+/, "").replace(/["'""«»\s]+$/, "").trim();
+}
+
+// ###ONERI_N### bloklarından başlık önerileri çıkarır.
+// Döner: [{ baslikDe, baslikEn, kapaklar:[{de,en}], kaynak:"proje"|"ozgun" }]
+export function baslikOnerileriAyristir(metin) {
+  const ham = String(metin || "");
+  const oneriler = [];
+  for (let i = 1; i <= BASLIK_HEDEF; i++) {
+    const m = ham.match(new RegExp(`###\\s*ONERI_${i}\\s*###([\\s\\S]*?)(?=###\\s*ONERI_${i + 1}\\s*###|###\\s*BITIS\\s*###|$)`, "i"));
+    if (!m) continue;
+    const blok = m[1];
+    const al = (et) => {
+      const x = blok.match(new RegExp("^\\s*" + et + "\\s*:\\s*(.+)$", "im"));
+      return x ? baslikTemizle(x[1]) : "";
+    };
+    const baslikDe = al("BASLIK_DE");
+    if (!baslikDe) continue;
+    const kapaklar = [
+      { de: al("KAPAK1_DE"), en: al("KAPAK1_EN") },
+      { de: al("KAPAK2_DE"), en: al("KAPAK2_EN") }
+    ].filter((k) => k.de);
+    oneriler.push({
+      baslikDe,
+      baslikEn: al("BASLIK_EN"),
+      kapaklar,
+      kaynak: /OZGUN|ÖZGÜN|OZGÜN/i.test(al("KAYNAK")) ? "ozgun" : "proje"
+    });
+  }
+  // Biçim tutmadıysa (model blokları atladı) en azından başlık satırlarını kurtar: seçim
+  // ekranı boş kalmasın — operatörün ilerlemek için 3 başlığa ihtiyacı var.
+  // Kapak yazıları bu yolda gelmez, operatör elle yazabilir.
+  //
+  // DİKKAT: alan etiketi taşıyan satırlar başlık DEĞİLDİR. Eskiden bu ayrım yoktu ve
+  // "KAPAK1_DE: Sadece bir" gibi satırlar seçim ekranına başlık olarak düşüyordu.
+  // BASLIK_DE değeri gerçek bir aday; diğer etiketler (KAYNAK, BASLIK_EN, KAPAK*) atılır.
+  if (oneriler.length < 3) {
+    const ALAN_SATIRI = /^\s*(KAYNAK|BASLIK_DE|BASLIK_EN|KAPAK\d+_DE|KAPAK\d+_EN)\s*:\s*(.*)$/i;
+    const adaylar = [];
+    for (const satir of ham.split("\n")) {
+      if (/^\s*###/.test(satir)) continue;
+      const m = satir.match(ALAN_SATIRI);
+      if (m) {
+        if (/^BASLIK_DE$/i.test(m[1])) adaylar.push(baslikTemizle(m[2]));
+        continue;
+      }
+      adaylar.push(baslikTemizle(satir.replace(/^\d+[.)]\s*/, "")));
+    }
+    for (const s of adaylar) {
+      if (oneriler.length >= BASLIK_HEDEF) break;
+      if (s.length <= 15 || s.length >= 140) continue;
+      if (!oneriler.some((o) => o.baslikDe === s)) {
+        oneriler.push({ baslikDe: s, baslikEn: "", kapaklar: [], kaynak: "proje" });
+      }
+    }
+  }
+  return oneriler.slice(0, BASLIK_HEDEF);
+}
+
 export const SCENE_MIN_KLIP = 4.5;
 // Klip üst sınırı ideal sürenin katı olarak. Onarımda biraz daha dar bir kat kullanılır:
 // server son klibi SES süresine göre ölçer, extension ise altyazının bittiği ana göre.

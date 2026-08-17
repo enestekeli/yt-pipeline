@@ -77,12 +77,14 @@ tamamdır metin MİNİMUM {kelimeMin} kelime olacak. Bu kesin alt sınır — {k
 
   baslik: {
     ad: "Başlık üretimi (20 öneri)",
-    sira: "4", hedef: "Gemini",
-    nezaman: "Gemini kontrolünden sonra Gemini'ye gider. 20 başlık önerisi üretir (10 proje analizinden + 10 özgün), her biri İngilizce karşılığı ve 2 kapak yazısıyla; operatör 3 tanesini A/B/C seçer.",
-    aciklama: "Gemini'ye giden başlık üretimi: 10 tanesi projedeki başlıkların analizinden, 10 tanesi özgün. Her başlık İngilizce karşılığı + 2 kapak yazısı (İngilizceleriyle) taşır. {senaryo} = video metni, {geminiNotu} = Gemini editör notu (varsa).",
-    yerTutucular: ["{senaryo}", "{geminiNotu}"],
+    sira: "4", hedef: "Claude",
+    nezaman: "Gemini kontrolünden sonra, senaryonun yazıldığı AYNI Claude sohbetinde çalışır. 20 başlık önerisi üretir (10 proje analizinden + 10 özgün), her biri İngilizce karşılığı ve 2 kapak yazısıyla; operatör 3 tanesini A/B/C seçer.",
+    aciklama: "Claude'a giden başlık üretimi: 10 tanesi projedeki başlıkların analizinden, 10 tanesi özgün. Proje analizi ancak claude.ai PROJESİNDE çalışır — geçmiş başlıklar orada ekli. Metin aynı sohbette olduğu için {senaryo} göndermek gerekmez. {geminiNotu} = editör notu (varsa).",
+    yerTutucular: ["{geminiNotu}"],
     metin:
-`Şimdi projedeki tüm başlıkları baştan sona çok detaylı analiz et. ne anlatılmış neye yer vermiş anla. Nasıl bir cümle yapısı var, nasıl kelimeler kullanılmış ne sıklıkla kullanılmış bunların hepsini analiz et.
+`Şimdi bu projedeki tüm video başlıklarımı baştan sona çok detaylı analiz et. ne anlatılmış neye yer vermiş anla. Nasıl bir cümle yapısı var, nasıl kelimeler kullanılmış ne sıklıkla kullanılmış bunların hepsini analiz et.
+
+Ardından YUKARIDA yazdığın video metni için başlık önerileri ver.
 
 Bu analizden sonra bu video için TOPLAM 20 başlık önerisi ver — iki grupta, her grupta TAM OLARAK 10 tane:
 
@@ -114,11 +116,7 @@ KAPAK2_EN: (İngilizce karşılığı)
 KAYNAK: PROJE
 BASLIK_DE: ...
 (… bu biçimde 20 öneriye kadar devam et; 11'den itibaren KAYNAK: OZGUN yaz …)
-###BITIS###
-
----
-Video senaryosu (başlık buna uygun olmalı):
-{senaryo}`
+###BITIS###`
   },
 
   aciklama: {

@@ -8,6 +8,7 @@ import {
   vttToSrt,
   srtCueSayisi,
   srtCuelerAyistir,
+  baslikOnerileriAyristir,
   scenePlanDogrula,
   scenePlanOnar,
   scenePlanDuzelt,
@@ -135,6 +136,76 @@ export default async function calistir() {
   await test("HTML etiketleri metinden temizlenir", () => {
     const srt = "1\n00:00:01,000 --> 00:00:02,000\n<i>İtalik</i> metin\n";
     esit(srtCuelerAyistir(srt)[0].metin, "İtalik metin");
+  });
+
+  grup("başlık önerileri — baslikOnerileriAyristir");
+
+  const oneriBlok = (n, kaynak) =>
+`###ONERI_${n}###
+KAYNAK: ${kaynak}
+BASLIK_DE: Almanca baslik ${n}
+BASLIK_EN: English title ${n}
+KAPAK1_DE: Kapak bir ${n}
+KAPAK1_EN: Cover one ${n}
+KAPAK2_DE: Kapak iki ${n}
+KAPAK2_EN: Cover two ${n}`;
+
+  await test("20 öneri tam olarak ayrıştırılır", () => {
+    const metin = Array.from({ length: 20 }, (_, i) => oneriBlok(i + 1, i < 10 ? "PROJE" : "OZGUN")).join("\n") + "\n###BITIS###";
+    const o = baslikOnerileriAyristir(metin);
+    esit(o.length, 20, "20 oneri cikmali");
+    esit(o[0].baslikDe, "Almanca baslik 1");
+    esit(o[0].baslikEn, "English title 1");
+    esit(o[0].kapaklar.length, 2, "iki kapak olmali");
+    esit(o[0].kapaklar[1].de, "Kapak iki 1");
+    esit(o[0].kapaklar[1].en, "Cover two 1");
+  });
+
+  await test("KAYNAK alanı proje/ozgun olarak normalize edilir", () => {
+    const metin = [oneriBlok(1, "PROJE"), oneriBlok(2, "OZGUN"), oneriBlok(3, "ÖZGÜN")].join("\n") + "\n###BITIS###";
+    const o = baslikOnerileriAyristir(metin);
+    esit(o[0].kaynak, "proje");
+    esit(o[1].kaynak, "ozgun");
+    esit(o[2].kaynak, "ozgun", "Turkce karakterli OZGUN de tanınmali");
+  });
+
+  await test("tek kapak verilmişse ikincisi düşer, patlamaz", () => {
+    const metin = `###ONERI_1###
+KAYNAK: PROJE
+BASLIK_DE: Tek kapakli baslik
+BASLIK_EN: Single cover title
+KAPAK1_DE: Sadece bir
+KAPAK1_EN: Only one
+###BITIS###`;
+    const o = baslikOnerileriAyristir(metin);
+    esit(o.length, 1);
+    esit(o[0].kapaklar.length, 1, "bos kapak elenmeli");
+  });
+
+  await test("BASLIK_DE yoksa blok atlanır", () => {
+    const metin = `###ONERI_1###
+KAYNAK: PROJE
+BASLIK_EN: only english
+###ONERI_2###
+KAYNAK: PROJE
+BASLIK_DE: Gecerli baslik
+###BITIS###`;
+    const o = baslikOnerileriAyristir(metin);
+    esit(o.length, 1, "basliksiz blok atlanmali");
+    esit(o[0].baslikDe, "Gecerli baslik");
+  });
+
+  await test("biçim tutmazsa düz satırlardan kurtarma yapılır", () => {
+    const metin = ["1. Bu yeterince uzun bir baslik satiri", "2. Ikinci yeterince uzun baslik satiri", "kisa"].join("\n");
+    const o = baslikOnerileriAyristir(metin);
+    dogru(o.length >= 2, "yedek yoldan baslik kurtarilmali, bulundu: " + o.length);
+    dogru(o.every((x) => !/^\d+\./.test(x.baslikDe)), "numara onekleri temizlenmeli");
+    dogru(o.every((x) => x.kapaklar.length === 0), "yedek yolda kapak gelmez");
+  });
+
+  await test("tamamen alakasız metin → boş dizi (çağıran hata fırlatır)", () => {
+    esit(baslikOnerileriAyristir("kisa").length, 0);
+    esit(baslikOnerileriAyristir("").length, 0);
   });
 
   grup("scene planner — scenePlanDogrula");

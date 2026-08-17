@@ -681,6 +681,25 @@ async function senaryoUzunlukKontrol(metin) {
   return { kelime, altSinir, yeterli: kelime >= altSinir };
 }
 
+// --- Claude sohbetindeki metnin tazeliği ---
+// Başlık ve görsel promptları "yukarıdaki video metni" diyerek AYNI sohbete güveniyor.
+// Operatör senaryoyu dashboard'dan düzenlerse sohbetteki sürüm eski kalır: seslendirme
+// düzenlenmiş metni okur ama görseller eski metne göre planlanır. Bu ayrışmayı yakalamak
+// için sohbetin gördüğü metnin hash'i job'da tutulur.
+//
+// senkronla(): metin Claude tarafından yazıldığı an çağrılır — sohbet o an tanım gereği senkron.
+function claudeMetniSenkronla(job) {
+  job.claude_senaryo_hash = artifact.hash(job.senaryo);
+}
+
+// Sohbet bayatsa güncel metni döndürür (adapter onu araya bir güncelleme bloğu olarak sokar),
+// senkronsa null. Hash hiç yoksa (eski işler) bayat SAYILMAZ: o işlerde sohbet zaten metni
+// yazmış, gereksiz yere 4000 kelime tekrar göndermenin faydası yok.
+function claudeIcinGuncelSenaryo(job) {
+  if (!job.senaryo || !job.claude_senaryo_hash) return null;
+  return artifact.hash(job.senaryo) === job.claude_senaryo_hash ? null : job.senaryo;
+}
+
 // Onay kapısı: dashboard'dan elle onay bekler. true dönerse akış devam eder.
 async function onayKapisi(job) {
   if (job.elleOnay) { job.elleOnay = false; return true; }
@@ -770,6 +789,7 @@ async function adimIlerlet(job) {
       job.senaryo = r.metin;
       delete job.senaryo_ham;
       artifact.senaryoRevGuncelle(job);
+      claudeMetniSenkronla(job); // metni sohbet yazdı → senkron
       await log.basari("SENARYO_YAZILIYOR", `metin yazıldı: ${kelime} kelime, ${(r.metin || "").length} karakter`, { jobId: job.id });
       job.durum = "GEMINI_KONTROL";
       break;
@@ -833,6 +853,7 @@ async function adimIlerlet(job) {
       delete job.senaryo_ham;
       artifact.senaryoRevGuncelle(job);
       job.claudeOturum = r.oturum;
+      claudeMetniSenkronla(job); // düzeltilmiş metni de sohbet yazdı → senkron
       job.gemini_notu = null;
       job.gemini_karar = null;
       job.onayIstendi = false;
@@ -843,9 +864,18 @@ async function adimIlerlet(job) {
     }
 
     case "BASLIK_VE_PAKET": {
-      // Başlık Gemini'ye gider: senaryo + Gemini kontrolü notu → 20 öneri (10 proje analizi +
-      // 10 özgün), her biri İngilizce karşılığı ve 2 kapak yazısıyla → operatör 3 seçer (A/B/C).
-      const oneriler = await gemini.baslikUret(job.senaryo, job.gemini_notu);
+      // Başlık, senaryonun yazıldığı AYNI Claude sohbetinde üretilir: prompt "projedeki tüm
+      // başlıkları analiz et" istiyor ve o bağlam yalnızca claude.ai projesinde var.
+      // 20 öneri (10 proje analizi + 10 özgün), her biri İngilizce karşılığı ve 2 kapak yazısıyla
+      // → operatör 3 seçer (A/B/C).
+      // Operatör senaryoyu düzenlediyse sohbetteki sürüm eski; güncel metin araya sokulur.
+      const bayatBaslik = claudeIcinGuncelSenaryo(job);
+      if (bayatBaslik) await log.bilgi("BASLIK_VE_PAKET", "senaryo düzenlenmiş — güncel metin Claude'a yeniden veriliyor", { jobId: job.id });
+      const r = await claude.baslikUret(job.gemini_notu, job.claudeOturum, bayatBaslik);
+      if (!r.oneriler || !r.oneriler.length) throw new Error("claude: başlık önerisi çıkarılamadı — cevap beklenen biçimde değil");
+      job.claudeOturum = r.oturum; // görsel promptları da aynı sohbette devam eder
+      if (bayatBaslik) claudeMetniSenkronla(job); // sohbet artık güncel metni gördü
+      const oneriler = r.oneriler;
       job.baslik_onerileri = oneriler;
       job.secilen_basliklar = null; // eski seçim yeni önerilere taşınmasın
       const projeSayisi = oneriler.filter((o) => o.kaynak === "proje").length;
@@ -855,12 +885,16 @@ async function adimIlerlet(job) {
     }
 
     case "GORSEL_PROMPT": {
-      const r = await claude.gorselPromptYaz(job.senaryo, job.gemini_notu, job.claudeOturum);
+      // Sohbetteki metin bayatsa güncelini geç: sahneler seslendirilen metne göre yazılmalı.
+      const bayatGorsel = claudeIcinGuncelSenaryo(job);
+      if (bayatGorsel) await log.bilgi("GORSEL_PROMPT", "senaryo düzenlenmiş — sahneler güncel metne göre yazılacak", { jobId: job.id });
+      const r = await claude.gorselPromptYaz(bayatGorsel, job.gemini_notu, job.claudeOturum);
       job.gorsel_promptlar = flowPromptlariniCogalt(r.promptlar);
       gorselRuntimeTemizle(job);
       job.flow_x2 = true;
       job.flow_prompt_carpan = FLOW_PROMPT_CARPAN;
       job.claudeOturum = r.oturum;
+      if (bayatGorsel) claudeMetniSenkronla(job);
       await log.basari("GORSEL_PROMPT", `${job.gorsel_promptlar.length} görsel kuyruğu hazır (${r.promptlar.length} prompt x${FLOW_PROMPT_CARPAN})`, { jobId: job.id });
       artifact.uretildi(job, "gorselPromptlar", { senaryoRev: job.artifacts?.senaryo?.rev || 0, geminiRev: job.artifacts?.gemini?.rev || 0 });
       job.onayIstendi = false;

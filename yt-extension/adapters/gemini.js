@@ -26,59 +26,14 @@ export async function kontrolEt(senaryo) {
   return rapor;
 }
 
-const BASLIK_HEDEF = 20;
-
 function temizle(s) {
   return String(s || "").trim().replace(/^["'""«»\-–—*\d.)\s]+/, "").replace(/["'""«»\s]+$/, "").trim();
 }
 
-// Senaryo + editör notu verilince 20 başlık önerisi üretir.
-// Her öneri: { baslikDe, baslikEn, kapaklar:[{de,en},{de,en}], kaynak:"proje"|"ozgun" }
-// Eski sürüm düz string dizisi döndürüyordu; ekranlar ve seçim akışı artık nesne bekler.
-export async function baslikUret(senaryo, geminiNotu) {
-  const istek = promptlar.doldur(await promptlar.al("baslik"), {
-    senaryo: String(senaryo || "").slice(0, 10000),
-    geminiNotu: geminiNotu ? `\n\nEditör notu: ${geminiNotu}` : ""
-  });
-  const metin = await gonder(istek);
-  const oneriler = [];
-  for (let i = 1; i <= BASLIK_HEDEF; i++) {
-    const m = metin.match(new RegExp(`###\\s*ONERI_${i}\\s*###([\\s\\S]*?)(?=###\\s*ONERI_${i + 1}\\s*###|###\\s*BITIS\\s*###|$)`, "i"));
-    if (!m) continue;
-    const blok = m[1];
-    const al = (et) => {
-      const x = blok.match(new RegExp("^\\s*" + et + "\\s*:\\s*(.+)$", "im"));
-      return x ? temizle(x[1]) : "";
-    };
-    const baslikDe = al("BASLIK_DE");
-    if (!baslikDe) continue;
-    const kapaklar = [
-      { de: al("KAPAK1_DE"), en: al("KAPAK1_EN") },
-      { de: al("KAPAK2_DE"), en: al("KAPAK2_EN") }
-    ].filter((k) => k.de);
-    oneriler.push({
-      baslikDe,
-      baslikEn: al("BASLIK_EN"),
-      kapaklar,
-      kaynak: /OZGUN|ÖZGÜN|OZGÜN/i.test(al("KAYNAK")) ? "ozgun" : "proje"
-    });
-  }
-  // Biçim tutmadıysa (model blokları atladı) en azından başlık satırlarını kurtar: seçim
-  // ekranı boş kalmasın. Kapak yazıları bu yolda gelmez, operatör elle yazabilir.
-  if (oneriler.length < 3) {
-    const yedek = metin.split("\n")
-      .map((s) => temizle(s.replace(/^\d+[.)]\s*/, "")))
-      .filter((s) => s.length > 15 && s.length < 140 && !/^###/.test(s));
-    for (const s of yedek) {
-      if (oneriler.length >= BASLIK_HEDEF) break;
-      if (!oneriler.some((o) => o.baslikDe === s)) {
-        oneriler.push({ baslikDe: s, baslikEn: "", kapaklar: [], kaynak: "proje" });
-      }
-    }
-  }
-  if (!oneriler.length) throw new Error("gemini: başlık önerisi çıkarılamadı — cevap beklenen biçimde değil");
-  return oneriler.slice(0, BASLIK_HEDEF);
-}
+// NOT: Başlık üretimi v0.31.32'de Claude'a taşındı (bkz. adapters/claude.js baslikUret).
+// Sebep: prompt "projedeki tüm başlıkları analiz et" istiyor ve o proje bağlamı yalnızca
+// claude.ai projesinde var. Gemini'de bağlam olmadığı için "proje analizinden" grubu
+// özgün gruptan ayrışmıyordu. Ayrıştırıcı lib/parsers.js'e taşındı.
 
 // SRT cue'larından bölümlendirme için zaman çizelgesi üretir: "MM:SS — söz".
 // Tüm cue'lar gönderilirse istek şişer; bu yüzden ~10 saniyede bir örnekleme yapılır —

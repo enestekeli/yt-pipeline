@@ -197,9 +197,45 @@ Konu: ${konu}`;
 }
 
 
-export async function gorselPromptYaz(senaryo, geminiNotu, oturum) {
+// Sohbetteki metin bayatladığında araya sokulan güncelleme bloğu.
+//
+// Neden gerekli: başlık ve görsel promptları "yukarıdaki video metni" diyerek sohbete
+// güveniyor. Operatör senaryoyu dashboard'dan düzenlerse sohbetteki sürüm ESKİ kalır —
+// seslendirme düzenlenmiş metni okurken görseller eski metne göre planlanıyordu.
+function guncelMetinBloku(guncelSenaryo) {
+  if (!guncelSenaryo || !String(guncelSenaryo).trim()) return "";
+  return `ÖNEMLİ: Metni yayına hazırlarken elden geçirdim. Bu sohbetteki ÖNCEKİ metin sürümü ARTIK GEÇERSİZ. Bundan sonraki bütün adımlarda aşağıdaki GÜNCEL metni esas al.
+
+###GUNCEL_METIN###
+${String(guncelSenaryo).trim()}
+###BITIS###
+
+`;
+}
+
+// Başlık üretimi — senaryonun yazıldığı AYNI sohbette çalışır.
+//
+// Neden Claude ve neden aynı sohbet: prompt "projedeki tüm başlıkları analiz et" diyor.
+// Bu analiz ancak claude.ai PROJESİNDE mümkün — geçmiş video başlıkları/metinleri oraya
+// ekli. Gemini'de bu bağlam yoktu, dolayısıyla "10 proje analizinden" grubu aslında
+// özgün başlıklardan ayrışmıyordu (müşteri bunu fark etti). Aynı sohbette olduğu için
+// senaryo tekrar gönderilmez; Claude onu yukarıda kendisi yazdı.
+//
+// guncelSenaryo: sohbetteki metin bayatladıysa (operatör düzenlediyse) güncel metin,
+// senkronsa null. Çağıran karşılaştırmayı yapar.
+// Dönen: { oneriler: [{baslikDe, baslikEn, kapaklar:[{de,en}], kaynak}], oturum }
+export async function baslikUret(geminiNotu, oturum, guncelSenaryo) {
+  const istek = guncelMetinBloku(guncelSenaryo) + promptlar.doldur(await promptlar.al("baslik"), {
+    geminiNotu: geminiNotu ? `\n\nEditör notu (dikkate al): ${geminiNotu}` : ""
+  });
+  const r = await gonder(istek, oturum);
+  return { oneriler: parsers.baslikOnerileriAyristir(r.metin), oturum: r.oturum, ham: r.metin };
+}
+
+// guncelSenaryo: bkz. baslikUret — senkronsa null geçilir, prompt sohbetteki metne dayanır.
+export async function gorselPromptYaz(guncelSenaryo, geminiNotu, oturum) {
   const f = await format();
-  const istek = promptlar.doldur(await promptlar.al("gorsel"), {
+  const istek = guncelMetinBloku(guncelSenaryo) + promptlar.doldur(await promptlar.al("gorsel"), {
     adet: f.gorselAdet,
     geminiNotu: geminiNotu ? `\n\nEditör notu (dikkate al): ${geminiNotu}` : ""
   });

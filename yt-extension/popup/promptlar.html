@@ -68,11 +68,11 @@
         <li><b>1 · Konu bulma</b> → <span class="claude">Claude</span> · kanalı analiz eder, 15 fikir üretir (5 benzer · 5 çizgi dışı · 5 viral) → sen seçersin (istersen <b>↻ Farklı fikirler</b>).</li>
         <li><b>2 · Senaryo</b> → <span class="claude">Claude</span> · seçilen konu için tam metni yazar (aynı sohbette).</li>
         <li><b>3 · Kalite kontrolü</b> → <span class="gemini">Gemini</span> · metin <b>gemini.google.com</b>'a gider, kalite raporu döner. Rapor 6. adıma "editör notu" olur.</li>
-        <li><b>4 · Başlık</b> → <span class="gemini">Gemini</span> · 20 başlık önerisi (10 proje analizi + 10 özgün), her biri İngilizce karşılığı ve 2 kapak yazısıyla → sen 3'ünü seçersin.</li>
+        <li><b>4 · Başlık</b> → <span class="claude">Claude</span> · <b>aynı sohbette</b>: projedeki başlıkları analiz eder, 20 öneri verir (10 proje analizi + 10 özgün), her biri İngilizce karşılığı ve 2 kapak yazısıyla → sen 3'ünü seçersin.</li>
         <li><b>6 · Görsel promptları</b> → <span class="claude">Claude</span> · sahne görsel promptları (Gemini notunu alır) → <b>Flow</b>'a gider.</li>
         <li><b>8b · Video açıklaması</b> → <span class="gemini">Gemini</span> · <b>seslendirmeden sonra</b> çalışır: tek açıklama + bölümlendirme (zaman damgaları altyazıdan çıkarılır).</li>
       </ol>
-      <p class="not">Not: 1-2-6 Claude'a; 3-4-8b Gemini'ye gider. Claude adımları aynı sohbette zincirlenir (proje bağlamı korunur). Açıklama adımı SRT'ye bağlı olduğu için seslendirmeden önce çalışamaz.</p>
+      <p class="not">Not: 1-2-4-6 Claude'a; 3 ve 8b Gemini'ye gider. Claude adımları aynı sohbette zincirlenir — proje bağlamı korunur, bu yüzden başlık adımı geçmiş başlıklarını gerçekten analiz edebilir. Açıklama adımı SRT'ye bağlı olduğu için seslendirmeden önce çalışamaz.</p>
     </div>
 
     <div class="kart" id="formatKart">
