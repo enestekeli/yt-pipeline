@@ -657,13 +657,24 @@ async function montajYap(isId, meta, geciciCikti) {
     const z = "(1+" + artisI + "*min(on/" + kareBoleni + "\\,1))";
     const sol = "'(W-W/" + z + ")/2'", sag = "'(W+W/" + z + ")/2'";
     const ust = "'(H-H/" + z + ")/2'", alt = "'(H+H/" + z + ")/2'";
+    // ZOOM: `perspective` kayan noktalı köşe koordinatlarıyla alt piksel hareket verir.
+    // zoompan DENENDİ VE ELENDİ (v0.21.4): crop koordinatlarını tam piksele yuvarlıyor,
+    // kamera 2-3 kare durup 1 piksel sıçrıyor. Supersample zinciri azaltıyor ama bitirmiyor.
+    // Titreşim ölçümü ardışık kare PSNR'ının YAYILIMIYLA yapılır, tek karede görünmez.
+    //
+    // interpolation cubic → linear (v0.31.38). Gerçek kanal karesiyle ölçüldü:
+    //   render süresi   10.45 sn → 6.67 sn  (1.57x)
+    //   detay enerjisi  2.387   → 2.141     (kaynak 2.547; kayıp %6 → %16)
+    //   iki yol arası SSIM 0.987
+    // Titreşim RİSKİ YOK: kayan noktalı köşeler ve eval=frame aynen duruyor, değişen yalnızca
+    // resampler. Operatör yan yana izleyip kabul etti — hız kaliteden önemli görüldü.
     const zoomFiltre = ayar.zoom === false ? "" :
       ",format=gbrp,perspective=" +
       "x0=" + sol + ":y0=" + ust + ":" +
       "x1=" + sag + ":y1=" + ust + ":" +
       "x2=" + sol + ":y2=" + alt + ":" +
       "x3=" + sag + ":y3=" + alt +
-      ":sense=source:eval=frame:interpolation=cubic";
+      ":sense=source:eval=frame:interpolation=linear";
     vfStr.push(
       "scale=" + W + ":" + H + ":force_original_aspect_ratio=increase:flags=lanczos," +
       "crop=" + W + ":" + H + ":x=(iw-ow)/2:y=(ih-oh)/2" +

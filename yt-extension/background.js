@@ -32,7 +32,7 @@ const FLOW_GRUP_ARALIK_MS = 10_000;
 // Grup içi indirme eşzamanlılığı. Grup 6 kare taşıyor; 3 ile süre yarıya iner ve karşı
 // tarafa aynı anda 6 istek gitmez. Sorun görülürse 1 yapmak sıralı davranışa döndürür.
 const FLOW_INDIRME_ESZAMANLI = 3;
-const FFMPEG_FILTRE_REV = 11; // 11: klip zinciri fps ile bitiyor — xfade CFR gerektiriyor (bkz. ffmpeg-helper/server.js)
+const FFMPEG_FILTRE_REV = 12; // 12: zoom interpolasyonu linear (bkz. ffmpeg-helper/server.js zoomFiltre)
 // Harici servis yoklama aralığı. Bu değer artık GERÇEKTEN geçerli: tik, bekleme süresi kadar
 // kendini zincirliyor. Eskiden yalnızca "zincirleme yapma" anlamına geliyordu ve sonraki tik
 // 1 dakikalık alarmdan geldiği için efektif aralık 60 sn'ydi.
