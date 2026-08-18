@@ -101,6 +101,10 @@ function nvencListedeMi() {
   });
 }
 
+// Dönen: { ok, sebep }. Sebep ffmpeg'in kendi stderr'ından gelir — eskiden atılıyordu ve
+// "NVENC kullanılamıyor" satırı hiçbir şey açıklamıyordu. Oysa ffmpeg sebebi açıkça söylüyor:
+// eski sürücü ("driver does not support the required nvenc API version"), oturum limiti,
+// kartta encoder yokluğu vb. Render saatler sürdüğü için bu ayrım pahalı.
 function nvencDeneme() {
   return new Promise((resolve) => {
     try {
@@ -109,16 +113,32 @@ function nvencDeneme() {
         "-f", "lavfi", "-i", "color=c=black:s=256x144:d=0.1",
         "-frames:v", "1", "-c:v", "h264_nvenc", "-f", "null", "-"
       ]);
-      p.on("error", () => resolve(false));
-      p.on("close", (c) => resolve(c === 0));
-    } catch (e) { resolve(false); }
+      let err = "";
+      p.stderr.on("data", (d) => { err += d; if (err.length > 4000) err = err.slice(-4000); });
+      p.on("error", (e) => resolve({ ok: false, sebep: "ffmpeg başlatılamadı: " + e.message }));
+      p.on("close", (c) => {
+        if (c === 0) { resolve({ ok: true, sebep: null }); return; }
+        const satirlar = err.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+        const satir = satirlar.length ? satirlar[satirlar.length - 1] : ("çıkış kodu " + c);
+        resolve({ ok: false, sebep: satir });
+      });
+    } catch (e) { resolve({ ok: false, sebep: String((e && e.message) || e) }); }
   });
 }
 
 async function nvencVarMi() {
   if (nvencCache !== null) return nvencCache;
-  nvencCache = (await nvencListedeMi()) && (await nvencDeneme());
-  if (!nvencCache) console.log("[encoder] NVENC kullanılamıyor → libx264 (CPU) kullanılacak.");
+  if (!(await nvencListedeMi())) {
+    nvencCache = false;
+    console.log("[encoder] NVENC kullanılamıyor → libx264 (CPU). Sebep: bu ffmpeg derlemesinde h264_nvenc yok.");
+    return nvencCache;
+  }
+  const deneme = await nvencDeneme();
+  nvencCache = deneme.ok;
+  if (!nvencCache) {
+    console.log("[encoder] NVENC kullanılamıyor → libx264 (CPU). Sebep: " + deneme.sebep);
+    console.log("          (h264_nvenc derlemede VAR ama açılamadı — genellikle NVIDIA sürücüsü eski.)");
+  }
   return nvencCache;
 }
 
