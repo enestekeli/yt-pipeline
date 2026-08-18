@@ -22,7 +22,10 @@ const oku = (...p) => fs.readFileSync(path.join(kok, ...p), "utf8");
 const BACKGROUND = oku("background.js");
 const EKRANLAR = {
   "dashboard/dashboard.js": oku("dashboard", "dashboard.js"),
-  "popup/isler.js": oku("popup", "isler.js")
+  "popup/isler.js": oku("popup", "isler.js"),
+  // popup.js taranmıyordu ve "CapCut durumları hiçbir yerde kalmadı" testi bu yüzden
+  // yeşil kalırken kalıntılar tam burada duruyordu.
+  "popup/popup.js": oku("popup", "popup.js")
 };
 
 // Kaynaktan benzersiz eşleşmeleri topla.

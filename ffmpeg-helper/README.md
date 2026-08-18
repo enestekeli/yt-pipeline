@@ -1,6 +1,6 @@
 # YT Pipeline — FFmpeg Yerel Yardımcısı
 
-Eklentinin montaj adımını CapCut yerine **native ffmpeg** ile yapar: hızlı, sağlam, arka planda, penceresiz.
+Eklentinin montaj adımını **native ffmpeg** ile yapar: hızlı, sağlam, arka planda, penceresiz.
 Görselleri Ken Burns zoom + gömülü altyazı + ses ile birleştirip MP4 üretir.
 
 ## Güvenlik ve dayanıklılık
@@ -29,7 +29,7 @@ node server.js
 
 - `http://127.0.0.1:8765` adresinde dinler.
 - Çıktılar: **İndirilenler/yt-pipeline** klasörüne yazılır.
-- Açık kaldığı sürece eklenti montajı buraya gönderir. Kapatınca eklenti CapCut'a düşer (opsiyon).
+- Montaj yolu budur; kapalıysa render adımı hata verir ve yardımcıyı açman istenir.
 
 Kolay başlatma: **start.bat** (çift tıkla).
 

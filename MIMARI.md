@@ -139,6 +139,29 @@ Güncel sürüm: **4** (2→3: emekliye ayrılan `CAPCUT_*` durumları `FFMPEG_M
 
 Her job `schemaVersion` taşır. Okuma yolunda eksik göçler sırayla uygulanır ve bir kez diske yazılır. Yeni alan eklenirken `gocler[]` dizisine bir adım eklenir ve `SEMA_SURUMU` artırılır.
 
+> **`CAPCUT_*` göçü SİLİNMEZ.** Kullanıcı `chrome.storage`'ında hâlâ o durumda iş olabilir; göç kaldırılırsa durum makinesi onları hiç ilerletmez ve tik boşuna döner. `test/state.test.js` bunu korur.
+
+---
+
+## 5.4 CapCut montaj yolu — emekliye ayrıldı (v0.31.36)
+
+Montaj yalnızca yerel FFmpeg yardımcısı üzerinden yapılır. CapCut adaptörü (`adapters/capcut.js`, 1198 satır) **v0.31.36'da silindi.**
+
+**Neden:** Adaptör CapCut'un private frontend nesnelerine (React fiber `onClick` sapları, iç draft store) bağlıydı; her CapCut güncellemesi bozuyordu. Ayrıca kod tabanındaki sessiz `catch {}` bloklarının çoğu bu dosyadaydı. Silinmeden önce **hiçbir yerden import edilmiyordu** — yani zaten ölüydü; yanında duran "Montaj yolu: CapCut" ayarı da hiçbir yerde okunmuyordu, seçmek hiçbir şey yapmıyordu.
+
+**Geri dönmek istersen** dosya git geçmişinde duruyor, kaybolmadı:
+
+```bash
+git show v0.31.35:yt-extension/adapters/capcut.js > yt-extension/adapters/capcut.js
+```
+
+Geri getirirken gereken diğer parçalar (hepsi aynı sürümde mevcut):
+- `background.js`'e import ve `CAPCUT_MONTAJ` / `CAPCUT_EXPORT` adımları
+- `lib/sozlesme.js` → `AKIS_DURUMLARI`'na iki durum
+- Ekran haritaları: `popup/popup.js` (`DURUM_BILGI`, `ASAMA_KISA`), `dashboard/dashboard.js` (`STATUS`, `STEPS`)
+- Ayar kontrolü: `popup/popup.html` + `dashboard/index.html` montaj yolu seçimi — **ve bu kez ayarı gerçekten okuyan bir dal**, çünkü eskisi okunmuyordu
+- `test/sozlesme.test.js`'teki "CapCut durumları hiçbir yerde kalmadı" testi güncellenmeli
+
 ### 5.3 Kuyruk seçimi
 
 `aktifJob()` önce **gerçekten ilerleyebilecek** işi seçer. Operatör girdisi bekleyen ve o girdiyi henüz almamış iş atlanır — böylece onay bekleyen bir iş arkasındaki kuyruğu kilitlemez. Girdi geldiği anda iş yeniden sıraya girer.

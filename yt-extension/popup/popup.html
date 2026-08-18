@@ -222,11 +222,11 @@
           <select id="gemModelMod">
             <option value="miras">Model: sekmeden miras al</option>
             <option value="ozel">Model: özel header</option>
-          </select>
+
           <textarea id="gemModelHeader" placeholder="x-goog-ext header değeri" rows="2" style="display:none;"></textarea>
           <select id="gemProje">
             <option value="">Bağlam: normal Gemini</option>
-          </select>
+
           <input type="text" id="gemProjeUrl" placeholder="Gem / Not defteri URL'si">
           <button id="gemKesfetBtn">Not defterlerimi bul</button>
           <div id="gemKesfetNotu"></div>
@@ -234,17 +234,13 @@
       </details>
 
       <details class="grp">
-        <summary>Montaj yolu</summary>
+        <summary>FFmpeg yardımcısı</summary>
         <div class="grp-body">
-          <select id="montajYolu">
-            <option value="ffmpeg">FFmpeg (yerel yardımcı — önerilen)</option>
-            <option value="capcut">CapCut (tarayıcı — opsiyon)</option>
-          </select>
           <div class="satir">
             <span class="birim" id="ffmpegDurum" style="flex:1;text-align:left;">—</span>
             <button id="ffmpegKontrolBtn" style="width:auto;padding:6px 10px;">Yardımcıyı kontrol et</button>
           </div>
-          <div class="hint">FFmpeg: Desktop/yt/ffmpeg-helper içinde <b>node server.js</b> (ya da start.bat) çalıştır. Görselleri+sesi ona gönderir, MP4'ü İndirilenler/yt-pipeline'a yazar. Hızlı, arka planda, penceresiz. Kapalıysa CapCut'a geçebilirsin.</div>
+          <div class="hint">FFmpeg: Desktop/yt/ffmpeg-helper içinde <b>node server.js</b> (ya da start.bat) çalıştır. Görselleri+sesi ona gönderir, MP4'ü İndirilenler/yt-pipeline'a yazar. Hızlı, arka planda, penceresiz.</div>
         </div>
       </details>
 

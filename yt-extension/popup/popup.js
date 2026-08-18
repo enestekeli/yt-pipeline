@@ -14,8 +14,6 @@ const DURUM_BILGI = {
   ACIKLAMA_YAZILIYOR:   ["Açıklama", "mavi"],
   ONAY_BEKLIYOR_VIDEO:  ["Onay", "sari"],
   FFMPEG_MONTAJ:        ["Montaj (ffmpeg)", "mavi"],
-  CAPCUT_MONTAJ:        ["Montaj", "mavi"],
-  CAPCUT_EXPORT:        ["Dışa aktarma", "mavi"],
   TAMAM:                ["Tamam", "yesil"],
   HATA:                 ["Hata", "kirmizi"],
   IPTAL:                ["İptal", "gri"]
@@ -28,7 +26,7 @@ const ASAMA_KISA = {
   SIRADA: "sırada", KONU_BULMA: "konu", ONAY_BEKLIYOR_KONU: "konu seç", SENARYO_YAZILIYOR: "senaryo", GEMINI_KONTROL: "kontrol",
   BASLIK_VE_PAKET: "başlık", ONAY_BEKLIYOR_BASLIK: "başlık seç", GORSEL_PROMPT: "prompt", ONAY_BEKLIYOR_PROMPT: "onay",
   FLOW_URETIM: "görsel", ONAY_BEKLIYOR_GORSEL: "görsel onay", SESLENDIRME: "ses", ACIKLAMA_YAZILIYOR: "açıklama", ONAY_BEKLIYOR_VIDEO: "onay",
-  FFMPEG_MONTAJ: "montaj", CAPCUT_MONTAJ: "montaj", CAPCUT_EXPORT: "export", TAMAM: "tamam", HATA: "hata"
+  FFMPEG_MONTAJ: "montaj", TAMAM: "tamam", HATA: "hata"
 };
 const sureYaz = (ms) => {
   if (!ms || ms < 900) return "";
@@ -114,9 +112,9 @@ async function yenile() {
       top.append(tekrar);
     }
 
-    // Montaj/export aşamasındaki (ya da hataya düşen) işte: montajı sıfırdan kur (↺). Draft kaybolduysa
-    // (CapCut'ta proje yoksa) export boşlukta takılır; bu buton görsel/ses'ten montajı KREDİSİZ yeniden kurar.
-    if (["FFMPEG_MONTAJ", "CAPCUT_MONTAJ", "CAPCUT_EXPORT", "ONAY_BEKLIYOR_VIDEO", "HATA", "TAMAM"].includes(j.durum)) {
+    // Montaj aşamasındaki (ya da hataya düşen) işte: montajı sıfırdan kur (↺).
+    // Görsel ve ses IndexedDB’de durduğu için KREDİ HARCAMAZ.
+    if (["FFMPEG_MONTAJ", "ONAY_BEKLIYOR_VIDEO", "HATA", "TAMAM"].includes(j.durum)) {
       const montaj = document.createElement("button");
       montaj.className = "job-x";
       montaj.textContent = "↺";
@@ -419,7 +417,6 @@ async function ayarlariYukle() {
   document.getElementById("claudeProjeUrl").value = c.projectUrl || "";
   document.getElementById("claudeModel").value = c.model || "";
 
-  document.getElementById("montajYolu").value = ayarlar.montajYolu || "ffmpeg";
 
   const f = ayarlar.flow || {};
   document.getElementById("flowProjeUrl").value = f.projectUrl || "";
@@ -530,7 +527,6 @@ document.getElementById("kaydetBtn").addEventListener("click", async () => {
     botToken: document.getElementById("botToken").value.trim(),
     chatId: document.getElementById("chatId").value.trim(),
     otoOnay: document.getElementById("otoOnay").checked,
-    montajYolu: document.getElementById("montajYolu").value,
     gemini: {
       ...(eski.gemini || {}),
       modelHeader: modelOzel ? document.getElementById("gemModelHeader").value.trim() : "",
