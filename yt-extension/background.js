@@ -244,7 +244,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       cevapla({ ok: true });
       tik();
     } else if (msg.tip === "konuYenile") {
-      // "↻ Farklı fikirler": öncekilerden farklı 7 yeni fikir iste. Şimdiye dek gösterilen tüm
+      // "↻ Farklı fikirler": öncekilerden farklı 15 yeni fikir iste. Şimdiye dek gösterilen tüm
       // başlıkları biriktirip (job.gosterilen_konular) Claude'a yasaklat → tekrar gelmesin.
       const j = await state.bul(msg.id);
       if (!j || !j.konu_onerileri) { cevapla({ ok: false, hata: "iş bulunamadı" }); return; }
@@ -794,7 +794,7 @@ async function adimIlerlet(job) {
       break;
 
     case "KONU_BULMA": {
-      // Müşterinin birebir promptu: Claude projeyi analiz edip 7 video fikri önerir.
+      // Müşterinin birebir promptu: Claude projeyi analiz edip 15 video fikri önerir (3 kategori).
       // Zaten yapılmış videoları tekrar önermesin diye kanal başlıklarını + önceki işleri yasakla.
       let mevcut = [];
       try { mevcut = await youtube.kanalBasliklari(); } catch (e) { await log.yaz("youtube", job.id, String(e)); }

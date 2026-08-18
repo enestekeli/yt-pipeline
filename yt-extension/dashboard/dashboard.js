@@ -609,7 +609,7 @@ async function action(message, success) {
 }
 
 function newJob() {
-  const konu = prompt("Konu yazabilirsin. Boş bırakırsan Claude 7 yeni fikir önerecek:", "");
+  const konu = prompt("Konu yazabilirsin. Boş bırakırsan Claude 15 yeni fikir önerecek:", "");
   if (konu === null) return;
   action({ tip: "konuEkle", konu: konu.trim() }, "Yeni yayın kuyruğa eklendi.");
 }
@@ -701,7 +701,7 @@ $("senaryoKaydet").addEventListener("click", async () => {
     renderSenaryo(job);
   }
 });
-$("renewIdeas").addEventListener("click", () => selectedId && action({ tip: "konuYenile", id: selectedId }, "7 yeni fikir hazırlandı."));
+$("renewIdeas").addEventListener("click", () => selectedId && action({ tip: "konuYenile", id: selectedId }, "15 yeni fikir hazırlandı."));
 $("baslikOnayla").addEventListener("click", async () => {
   const job = jobs.find((j) => j.id === selectedId);
   if (!job || baslikSecim.jobId !== job.id) return;

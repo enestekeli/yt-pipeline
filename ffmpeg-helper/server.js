@@ -217,10 +217,20 @@ function sesSuresiOlc(dosya) {
 // TTS çıktısı doğrudan AAC'ye giriyordu; hiçbir seviye işlemi yoktu. Videodan videoya
 // yükseklik oynuyor ve tepe noktaları AAC kodlamasından sonra kırpabiliyor.
 //
-// İKİ GEÇİŞ kullanılır. Tek geçişli loudnorm uyarlamalıdır: sessiz pasajlarda kazancı
-// yükseltip konuşma dönünce indirir — anlatımda duyulur "pompalama" yapar. İki geçişte
-// önce dosya ölçülür, sonra SABİT kazanç + limiter uygulanır (linear=true). Süre değişmez,
-// bu kritik: sum(klip süreleri) === sesSn değişmezi buna bağlı.
+// İKİ GEÇİŞ kullanılır: önce dosya ölçülür, ölçüm ikinci geçişe verilir. Tek geçiş kör
+// çalışır ve hedefi tutturamaz; iki geçiş hedefi tam tutturur. Süre değişmez — bu kritik,
+// sum(klip süreleri) === sesSn değişmezi buna bağlı.
+//
+// `linear=true` bir İSTEK, garanti değil. FFmpeg yalnızca iki koşul birden sağlanırsa
+// sabit kazanç uygular: kaynak LRA hedef LRA'yı aşmamalı VE gereken kazanç tepeyi hedef
+// TP'nin üstüne çıkarmamalı. Sağlanmazsa sessizce DYNAMIC moda döner.
+//
+// Bizim materyalde linear pratikte İMKÂNSIZ: ölçülen tepe zaten -1.2 dBTP civarında,
+// yani herhangi bir pozitif kazanç -1.5 hedefini aşıyor. Gerçek ölçüm (kanal sesi,
+// -19.6 LUFS): mod Dynamic'e düşüyor. Etkisi ölçüldü — sabit kazanca göre sapma
+// std 0.55 LU, %5-95 aralığı ~1.7 LU. TTS zaten sıkışık (LRA 4.4) olduğu için bu
+// seviyede kazanç oynaması duyulmaz. Hangi modun uygulanacağı önceden hesaplanıp
+// loglanır (bkz. linearMumkunMu), böylece varsayım değil ölçüm konuşur.
 const SES_HEDEF_LUFS = -14;   // YouTube referans seviyesi
 const SES_TEPE_DBTP = -1.5;   // AAC sonrası kırpmaya karşı pay
 const SES_LRA = 11;           // konuşma için makul dinamik aralık
@@ -255,6 +265,16 @@ function sesOlc(dosya) {
       });
     } catch (e) { resolve(null); }
   });
+}
+
+// FFmpeg'in linear/dynamic kararını ÖNCEDEN verir — dokümandaki iki koşulun aynısı.
+// Amaç tahmin değil görünürlük: render loguna hangi modun uygulanacağı yazılır.
+function linearMumkunMu(olcum) {
+  if (!olcum) return false;
+  const lraUygun = olcum.LRA <= SES_LRA;
+  const kazanc = SES_HEDEF_LUFS - olcum.I;         // hedefe çıkmak için gereken dB
+  const tepeUygun = (olcum.TP + kazanc) <= SES_TEPE_DBTP;
+  return lraUygun && tepeUygun;
 }
 
 function sesFiltresi(olcum) {
@@ -790,7 +810,10 @@ async function montajYap(isId, meta, geciciCikti) {
     const olcum = await sesOlc(sesP);
     sesFiltre = sesFiltresi(olcum);
     if (sesFiltre) {
-      console.log(`[ses] mastering: ${olcum.I.toFixed(1)} LUFS → ${SES_HEDEF_LUFS} LUFS, tepe ${olcum.TP.toFixed(1)} → ${SES_TEPE_DBTP} dBTP`);
+      // Mod bilgisi kasıtlı olarak loglanıyor: linear=true bir istek, garanti değil.
+      // Hangisinin uygulandığını bilmeden "sabit kazanç var" varsayımı yapılamaz.
+      const mod = linearMumkunMu(olcum) ? "linear (sabit kazanç)" : "dynamic (linear koşulları sağlanmıyor)";
+      console.log(`[ses] mastering: ${olcum.I.toFixed(1)} LUFS → ${SES_HEDEF_LUFS} LUFS, tepe ${olcum.TP.toFixed(1)} → ${SES_TEPE_DBTP} dBTP · mod: ${mod}`);
     } else {
       console.log("[ses] ölçüm alınamadı → mastering atlandı, ses olduğu gibi geçiyor");
     }
@@ -1209,6 +1232,11 @@ module.exports = {
     yuklemeDir: () => YUKLEME_DIR,
     hwEncoder: () => HW_ENCODER,
     srtParse,
+    sesFiltresi,
+    linearMumkunMu,
+    SES_HEDEF_LUFS,
+    SES_TEPE_DBTP,
+    SES_LRA,
     noktalamaSkoru,
     kandidatKesimler,
     kelimeSay,

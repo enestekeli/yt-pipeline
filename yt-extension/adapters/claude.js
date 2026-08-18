@@ -24,7 +24,7 @@ async function format() {
 // Orkestratör de çıktı doğrulaması için aynı formatı okur (beklenen kelime/görsel sayısı).
 export { format as formatOku };
 
-// Konu bulma — MÜŞTERİNİN BİREBİR PROMPTU (mehmet). Kanalı analiz edip 7 video fikri önerir;
+// Konu bulma — MÜŞTERİNİN BİREBİR PROMPTU (mehmet). Kanalı analiz edip 15 video fikri önerir
 // operatör popup'tan BİRİNİ seçer. Prompt, claude.ai PROJESİNE dayanır (projede geçmiş video
 // başlıkları/metinleri ekli) → sistem MUTLAKA o projede koşmalı (ayarlarda Claude Proje URL).
 // Sadece arayüzde seçim yapılabilsin diye SONA parse-edilebilir ###FIKIR### blokları eklendi;

@@ -231,7 +231,7 @@ async function yenile() {
           grup.forEach(({ o, ix }) => kutu.appendChild(fikirDugmesi(o, ix)));
         }
       }
-      // Farklı fikirler iste (öncekilerden farklı 7 yeni öneri)
+      // Farklı fikirler iste (öncekilerden farklı 15 yeni öneri)
       const yeniBtn = document.createElement("button");
       yeniBtn.className = "konu-yenile";
       yeniBtn.textContent = "↻ Farklı fikirler";
