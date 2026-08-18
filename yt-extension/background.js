@@ -497,6 +497,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
 // tikKilidi: tik() kendi kendini yeniden çağırmasın. RAM-only; worker ölünce sıfırlanır.
 let tikKilidi = false;
+// Bekleyen zincir handle'ı. Aynı anda EN FAZLA BİR tane olmalı: tik hem alarmdan hem
+// zincirden çağrılıyor ve her ikisi de yeni zincir kurabilir. Handle tutulmazsa zincirler
+// üst üste binip yoklama sıklığını katlıyor (bkz. tik() içindeki açıklama).
+let zincirZamanlayici = null;
 // calisiyor: işlem süresi boyunca hangi job'lar meşgul — mesaj handler'ları çakışmasın.
 // Set<jobId>; worker ölünce boşalır (opBasla/opBitir kalıcı iz bırakır, bu değil).
 const calisiyor = new Set();
@@ -552,6 +556,14 @@ async function opDogrula(job) {
 async function tik() {
   if (tikKilidi) return;
   tikKilidi = true;
+  // Bekleyen zincir varsa iptal: ŞU AN çalışan tik onun yerine geçiyor.
+  //
+  // Bu satır olmadan zincirler ÜST ÜSTE BİNİYOR. Zincirleme eskiden yalnızca kısa ömürlü
+  // aktif adımlarda vardı ve durum hızla değiştiği için kendiliğinden sönüyordu. Yoklama
+  // beklemesi de zincirlenince (v0.31.35) durum dakikalarca SESLENDIRME'de kalıyor ve
+  // 1 dakikalık alarmın her ateşlemesi PARALEL bir zincir daha doğuruyordu:
+  // 4 dakika sonra dakikada 4 değil ~16 yoklama. Sağlayıcıyı boşuna dövüyordu.
+  if (zincirZamanlayici) { clearTimeout(zincirZamanlayici); zincirZamanlayici = null; }
   let zincirle = false;
   let zincirMs = 250; // adımlar arası hızlı geçiş; poll beklemesinde bekleme süresine çekilir
   let aktifJobId = null;
@@ -695,7 +707,8 @@ async function tik() {
     tikKilidi = false;
     // setTimeout MV3 worker'ını hayatta tutmayı GARANTİ ETMEZ; worker ölürse 1 dk'lık alarm
     // devralır. Yani bu en kötü ihtimalle eski davranışa döner, hiçbir durumda kötüleştirmez.
-    if (zincirle) setTimeout(tik, zincirMs);
+    // AYNI ANDA EN FAZLA BİR zincir: handle saklanır, sonraki tik başında iptal edilir.
+    if (zincirle) zincirZamanlayici = setTimeout(() => { zincirZamanlayici = null; tik(); }, zincirMs);
   }
 }
 
