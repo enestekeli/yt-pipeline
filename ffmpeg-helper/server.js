@@ -213,6 +213,57 @@ function sesSuresiOlc(dosya) {
   });
 }
 
+// --- Ses mastering (EBU R128) ---
+// TTS çıktısı doğrudan AAC'ye giriyordu; hiçbir seviye işlemi yoktu. Videodan videoya
+// yükseklik oynuyor ve tepe noktaları AAC kodlamasından sonra kırpabiliyor.
+//
+// İKİ GEÇİŞ kullanılır. Tek geçişli loudnorm uyarlamalıdır: sessiz pasajlarda kazancı
+// yükseltip konuşma dönünce indirir — anlatımda duyulur "pompalama" yapar. İki geçişte
+// önce dosya ölçülür, sonra SABİT kazanç + limiter uygulanır (linear=true). Süre değişmez,
+// bu kritik: sum(klip süreleri) === sesSn değişmezi buna bağlı.
+const SES_HEDEF_LUFS = -14;   // YouTube referans seviyesi
+const SES_TEPE_DBTP = -1.5;   // AAC sonrası kırpmaya karşı pay
+const SES_LRA = 11;           // konuşma için makul dinamik aralık
+
+// Dönen: measured_* değerleri | null (ölçüm başarısızsa mastering atlanır, render sürer).
+function sesOlc(dosya) {
+  return new Promise((resolve) => {
+    try {
+      const p = spawn(FFMPEG, [
+        "-hide_banner", "-i", dosya,
+        "-af", `loudnorm=I=${SES_HEDEF_LUFS}:TP=${SES_TEPE_DBTP}:LRA=${SES_LRA}:print_format=json`,
+        "-f", "null", "-"
+      ]);
+      let err = "";
+      p.stderr.on("data", (d) => { err += d; if (err.length > 200000) err = err.slice(-200000); });
+      p.on("error", () => resolve(null));
+      p.on("close", () => {
+        // JSON stderr'ın SONUNDA basılır; son süslü parantez bloğunu al.
+        const bas = err.lastIndexOf("{");
+        const son = err.lastIndexOf("}");
+        if (bas < 0 || son <= bas) { resolve(null); return; }
+        try {
+          const j = JSON.parse(err.slice(bas, son + 1));
+          const sayi = (v) => { const n = Number(v); return Number.isFinite(n) ? n : null; };
+          const o = {
+            I: sayi(j.input_i), TP: sayi(j.input_tp), LRA: sayi(j.input_lra),
+            esik: sayi(j.input_thresh), ofset: sayi(j.target_offset)
+          };
+          // input_i "-inf" olabilir (tamamen sessiz dosya) — o durumda mastering anlamsız.
+          resolve(Object.values(o).every((x) => x !== null) ? o : null);
+        } catch (e) { resolve(null); }
+      });
+    } catch (e) { resolve(null); }
+  });
+}
+
+function sesFiltresi(olcum) {
+  if (!olcum) return null;
+  return `loudnorm=I=${SES_HEDEF_LUFS}:TP=${SES_TEPE_DBTP}:LRA=${SES_LRA}` +
+    `:measured_I=${olcum.I}:measured_TP=${olcum.TP}:measured_LRA=${olcum.LRA}` +
+    `:measured_thresh=${olcum.esik}:offset=${olcum.ofset}:linear=true:print_format=summary`;
+}
+
 function altyaziYolKacis(p) {
   return p.replace(/\\/g, "/").replace(/:/g, "\\:").replace(/'/g, "\\'");
 }
@@ -309,6 +360,8 @@ function ayarlariSinirla(ham) {
   a.zoomHedef = Number.isFinite(zh) ? Math.min(2, Math.max(1, zh)) : 1.4;
   const gs = Number(a.gecisSuresi);
   a.gecisSuresi = Number.isFinite(gs) ? Math.min(2, Math.max(0.1, gs)) : 0.7;
+  // Ses mastering açık/kapalı — parmak izine girsin ki değiştirilince eski MP4 yeniden üretilsin.
+  a.sesMastering = a.sesMastering !== false;
   // Preset ve altyazı stili doğrudan ffmpeg argümanına gidiyor; beyaz liste / karakter filtresi şart.
   // Preset'ler encoder'a ÖZGÜ: "p4" yalnızca NVENC'te, "veryfast" yalnızca libx264'te geçerli.
   // Tek listede toplamak, NVENC render sırasında düşüp CPU'ya geçildiğinde libx264'e "p4"
@@ -730,6 +783,23 @@ async function montajYap(isId, meta, geciciCikti) {
     return f;
   }
 
+  // Ses mastering ölçümü. Ayardan kapatılabilir; ölçüm başarısızsa sessizce atlanır —
+  // seviye işlemi için render bloklanmaz. Ölçüm yalnızca ses akışını okur, hızlıdır.
+  let sesFiltre = null;
+  if (ayar.sesMastering !== false) {
+    const olcum = await sesOlc(sesP);
+    sesFiltre = sesFiltresi(olcum);
+    if (sesFiltre) {
+      console.log(`[ses] mastering: ${olcum.I.toFixed(1)} LUFS → ${SES_HEDEF_LUFS} LUFS, tepe ${olcum.TP.toFixed(1)} → ${SES_TEPE_DBTP} dBTP`);
+    } else {
+      console.log("[ses] ölçüm alınamadı → mastering atlandı, ses olduğu gibi geçiyor");
+    }
+  }
+  // Ses zinciri filtre grafiğine eklenir ve [aout] olarak map'lenir; mastering yoksa
+  // doğrudan girdi akışı map'lenir (fazladan filtre yok).
+  const sesMap = (idx) => (sesFiltre ? "[aout]" : idx + ":a");
+  const sesZinciri = (idx) => (sesFiltre ? [`[${idx}:a]${sesFiltre}[aout]`] : []);
+
   const nvenc = ayar.hwEncoderKapali === true ? false : await nvencVarMi();
   const encoderArgs = (hw) => (hw
     ? ["-c:v", "h264_nvenc", "-preset", presetSec(true, ayar.preset), "-tune", "hq", "-rc", "vbr", "-cq", String(ayar.crf || 22), "-b:v", "0"]
@@ -756,6 +826,7 @@ async function montajYap(isId, meta, geciciCikti) {
     const sesIdx = gorselSayisi;
     inputArgs.push("-i", sesP);
     filtreler.push(...xfadeFiltreler(Array.from({ length: gorselSayisi }, (_, i) => "v" + i)));
+    filtreler.push(...sesZinciri(sesIdx));
     const filtreIcerik = filtreler.join(";\n");
     const filtreDosya = path.join(workdir, "filtre.txt");
     fs.writeFileSync(filtreDosya, filtreIcerik, "utf8");
@@ -769,7 +840,7 @@ async function montajYap(isId, meta, geciciCikti) {
       const argsUret = (hw) => [
         "-y", ...inputArgs,
         "-filter_complex_script", filtreDosyaFfmpeg,
-        "-map", "[vout]", "-map", sesIdx + ":a",
+        "-map", "[vout]", "-map", sesMap(sesIdx),
         ...encoderArgs(hw),
         "-c:a", "aac", "-b:a", "192k", "-pix_fmt", "yuv420p", "-r", String(F), "-shortest",
         geciciCikti
@@ -808,12 +879,13 @@ async function montajYap(isId, meta, geciciCikti) {
       const p2InputArgs = klipDosyalari.flatMap((f) => ["-i", f]);
       const sesIdx2 = gorselSayisi;
       p2InputArgs.push("-i", sesP);
-      const p2FiltreIcerik = xfadeFiltreler(Array.from({ length: gorselSayisi }, (_, i) => i + ":v")).join(";\n");
+      const p2FiltreIcerik = xfadeFiltreler(Array.from({ length: gorselSayisi }, (_, i) => i + ":v"))
+        .concat(sesZinciri(sesIdx2)).join(";\n");
       console.log("[render] PASS2 filtre: " + p2FiltreIcerik.length + " karakter");
       const p2ArgsUret = (hw) => [
         "-y", ...p2InputArgs,
         "-filter_complex", p2FiltreIcerik,
-        "-map", "[vout]", "-map", sesIdx2 + ":a",
+        "-map", "[vout]", "-map", sesMap(sesIdx2),
         ...encoderArgs(hw),
         "-c:a", "aac", "-b:a", "192k", "-pix_fmt", "yuv420p", "-r", String(F), "-shortest",
         geciciCikti
@@ -843,6 +915,7 @@ async function montajYap(isId, meta, geciciCikti) {
     // Tek geçişte girdi etiketleri filter_complex çıktı etiketleri: "v0", "v1", ...
     const inLabels = Array.from({ length: gorselSayisi }, (_, i) => "v" + i);
     filtreler.push(...xfadeFiltreler(inLabels));
+    filtreler.push(...sesZinciri(sesIdx));
 
     const filtreIcerik = filtreler.join(";\n");
     const filtreDosya = path.join(workdir, "filtre.txt");
@@ -852,7 +925,7 @@ async function montajYap(isId, meta, geciciCikti) {
     const argsUret = (hw) => [
       "-y", ...inputArgs,
       "-filter_complex", filtreIcerik,
-      "-map", "[vout]", "-map", sesIdx + ":a",
+      "-map", "[vout]", "-map", sesMap(sesIdx),
       ...encoderArgs(hw),
       "-c:a", "aac", "-b:a", "192k", "-pix_fmt", "yuv420p", "-r", String(F), "-shortest",
       geciciCikti
