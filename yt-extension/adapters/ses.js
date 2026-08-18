@@ -53,12 +53,15 @@ export async function baslat(metin) {
 // AŞAMA 2 — var olan işi bekle (kredi harcanmaz, tekrar tekrar çağrılabilir).
 // altyaziIstendi: altyazı üretimi daha önce tetiklendiyse true geçilir; aksi halde her
 // sorguda yeni bir subtitle POST'u atılır. Çağıran bu bayrağı job'da saklar.
-export async function bekle(taskId, altyaziIstendi = false, bekleme = 0) {
+// tekrarIste: altyazı export'u yeniden POST edilsin mi. Karar çağıranda ve duvar saatine
+// göre verilir (bkz. background.js) — eskiden burada poll sayacına bakılıyordu ve yoklama
+// aralığı değişince tetikleme sıklığı da farkında olmadan değişiyordu.
+export async function bekle(taskId, altyaziIstendi = false, tekrarIste = false) {
   const c = await cfg();
   if (!c.apiKey) throw new Error("oturum: GenAIPro API key girilmedi (ayarlardan gir)");
   const tabId = await genaiproTabHazirla();
   const [enj] = await chrome.scripting.executeScript({
-    target: { tabId }, world: "MAIN", args: [taskId, c.apiKey, !!altyaziIstendi, Number(bekleme) || 0], func: sayfadaSesBekle
+    target: { tabId }, world: "MAIN", args: [taskId, c.apiKey, !!altyaziIstendi, !!tekrarIste], func: sayfadaSesBekle
   });
   const r = enj?.result;
   if (!r) throw new Error("genaipro: enjeksiyon sonucu boş");
@@ -181,7 +184,7 @@ function sayfadaSesBaslat(metin, apiKey, voiceId, model, ayar) {
 
 // Sadece altyazı URL'sini getir ve VTT içeriğini de sayfa bağlamında çek.
 // TEK SORGU — bloke etmez. Altyazı yoksa üretimi tetikler ve hemen döner;
-// çağıran sonraki alarm tikinde tekrar dener (bkz. background.js FFMPEG_MONTAJ altyazi_deneme).
+// çağıran sonraki alarm tikinde tekrar dener (bkz. background.js FFMPEG_MONTAJ altyazi_kurtarma_sonu).
 // VTT'yi sayfa bağlamında fetch etmek CORS/host_permissions sorununu önler.
 export function sayfadaSadecAltyazi(taskId, apiKey) {
   return (async () => {
@@ -290,7 +293,7 @@ export function sayfadaSadecAltyazi(taskId, apiKey) {
 // değilse çağıran bir sonraki tikte tekrar bakar. Kredi harcamaz, sınırsız tekrarlanabilir.
 // export yalnızca test içindir: bu fonksiyon sayfa bağlamına KAYNAK OLARAK gönderiliyor,
 // dolayısıyla modül kapsamından hiçbir şeye erişemez — dışarı açmak davranışını değiştirmez.
-export function sayfadaSesBekle(taskId, apiKey, altyaziIstendi, bekleme) {
+export function sayfadaSesBekle(taskId, apiKey, altyaziIstendi, tekrarIste) {
   return (async () => {
     try {
       const h = { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" };
@@ -320,10 +323,13 @@ export function sayfadaSesBekle(taskId, apiKey, altyaziIstendi, bekleme) {
           if (vr.ok) vttMetin = await vr.text();
           else tani = "VTT indirilemedi: HTTP " + vr.status;
         } catch (e) { tani = "VTT fetch hatası: " + String((e && e.message) || e); }
-      } else if (!istendi || (Number(bekleme) > 0 && Number(bekleme) % 4 === 0)) {
+      } else if (!istendi || tekrarIste) {
         // Export ÜCRETSİZ bir biçimlendirme işlemi (kredi TTS üretiminde harcandı), tekrarı güvenli.
         // Tek seferlik bayrağa güvenmek ölümcüldü: POST sessizce başarısız olduğunda bayrak kalıcı
-        // true kalıyor ve altyazı bir daha HİÇ tetiklenmiyordu. Artık 4 turda bir yeniden tetiklenir.
+        // true kalıyor ve altyazı bir daha HİÇ tetiklenmiyordu. Bu yüzden periyodik tetiklenir.
+        //
+        // Karar artık ÇAĞIRANDA ve duvar saatine göre veriliyor. Eskiden burada "poll sayacı % 4"
+        // vardı; yoklama aralığı değişince tetikleme sıklığı da sessizce değişiyordu.
         try {
           const pr = await fetch("/api/v1/labs/task/subtitle/" + taskId, { method: "POST", headers: h, body: JSON.stringify(altyaziGovdesi()) });
           const govde = await pr.text().catch(() => "");

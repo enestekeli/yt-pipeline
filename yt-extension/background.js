@@ -29,7 +29,19 @@ const FLOW_PROMPT_CARPAN = 2;
 // Sıradaki grup bu bekleme dolmadan ateşlenemez; 15 grup × 10 sn ≈ 2.5 dk ek süre.
 const FLOW_GRUP_ARALIK_MS = 10_000;
 const FFMPEG_FILTRE_REV = 11; // 11: klip zinciri fps ile bitiyor — xfade CFR gerektiriyor (bkz. ffmpeg-helper/server.js)
-const SES_POLL_ARALIK_MS = 15000; // minimum sorgu aralığı — alarm ~1 dk'da bir ateşlenir, hot-loop'u kapatır
+// Harici servis yoklama aralığı. Bu değer artık GERÇEKTEN geçerli: tik, bekleme süresi kadar
+// kendini zincirliyor. Eskiden yalnızca "zincirleme yapma" anlamına geliyordu ve sonraki tik
+// 1 dakikalık alarmdan geldiği için efektif aralık 60 sn'ydi.
+const SES_POLL_ARALIK_MS = 15000;
+// Bütçeler tik SAYISI değil duvar saati. Tik sayısına dayandıklarında gerçek karşılıkları
+// alarm periyoduna bağlı kalıyor ve yoklama hızlanınca sessizce kısalıyorlardı.
+// Değerler önceki EFEKTİF sürelerle aynı tutuldu — hızlandırma bütçeleri daraltmamalı.
+const SES_AZAMI_BEKLEME_MS = 30 * 60 * 1000;       // ses üretimi (eskiden 30 poll × 60 sn)
+const ALTYAZI_AZAMI_BEKLEME_MS = 12 * 60 * 1000;   // SESLENDIRME'de altyazı (eskiden 12 tik × ~60 sn)
+const ALTYAZI_KURTARMA_SURESI_MS = 6 * 60 * 1000;  // FFMPEG_MONTAJ yedek penceresi (eskiden 6 tik)
+// Altyazı export'u periyodik yeniden POST edilir: tek seferlik bayrak, POST sessizce
+// başarısız olduğunda altyazının bir daha hiç tetiklenmemesine yol açıyordu.
+const ALTYAZI_TEKRAR_ARALIK_MS = 4 * 60 * 1000;
 
 // Onay durumları, montaj kilidi ve mesaj sözleşmesi lib/sozlesme.js'ten gelir — üç yerde
 // elle tekrarlandıkları sürece birbirinden kopuyor ve sessiz hatalara dönüşüyorlardı.
@@ -120,10 +132,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         // Ses zaman aşımı veya 404 nedeniyle HATA'ya düşmüşse task_id geçersiz — temizle.
         if (j.ses_zaman_asimi) {
           delete j.ses_task_id;
-          delete j.ses_poll_sayaci;
+          delete j.ses_bekleme_sonu;
           delete j.ses_zaman_asimi;
-          delete j.altyazi_istendi;
-          delete j.altyazi_bekleme;
+          delete j.altyazi_istendi; delete j.altyazi_son_istek;
+          delete j.altyazi_bekleme_sonu;
           await log.bilgi("SESLENDIRME", "ses_task_id temizlendi — yeni seslendirme başlatılacak", { jobId: j.id });
         }
         await state.kaydet(j);
@@ -406,7 +418,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       // Artifact-özel sıfırlama.
       if (dan === "ses") {
         delete j.ses_task_id; delete j.ses_url; delete j.altyazi_srt; delete j.altyazi_url;
-        delete j.ses_poll_sayaci; delete j.altyazi_bekleme; delete j.altyazi_deneme; delete j.ses_zaman_asimi;
+        delete j.ses_bekleme_sonu; delete j.altyazi_bekleme_sonu; delete j.altyazi_kurtarma_sonu; delete j.ses_zaman_asimi; delete j.altyazi_istendi; delete j.altyazi_son_istek;
         delete j.anlatim;
         // Ses değişecek → render önbelleği geçersiz.
         j.montaj_revizyon = Number(j.montaj_revizyon || 0) + 1;
@@ -537,6 +549,7 @@ async function tik() {
   if (tikKilidi) return;
   tikKilidi = true;
   let zincirle = false;
+  let zincirMs = 250; // adımlar arası hızlı geçiş; poll beklemesinde bekleme süresine çekilir
   let aktifJobId = null;
   try {
     // NOT: tamamlanan işlerin medyası artık OTOMATİK silinmiyor — re-montaj (↺) mümkün olsun diye
@@ -597,9 +610,9 @@ async function tik() {
         if (orkestra.sesTaskiOlduMu(mesaj)) {
           // Task'ın kullanılamaz olduğu KANITLI: izi şimdi temizle ki ↻ takılmasın.
           delete job.ses_task_id;
-          delete job.ses_poll_sayaci;
-          delete job.altyazi_istendi;
-          delete job.altyazi_bekleme;
+          delete job.ses_bekleme_sonu;
+          delete job.altyazi_istendi; delete job.altyazi_son_istek;
+          delete job.altyazi_bekleme_sonu;
         }
         job.deneme = 0;
         job.hata = orkestra.hataMetni(mesaj);
@@ -659,15 +672,26 @@ async function tik() {
       // bu ifadeyle BAŞLAMADIĞI için Gemini onayında sistem 250 ms'de bir boşuna dönüyordu.
       const bekliyor = ONAY_DURUMLARI.has(job.durum);
       const bitti = BITMIS_DURUMLARI.includes(job.durum);
-      // Adım "sonuç bekliyorum" dediyse (harici servis polling'i) de zincirleme yok.
-      const pollBekliyor = Number(job.sonrakiKontrol || 0) > Date.now();
+      // Adım "sonuç bekliyorum" dediyse (harici servis polling'i) kısa bir bekleme kurulur.
+      //
+      // Eskiden bu durumda HİÇ zincirleme yapılmıyordu ve sonraki tik 1 dakikalık alarmdan
+      // geliyordu: SES_POLL_ARALIK_MS 15 sn yazmasına rağmen gerçek yoklama aralığı 60 sn'ydi.
+      // Ses ya da altyazı hazır olduktan sonra ortalama 30 sn boşuna bekleniyordu, üstelik
+      // bu iki kez oluyordu (ses, sonra altyazı).
+      const kalanPoll = Number(job.sonrakiKontrol || 0) - Date.now();
       // Oturum hatası ya da soğuma turunda hızlı zincirleme yok — alarmı bekle (~1 dk).
-      if (!bekliyor && !bitti && !oturumHatasi && !bekleCooldown && !pollBekliyor) zincirle = true;
+      if (!bekliyor && !bitti && !oturumHatasi && !bekleCooldown) {
+        zincirle = true;
+        // Bekleme varsa tam süresi kadar uyu; yoksa adımlar arası hızlı geçiş.
+        zincirMs = kalanPoll > 0 ? Math.min(kalanPoll, SES_POLL_ARALIK_MS) : 250;
+      }
     }
   } finally {
     if (aktifJobId) calisiyor.delete(aktifJobId);
     tikKilidi = false;
-    if (zincirle) setTimeout(tik, 250);
+    // setTimeout MV3 worker'ını hayatta tutmayı GARANTİ ETMEZ; worker ölürse 1 dk'lık alarm
+    // devralır. Yani bu en kötü ihtimalle eski davranışa döner, hiçbir durumda kötüleştirmez.
+    if (zincirle) setTimeout(tik, zincirMs);
   }
 }
 
@@ -999,45 +1023,51 @@ async function adimIlerlet(job) {
       }
 
       // 2) Var olan işi bekle — bu adım kredi HARCAMAZ, güvenle tekrarlanabilir.
-      const s = await ses.bekle(job.ses_task_id, job.altyazi_istendi, job.altyazi_bekleme);
+      // Altyazı export'unun yeniden POST edilip edilmeyeceğine BURADA, duvar saatine göre
+      // karar verilir; adapter'daki "poll sayacı % 4" yoklama aralığına bağlıydı.
+      const altyaziTekrar = !!job.altyazi_istendi &&
+        (Date.now() - Number(job.altyazi_son_istek || 0)) >= ALTYAZI_TEKRAR_ARALIK_MS;
+      if (altyaziTekrar || !job.altyazi_istendi) job.altyazi_son_istek = Date.now();
+      const s = await ses.bekle(job.ses_task_id, job.altyazi_istendi, altyaziTekrar);
       if (s.altyaziIstendi) job.altyazi_istendi = true;
       if (!s.hazir) {
-        // ses.bekle() artık BLOKLAMIYOR (tek sorgu). Bu yüzden burada açıkça beklemek şart:
-        // aksi halde durum SESLENDIRME'de kaldığı için tik 250 ms'de bir zincirlenir ve
-        // GenAIPro saniyede ~4 kez sorgulanır. sonrakiKontrol zincirlemeyi kapatır → 1 dk'lık
-        // alarmla sorgulanır.
-        const pollSayac = Number(job.ses_poll_sayaci || 0) + 1;
-        const MAX_SES_POLL = 30; // 30 × 15sn ≈ 7.5 dk — bu kadar süre içinde bitmezse sorun var
-        if (pollSayac > MAX_SES_POLL) {
-          delete job.ses_poll_sayaci;
+        // ses.bekle() BLOKLAMIYOR (tek sorgu). Bu yüzden burada açıkça beklemek şart, yoksa
+        // durum SESLENDIRME'de kaldığı için tik 250 ms'de bir zincirlenir ve GenAIPro saniyede
+        // ~4 kez sorgulanır. sonrakiKontrol zincirlemeyi SES_POLL_ARALIK_MS kadar erteler.
+        //
+        // Bütçe tik SAYISI değil duvar saati: tik sayısına dayandığında sınırın gerçek
+        // karşılığı alarm periyoduna bağlı kalıyordu ve buradaki yorum 7.5 dk derken
+        // gerçek değer 30 dk'ydı (yoklama 15 sn değil 60 sn'de bir oluyordu).
+        if (!job.ses_bekleme_sonu) job.ses_bekleme_sonu = Date.now() + SES_AZAMI_BEKLEME_MS;
+        if (Date.now() > job.ses_bekleme_sonu) {
+          delete job.ses_bekleme_sonu;
           job.ses_zaman_asimi = true; // yenidenDene'de ses_task_id temizlenir (yeni task başlatılır)
-          throw new Error(`SES_ZAMAN_ASIMI: ses üretimi ${MAX_SES_POLL} sorguda tamamlanmadı — task takılmış olabilir. GenAIPro'da kontrol et; ↻ yeni seslendirme başlatır (kredi harcar).`);
+          throw new Error(`SES_ZAMAN_ASIMI: ses üretimi ${Math.round(SES_AZAMI_BEKLEME_MS / 60000)} dakikada tamamlanmadı — task takılmış olabilir. GenAIPro'da kontrol et; ↻ yeni seslendirme başlatır (kredi harcar).`);
         }
-        job.ses_poll_sayaci = pollSayac;
         job.sonrakiKontrol = Date.now() + SES_POLL_ARALIK_MS;
-        await log.bilgi("SESLENDIRME", `ses hazırlanıyor, bekleniyor... (${pollSayac}/${MAX_SES_POLL})`, { jobId: job.id });
+        const kalanDk = Math.max(0, Math.round((job.ses_bekleme_sonu - Date.now()) / 60000));
+        await log.bilgi("SESLENDIRME", `ses hazırlanıyor, bekleniyor... (${kalanDk} dk kaldı)`, { jobId: job.id });
         break; // durum SESLENDIRME'de kalır, sonraki tik tekrar bakar
       }
-      delete job.ses_poll_sayaci;
+      delete job.ses_bekleme_sonu;
       // Ses hazır olduğu ilk sorguda altyazı genelde HENÜZ üretilmemiştir (üretimi ses.bekle
-      // tetikler). Bu yüzden altyazıya birkaç tik şans tanınır. Süre dolarsa iş durur:
+      // tetikler). Bu yüzden altyazıya süre tanınır. Süre dolarsa iş durur:
       // altyazısız video onayına geçmek sessiz kalite kaybı üretir.
-      const ALTYAZI_AZAMI_TIK = 12; // 12 × ~1dk alarm = ~12 dk — subtitle ses bittikten 5-8 dk sonra hazır olabiliyor
       // İçerik elde edildiyse URL olmasa da yeterli: export sonucu doğrudan cevapta gelebiliyor.
       if (!s.altyaziUrl && !s.vttMetin) {
-        const bekleme = Number(job.altyazi_bekleme || 0);
-        if (bekleme < ALTYAZI_AZAMI_TIK) {
-          job.altyazi_bekleme = bekleme + 1;
-          // Bu üç deneme arasında da gerçekten beklenmeli; yoksa 250 ms zincirlemesiyle
-          // üçü ~750 ms'de tükenir ve altyazıya hiç şans tanınmamış olur.
+        if (!job.altyazi_bekleme_sonu) job.altyazi_bekleme_sonu = Date.now() + ALTYAZI_AZAMI_BEKLEME_MS;
+        if (Date.now() <= job.altyazi_bekleme_sonu) {
+          // Yoklamalar arasında gerçekten beklenmeli; yoksa 250 ms zincirlemesiyle bütçe
+          // saniyeler içinde tükenir ve altyazıya hiç şans tanınmamış olur.
           job.sonrakiKontrol = Date.now() + SES_POLL_ARALIK_MS;
-          await log.bilgi("SESLENDIRME", `ses hazır, altyazı bekleniyor (${bekleme + 1}/${ALTYAZI_AZAMI_TIK})` + (s.tani ? ` — ${s.tani}` : ""), { jobId: job.id });
+          const kalanDk = Math.max(0, Math.round((job.altyazi_bekleme_sonu - Date.now()) / 60000));
+          await log.bilgi("SESLENDIRME", `ses hazır, altyazı bekleniyor (${kalanDk} dk kaldı)` + (s.tani ? ` — ${s.tani}` : ""), { jobId: job.id });
           break; // SESLENDIRME'de kal, sonraki tik tekrar baksın
         }
-        delete job.altyazi_bekleme;
-        throw new Error(`SES_ALTYAZI_YOK: ses hazır ama GenAIPro altyazı URL'si ${ALTYAZI_AZAMI_TIK} bekleme turunda dönmedi — task korunuyor; ↻ aynı task'tan altyazıyı tekrar dener`);
+        delete job.altyazi_bekleme_sonu;
+        throw new Error(`SES_ALTYAZI_YOK: ses hazır ama GenAIPro altyazı URL'si ${Math.round(ALTYAZI_AZAMI_BEKLEME_MS / 60000)} dakikada dönmedi — task korunuyor; ↻ aynı task'tan altyazıyı tekrar dener`);
       }
-      delete job.altyazi_bekleme;
+      delete job.altyazi_bekleme_sonu;
       await log.basari("SESLENDIRME", "ses hazır" + (s.altyaziUrl ? " + altyazı" : " (altyazı yok)"), { jobId: job.id });
       // MP3 zorunludur. İndirme/saklama başarısızsa SESLENDIRME durumunda kal ve aynı task'ı
       // yeniden kontrol et; ikinci kez kredi harcanmaz, sessiz montaja kesinlikle geçilmez.
@@ -1094,10 +1124,8 @@ async function adimIlerlet(job) {
     case "FFMPEG_MONTAJ": {
       // Yerel ffmpeg yardımcısı: görseller + zoom + altyazı + ses → MP4 (tek adım, arka planda, sağlam).
       // altyazi_srt boşsa GenAIPro'dan tekrar dene (ses yeniden indirilmez, sadece subtitle endpoint).
-      // altyaziGetir tek sorgu yapar (bloke etmez); hazır değilse alarm-tabanlı retry (altyazi_deneme).
-      const ALTYAZI_DENEME_MAKS = 6; // 6 × ~1dk alarm = ~6 dk yedek pencere (SESLENDIRME'de 12dk beklendi)
+      // altyaziGetir tek sorgu yapar (bloke etmez); hazır değilse süre bütçeli retry (altyazi_kurtarma_sonu).
       if ((!job.altyazi_srt || !job.altyazi_srt.trim()) && job.ses_task_id) {
-        const deneme = Number(job.altyazi_deneme || 0);
         try {
           const r = await ses.altyaziGetir(job.ses_task_id);
           if (r.vttMetin) {
@@ -1117,17 +1145,20 @@ async function adimIlerlet(job) {
           await log.uyari("FFMPEG_MONTAJ", "altyazı sorgu hatası: " + String(e && e.message || e), { jobId: job.id });
         }
         if (!job.altyazi_srt?.trim()) {
-          if (deneme < ALTYAZI_DENEME_MAKS) {
-            job.altyazi_deneme = deneme + 1;
-            // sonrakiKontrol olmadan 250 ms zincirlemesiyle 6 deneme saniyeler içinde tükenir.
+          // Bütçe duvar saatinde: deneme sayısı alarm periyoduna bağlıydı.
+          if (!job.altyazi_kurtarma_sonu) job.altyazi_kurtarma_sonu = Date.now() + ALTYAZI_KURTARMA_SURESI_MS;
+          if (Date.now() <= job.altyazi_kurtarma_sonu) {
+            // sonrakiKontrol olmadan 250 ms zincirlemesiyle bütçe saniyeler içinde tükenir.
             job.sonrakiKontrol = Date.now() + SES_POLL_ARALIK_MS;
-            await log.bilgi("FFMPEG_MONTAJ", `altyazı henüz hazır değil (${deneme + 1}/${ALTYAZI_DENEME_MAKS}), sonraki tike ertelendi`, { jobId: job.id });
+            const kalanDk = Math.max(0, Math.round((job.altyazi_kurtarma_sonu - Date.now()) / 60000));
+            await log.bilgi("FFMPEG_MONTAJ", `altyazı henüz hazır değil (${kalanDk} dk kaldı), sonraki tike ertelendi`, { jobId: job.id });
             await state.kaydet(job);
             break;
           }
-          throw new Error(`SES_ALTYAZI_YOK: altyazı ${ALTYAZI_DENEME_MAKS} montaj denemesinde alınamadı — render durduruldu`);
+          delete job.altyazi_kurtarma_sonu;
+          throw new Error(`SES_ALTYAZI_YOK: altyazı ${Math.round(ALTYAZI_KURTARMA_SURESI_MS / 60000)} dakikalık kurtarma penceresinde alınamadı — render durduruldu`);
         }
-        delete job.altyazi_deneme;
+        delete job.altyazi_kurtarma_sonu;
       } else if (!job.altyazi_srt || !job.altyazi_srt.trim()) {
         throw new Error("SES_ALTYAZI_YOK: altyazi_srt boş ve ses_task_id yok — render durduruldu");
       }

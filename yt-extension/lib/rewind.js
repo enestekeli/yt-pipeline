@@ -172,10 +172,15 @@ export function sesRuntimeTemizle(job) {
   delete job.ses_url;
   delete job.altyazi_srt;
   delete job.altyazi_url;
-  delete job.ses_poll_sayaci;
-  delete job.altyazi_bekleme;
-  delete job.altyazi_deneme;
+  delete job.ses_bekleme_sonu;
+  delete job.altyazi_bekleme_sonu;
+  delete job.altyazi_kurtarma_sonu;
   delete job.ses_zaman_asimi;
+  // Altyazı istek izleri de düşmeli: yeni task açılıyor ve bu bayrak eski task'tan
+  // devralınırsa "zaten istendi" sayılıp yeni task için ilk export POST'u atlanıyordu.
+  // Altyazı ancak periyodik yeniden tetiklemeyle geliyordu — boşuna dakikalar.
+  delete job.altyazi_istendi;
+  delete job.altyazi_son_istek;
   delete job.anlatim;
   job.montaj_revizyon = Number(job.montaj_revizyon || 0) + 1;
   job.final_video = null;

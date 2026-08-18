@@ -230,11 +230,23 @@ export default async function calistir() {
       altyazi_srt: "1\n...",
       montaj_revizyon: 3,
       final_video: "v.mp4",
+      // Süre bütçesi son tarihleri: kalırlarsa yeni bekleme daha ilk yoklamada dolmuş sayılır.
+      ses_bekleme_sonu: Date.now() - 1000,
+      altyazi_bekleme_sonu: Date.now() - 1000,
+      altyazi_kurtarma_sonu: Date.now() - 1000,
+      // Eski task'ın altyazı izleri: kalırlarsa yeni task için ilk export isteği atlanır.
+      altyazi_istendi: true,
+      altyazi_son_istek: Date.now() - 1000,
     });
     adimaDon(job, "SESLENDIRME", art);
     dogru(!("ses_task_id" in job), "ses_task_id silindi");
     dogru(!("ses_url" in job), "ses_url silindi");
     dogru(!("altyazi_srt" in job), "altyazi_srt silindi");
+    dogru(!("ses_bekleme_sonu" in job), "ses bekleme son tarihi silindi");
+    dogru(!("altyazi_bekleme_sonu" in job), "altyazi bekleme son tarihi silindi");
+    dogru(!("altyazi_kurtarma_sonu" in job), "altyazi kurtarma son tarihi silindi");
+    dogru(!("altyazi_istendi" in job), "altyazi istendi bayragi silindi — yeni task icin export tekrar tetiklenmeli");
+    dogru(!("altyazi_son_istek" in job), "altyazi son istek zamani silindi");
     esit(job.montaj_revizyon, 4, "montaj_revizyon arttı");
     esit(job.final_video, null);
     dogru(art.staleCagrilari.includes("ses"), "ses artifact'ının kendisi stale");
