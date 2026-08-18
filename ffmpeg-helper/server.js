@@ -218,7 +218,10 @@ function sesSuresiOlc(dosya) {
 // yükseklik oynuyor ve tepe noktaları AAC kodlamasından sonra kırpabiliyor.
 //
 // İKİ GEÇİŞ kullanılır: önce dosya ölçülür, ölçüm ikinci geçişe verilir. Tek geçiş kör
-// çalışır ve hedefi tutturamaz; iki geçiş hedefi tam tutturur. Süre değişmez — bu kritik,
+// çalışır ve hedeften belirgin sapar; iki geçiş hedefe güvenilir biçimde yakınsar. "Tam
+// tutturur" DEMEK YANLIŞ olur: ölçüm hassasiyeti, limiter ve dynamic normalizasyon yüzünden
+// çıktı hedefin birkaç yüzde birinde oturur (gerçek ölçümde -14 hedefi için -13.95 LUFS).
+// Süre değişmez — bu kritik,
 // sum(klip süreleri) === sesSn değişmezi buna bağlı.
 //
 // `linear=true` bir İSTEK, garanti değil. FFmpeg yalnızca iki koşul birden sağlanırsa
