@@ -328,6 +328,17 @@ export async function scenePlanOlustur(srtMetni, aktifPromptlar) {
       .map((c, i) => `${i}: ${c.start.toFixed(0)}s "${c.metin.slice(0, 30)}"`)
       .join("\n");
 
+    // Eşit dağılım TASLAĞI. Claude'a boş sayfa vermek 85 kalemlik bir dağıtım aritmetiğini
+    // sıfırdan kurdurmak demekti ve dağılıyordu: gerçek vakada 285 cue'nun tamamını ilk 16
+    // görsele yığıp sınır dışına taştı ("image 16: [284,302] out of bounds").
+    // Taslak verilince iş "sıfırdan kur" değil "sınırları içeriğe göre KAYDIR" oluyor —
+    // model hiçbir şey değiştirmese bile çıktı geçerli kalır.
+    const taslak = Array.from({ length: gorselSayisi }, (_, i) => [
+      Math.round((i * cueler.length) / gorselSayisi),
+      Math.round(((i + 1) * cueler.length) / gorselSayisi)
+    ]);
+    const ortCue = (cueler.length / gorselSayisi).toFixed(1);
+
     const anaIstek =
 `Assign ${gorselSayisi} images to subtitle cue ranges for a video.
 
@@ -337,10 +348,18 @@ ${gorselListesi}
 CUES (index: start→end seconds "narration"):
 ${cueListesi}
 
+There are ${cueler.length} cues and ${gorselSayisi} images — about ${ortCue} cues per image.
+
+START FROM THIS DRAFT (even split). Your job is to SHIFT the boundaries so each image
+covers the narration it depicts. Keep every boundary within a few cues of the draft:
+${JSON.stringify(taslak)}
+
 Rules:
 - Output a JSON array of [cueStart,cueEnd] pairs, one per image (EXCLUSIVE end: cueEnd = first cue of next image)
 - Adjacent images share the boundary: image[i].cueEnd === image[i+1].cueStart
 - Image 0 must use cueStart=0; image ${gorselSayisi - 1} must use cueEnd=${cueler.length}
+- Cue indexes are 0..${cueler.length - 1}; no cueEnd may exceed ${cueler.length}
+- Every image must get at least one cue — the array has exactly ${gorselSayisi} pairs
 - Match each image's visual content to the narration that describes it
 - Target: each image on screen at least 4.5s and at most ${maxKlip}s (average is ${idealSure.toFixed(1)}s)
 - Prioritise content matching over hitting the duration target exactly
