@@ -622,8 +622,9 @@ function saglikYaz(sonuclar, calisiyor) {
   const liste = $("saglikListe");
   if (!liste) return;
   liste.innerHTML = sonuclar.map((s) => {
-    const durum = s.bekliyor ? "bekliyor" : s.ok ? "ok" : "hata";
-    const isaret = s.bekliyor ? "…" : s.ok ? "✓" : "✕";
+    // Üç durum: hata (kırmızı), uyarı (sarı — servis sağlam ama dikkat), tamam (yeşil).
+    const durum = s.bekliyor ? "bekliyor" : !s.ok ? "hata" : s.uyari ? "uyari" : "ok";
+    const isaret = s.bekliyor ? "…" : !s.ok ? "✕" : s.uyari ? "⚠" : "✓";
     return `<div class="saglik-satir ${durum}">
       <span class="saglik-isaret">${isaret}</span>
       <div class="saglik-govde">
@@ -638,7 +639,13 @@ function saglikYaz(sonuclar, calisiyor) {
   $("saglikBtn").textContent = calisiyor ? "Kontrol ediliyor…" : "Sağlayıcıları kontrol et";
 }
 
+// Kuşak sayacı: zaman aşımına uğrayan canary arkada koşmaya devam ediyor ve operatör
+// tekrar bastığında iki kontrol üst üste binebilir. Yalnızca EN SON başlatılan kontrolün
+// sonucu ekrana yazılır; geç gelen eski sonuç sessizce atılır.
+let saglikKusak = 0;
+
 async function saglikCalistir() {
+  const kusak = ++saglikKusak;
   $("saglikPanel").hidden = false;
   // Bekleme durumunu hemen göster: kontrol sekme açtığı için 10-20 sn sürebiliyor.
   saglikYaz([
@@ -650,10 +657,14 @@ async function saglikCalistir() {
   ], true);
   try {
     const r = await chrome.runtime.sendMessage({ tip: "saglikKontrol" });
+    if (kusak !== saglikKusak) return; // daha yeni bir kontrol başladı — bu sonuç bayat
     if (!r || !r.ok) throw new Error((r && r.hata) || "kontrol başarısız");
     saglikYaz(r.sonuclar, false);
-    toast(r.tumu ? "Tüm sağlayıcılar hazır." : "Bazı sağlayıcılarda sorun var — panele bak.", !r.tumu);
+    if (!r.tumu) toast("Bazı sağlayıcılarda sorun var — panele bak.", true);
+    else if (r.uyariVar) toast("Sağlayıcılar çalışıyor, bir uyarı var — panele bak.");
+    else toast("Tüm sağlayıcılar hazır.");
   } catch (e) {
+    if (kusak !== saglikKusak) return;
     saglikYaz([{ ad: "Kontrol", adim: "", ok: false, tani: String((e && e.message) || e) }], false);
     toast(String((e && e.message) || e), true);
   }

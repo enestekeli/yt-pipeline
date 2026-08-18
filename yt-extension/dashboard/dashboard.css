@@ -128,6 +128,9 @@ button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .saglik-satir { display: flex; align-items: flex-start; gap: 13px; padding: 11px 14px; background: var(--night-3, #12161f); border: 1px solid var(--line); border-radius: 9px; }
 .saglik-satir.ok { border-color: rgba(104,215,188,.35); }
 .saglik-satir.hata { border-color: rgba(255,130,108,.45); background: rgba(255,130,108,.06); }
+.saglik-satir.uyari { border-color: rgba(217,164,65,.45); background: rgba(217,164,65,.06); }
+.saglik-satir.uyari .saglik-isaret { color: #d9a441; }
+.saglik-satir.uyari .saglik-tani { color: #e8cf9a; }
 .saglik-isaret { flex-shrink: 0; width: 18px; font: 14px var(--mono); text-align: center; }
 .saglik-satir.ok .saglik-isaret { color: var(--mint); }
 .saglik-satir.hata .saglik-isaret { color: var(--coral); }

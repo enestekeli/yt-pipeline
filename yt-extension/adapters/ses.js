@@ -10,6 +10,10 @@ async function cfg() {
   return (await state.ayarlar()).genaipro || {};
 }
 
+// Uzun-form video için kabaca gereken karakter (~24 dk ≈ 20-25 bin). Altındaki bakiye
+// ARIZA değil, uyarı: servis sağlam, iş bu boyutta ise yetmeyebilir.
+const SES_KREDI_UYARI_ESIGI = 25000;
+
 // Kalan kredi (karakter başına 1 kredi). Üretimden önce kontrol için.
 // Canary: KREDİ HARCAMAZ — yalnızca bakiyeyi okur. İki şeyi birden doğrular: API anahtarı
 // hâlâ geçerli mi ve seslendirme için yeterli kredi var mı. İkincisi önemli: kredi yetersizse
@@ -18,9 +22,17 @@ export async function saglik() {
   try {
     const kalan = await kredi();
     if (!Number.isFinite(kalan)) return { ok: false, tani: "kredi okunamadı (API anahtarı geçersiz olabilir)" };
-    // ~24 dk video ≈ 20-25 bin karakter. Altındaysa uyar ama "çalışmıyor" deme.
-    const az = kalan < 25000;
-    return { ok: !az, tani: `kalan kredi: ${kalan.toLocaleString("tr-TR")}${az ? " — bir video için yetmeyebilir" : ""}` };
+    // SAĞLIK ile KAPASİTE ayrı şeyler. Bakiyenin düşük olması servisin bozuk olduğu
+    // anlamına gelmez: oturum ve API sağlam, sadece bu iş için yetmeyebilir. Eskiden
+    // düşük bakiye ok:false yapıyordu ve tüm kontrol "sağlayıcılarda sorun var" diyordu.
+    // Eşik de sabit: kısa bir video için 25k fazlasıyla yeter, o yüzden uyarı seviyesinde kalır.
+    const az = kalan < SES_KREDI_UYARI_ESIGI;
+    return {
+      ok: true,
+      uyari: az,
+      tani: `kalan kredi: ${kalan.toLocaleString("tr-TR")}` +
+        (az ? ` — uzun video (~${Math.round(SES_KREDI_UYARI_ESIGI / 1000)}k karakter) için yetmeyebilir` : "")
+    };
   } catch (e) {
     return { ok: false, tani: String((e && e.message) || e) };
   }

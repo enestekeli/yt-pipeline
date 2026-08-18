@@ -21,6 +21,11 @@ import * as ffmpeg from "../adapters/ffmpeg.js";
 // kontrol ekranı sonsuza kadar beklemesin.
 const CANARY_TIMEOUT_MS = 25000;
 
+// NOT: Promise.race zaman aşımında sonucu YOK SAYAR ama altta koşan canary'yi DURDURMAZ —
+// sekme açma / fetch arka planda sürer. Kredi harcamadıkları için bu tehlikeli değil, ama
+// geç gelen sonucun ekranı bozmaması gerekir; bunu çağıran taraf kuşak sayacıyla engeller
+// (bkz. dashboard saglikKusak). Gerçek iptal için AbortController gerekir; adapter'lar
+// sayfa bağlamına enjekte ettiği için o ayrı bir iş.
 function zamanSinirli(sozVerilen, etiket) {
   return Promise.race([
     sozVerilen,
@@ -50,12 +55,24 @@ async function ffmpegSaglik() {
 
 // Hepsini PARALEL çalıştırır — her biri sekme açabildiği için sıralı yapmak dakikalar sürerdi.
 // Dönen: { tumu: bool, sonuclar: [{anahtar, ad, adim, ok, tani, sure}] }
+// Sonuç üç durumlu: ok+uyarısız (yeşil), ok+uyarı (sarı), başarısız (kırmızı).
+// SAĞLIK ile KAPASİTE ayrıdır: düşük TTS bakiyesi servisin bozuk olduğu anlamına gelmez,
+// o yüzden uyarı "tumu"yu düşürmez ama operatöre görünür.
 export async function hepsiniKontrolEt() {
   const t0 = Date.now();
   const sonuclar = await Promise.all(SAGLAYICILAR.map(async (s) => {
     const b = Date.now();
     const r = await zamanSinirli(Promise.resolve().then(s.calistir), s.ad);
-    return { anahtar: s.anahtar, ad: s.ad, adim: s.adim, ok: !!(r && r.ok), tani: (r && r.tani) || "", sure: Date.now() - b };
+    return {
+      anahtar: s.anahtar, ad: s.ad, adim: s.adim,
+      ok: !!(r && r.ok), uyari: !!(r && r.uyari),
+      tani: (r && r.tani) || "", sure: Date.now() - b
+    };
   }));
-  return { tumu: sonuclar.every((s) => s.ok), sure: Date.now() - t0, sonuclar };
+  return {
+    tumu: sonuclar.every((s) => s.ok),
+    uyariVar: sonuclar.some((s) => s.ok && s.uyari),
+    sure: Date.now() - t0,
+    sonuclar
+  };
 }

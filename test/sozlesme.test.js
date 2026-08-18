@@ -147,10 +147,16 @@ export default async function calistir() {
     }
   });
 
-  await test("canary hiçbir KREDİLİ yolu çağırmaz", () => {
-    // Bu testin bütün amacı: sağlık kontrolü ASLA para harcamamalı. Canary gövdesinde
-    // üretim/başlatma fonksiyonlarının adı geçerse burada patlar. Kontrolün kendisi
-    // ucuz olduğu için sık çağrılacak; bir gün biri "şunu da deneyelim" derse tutsun.
+  await test("canary hiçbir KREDİLİ yolu DOĞRUDAN çağırmaz", () => {
+    // Amaç: sağlık kontrolü para harcamamalı. Canary gövdesinde üretim/başlatma
+    // fonksiyonlarının adı geçerse burada patlar.
+    //
+    // SINIRI AÇIK OLSUN: bu STATİK bir kontrol ve yalnızca DOĞRUDAN çağrıyı yakalar.
+    // Canary bir yardımcı fonksiyon çağırır, o yardımcı da içeride uretCoklu() çağırırsa
+    // bu test görmez. Yani "asla kredi harcamaz" garantisi değil, en olası regresyona
+    // (birinin canary'ye doğrudan üretim eklemesi) karşı bir bariyer. Gerçek garanti için
+    // adapter'ları mock'layıp çalışma zamanı testi gerekir; adapter'lar chrome API'lerine
+    // bağlı olduğu için o ayrı bir iş.
     const YASAK = {
       "flow.js": ["uretTek", "uretCoklu", "batchGenerateImages"],
       "ses.js": ["baslat("],
@@ -175,5 +181,29 @@ export default async function calistir() {
     for (const ad of ["claude", "gemini", "flow", "ses", "ffmpeg"]) {
       dogru(src.includes(ad + "."), "saglik.js " + ad + " sağlayıcısını içermeli");
     }
+  });
+
+  await test("Claude canary org uyuşmazlığında BAŞARISIZ döner", () => {
+    // v0.31.44'te gerçek bug: org listede yoksa tanı "listede YOK" diyor ama ok:true
+    // dönüyordu. Üretim isteği org'u doğrudan URL'ye koyduğu için canary yeşil kalıp
+    // senaryo adımı patlıyordu — canary'nin varlık sebebini çürüten bir durum.
+    const src = oku("adapters", "claude.js");
+    dogru(src.includes("o.uuid === org"), "org eşleşme kontrolü bulunamadı");
+    // Koruma bloğunun KENDİSİNİ eşleştir. Önceki hâli "eşleşme kontrolünden sonraki 400
+    // karakterde ok:false ara" diyordu ve pencere catch bloğuna taşıp oradaki ok:false'u
+    // yakalıyordu — yani hatalı kodda da yeşil kalıyordu. Negatif kontrolle görüldü.
+    const koruma = /if\s*\(\s*!\s*j\.some\([\s\S]{0,80}?o\.uuid === org[\s\S]{0,40}?\{\s*return\s*\{\s*ok:\s*false/;
+    dogru(koruma.test(src), "org eşleşmezse doğrudan ok:false dönen koruma bloğu olmalı");
+  });
+
+  await test("sağlık sonucu SAĞLIK ile KAPASİTE'yi ayırır", () => {
+    // Düşük TTS bakiyesi arıza değil: oturum ve API sağlam, yalnızca bu iş için
+    // yetmeyebilir. ok:false yapmak tüm kontrolü "sorunlu" gösteriyordu.
+    const src = oku("adapters", "ses.js");
+    const bas = src.indexOf("export async function saglik");
+    const govde = src.slice(bas, bas + 1200);
+    dogru(/uyari:/.test(govde), "ses.js canary uyarı durumunu ayrı taşımalı");
+    dogru(/ok:\s*true/.test(govde), "düşük bakiye ok:false yapmamalı");
+    dogru(oku("lib", "saglik.js").includes("uyariVar"), "saglik.js uyarı durumunu toplamalı");
   });
 }

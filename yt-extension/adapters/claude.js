@@ -487,11 +487,14 @@ export function sayfadaClaudeSaglik() {
       if (!r.ok) return { ok: false, tani: "organizations ucu HTTP " + r.status };
       const j = await r.json();
       if (!Array.isArray(j) || !j.length) return { ok: false, tani: "organizations beklenen dizi şeklinde değil" };
-      const eslesme = j.some((o) => o && o.uuid === org);
-      return {
-        ok: true,
-        tani: `${j.length} organizasyon · aktif org ${eslesme ? "eşleşti" : "listede YOK (çerez bayat olabilir)"}`
-      };
+      // Eşleşmezse BAŞARISIZ. Üretim isteği org'u doğrudan URL'ye koyuyor
+      // (/api/organizations/${org}/chat_conversations/...), yani bayat bir org canary'yi
+      // yeşil gösterip senaryo adımında patlıyordu. Canary'nin bütün amacı bunu önceden
+      // yakalamak; "listede yok" deyip yeşil kalmak kendi amacını çürütüyordu.
+      if (!j.some((o) => o && o.uuid === org)) {
+        return { ok: false, tani: `aktif org organizations listesinde yok — lastActiveOrg çerezi bayat (${j.length} organizasyon görüldü)` };
+      }
+      return { ok: true, tani: `${j.length} organizasyon · aktif org eşleşti` };
     } catch (e) {
       return { ok: false, tani: String((e && e.message) || e) };
     }
