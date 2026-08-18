@@ -198,7 +198,7 @@ RENK KİLİDİ (tüm promptlarda geçerli): Tüm sahneler düşük doygunluklu, 
 - Kenarlarda beyaz boşluk olmasın (full bleed).
 - Renk: HER prompt "desaturated palette" ile bitmeli. Canlı, doygun, modern renk YASAK.
 - YAZI YASAĞI (KESİN): Hiçbir görselde harf, kelime, tabela, kitap kapağı, gazete başlığı, altyazı, pano, yazılı nesne YOK. Bu kural istisnasız geçerli; "medical engraving" sahnelerinde bile baskılı metin olmasın.
-- KADIN DAĞILIMI (KESİN): 1., 6., 11., 16., 21., 26., 31., 36., 41., 46. numaralı sahneler (yani her 5'in ilki) MUTLAKA referans fotoğraftaki gibi yaşlı/orta yaşlı bir kadın portresi içermeli (close-up ya da portrait). Diğer 4 sahne mekan, obje, sembol ya da erkek portresi olmalı. Bu sıralamayı kesinlikle boz.
+- KADIN DAĞILIMI (KESİN): 1., 6., 11., 16., 21., 26., 31., 36., 41., 46. numaralı sahneler (yani her 5'in ilki) MUTLAKA referans fotoğraftaki gibi yaşlı/orta yaşlı bir kadın portresi içermeli (close-up ya da portrait). Diğer 4 sahne mekan, obje, sembol ya da erkek portresi olmalı. Bu sıralamayı kesinlikle bozma.
 - Aynı mekanı/kompozisyonu arka arkaya tekrarlama.
 
 Sadece numaralı promptları ver (istersen bölüm başlıklarıyla), başka açıklama yazma.{geminiNotu}`

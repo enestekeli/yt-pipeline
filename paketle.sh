@@ -51,4 +51,4 @@ echo "   ✓ $CIKTI ($(du -h "$CIKTI" | cut -f1))"
 
 echo
 echo "Kurulum: chrome://extensions → Geliştirici modu → 'Paketlenmemiş öğe yükle' → yt-extension/"
-echo "Montaj servisi:  cd ffmpeg-helper && ./start.sh"
+echo "Montaj servisi:  cd ffmpeg-helper && start.bat (Windows) ya da node server.js"

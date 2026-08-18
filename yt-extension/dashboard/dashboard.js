@@ -38,7 +38,7 @@ const STATUS = {
   GEMINI_ONAY_BEKLIYOR: ["Gemini bulguları", "Operatör kararı bekleniyor"],
   SENARYO_DUZELTILIYOR: ["Senaryo düzeltiliyor", "Claude editör notlarına göre yeniden yazıyor"],
   ONAY_BEKLIYOR_BASLIK: ["Başlık seçimi", "A/B testi için 3 başlık seç"],
-  BASLIK_VE_PAKET: ["Başlık önerileri", "Gemini 20 başlık + kapak yazısı hazırlıyor"],
+  BASLIK_VE_PAKET: ["Başlık önerileri", "Claude 20 başlık + kapak yazısı hazırlıyor"],
   ACIKLAMA_YAZILIYOR: ["Açıklama yazılıyor", "Altyazıdan bölümlendirme çıkarılıyor"],
   GORSEL_PROMPT: ["Sahneler yazılıyor", "Storyboard promptları hazırlanıyor"], ONAY_BEKLIYOR_PROMPT: ["Prompt onayı", "Flow üretimi için onay bekliyor"],
   FLOW_URETIM: ["Görseller üretiliyor", "Flow kareleri sırayla hazırlıyor"], ONAY_BEKLIYOR_GORSEL: ["Görsel onayı", "Storyboard revizyonu bekliyor"], SESLENDIRME: ["Seslendiriliyor", "Anlatım ve altyazı hazırlanıyor"],
@@ -327,7 +327,7 @@ function renderBaslikler(job) {
   baslikSecim.indeksler = baslikSecim.indeksler.filter((i) => i < secenekler.length);
 
   if (!secenekler.length) {
-    $("baslikGrid").innerHTML = `<p class="baslik-bos">Gemini henüz başlık önerisi üretmedi. Akış ilerleyince seçenekler burada görünecek.</p>`;
+    $("baslikGrid").innerHTML = `<p class="baslik-bos">Başlık önerileri henüz üretilmedi. Akış ilerleyince seçenekler burada görünecek.</p>`;
     baslikOnayDurumu();
     return;
   }

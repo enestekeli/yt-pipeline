@@ -261,14 +261,22 @@ const ONERI_KEY = "onerilmisKonular";
 export async function onerilmisKonular() {
   return (await chrome.storage.local.get(ONERI_KEY))[ONERI_KEY] || [];
 }
+// Kalıcı öneri listesine ekler. YAZMA KUYRUĞUNDAN geçer: bu fonksiyon oku→değiştir→yaz
+// yapıyor ve kuyruk dışında kalan tek yazma yoluydu. İki iş aynı anda konu üretirse
+// (KONU_BULMA + başka bir işin "↻ farklı fikirler"i) biri diğerinin eklediklerini eziyordu.
+// Liste "daha önce önerilenleri tekrar etme" için kullanıldığından kayıp güncelleme,
+// silinmiş başlıkların yeniden önerilmesi demek.
 export async function onerileriEkle(basliklar) {
-  const mevcut = await onerilmisKonular();
-  const yeni = mevcut.slice();
-  for (const b of (basliklar || [])) {
-    const t = String(b || "").trim();
-    if (t && !yeni.some((x) => x.toLowerCase() === t.toLowerCase())) yeni.push(t);
-  }
-  const kirpik = yeni.slice(-400);
-  await chrome.storage.local.set({ [ONERI_KEY]: kirpik });
-  return kirpik;
+  return kilitli(async () => {
+    // Kilit içinde TAZELE: kuyrukta beklerken başkası eklemiş olabilir.
+    const mevcut = await onerilmisKonular();
+    const yeni = mevcut.slice();
+    for (const b of (basliklar || [])) {
+      const t = String(b || "").trim();
+      if (t && !yeni.some((x) => x.toLowerCase() === t.toLowerCase())) yeni.push(t);
+    }
+    const kirpik = yeni.slice(-400);
+    await chrome.storage.local.set({ [ONERI_KEY]: kirpik });
+    return kirpik;
+  });
 }

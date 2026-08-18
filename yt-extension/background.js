@@ -148,7 +148,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         tik();
       } else cevapla({ ok: false, hata: "iş bulunamadı" });
     } else if (msg.tip === "konuSec") {
-      // Operatör 7 fikirden birini seçti → işe yaz, seslendirme adımına doğru ilerlet.
+      // Operatör 15 fikirden birini seçti → işe yaz, senaryo adımına doğru ilerlet.
       const j = await state.bul(msg.id);
       if (j && j.konu_onerileri && j.konu_onerileri[msg.indeks]) {
         j.secilen_konu = j.konu_onerileri[msg.indeks];
@@ -792,7 +792,7 @@ async function adimIlerlet(job) {
       // Önceki öneriler ÖNCE — claude.js'de slice(0,400) ile kesilebileceğinden
       // en kritik liste (daha önce gösterilen fikirler) başta olsun, kanal videoları sonda.
       const yasakli = [...oncekiOneriler, ...uretilenler, ...mevcut].filter(Boolean);
-      await log.bilgi("KONU_BULMA", `Claude'dan 7 fikir isteniyor (${mevcut.length} kanal videosu + ${oncekiOneriler.length} önceki öneri hariç)`, { jobId: job.id });
+      await log.bilgi("KONU_BULMA", `Claude'dan 15 fikir isteniyor (${mevcut.length} kanal videosu + ${oncekiOneriler.length} önceki öneri hariç)`, { jobId: job.id });
       const r = await claude.konuOnerileri(yasakli, job.claudeOturum);
       if (!r.oneriler || !r.oneriler.length) throw new Error("claude: fikir önerisi boş döndü (proje bağlamı/URL doğru mu?)");
       await state.onerileriEkle(r.oneriler.map((o) => o.baslik)); // yeni önerileri kalıcı listeye ekle

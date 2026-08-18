@@ -1,6 +1,6 @@
 # YT Pipeline — Sistem Mimarisi
 
-**Sürüm:** 0.22.0 · **Güncellendi:** 2026-08-09
+**Sürüm:** 0.31.42 · **Güncellendi:** 2026-08-18
 
 Tarayıcı üzerinde çalışan, YouTube videosu üretim hattını uçtan uca yürüten bir **Chrome MV3 uzantısı** ve ona eşlik eden **yerel bir FFmpeg montaj servisi**. Tek kullanıcılı, operatör kontrollüdür: kritik noktalarda akış durur ve dashboard'dan onay bekler.
 
@@ -8,7 +8,7 @@ Tarayıcı üzerinde çalışan, YouTube videosu üretim hattını uçtan uca y�
 
 ## 1. Amaç ve İlkeler
 
-**Amaç:** Konu ver → Claude senaryo yazsın → Gemini kalite kontrolü yapsın → başlık ve görsel promptları çıksın → Flow görselleri üretsin → GenAIPro seslendirsin → FFmpeg montajlasın.
+**Amaç:** Konu ver → Claude senaryo yazsın → Gemini kalite kontrolü yapsın → Claude başlık ve görsel promptları yazsın → Flow görselleri üretsin → GenAIPro seslendirsin → FFmpeg montajlasın.
 
 **Tasarım ilkeleri:**
 
@@ -31,7 +31,7 @@ Dashboard (dashboard/index.html) → konu girilir
         ▼
 ┌──────────────── background.js (orkestratör, 1 dk'lık alarm) ────────────────┐
 │                                                                             │
-│  SIRADA → KONU_BULMA → ONAY_BEKLIYOR_KONU ◄── operatör 7 fikirden seçer     │
+│  SIRADA → KONU_BULMA → ONAY_BEKLIYOR_KONU ◄── operatör 15 fikirden seçer    │
 │                              │                                              │
 │                              ▼                                              │
 │  SENARYO_YAZILIYOR → GEMINI_KONTROL → GEMINI_ONAY_BEKLIYOR ◄── operatör     │
@@ -46,7 +46,7 @@ Dashboard (dashboard/index.html) → konu girilir
 │  FLOW_URETIM → ONAY_BEKLIYOR_GORSEL ◄── operatör storyboard'u düzenler      │
 │                              │                                              │
 │                              ▼                                              │
-│  SESLENDIRME → ONAY_BEKLIYOR_VIDEO ◄── operatör                             │
+│  SESLENDIRME → ACIKLAMA_YAZILIYOR → ONAY_BEKLIYOR_VIDEO ◄── operatör        │
 │                              │                                              │
 │                              ▼                                              │
 │  FFMPEG_MONTAJ                                                              │
@@ -74,7 +74,9 @@ yt-extension/
 │   ├── state.js            # Job modeli, chrome.storage, birleştirme, şema göçü
 │   ├── gorseldb.js         # IndexedDB: görsel ve ses Blob'ları
 │   ├── log.js              # Akış kaydı
-│   └── promptlar.js        # Düzenlenebilir prompt metinleri
+│   ├── promptlar.js        # Düzenlenebilir prompt metinleri
+│   ├── paralel.js          # Sınırlı eşzamanlılık havuzu (indirme/yükleme)
+│   └── rewind.js           # Adıma dönüş politikası ve maliyet tablosu
 ├── adapters/
 │   ├── claude.js           # Senaryo, başlık, yayın paketi, görsel promptları
 │   ├── gemini.js           # Kalite kontrolü (editör raporu)
@@ -90,7 +92,7 @@ ffmpeg-helper/              # Ayrı Node.js süreci — uzantıyla birlikte yeni
 ├── server.js               # HTTP montaj servisi (CommonJS)
 ├── package.json            # type: commonjs (kök 'module' olduğu için gerekli)
 ├── kur.sh                  # Node/ffmpeg kontrolü (Homebrew, sudo istemez)
-└── start.sh                # EXTENSION_ID / STRICT_ORIGIN / MAX_RENDER açıklamaları
+└── start.bat              # EXTENSION_ID / STRICT_ORIGIN / MAX_RENDER açıklamaları
 
 test/                       # Bağımlılıksız test koşucusu — `npm test`
 ```
