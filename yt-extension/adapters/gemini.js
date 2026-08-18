@@ -120,23 +120,49 @@ export async function gonder(mesaj, lang = "tr") {
 
 // Keşif: kullanıcının Gem'lerini ve modellerini sayfadan okumayı dener.
 // Best-effort — bulamazsa 'tani' ile ne gördüğünü raporlar (bir sonraki adım için ipucu).
-// Canary: mesaj GÖNDERMEZ. Sayfayı açıp token/model keşfini çalıştırır — bunlar
-// gonder()'in dayandığı şeyler. Keşif boş dönüyorsa sayfa yapısı değişmiş demektir
-// ve kalite kontrolü ilk çağrıda patlar.
+// Canary: mesaj GÖNDERMEZ. gonder()'in GERÇEKTEN dayandığı şeyi doğrular — sayfadaki
+// WIZ oturum token'ları.
+//
+// Eskiden burada kesfet() çağrılıyordu (gem/model listesi). Yanlış sinyaldi: gem ya da
+// model bulunamaması Gemini'nin çalışmadığı anlamına gelmiyor. Kanal varsayılan sohbeti
+// kullanıyorsa gem zaten yok ve canary durduk yere kırmızı yanıyordu — oysa aynı anda
+// tanı "WIZ anahtar: 130" diyerek oturumun canlı olduğunu söylüyordu.
+//
+// gonder() üç token'a bakıyor: SNlM0e (CSRF), cfb2h (backend sürümü), FdrFJe (oturum).
+// Biri yoksa istek zaten patlar; canary'nin kontrol etmesi gereken tam olarak bunlar.
+// Not defteri hedefi ayrı: o yol DOM üzerinden gidiyor, token gerektirmiyor.
 export async function saglik() {
   try {
     const cfg = await secim();
-    const r = await kesfet();
-    const modelSayisi = (r && r.modeller || []).length;
-    const gemSayisi = (r && r.gemler || []).length;
-    if (!modelSayisi && !gemSayisi) {
-      return { ok: false, tani: "sayfadan model/gem bulunamadı — giriş düşmüş ya da sayfa yapısı değişmiş" + (r && r.tani ? " (" + r.tani + ")" : "") };
+    const notDefteri = !!(cfg.gemUrl && cfg.gemUrl.includes("/notebook/"));
+    const tabId = await geminiTabHazirla(cfg.gemUrl);
+    const [enj] = await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", func: sayfadaGeminiSaglik });
+    const r = enj?.result;
+    if (!r) return { ok: false, tani: "enjeksiyon sonucu boş" };
+    const hedef = notDefteri ? "not defteri (DOM yolu)" : cfg.gemUrl ? "gem" : "varsayılan sohbet";
+    if (notDefteri) {
+      // DOM yolunda token aranmaz; sayfanın yüklenmiş olması yeterli sinyal.
+      return { ok: true, tani: `hedef: ${hedef}` };
     }
-    const hedef = cfg.gemUrl ? (cfg.gemUrl.includes("/notebook/") ? "not defteri" : "gem") : "varsayılan sohbet";
-    return { ok: true, tani: `${modelSayisi} model · ${gemSayisi} gem · hedef: ${hedef}` };
+    if (!r.ok) return { ok: false, tani: `${r.tani} · hedef: ${hedef}` };
+    return { ok: true, tani: `oturum token'ları yerinde · hedef: ${hedef}` };
   } catch (e) {
     return { ok: false, tani: String((e && e.message) || e) };
   }
+}
+
+export function sayfadaGeminiSaglik() {
+  const wgd = window.WIZ_global_data || {};
+  const eksik = [];
+  if (!wgd.SNlM0e) eksik.push("SNlM0e (CSRF)");
+  if (!wgd.cfb2h) eksik.push("cfb2h (sürüm)");
+  if (!wgd.FdrFJe) eksik.push("FdrFJe (oturum)");
+  if (eksik.length) {
+    const anahtar = Object.keys(wgd).length;
+    return { ok: false, tani: `oturum token'ı eksik: ${eksik.join(", ")} (WIZ anahtar: ${anahtar})` +
+      (anahtar === 0 ? " — giriş düşmüş olabilir" : " — sayfa yapısı değişmiş olabilir") };
+  }
+  return { ok: true, tani: null };
 }
 
 export async function kesfet() {
