@@ -15,9 +15,10 @@ import artifactTestleri from "./artifact.test.js";
 import gorseldbTestleri from "./gorseldb.test.js";
 import rewindTestleri from "./rewind.test.js";
 import timingTestleri from "./timing.test.js";
+import paralelTestleri from "./paralel.test.js";
 import { regresyonlar } from "./state.test.js";
 
-const hepsi = [sozlesmeTestleri, orkestraTestleri, artifactTestleri, gorseldbTestleri, rewindTestleri, stateTestleri, regresyonlar, ayarlarTestleri, sesTestleri, claudeTestleri, sunucuTestleri, guvenlikTestleri, ayristiriciTestleri, timingTestleri];
+const hepsi = [sozlesmeTestleri, orkestraTestleri, artifactTestleri, gorseldbTestleri, rewindTestleri, stateTestleri, regresyonlar, ayarlarTestleri, sesTestleri, claudeTestleri, sunucuTestleri, guvenlikTestleri, ayristiriciTestleri, timingTestleri, paralelTestleri];
 
 for (const calistir of hepsi) await calistir();
 

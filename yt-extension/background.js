@@ -11,6 +11,7 @@ import * as ffmpeg from "./adapters/ffmpeg.js";
 import * as youtube from "./adapters/youtube.js";
 import * as gorseldb from "./lib/gorseldb.js";
 import * as parsers from "./lib/parsers.js";
+import * as paralel from "./lib/paralel.js";
 import * as orkestra from "./lib/orkestra.js";
 import * as bildirim from "./lib/bildirim.js";
 import { ONAY_DURUMLARI, BITMIS_DURUMLARI, SONLANDIRILMIS_DURUMLARI, MONTAJ_DURUMLARI, BASLIK_SECIM_ADEDI, JOB_PATCH_ALANLARI, ARTIFACT_YENILE_DURUM } from "./lib/sozlesme.js";
@@ -28,6 +29,9 @@ const FLOW_PROMPT_CARPAN = 2;
 // Gruplar arası minimum bekleme: Flow'un "Resource exhausted" oran limitine takılmamak için.
 // Sıradaki grup bu bekleme dolmadan ateşlenemez; 15 grup × 10 sn ≈ 2.5 dk ek süre.
 const FLOW_GRUP_ARALIK_MS = 10_000;
+// Grup içi indirme eşzamanlılığı. Grup 6 kare taşıyor; 3 ile süre yarıya iner ve karşı
+// tarafa aynı anda 6 istek gitmez. Sorun görülürse 1 yapmak sıralı davranışa döndürür.
+const FLOW_INDIRME_ESZAMANLI = 3;
 const FFMPEG_FILTRE_REV = 11; // 11: klip zinciri fps ile bitiyor — xfade CFR gerektiriyor (bkz. ffmpeg-helper/server.js)
 // Harici servis yoklama aralığı. Bu değer artık GERÇEKTEN geçerli: tik, bekleme süresi kadar
 // kendini zincirliyor. Eskiden yalnızca "zincirleme yapma" anlamına geliyordu ve sonraki tik
@@ -961,11 +965,12 @@ async function adimIlerlet(job) {
 
       const urller = bekleyen.urller;
       await log.bilgi("FLOW_URETIM", `${urller.length} görsel indiriliyor`, { jobId: job.id });
-      // Görseli indir; eksikse hiçbir ilerleme kaydetme.
-      const bloblar = [];
-      for (let i = 0; i < urller.length; i++) {
-        bloblar.push(await blobIndir(urller[i], `görsel ${idx + i + 1}`));
-      }
+      // Görselleri indir; eksikse hiçbir ilerleme kaydetme.
+      // Bunlar Flow'a ÜRETİM isteği değil, imzalı içerik URL'lerinden indirme — üretim
+      // istekleri zaten FLOW_GRUP_ARALIK_MS ile aralıklı. Yine de temkinli bir sınır:
+      // amaç süreyi kısaltmak, karşı tarafı zorlamak değil.
+      const bloblar = await paralel.havuz(urller, FLOW_INDIRME_ESZAMANLI,
+        (url, i) => blobIndir(url, `görsel ${idx + i + 1}`));
 
       // IndexedDB yazımları mantıksal anahtarla idempotenttir; worker ölürse aynı kayıtlar güncellenir.
       for (let i = 0; i < bloblar.length; i++) await gorseldb.ekle(job.id, job.image_generation ?? null, idx + i, bloblar[i]);

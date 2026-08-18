@@ -5,6 +5,11 @@
 import * as gorseldb from "../lib/gorseldb.js";
 import * as state from "../lib/state.js";
 import * as log from "../lib/log.js";
+import * as paralel from "../lib/paralel.js";
+
+// Yardımcıya eşzamanlı yükleme sayısı. Hedef localhost; sınır ağ nezaketi için değil,
+// bellekte aynı anda tutulan Blob sayısını (her biri ~1 MB) makul tutmak için.
+const YUKLEME_ESZAMANLI = 4;
 
 let yetkiToken = null;
 
@@ -128,13 +133,15 @@ export async function montajla(jobId, gen, altyaziSrt, ekAyar, beklenenGorselSay
   let gonderilen = yuklu.filter(Boolean).length;
   await ilerleme(jobId, { asama: "yukleniyor", toplam: gorseller.length, gonderilen });
   await log.bilgi("FFMPEG_MONTAJ", `${gorseller.length} görsel + ses yardımcıya gönderiliyor`, { jobId });
-  for (let i = 0; i < gorseller.length; i++) {
-    if (!yuklu[i]) {
-      await blobYukle(c, isId, "gorsel/" + i, gorseller[i].blob);
-      gonderilen++;
-      if (gonderilen % 5 === 0 || gonderilen === gorseller.length) await ilerleme(jobId, { asama: "yukleniyor", toplam: gorseller.length, gonderilen });
-    }
-  }
+  // Yükleme localhost'a gidiyor: oran limiti yok, darboğaz istek gidiş-dönüşü ve disk yazımı.
+  // Tek tek göndermek 82 dosyada bu beklemeleri topluyordu. Helper eşzamanlı yüklemeye hazır —
+  // aktifYuklemeler kilidi HEDEF DOSYA başına, farklı indeksler birbirini engellemez.
+  const eksikler = gorseller.map((g, i) => i).filter((i) => !yuklu[i]);
+  await paralel.havuz(eksikler, YUKLEME_ESZAMANLI, async (i) => {
+    await blobYukle(c, isId, "gorsel/" + i, gorseller[i].blob);
+    gonderilen++;
+    if (gonderilen % 5 === 0 || gonderilen === gorseller.length) await ilerleme(jobId, { asama: "yukleniyor", toplam: gorseller.length, gonderilen });
+  });
   if (!hazirlik.ses) await blobYukle(c, isId, "ses", sesler[0].blob);
 
   // Render uzun sürebilir. Bağlantı/worker kopsa bile helper job kilidini ve atomik çıktıyı korur;
