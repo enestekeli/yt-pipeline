@@ -206,9 +206,24 @@ export function sayfadaSadecAltyazi(taskId, apiKey) {
         }
       }
       // Altyazı yok → üretimini tetikle (idempotent, birden fazla kez güvenli).
+      // Cevabın yapısı da yazılır: aday alan listesi sabit, sağlayıcı adı değiştirirse
+      // sessizce boşa düşeriz. Hangi anahtarda ne var görünsün (bkz. sayfadaSesBekle).
+      const ozet = (o) => {
+        if (!o || typeof o !== "object") return JSON.stringify(o);
+        return Object.keys(o).map((k) => {
+          const v = o[k];
+          const tur = v === null ? "null" : Array.isArray(v) ? ("dizi[" + v.length + "]")
+            : typeof v === "object" ? "nesne{" + Object.keys(v).slice(0, 6).join(",") + "}"
+            : typeof v === "string" ? (v ? "metin(" + v.length + ")" : "BOS")
+            : String(v);
+          return k + ":" + tur;
+        }).join(" ");
+      };
       let ham = "";
       try { ham = JSON.stringify(t.subtitle); } catch (e) { ham = String(t.subtitle); }
-      let tani = "kullanılabilir altyazı yok — subtitle=" + String(ham).slice(0, 300);
+      let tani = "kullanılabilir altyazı yok — subtitle=" + String(ham).slice(0, 120)
+        + " | task: " + ozet(t).slice(0, 400)
+        + " | result: " + ozet(t.result).slice(0, 400);
       try {
         const pr = await fetch("/api/v1/labs/task/subtitle/" + taskId, { method: "POST", headers: h, body: JSON.stringify(altyaziGovdesi()) });
         const govde = await pr.text().catch(() => "");
@@ -347,9 +362,26 @@ export function sayfadaSesBekle(taskId, apiKey, altyaziIstendi, tekrarIste) {
           }
         } catch (e) { tani = "subtitle POST hatası: " + String((e && e.message) || e); }
       } else {
+        // Yalnızca t.subtitle'ı yazmak yetmiyordu: alan boş görünüyor ama altyazı SİTEDE
+        // varsa, içerik başka bir alanda ya da başka bir uçta demektir. Aday listesi sabit
+        // (bkz. altyaziBul) ve sağlayıcı alan adını değiştirirse sessizce boşa düşüyoruz.
+        // Bu yüzden cevabın YAPISI da yazılır — hangi anahtarlarda ne tür değer var.
+        const ozet = (o, on) => {
+          if (!o || typeof o !== "object") return on + "=" + JSON.stringify(o);
+          return Object.keys(o).map((k) => {
+            const v = o[k];
+            const tur = v === null ? "null" : Array.isArray(v) ? ("dizi[" + v.length + "]")
+              : typeof v === "object" ? "nesne{" + Object.keys(v).slice(0, 6).join(",") + "}"
+              : typeof v === "string" ? (v ? "metin(" + v.length + ")" : "BOS")
+              : String(v);
+            return k + ":" + tur;
+          }).join(" ");
+        };
         let ham = "";
         try { ham = JSON.stringify(t.subtitle); } catch (e) { ham = String(t.subtitle); }
-        tani = "altyazı istendi ama kullanılabilir URL/içerik yok — subtitle=" + String(ham).slice(0, 300);
+        tani = "altyazı istendi ama kullanılabilir URL/içerik yok — subtitle=" + String(ham).slice(0, 120)
+          + " | task: " + ozet(t, "t").slice(0, 400)
+          + " | result: " + ozet(t.result, "result").slice(0, 400);
       }
       // POST cevabından URL geldiyse içeriği burada çekilir (yukarıdaki dal atlanmıştı).
       if (altyaziUrl && !vttMetin) {
