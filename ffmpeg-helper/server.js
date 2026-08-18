@@ -720,7 +720,7 @@ async function montajYap(isId, meta, geciciCikti) {
     const filtreler = [];
     for (let i = 0; i < gorselSayisi; i++) {
       inputArgs.push("-loop", "1", "-framerate", String(F), "-t", sureler[i].toFixed(9), "-i", gorselYolu(isId, i));
-      filtreler.push("[" + i + ":v]" + vfStr[i] + ",settb=AVTB,setpts=PTS-STARTPTS[v" + i + "]");
+      filtreler.push("[" + i + ":v]" + vfStr[i] + ",settb=AVTB,setpts=PTS-STARTPTS,fps=" + F + "[v" + i + "]");
     }
     const sesIdx = gorselSayisi;
     inputArgs.push("-i", sesP);
@@ -805,7 +805,7 @@ async function montajYap(isId, meta, geciciCikti) {
     const filtreler = [];
     for (let i = 0; i < gorselSayisi; i++) {
       inputArgs.push("-loop", "1", "-framerate", String(F), "-t", sureler[i].toFixed(9), "-i", gorselYolu(isId, i));
-      filtreler.push("[" + i + ":v]" + vfStr[i] + ",settb=AVTB,setpts=PTS-STARTPTS[v" + i + "]");
+      filtreler.push("[" + i + ":v]" + vfStr[i] + ",settb=AVTB,setpts=PTS-STARTPTS,fps=" + F + "[v" + i + "]");
     }
     const sesIdx = gorselSayisi;
     inputArgs.push("-i", sesP);

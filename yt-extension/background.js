@@ -28,7 +28,7 @@ const FLOW_PROMPT_CARPAN = 2;
 // Gruplar arası minimum bekleme: Flow'un "Resource exhausted" oran limitine takılmamak için.
 // Sıradaki grup bu bekleme dolmadan ateşlenemez; 15 grup × 10 sn ≈ 2.5 dk ek süre.
 const FLOW_GRUP_ARALIK_MS = 10_000;
-const FFMPEG_FILTRE_REV = 10; // 10: single-pass filter_complex_script (bkz. ffmpeg-helper/server.js)
+const FFMPEG_FILTRE_REV = 11; // 11: klip zinciri fps ile bitiyor — xfade CFR gerektiriyor (bkz. ffmpeg-helper/server.js)
 const SES_POLL_ARALIK_MS = 15000; // minimum sorgu aralığı — alarm ~1 dk'da bir ateşlenir, hot-loop'u kapatır
 
 // Onay durumları, montaj kilidi ve mesaj sözleşmesi lib/sozlesme.js'ten gelir — üç yerde
