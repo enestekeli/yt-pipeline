@@ -3,6 +3,7 @@ import * as promptlar from "../lib/promptlar.js";
 import { BASLIK_SECIM_ADEDI, BITMIS_DURUMLARI, MONTAJ_DURUMLARI, ARTIFACT_YENILE_DURUM } from "../lib/sozlesme.js";
 import { REWIND_POLITIKASI } from "../lib/rewind.js";
 import { staleDurumu } from "../lib/artifact.js";
+import * as saglayici from "../lib/saglayici.js";
 
 const STEPS = [
   { key: "konu", label: "Konu", states: ["SIRADA", "KONU_BULMA", "ONAY_BEKLIYOR_KONU"] },
@@ -94,7 +95,7 @@ function setView(view) {
   $("settingsView").hidden = view !== "settings";
   $("promptsView").hidden = view !== "prompts";
   document.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
-  if (view === "settings") ayarlariYukle();
+  if (view === "settings") { ayarlariYukle(); saglayicilariYukle(); }
   if (view === "prompts") promptEkraniYukle();
   if (view === "home" && !jobs.length) $("emptyState").hidden = false;
 }
@@ -757,6 +758,44 @@ $("addScenes").addEventListener("click", async () => {
   $("addScenes").disabled = false;
   if (result) toast(`${result.eklenen || 20} yeni görsel sırayla Flow'da üretilecek.`);
 });
+
+// --- AI yönlendirme (Faz 1) --------------------------------------------------
+// Adım başına sağlayıcı seçimi. Model dropdown YOK — iki sağlayıcı da web oturumu
+// üzerinden sürülüyor; model listesi web uygulamasının verdiğiyle sınırlı ve
+// dropdown açmak esneklik değil kırılganlık olurdu.
+async function saglayicilariYukle() {
+  const grid = $("saglayiciGrid");
+  if (!grid) return;
+  const secimler = await saglayici.tumSaglayicilar();
+  grid.innerHTML = Object.entries(saglayici.ADIMLAR).map(([anahtar, tanim]) => `
+    <label class="saglayici-satir">
+      <span>${escapeHtml(tanim.ad)}</span>
+      <select data-adim="${escapeHtml(anahtar)}">
+        ${saglayici.SAGLAYICILAR.map((s) =>
+          `<option value="${s}"${secimler[anahtar] === s ? " selected" : ""}>${s === "claude" ? "Claude" : "Gemini"}</option>`).join("")}
+      </select>
+    </label>`).join("");
+
+  // Kilitli adımlar SEBEBİYLE gösterilir. "Seçenek yok" demek yetmez; neden yok,
+  // operatörün bilmesi gereken bir bilgi.
+  $("saglayiciKilit").innerHTML = Object.values(saglayici.KILITLI_ADIMLAR).map((k) =>
+    `<div class="saglayici-kilitli"><b>${escapeHtml(k.ad)}</b> — ${k.saglayici === "claude" ? "Claude" : "Gemini"} <small>${escapeHtml(k.sebep)}</small></div>`).join("");
+
+  grid.querySelectorAll("select[data-adim]").forEach((sel) => {
+    sel.addEventListener("change", async () => {
+      await chrome.runtime.sendMessage({ tip: "ayarPatch", yama: { saglayicilar: { [sel.dataset.adim]: sel.value } } });
+      await saglayicilariYukle();
+      toast("Yönlendirme kaydedildi.");
+    });
+  });
+  saglayiciUyariGuncelle(secimler);
+}
+
+function saglayiciUyariGuncelle(secimler) {
+  const uyari = saglayici.kaliteUyarisi(secimler);
+  $("saglayiciUyari").hidden = !uyari;
+  if (uyari) $("saglayiciUyari").textContent = "⚠ " + uyari;
+}
 
 async function ayarlariYukle() {
   const { ayarlar = {} } = await chrome.storage.local.get("ayarlar");

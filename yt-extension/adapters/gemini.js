@@ -9,6 +9,8 @@
 import * as state from "../lib/state.js";
 import * as promptlar from "../lib/promptlar.js";
 import * as parsers from "../lib/parsers.js";
+import { formatOku } from "../lib/format.js";
+import { scenePlanUret } from "../lib/sahneplan.js";
 
 const HAZIRLIK_TIMEOUT = 12000;
 
@@ -118,8 +120,52 @@ export async function gonder(mesaj, lang = "tr") {
   return r.metin;
 }
 
-// Keşif: kullanıcının Gem'lerini ve modellerini sayfadan okumayı dener.
-// Best-effort — bulamazsa 'tani' ile ne gördüğünü raporlar (bir sonraki adım için ipucu).
+// --- Faz 1: Claude'un yaptığı adımların Gemini karşılıkları ---------------------
+// Aynı prompt şablonları kullanılır (lib/promptlar.js), yalnızca sağlayıcı değişir.
+//
+// ÖNEMLİ FARK: Gemini'de sohbet zinciri YOK. Claude adımları tek sohbette birbirine
+// bağlanıyor ve "YUKARIDA yazdığın metin" diyebiliyor; burada öyle bir bağlam yok.
+// Bu yüzden metne ihtiyaç duyan her adım metni AÇIKÇA gönderir.
+
+export async function senaryoYaz(secim) {
+  const f = await formatOku();
+  const baslik = (secim && typeof secim === "object") ? (secim.baslik || "") : String(secim || "");
+  const aciklama = (secim && typeof secim === "object") ? (secim.aciklama || "") : "";
+  const konuBasi = aciklama ? `"${baslik}"\n${aciklama}` : `"${baslik}"`;
+  const istek = promptlar.doldur(await promptlar.al("senaryo"), { konuBasi, dil: f.dil, kelimeMin: f.kelimeMin });
+  const metin = await gonder(istek);
+  const m = metin.match(/###\s*METIN\s*###([\s\S]*?)(?:###\s*BITIS\s*###|$)/i);
+  const temiz = String(m ? m[1] : metin).trim();
+  if (!temiz) throw new Error("gemini: senaryo boş döndü");
+  return { metin: temiz, oturum: null };
+}
+
+export async function gorselPromptYaz(senaryo, geminiNotu) {
+  const f = await formatOku();
+  // Claude'da bu prompt sohbetteki metne yaslanıyor; Gemini'de metni başa koymak şart.
+  const istek =
+`Aşağıdaki video metni için görsel promptları yazacaksın.
+
+###METIN###
+${String(senaryo || "").slice(0, 24000)}
+###BITIS###
+
+` + promptlar.doldur(await promptlar.al("gorsel"), {
+    adet: f.gorselAdet,
+    geminiNotu: geminiNotu ? `\n\nEditör notu (dikkate al): ${geminiNotu}` : ""
+  });
+  const metin = await gonder(istek);
+  const liste = parsers.gorselPromptlariAyristir(metin, f.gorselAdet);
+  if (!liste.length) throw new Error("gemini: görsel promptu listesi boş döndü");
+  return { promptlar: liste, oturum: null };
+}
+
+// Sahne planı sağlayıcıdan bağımsız: her şeyi açıkça gönderiyor, sohbet bağlamı
+// gerektirmiyor. Claude sürümüyle aynı sözleşme — { plan, onarildi, hata }.
+export async function scenePlanOlustur(srtMetni, aktifPromptlar) {
+  return scenePlanUret(srtMetni, aktifPromptlar, async (istek) => ({ metin: await gonder(istek), oturum: null }));
+}
+
 // Canary: mesaj GÖNDERMEZ. gonder()'in GERÇEKTEN dayandığı şeyi doğrular — sayfadaki
 // WIZ oturum token'ları.
 //
@@ -165,6 +211,9 @@ export function sayfadaGeminiSaglik() {
   return { ok: true, tani: null };
 }
 
+// Keşif: kullanıcının Gem'lerini ve modellerini sayfadan okumayı dener.
+// Best-effort — bulamazsa 'tani' ile ne gördüğünü raporlar (bir sonraki adım için ipucu).
+// NOT: sağlık kontrolü artık buna DAYANMIYOR (bkz. saglik) — gem yokluğu arıza değil.
 export async function kesfet() {
   const cfg = await secim();
   const tabId = await geminiTabHazirla(cfg.gemUrl);

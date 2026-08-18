@@ -121,6 +121,17 @@ button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .idea-card.kat-benzer .idea-no { color: var(--mint); }
 .idea-card .idea-no { margin-bottom: 18px; }
 
+/* AI yönlendirme — adım başına sağlayıcı seçimi (Faz 1). */
+.saglayici-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-top: 14px; }
+.saglayici-satir { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 13px; background: var(--night-3, #12161f); border: 1px solid var(--line); border-radius: 9px; }
+.saglayici-satir span { font-size: 12.5px; color: var(--paper); }
+.saglayici-satir select { min-width: 108px; padding: 6px 8px; color: var(--paper); background: var(--night-2); border: 1px solid var(--line); border-radius: 7px; font-size: 12px; cursor: pointer; }
+.saglayici-uyari { margin: 12px 0 0; padding: 11px 14px; color: #e8cf9a; background: rgba(217,164,65,.08); border: 1px solid rgba(217,164,65,.35); border-radius: 9px; font-size: 12px; line-height: 1.5; }
+.saglayici-kilit { margin-top: 14px; display: flex; flex-direction: column; gap: 6px; }
+.saglayici-kilitli { padding: 9px 13px; color: var(--muted); background: rgba(255,255,255,.02); border: 1px dashed var(--line); border-radius: 8px; font-size: 12px; }
+.saglayici-kilitli b { color: #98a3ba; }
+.saglayici-kilitli small { display: block; margin-top: 2px; color: #68738c; font-size: 10.5px; }
+
 /* Sağlayıcı canary paneli — üretime başlamadan canlı sözleşme kontrolü. */
 .saglik-panel { margin-bottom: 34px; padding: 20px 22px; background: var(--night-2); border: 1px solid var(--line); border-radius: 12px; }
 .saglik-not { margin: -6px 0 16px; color: var(--mint); font-size: 11.5px; }

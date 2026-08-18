@@ -5,6 +5,7 @@
 import * as state from "../lib/state.js";
 import * as promptlar from "../lib/promptlar.js";
 import * as parsers from "../lib/parsers.js";
+import { scenePlanUret } from "../lib/sahneplan.js";
 
 const HAZIRLIK_TIMEOUT = 12000;
 
@@ -233,6 +234,35 @@ export async function baslikUret(geminiNotu, oturum, guncelSenaryo) {
 }
 
 // guncelSenaryo: bkz. baslikUret — senkronsa null geçilir, prompt sohbetteki metne dayanır.
+// --- Faz 1: Gemini'nin yaptığı adımların Claude karşılıkları --------------------
+// Aynı prompt şablonları (lib/promptlar.js), yalnızca sağlayıcı değişir.
+// İkisi de senaryoyu AÇIKÇA gönderir: bu adımlar akışın ilerisinde çalışıyor ve
+// sohbetteki metin operatör tarafından düzenlenmiş olabilir.
+
+export async function kaliteKontrol(senaryo) {
+  const soru = promptlar.doldur(await promptlar.al("geminiKontrol"), { senaryo });
+  const r = await gonder(soru, null);
+  const rapor = r.metin;
+  // Gemini sürümüyle aynı fail-closed kural: işaretsiz metin rapor DEĞİLDİR.
+  // İşaretsiz cevabı "DEVAM" saymak kalite kapısını fiilen kapatıyordu.
+  if (!/###\s*KARAR|\[KRİTİK\]|\[UYARI\]|\[OK\]/i.test(rapor || "")) {
+    throw new Error(`claude: kalite raporu beklenen biçimde değil (KARAR/[KRİTİK]/[UYARI]/[OK] işareti yok, ${String(rapor || "").length} karakter) — rapor okunamadı sayılıyor`);
+  }
+  return rapor;
+}
+
+export async function aciklamaUret(senaryo, geminiNotu, baslik, srt) {
+  const zamanCizelgesi = parsers.zamanCizelgesiKur(srt);
+  const istek = promptlar.doldur(await promptlar.al("aciklama"), {
+    senaryo: String(senaryo || "").slice(0, 10000),
+    geminiNotu: geminiNotu ? `\n\nEditör notu: ${geminiNotu}` : "",
+    baslik: String(baslik || ""),
+    zamanCizelgesi: zamanCizelgesi || "(altyazı alınamadı — bölüm üretme, sadece açıklama yaz)"
+  });
+  const r = await gonder(istek, null);
+  return parsers.aciklamaAyristir(r.metin);
+}
+
 export async function gorselPromptYaz(guncelSenaryo, geminiNotu, oturum) {
   const f = await format();
   const istek = guncelMetinBloku(guncelSenaryo) + promptlar.doldur(await promptlar.al("gorsel"), {
@@ -304,131 +334,12 @@ function anlatimAyikla(s) {
 // HER ZAMAN { plan, onarildi, hata } döner — başarısızlıkta plan null olur ve `hata`
 // sebebi taşır. Eskiden düz null dönüyordu: neden düştüğü yalnızca service worker
 // konsolundan okunabiliyordu, dolayısıyla pratikte hiç görülmüyordu.
+// Sahne planı mantığı lib/sahneplan.js'e taşındı — sağlayıcıdan bağımsız (Faz 1).
+// Her şey istekte açıkça gönderiliyor, sohbet bağlamı gerekmiyor; bu yüzden Gemini de
+// aynı kodu kullanabiliyor. Buradaki sarmalayıcı yalnızca Claude gönderimini bağlar.
 export async function scenePlanOlustur(srtMetni, aktifPromptlar) {
-  try {
-    const gorselSayisi = aktifPromptlar.length;
-    const cueler = parsers.srtCuelerAyistir(srtMetni);
-    if (!cueler.length) {
-      return { plan: null, onarildi: false, hata: "altyazıdan hiç cue çıkarılamadı (SRT boş ya da bozuk)" };
-    }
-    if (cueler.length < gorselSayisi) {
-      return { plan: null, onarildi: false, hata: `altyazıda ${cueler.length} cue var ama ${gorselSayisi} görsel — her görsele en az bir cue düşmüyor` };
-    }
-    const toplamSn = cueler[cueler.length - 1].end;
-    const idealSure = toplamSn / gorselSayisi;
-    if (idealSure < 4.5) {
-      return { plan: null, onarildi: false, hata: `ortalama sahne ${idealSure.toFixed(1)}s (${Math.round(toplamSn)}s ses / ${gorselSayisi} görsel) — 4.5s alt sınırın altında, görsel sayısı fazla` };
-    }
-
-    const maxKlip = (idealSure * parsers.SCENE_MAX_KAT).toFixed(1);
-    const gorselListesi = aktifPromptlar
-      .map((p, i) => `${i}: ${String(p).slice(0, 80)}`)
-      .join("\n");
-    const cueListesi = cueler
-      .map((c, i) => `${i}: ${c.start.toFixed(0)}s "${c.metin.slice(0, 30)}"`)
-      .join("\n");
-
-    // Eşit dağılım TASLAĞI. Claude'a boş sayfa vermek 85 kalemlik bir dağıtım aritmetiğini
-    // sıfırdan kurdurmak demekti ve dağılıyordu: gerçek vakada 285 cue'nun tamamını ilk 16
-    // görsele yığıp sınır dışına taştı ("image 16: [284,302] out of bounds").
-    // Taslak verilince iş "sıfırdan kur" değil "sınırları içeriğe göre KAYDIR" oluyor —
-    // model hiçbir şey değiştirmese bile çıktı geçerli kalır.
-    const taslak = Array.from({ length: gorselSayisi }, (_, i) => [
-      Math.round((i * cueler.length) / gorselSayisi),
-      Math.round(((i + 1) * cueler.length) / gorselSayisi)
-    ]);
-    const ortCue = (cueler.length / gorselSayisi).toFixed(1);
-
-    const anaIstek =
-`Assign ${gorselSayisi} images to subtitle cue ranges for a video.
-
-IMAGES (index: visual description):
-${gorselListesi}
-
-CUES (index: start→end seconds "narration"):
-${cueListesi}
-
-There are ${cueler.length} cues and ${gorselSayisi} images — about ${ortCue} cues per image.
-
-START FROM THIS DRAFT (even split). Your job is to SHIFT the boundaries so each image
-covers the narration it depicts. Keep every boundary within a few cues of the draft:
-${JSON.stringify(taslak)}
-
-Rules:
-- Output a JSON array of [cueStart,cueEnd] pairs, one per image (EXCLUSIVE end: cueEnd = first cue of next image)
-- Adjacent images share the boundary: image[i].cueEnd === image[i+1].cueStart
-- Image 0 must use cueStart=0; image ${gorselSayisi - 1} must use cueEnd=${cueler.length}
-- Cue indexes are 0..${cueler.length - 1}; no cueEnd may exceed ${cueler.length}
-- Every image must get at least one cue — the array has exactly ${gorselSayisi} pairs
-- Match each image's visual content to the narration that describes it
-- Target: each image on screen at least 4.5s and at most ${maxKlip}s (average is ${idealSure.toFixed(1)}s)
-- Prioritise content matching over hitting the duration target exactly
-
-Output ONLY the JSON array, no explanation:
-[[0,5],[5,12],...]`;
-
-    let sonucArr = null;
-    let onarildi = false;
-    let oturum = null;
-    let oncekiHam = null;
-    let oncekiHata = null;
-
-    for (let deneme = 0; deneme < 2 && !sonucArr; deneme++) {
-      try {
-        const prompt = (deneme === 0 || !oncekiHata)
-          ? anaIstek
-          : `Your output was invalid. Error: "${oncekiHata}"\nPrevious output: ${oncekiHam}\n\nOutput ONLY the corrected JSON array:`;
-
-        const r = await gonder(prompt, oturum, { thinkingMode: "off", effort: "low" });
-        oturum = r.oturum; // aynı sohbette devam → Claude önceki çıktısını görür
-
-        const m = String(r.metin || "").match(/\[\s*\[[\s\S]*?\]\s*\]/);
-        if (!m) {
-          oncekiHam = String(r.metin || "").slice(0, 300);
-          oncekiHata = "cevapta JSON dizisi bulunamadı";
-          continue;
-        }
-        let arr;
-        try { arr = JSON.parse(m[0]); } catch (pe) {
-          oncekiHam = m[0].slice(0, 300);
-          oncekiHata = "JSON ayrıştırılamadı";
-          continue;
-        }
-        // Süre ihlalleri burada onarılır: içerik eşleştirmesi korunur, yalnızca sahne
-        // sınırları en yakın uygun cue'ya kaydırılır. Yapısal bozuklukta düzeltme turu atılır.
-        const sonuc = parsers.scenePlanDuzelt(arr, cueler, gorselSayisi);
-        if (sonuc.plan) {
-          sonucArr = sonuc.plan;
-          onarildi = sonuc.onarildi;
-        } else {
-          oncekiHam = m[0].slice(0, 500);
-          oncekiHata = sonuc.hata;
-        }
-      } catch (e) {
-        oncekiHata = "istek hatası: " + (e?.message || String(e));
-        console.warn("[scenePlan] deneme", deneme + 1, "hatası:", oncekiHata);
-      }
-    }
-
-    if (!sonucArr) {
-      const hata = `2 denemede geçerli plan alınamadı — son hata: ${oncekiHata || "bilinmiyor"}`;
-      console.warn("[scenePlan]", hata, "| ham:", oncekiHam);
-      return { plan: null, onarildi: false, hata };
-    }
-
-    if (onarildi) console.log("[scenePlan] süre ihlalleri onarıldı — sahne sınırları en yakın uygun cue'ya kaydırıldı");
-    return {
-      plan: {
-        scenePlanVersion: 1,
-        plan: sonucArr.map((p, i) => ({ imageIndex: i, cueStart: p[0], cueEnd: p[1] }))
-      },
-      onarildi,
-      hata: null
-    };
-  } catch (e) {
-    // Buraya düşmek beklenmedik bir çökme demek; sebebi yutulmasın, çağıran loglayabilsin.
-    return { plan: null, onarildi: false, hata: "beklenmedik hata: " + (e?.message || String(e)) };
-  }
+  return scenePlanUret(srtMetni, aktifPromptlar,
+    (istek, oturum) => gonder(istek, oturum, { thinkingMode: "off", effort: "low" }));
 }
 
 // Config: ayarlardan claude seçimlerini oku.

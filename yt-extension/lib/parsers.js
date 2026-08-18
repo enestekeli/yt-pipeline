@@ -83,6 +83,50 @@ export function srtCueSayisi(srt) {
   return (String(srt || "").match(/^\d+$/gm) || []).length;
 }
 
+// SRT cue'larından bölümlendirme için zaman çizelgesi: "MM:SS — söz".
+// Tüm cue'lar gönderilirse istek şişer; ~10 saniyede bir örneklenir — bölüm sınırı
+// bulmak için bu çözünürlük yeterli ve model gerçek zaman damgalarını görür.
+// (gemini.js'ten taşındı: açıklama adımı artık iki sağlayıcıda da çalışıyor.)
+export function zamanCizelgesiKur(srt, azamiSatir = 160) {
+  const cueler = srtCuelerAyistir(srt);
+  if (!cueler.length) return "";
+  const toplam = cueler[cueler.length - 1].end;
+  const adim = Math.max(10, toplam / azamiSatir);
+  const bicim = (sn) => {
+    const t = Math.max(0, Math.round(sn));
+    const s = String(t % 60).padStart(2, "0");
+    const d = Math.floor(t / 60);
+    if (d < 60) return `${String(d).padStart(2, "0")}:${s}`;
+    return `${Math.floor(d / 60)}:${String(d % 60).padStart(2, "0")}:${s}`;
+  };
+  const satirlar = [];
+  let sonrakiZaman = 0;
+  for (const c of cueler) {
+    if (c.start < sonrakiZaman) continue;
+    const soz = c.metin.replace(/\s+/g, " ").trim().slice(0, 110);
+    if (soz) satirlar.push(`${bicim(c.start)} — ${soz}`);
+    sonrakiZaman = c.start + adim;
+  }
+  return satirlar.join("\n");
+}
+
+// ###ACIKLAMA### / ###BOLUMLER### bloklarını ayırır. Döner: { aciklama, bolumler }
+export function aciklamaAyristir(metin) {
+  const ham = String(metin || "");
+  const aciklamaM = ham.match(/###\s*ACIKLAMA\s*###([\s\S]*?)(?=###\s*BOLUMLER\s*###|###\s*BITIS\s*###|$)/i);
+  const bolumM = ham.match(/###\s*BOLUMLER\s*###([\s\S]*?)(?=###\s*BITIS\s*###|$)/i);
+  const aciklama = aciklamaM ? aciklamaM[1].trim() : ham.trim().slice(0, 4000);
+  // Yalnızca "MM:SS Ad" kalıbına uyan satırlar — model araya açıklama cümlesi karıştırabiliyor.
+  const bolumler = bolumM
+    ? bolumM[1].split("\n")
+        .map((s) => s.trim().replace(/^[-*•\s]+/, ""))
+        .filter((s) => /^\d{1,2}:\d{2}(:\d{2})?\s+\S/.test(s))
+        .join("\n")
+    : "";
+  if (!aciklama) throw new Error("açıklama boş döndü");
+  return { aciklama, bolumler };
+}
+
 export const BASLIK_HEDEF = 20;
 
 function baslikTemizle(s) {
