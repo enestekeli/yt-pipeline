@@ -194,6 +194,38 @@ function sayfadaReferansYukle(projectId, base64, mimeType, fileName) {
   })();
 }
 
+// Canary: KREDİ HARCAMAZ, hiçbir görsel üretmez. Yalnızca oturumu ve bağımlı olduğumuz
+// sözleşmeyi doğrular: /fx/api/auth/session hâlâ access_token döndürüyor mu, proje seçili mi.
+// Flow üretimi akışın en pahalı adımı; oturum düşmüşse bunu ÜRETİMDEN ÖNCE bilmek gerekir.
+export async function saglik() {
+  try {
+    const cfg = await secim();
+    if (!cfg.projectId) return { ok: false, tani: "Flow projesi seçilmemiş (ayarlardan proje adresini gir)" };
+    const tabId = await flowTabHazirla(cfg.projectUrl, cfg.projectId);
+    const [enj] = await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", func: sayfadaFlowSaglik });
+    const r = enj?.result || { ok: false, tani: "enjeksiyon sonucu boş" };
+    if (r.ok) r.tani = "proje " + String(cfg.projectId).slice(0, 12) + "… · " + r.tani;
+    return r;
+  } catch (e) {
+    return { ok: false, tani: String((e && e.message) || e) };
+  }
+}
+
+export function sayfadaFlowSaglik() {
+  return (async () => {
+    try {
+      const r = await fetch("/fx/api/auth/session", { credentials: "include" });
+      if (!r.ok) return { ok: false, tani: "auth/session HTTP " + r.status };
+      const j = await r.json().catch(() => null);
+      if (!j) return { ok: false, tani: "auth/session JSON döndürmedi" };
+      if (!j.access_token) return { ok: false, tani: "oturum: Flow girişi düşmüş (access_token yok)" };
+      return { ok: true, tani: "oturum canlı" + (j.expires ? " · bitiş " + String(j.expires).slice(0, 19) : "") };
+    } catch (e) {
+      return { ok: false, tani: String((e && e.message) || e) };
+    }
+  })();
+}
+
 async function flowTabHazirla(projectUrl, projectId) {
   const hedef = `https://labs.google/fx`;
   const mevcut = await chrome.tabs.query({ url: "https://labs.google/*" });

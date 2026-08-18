@@ -137,4 +137,43 @@ export default async function calistir() {
       dogru(!AKIS_DURUMLARI.includes(d), `durum iki listede birden: ${d}`);
     }
   });
+
+  grup("sağlık — sağlayıcı canary sözleşmesi");
+
+  await test("her sağlayıcı adapteri saglik() dışa açar", () => {
+    for (const ad of ["claude", "gemini", "flow", "ses"]) {
+      dogru(/export async function saglik\s*\(/.test(oku("adapters", ad + ".js")),
+        ad + ".js saglik() dışa açmalı");
+    }
+  });
+
+  await test("canary hiçbir KREDİLİ yolu çağırmaz", () => {
+    // Bu testin bütün amacı: sağlık kontrolü ASLA para harcamamalı. Canary gövdesinde
+    // üretim/başlatma fonksiyonlarının adı geçerse burada patlar. Kontrolün kendisi
+    // ucuz olduğu için sık çağrılacak; bir gün biri "şunu da deneyelim" derse tutsun.
+    const YASAK = {
+      "flow.js": ["uretTek", "uretCoklu", "batchGenerateImages"],
+      "ses.js": ["baslat("],
+      "claude.js": ["gonder("],
+    };
+    for (const [dosya, yasaklar] of Object.entries(YASAK)) {
+      const src = oku("adapters", dosya);
+      const bas = src.indexOf("export async function saglik");
+      dogru(bas > 0, dosya + " içinde saglik() bulunamadı");
+      // Gövde: saglik() başlangıcından bir sonraki üst seviye export'a kadar.
+      const kalan = src.slice(bas + 30);
+      const son = kalan.search(/\nexport (async )?function /);
+      const govde = son < 0 ? kalan : kalan.slice(0, son);
+      for (const y of yasaklar) {
+        dogru(!govde.includes(y), dosya + " canary KREDİLİ yolu çağırıyor: " + y);
+      }
+    }
+  });
+
+  await test("saglik.js tüm sağlayıcıları kapsar", () => {
+    const src = oku("lib", "saglik.js");
+    for (const ad of ["claude", "gemini", "flow", "ses", "ffmpeg"]) {
+      dogru(src.includes(ad + "."), "saglik.js " + ad + " sağlayıcısını içermeli");
+    }
+  });
 }

@@ -615,6 +615,53 @@ function newJob() {
 }
 
 $("newJob").addEventListener("click", newJob); $("emptyNewJob").addEventListener("click", newJob);
+// --- Sağlayıcı canary'leri ------------------------------------------------
+// Sonuçlar DOM'a yazılır ama panel render() döngüsünün dışında: kontrol dakikalarca
+// sürebilir ve arada gelen storage değişimi sonucu silmemeli.
+function saglikYaz(sonuclar, calisiyor) {
+  const liste = $("saglikListe");
+  if (!liste) return;
+  liste.innerHTML = sonuclar.map((s) => {
+    const durum = s.bekliyor ? "bekliyor" : s.ok ? "ok" : "hata";
+    const isaret = s.bekliyor ? "…" : s.ok ? "✓" : "✕";
+    return `<div class="saglik-satir ${durum}">
+      <span class="saglik-isaret">${isaret}</span>
+      <div class="saglik-govde">
+        <strong>${escapeHtml(s.ad)}</strong>
+        <small>${escapeHtml(s.adim)}</small>
+        <span class="saglik-tani">${escapeHtml(s.tani || (s.bekliyor ? "kontrol ediliyor…" : ""))}</span>
+      </div>
+      ${s.sure != null ? `<span class="saglik-sure">${(s.sure / 1000).toFixed(1)} sn</span>` : ""}
+    </div>`;
+  }).join("");
+  $("saglikBtn").disabled = !!calisiyor;
+  $("saglikBtn").textContent = calisiyor ? "Kontrol ediliyor…" : "Sağlayıcıları kontrol et";
+}
+
+async function saglikCalistir() {
+  $("saglikPanel").hidden = false;
+  // Bekleme durumunu hemen göster: kontrol sekme açtığı için 10-20 sn sürebiliyor.
+  saglikYaz([
+    { ad: "Claude", adim: "konu · senaryo · başlık · görsel promptları", bekliyor: true },
+    { ad: "Gemini", adim: "kalite kontrolü · açıklama", bekliyor: true },
+    { ad: "Flow", adim: "görsel üretimi (KREDİLİ)", bekliyor: true },
+    { ad: "GenAIPro", adim: "seslendirme · altyazı (KREDİLİ)", bekliyor: true },
+    { ad: "FFmpeg yardımcısı", adim: "montaj", bekliyor: true },
+  ], true);
+  try {
+    const r = await chrome.runtime.sendMessage({ tip: "saglikKontrol" });
+    if (!r || !r.ok) throw new Error((r && r.hata) || "kontrol başarısız");
+    saglikYaz(r.sonuclar, false);
+    toast(r.tumu ? "Tüm sağlayıcılar hazır." : "Bazı sağlayıcılarda sorun var — panele bak.", !r.tumu);
+  } catch (e) {
+    saglikYaz([{ ad: "Kontrol", adim: "", ok: false, tani: String((e && e.message) || e) }], false);
+    toast(String((e && e.message) || e), true);
+  }
+}
+
+$("saglikBtn").addEventListener("click", saglikCalistir);
+$("saglikKapat").addEventListener("click", () => { $("saglikPanel").hidden = true; });
+
 $("refresh").addEventListener("click", load);
 $("forceTick").addEventListener("click", () => action({ tip: "tik" }, "Akış ilerletildi."));
 $("openSettings").addEventListener("click", () => setView("settings"));

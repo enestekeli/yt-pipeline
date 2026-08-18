@@ -121,6 +121,24 @@ button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .idea-card.kat-benzer .idea-no { color: var(--mint); }
 .idea-card .idea-no { margin-bottom: 18px; }
 
+/* Sağlayıcı canary paneli — üretime başlamadan canlı sözleşme kontrolü. */
+.saglik-panel { margin-bottom: 34px; padding: 20px 22px; background: var(--night-2); border: 1px solid var(--line); border-radius: 12px; }
+.saglik-not { margin: -6px 0 16px; color: var(--mint); font-size: 11.5px; }
+.saglik-liste { display: flex; flex-direction: column; gap: 8px; }
+.saglik-satir { display: flex; align-items: flex-start; gap: 13px; padding: 11px 14px; background: var(--night-3, #12161f); border: 1px solid var(--line); border-radius: 9px; }
+.saglik-satir.ok { border-color: rgba(104,215,188,.35); }
+.saglik-satir.hata { border-color: rgba(255,130,108,.45); background: rgba(255,130,108,.06); }
+.saglik-isaret { flex-shrink: 0; width: 18px; font: 14px var(--mono); text-align: center; }
+.saglik-satir.ok .saglik-isaret { color: var(--mint); }
+.saglik-satir.hata .saglik-isaret { color: var(--coral); }
+.saglik-satir.bekliyor .saglik-isaret { color: var(--muted); }
+.saglik-govde { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.saglik-govde strong { font-size: 13px; color: var(--paper); }
+.saglik-govde small { color: #68738c; font: 9px var(--mono); letter-spacing: .4px; }
+.saglik-tani { color: var(--muted); font-size: 11.5px; line-height: 1.45; word-break: break-word; }
+.saglik-satir.hata .saglik-tani { color: #ffcfae; }
+.saglik-sure { flex-shrink: 0; color: #68738c; font: 9px var(--mono); }
+
 /* Senaryo düzenleme — TTS'e giden metin doğrudan burada değiştirilir. */
 .senaryo-section { margin-bottom: 50px; }
 .senaryo-arac { display: flex; align-items: center; gap: 12px; }

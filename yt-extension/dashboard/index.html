@@ -27,6 +27,7 @@
 
       <footer class="side-footer">
         <button id="forceTick">Akışı şimdi ilerlet</button>
+        <button id="saglikBtn">Sağlayıcıları kontrol et</button>
         <button id="openSettings">Ayarlar</button>
       </footer>
     </aside>
@@ -72,6 +73,15 @@
           <button id="cleanDone">Biteni temizle</button>
           <button id="openPromptEditor">Promptlar</button>
           <span class="depo-gosterge" id="depoGosterge" title="Görsel ve ses blob'ları IndexedDB'de saklanır; tamamlanan işlerin medyası re-montaj mümkün olsun diye otomatik silinmez.">—</span>
+        </section>
+
+        <section class="saglik-panel" id="saglikPanel" hidden>
+          <div class="section-title">
+            <div><span class="kicker">SAĞLAYICI KONTROLÜ</span><h2>Canlı sözleşme durumu</h2></div>
+            <button class="quiet-button" id="saglikKapat">Kapat</button>
+          </div>
+          <p class="saglik-not">Kredi harcanmaz: hiçbir görsel üretilmez, mesaj gönderilmez, seslendirme başlatılmaz.</p>
+          <div class="saglik-liste" id="saglikListe"></div>
         </section>
 
         <section class="stale-banner" id="staleBanner" hidden>

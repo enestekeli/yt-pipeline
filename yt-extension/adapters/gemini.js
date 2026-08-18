@@ -120,6 +120,25 @@ export async function gonder(mesaj, lang = "tr") {
 
 // Keşif: kullanıcının Gem'lerini ve modellerini sayfadan okumayı dener.
 // Best-effort — bulamazsa 'tani' ile ne gördüğünü raporlar (bir sonraki adım için ipucu).
+// Canary: mesaj GÖNDERMEZ. Sayfayı açıp token/model keşfini çalıştırır — bunlar
+// gonder()'in dayandığı şeyler. Keşif boş dönüyorsa sayfa yapısı değişmiş demektir
+// ve kalite kontrolü ilk çağrıda patlar.
+export async function saglik() {
+  try {
+    const cfg = await secim();
+    const r = await kesfet();
+    const modelSayisi = (r && r.modeller || []).length;
+    const gemSayisi = (r && r.gemler || []).length;
+    if (!modelSayisi && !gemSayisi) {
+      return { ok: false, tani: "sayfadan model/gem bulunamadı — giriş düşmüş ya da sayfa yapısı değişmiş" + (r && r.tani ? " (" + r.tani + ")" : "") };
+    }
+    const hedef = cfg.gemUrl ? (cfg.gemUrl.includes("/notebook/") ? "not defteri" : "gem") : "varsayılan sohbet";
+    return { ok: true, tani: `${modelSayisi} model · ${gemSayisi} gem · hedef: ${hedef}` };
+  } catch (e) {
+    return { ok: false, tani: String((e && e.message) || e) };
+  }
+}
+
 export async function kesfet() {
   const cfg = await secim();
   const tabId = await geminiTabHazirla(cfg.gemUrl);

@@ -92,6 +92,7 @@ export const MESAJ_TIPLERI = [
   "konuEkle",
   "tik",
   "geminiKesfet",
+  "saglikKontrol",
   "gecmisiTemizle",
   "yenidenDene",
   "konuSec",

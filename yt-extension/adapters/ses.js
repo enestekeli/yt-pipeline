@@ -11,6 +11,21 @@ async function cfg() {
 }
 
 // Kalan kredi (karakter başına 1 kredi). Üretimden önce kontrol için.
+// Canary: KREDİ HARCAMAZ — yalnızca bakiyeyi okur. İki şeyi birden doğrular: API anahtarı
+// hâlâ geçerli mi ve seslendirme için yeterli kredi var mı. İkincisi önemli: kredi yetersizse
+// akış SESLENDIRME adımında duruyor, yani senaryo ve görseller çoktan üretilmiş oluyor.
+export async function saglik() {
+  try {
+    const kalan = await kredi();
+    if (!Number.isFinite(kalan)) return { ok: false, tani: "kredi okunamadı (API anahtarı geçersiz olabilir)" };
+    // ~24 dk video ≈ 20-25 bin karakter. Altındaysa uyar ama "çalışmıyor" deme.
+    const az = kalan < 25000;
+    return { ok: !az, tani: `kalan kredi: ${kalan.toLocaleString("tr-TR")}${az ? " — bir video için yetmeyebilir" : ""}` };
+  } catch (e) {
+    return { ok: false, tani: String((e && e.message) || e) };
+  }
+}
+
 export async function kredi() {
   const c = await cfg();
   if (!c.apiKey) throw new Error("oturum: GenAIPro API key girilmedi (ayarlardan gir)");

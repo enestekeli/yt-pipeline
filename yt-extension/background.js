@@ -12,6 +12,7 @@ import * as youtube from "./adapters/youtube.js";
 import * as gorseldb from "./lib/gorseldb.js";
 import * as parsers from "./lib/parsers.js";
 import * as paralel from "./lib/paralel.js";
+import * as saglik from "./lib/saglik.js";
 import * as orkestra from "./lib/orkestra.js";
 import * as bildirim from "./lib/bildirim.js";
 import { ONAY_DURUMLARI, BITMIS_DURUMLARI, SONLANDIRILMIS_DURUMLARI, MONTAJ_DURUMLARI, BASLIK_SECIM_ADEDI, JOB_PATCH_ALANLARI, ARTIFACT_YENILE_DURUM } from "./lib/sozlesme.js";
@@ -106,6 +107,20 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     } else if (msg.tip === "tik") {
       await tik();
       cevapla({ ok: true });
+    } else if (msg.tip === "saglikKontrol") {
+      // Sağlayıcı canary'leri: KREDİ HARCAMAZ, içerik üretmez. Hepsi paralel koşar.
+      try {
+        const r = await saglik.hepsiniKontrolEt();
+        const kirik = r.sonuclar.filter((s) => !s.ok);
+        if (kirik.length) {
+          await log.uyari("saglik", `${kirik.length} sağlayıcı sorunlu: ` + kirik.map((s) => `${s.ad} (${s.tani})`).join(" · "));
+        } else {
+          await log.basari("saglik", `tüm sağlayıcılar hazır (${Math.round(r.sure / 1000)} sn)`);
+        }
+        cevapla({ ok: true, ...r });
+      } catch (e) {
+        cevapla({ ok: false, hata: String((e && e.message) || e) });
+      }
     } else if (msg.tip === "geminiKesfet") {
       try {
         cevapla({ ok: true, ...(await gemini.kesfet()) });

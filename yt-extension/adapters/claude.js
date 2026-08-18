@@ -459,6 +459,45 @@ async function gonder(mesaj, oturum, opts = {}) {
   return { metin: r.metin, oturum: { convId: r.convId, parentId: r.parentId } };
 }
 
+// Canary: KREDİ HARCAMAZ, mesaj göndermez. Yalnızca bağımlı olduğumuz sözleşmeyi doğrular:
+// oturum canlı mı, `lastActiveOrg` çerezi hâlâ o adla duruyor mu, organizations ucu hâlâ
+// beklediğimiz şekli döndürüyor mu. Bunlardan biri değişirse senaryo adımı ilk çağrıda
+// patlıyor — üstelik akışın ortasında. Canary bunu ÖNCEDEN söyler.
+export async function saglik() {
+  try {
+    const tabId = await claudeTabHazirla();
+    const [enj] = await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", func: sayfadaClaudeSaglik });
+    return enj?.result || { ok: false, tani: "enjeksiyon sonucu boş" };
+  } catch (e) {
+    return { ok: false, tani: String((e && e.message) || e) };
+  }
+}
+
+export function sayfadaClaudeSaglik() {
+  return (async () => {
+    try {
+      const cookieOku = (ad) => {
+        const m = document.cookie.match(new RegExp("(^|;\\s*)" + ad + "=([^;]*)"));
+        return m ? decodeURIComponent(m[2]) : null;
+      };
+      const org = cookieOku("lastActiveOrg");
+      if (!org) return { ok: false, tani: "lastActiveOrg çerezi yok — giriş düşmüş ya da çerez adı değişmiş" };
+      const r = await fetch("/api/organizations", { credentials: "include" });
+      if (r.status === 401 || r.status === 403) return { ok: false, tani: "oturum: claude.ai girişi düşmüş (HTTP " + r.status + ")" };
+      if (!r.ok) return { ok: false, tani: "organizations ucu HTTP " + r.status };
+      const j = await r.json();
+      if (!Array.isArray(j) || !j.length) return { ok: false, tani: "organizations beklenen dizi şeklinde değil" };
+      const eslesme = j.some((o) => o && o.uuid === org);
+      return {
+        ok: true,
+        tani: `${j.length} organizasyon · aktif org ${eslesme ? "eşleşti" : "listede YOK (çerez bayat olabilir)"}`
+      };
+    } catch (e) {
+      return { ok: false, tani: String((e && e.message) || e) };
+    }
+  })();
+}
+
 async function claudeTabHazirla() {
   const mevcut = await chrome.tabs.query({ url: "https://claude.ai/*" });
   if (mevcut.length) return mevcut[0].id;
