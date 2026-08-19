@@ -10,6 +10,14 @@
 
 import * as parsers from "./parsers.js";
 
+// Prompt kimliği: bu şablon Prompt Merkezi'nde DEĞİL, burada hardcoded. Telemetri
+// "hangi prompt sürümü" diyebilsin diye kural metninin kendisi imza olarak dışa açılır —
+// kurallar değişince imza da değişir, kimse elle sürüm numarası bakımı yapmaz.
+export const PROMPT_IMZASI = [
+  "exclusive-cueEnd", "draft-even-split", "min-4.5s", "max-SCENE_MAX_KAT",
+  "contiguous", "every-image-one-cue", "retry-with-full-task",
+].join("|");
+
 export async function scenePlanUret(srtMetni, aktifPromptlar, gonderFn) {
   try {
     const gorselSayisi = aktifPromptlar.length;
@@ -77,9 +85,20 @@ Output ONLY the JSON array, no explanation:
 
     for (let deneme = 0; deneme < 2 && !sonucArr; deneme++) {
       try {
+        // Düzeltme turunda GÖREVİN TAMAMI yeniden gönderilir. Claude'da oturum taşındığı
+        // için ilk istek sohbette duruyor, ama Gemini'de sohbet zinciri YOK: yalnızca
+        // "bunu düzelt" demek, modelin kaç görsel/kaç cue olduğunu, sınır ve süre
+        // kurallarını görmeden düzeltme yazması demekti.
         const istek = (deneme === 0 || !oncekiHata)
           ? anaIstek
-          : `Your output was invalid. Error: "${oncekiHata}"\nPrevious output: ${oncekiHam}\n\nOutput ONLY the corrected JSON array:`;
+          : `${anaIstek}
+
+---
+YOUR PREVIOUS OUTPUT WAS INVALID.
+Error: ${oncekiHata}
+Previous output: ${oncekiHam}
+
+Apply the rules above and output ONLY the corrected JSON array:`;
 
         const r = await gonderFn(istek, oturum);
         oturum = (r && r.oturum) || null; // Claude aynı sohbette devam eder; Gemini'de null

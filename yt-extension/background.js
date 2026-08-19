@@ -14,6 +14,7 @@ import * as parsers from "./lib/parsers.js";
 import * as paralel from "./lib/paralel.js";
 import * as saglik from "./lib/saglik.js";
 import * as saglayici from "./lib/saglayici.js";
+import { PROMPT_IMZASI } from "./lib/sahneplan.js";
 import * as telemetri from "./lib/telemetri.js";
 import * as promptlar from "./lib/promptlar.js";
 import * as orkestra from "./lib/orkestra.js";
@@ -769,16 +770,28 @@ function claudeIcinGuncelSenaryo(job) {
 // Her çağrı telemetriye yazılır (sessiz; arayüzü yok, otomatik karar vermez).
 // promptSurum = prompt METNİNİN hash'i: promptlar arayüzden düzenlenebildiği için elle
 // sürüm tutmak kaçınılmaz olarak kayardı; hash kendiliğinden değişir.
-async function adimiCalistir(adim, jobId, promptAnahtari, calistir, ciktiCikar) {
+// Dönen: { sonuc, saglayici } — sağlayıcı SONUÇLA BİRLİKTE döner.
+//
+// Adım içinde ikinci kez saglayiciAl() çağrılmamalı: üretim sürerken operatör ayarı
+// değiştirirse ikinci okuma FARKLI değer verir ve sonuç yanlış sağlayıcıya atfedilir.
+// Somut zarar: senaryoyu Gemini yazmışken ikinci okuma "claude" derse
+// `job.claudeOturum = r.oturum` çalışır, r.oturum null'dur ve konu adımında kurulan
+// Claude sohbeti SİLİNİR — tam da önlemeye çalıştığımız hata, yarış yoluyla geri gelir.
+async function adimiCalistir(adim, jobId, promptAnahtari, calistir, ciktiCikar, promptImzasi) {
   const secilenSaglayici = await saglayici.saglayiciAl(adim);
-  const promptMetni = promptAnahtari ? await promptlar.al(promptAnahtari) : "";
-  return telemetri.olc({
+  // Etkin prompt = şablon + sağlayıcıya özgü sarmalayıcı. Telemetri şablonun değil
+  // GERÇEKTEN GÖNDERİLENİN hash'ini tutmalı, yoksa "aynı sürüm" görünüp farklı çıktı verir.
+  // promptAnahtari: Prompt Merkezi şablonu · promptImzasi: koda gömülü prompt (scene plan)
+  const temelPrompt = promptAnahtari ? await promptlar.al(promptAnahtari) : (promptImzasi || "");
+  const etkinPrompt = temelPrompt ? temelPrompt + "|" + secilenSaglayici : "";
+  const sonuc = await telemetri.olc({
     adim,
     jobId,
     saglayici: secilenSaglayici,
-    promptSurum: promptAnahtari ? telemetri.promptSurumu(promptMetni) : "",
+    promptSurum: etkinPrompt ? telemetri.promptSurumu(etkinPrompt) : "",
     ciktiCikar,
   }, () => calistir(secilenSaglayici));
+  return { sonuc, saglayici: secilenSaglayici };
 }
 
 // Claude sohbeti metni gördü mü? Senaryoyu Gemini yazdıysa sohbette metin YOKTUR;
@@ -862,12 +875,11 @@ async function adimIlerlet(job) {
     }
 
     case "SENARYO_YAZILIYOR": {
-      const r = await adimiCalistir("senaryo", job.id, "senaryo",
+      const { sonuc: r, saglayici: senaryoSaglayici } = await adimiCalistir("senaryo", job.id, "senaryo",
         (s) => s === "gemini"
           ? gemini.senaryoYaz(job.secilen_konu || job.konu)
           : claude.senaryoYaz(job.secilen_konu || job.konu, job.claudeOturum),
         (x) => x && x.metin);
-      const senaryoSaglayici = await saglayici.saglayiciAl("senaryo");
       // Oturumu YALNIZCA Claude yazdıysa güncelle. Gemini'de oturum null döner ve bunu
       // körlemesine yazmak konu bulma adımında kurulan Claude sohbetini siler.
       if (senaryoSaglayici === "claude") job.claudeOturum = r.oturum;
@@ -893,8 +905,9 @@ async function adimIlerlet(job) {
     }
 
     case "GEMINI_KONTROL": {
-      job.gemini_notu = await adimiCalistir("kalite", job.id, "geminiKontrol",
+      const { sonuc: kaliteRaporu, saglayici: kaliteSaglayici } = await adimiCalistir("kalite", job.id, "geminiKontrol",
         (s) => s === "claude" ? claude.kaliteKontrol(job.senaryo) : gemini.kontrolEt(job.senaryo));
+      job.gemini_notu = kaliteRaporu;
       const karar = /###KARAR:\s*DÜZELT###/i.test(job.gemini_notu) ? "DÜZELT"
                   : /###KARAR:\s*DEVAM###/i.test(job.gemini_notu) ? "DEVAM"
                   : /\[KRİTİK\]/i.test(job.gemini_notu) ? "DÜZELT" : "DEVAM";
@@ -938,10 +951,15 @@ async function adimIlerlet(job) {
     }
 
     case "SENARYO_DUZELTILIYOR": {
-      // Operatör Gemini raporunu görüp "Claude düzeltsin" dedi. Aynı sohbette editör notu
-      // gönderilir, gelen metin ilk yazımla AYNI uzunluk bekçisinden geçer (yarım kalan bir
-      // düzeltme eskiden kontrolsüzce job.senaryo'ya yazılıyordu), sonra tekrar kaliteye gider.
-      const r = await claude.senaryoDuzelt(job.gemini_notu, job.claudeOturum);
+      // Operatör raporu görüp "düzeltilsin" dedi. Gelen metin ilk yazımla AYNI uzunluk
+      // bekçisinden geçer (yarım kalan bir düzeltme eskiden kontrolsüzce job.senaryo'ya
+      // yazılıyordu), sonra tekrar kaliteye gider.
+      //
+      // Sohbette metin yoksa AÇIKÇA gönderilir. Senaryoyu Gemini yazdıysa Claude sohbetinde
+      // o metin YOKTUR ve düzeltme, düzeltilecek metni görmeden yazılırdı.
+      // claudeIcinGuncelSenaryo üç durumu da kapsıyor: hash yok (eski iş) → null,
+      // hash null (metni başka sağlayıcı yazdı) → metin, hash var → karşılaştır.
+      const r = await claude.senaryoDuzelt(job.gemini_notu, job.claudeOturum, claudeIcinGuncelSenaryo(job));
       const { kelime, altSinir, yeterli } = await senaryoUzunlukKontrol(r.metin);
       if (!yeterli) {
         job.senaryo_ham = r.metin; // senaryo DEĞİŞTİRİLMEZ; ham cevap incelenebilsin diye saklanır
@@ -986,8 +1004,7 @@ async function adimIlerlet(job) {
       // Sohbetteki metin bayatsa güncelini geç: sahneler seslendirilen metne göre yazılmalı.
       const bayatGorsel = claudeIcinGuncelSenaryo(job);
       if (bayatGorsel) await log.bilgi("GORSEL_PROMPT", "senaryo düzenlenmiş — sahneler güncel metne göre yazılacak", { jobId: job.id });
-      const gorselSaglayici = await saglayici.saglayiciAl("gorselPrompt");
-      const r = await adimiCalistir("gorselPrompt", job.id, "gorsel",
+      const { sonuc: r, saglayici: gorselSaglayici } = await adimiCalistir("gorselPrompt", job.id, "gorsel",
         (s) => s === "gemini"
           ? gemini.gorselPromptYaz(job.senaryo, job.gemini_notu)
           : claude.gorselPromptYaz(bayatGorsel, job.gemini_notu, job.claudeOturum),
@@ -1187,7 +1204,7 @@ async function adimIlerlet(job) {
       // yüzden adım seslendirmeden ÖNCE çalışamaz. Açıklama üretilemezse iş durmaz: video
       // hazır, açıklama elle yazılabilir — render'ı metin yüzünden bloklamak kaliteyi düşürmez.
       try {
-        const r = await adimiCalistir("aciklama", job.id, "aciklama",
+        const { sonuc: r } = await adimiCalistir("aciklama", job.id, "aciklama",
           (s) => s === "claude"
             ? claude.aciklamaUret(job.senaryo, job.gemini_notu, job.baslik, job.altyazi_srt)
             : gemini.aciklamaUret(job.senaryo, job.gemini_notu, job.baslik, job.altyazi_srt),
@@ -1275,10 +1292,11 @@ async function adimIlerlet(job) {
           try {
             const sonuc = await Promise.race([
               adimiCalistir("scenePlan", job.id, null,
-              (s) => s === "gemini"
-                ? gemini.scenePlanOlustur(job.altyazi_srt, aktifPromptlar)
-                : claude.scenePlanOlustur(job.altyazi_srt, aktifPromptlar),
-              (x) => x && x.plan ? JSON.stringify(x.plan.plan) : null),
+                (s) => s === "gemini"
+                  ? gemini.scenePlanOlustur(job.altyazi_srt, aktifPromptlar)
+                  : claude.scenePlanOlustur(job.altyazi_srt, aktifPromptlar),
+                (x) => x && x.plan ? JSON.stringify(x.plan.plan) : null,
+                PROMPT_IMZASI).then((x) => x.sonuc),
               new Promise((res) => setTimeout(() => res({ plan: null, hata: "90 saniyede tamamlanmadı (zaman aşımı)" }), 90000))
             ]);
             scenePlan = (sonuc && sonuc.plan) || null;

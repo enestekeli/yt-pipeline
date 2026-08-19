@@ -8,7 +8,7 @@ import * as state from "./state.js";
 export const VARSAYILAN = {
   konu: {
     ad: "Konu bulma (15 fikir · 3 kategori)",
-    sira: "1", hedef: "Claude",
+    sira: "1",
     nezaman: "En başta çalışır. Konu kutusu boşsa Claude projeyi/kanalı analiz edip 15 fikir üretir (5 benzer + 5 farklı + 5 viral) → operatör birini seçer.",
     aciklama: "Kanalı analiz edip 15 video fikri önerir: 5 kanala benzer, 5 sınırın biraz dışında, 5 viral/FOMO. {yasak} = zaten yapılmış videoların 'tekrarlama' listesi (otomatik eklenir).",
     yerTutucular: ["{yasak}"],
@@ -34,7 +34,7 @@ NEDEN: (neden kanala uyduğu — TÜRKÇE)
 
   konuYenile: {
     ad: "Farklı fikirler (yenile)",
-    sira: "1↻", hedef: "Claude",
+    sira: "1↻",
     nezaman: "Opsiyonel. Operatör 15 fikri beğenmeyip '↻ Farklı fikirler'e basınca çalışır; öncekilerden farklı 15 fikir üretir.",
     aciklama: "'↻ Farklı fikirler'e basınca çalışır. {liste} = şimdiye dek gösterilen + mevcut kanal videoları (dışlanır).",
     yerTutucular: ["{liste}"],
@@ -58,7 +58,7 @@ NEDEN: (neden kanala uyduğu — TÜRKÇE)
 
   senaryo: {
     ad: "Senaryo yazımı",
-    sira: "2", hedef: "Claude",
+    sira: "2",
     nezaman: "Konu seçildikten sonra, aynı Claude sohbetinde çalışır. Seslendirilecek tam metni üretir.",
     aciklama: "Seçilen konu için tam metin (müşterinin birebir promptu). {konuBasi} = seçilen başlık+açıklama. {dil} ve {kelimeMin} de kullanılabilir (istersen metne ekle).",
     yerTutucular: ["{konuBasi}", "{dil}", "{kelimeMin}"],
@@ -77,7 +77,7 @@ tamamdır metin MİNİMUM {kelimeMin} kelime olacak. Bu kesin alt sınır — {k
 
   baslik: {
     ad: "Başlık üretimi (20 öneri)",
-    sira: "4", hedef: "Claude",
+    sira: "4",
     nezaman: "Gemini kontrolünden sonra, senaryonun yazıldığı AYNI Claude sohbetinde çalışır. 20 başlık önerisi üretir (10 proje analizinden + 10 özgün), her biri İngilizce karşılığı ve 2 kapak yazısıyla; operatör 3 tanesini A/B/C seçer.",
     aciklama: "Claude'a giden başlık üretimi: 10 tanesi projedeki başlıkların analizinden, 10 tanesi özgün. Proje analizi ancak claude.ai PROJESİNDE çalışır — geçmiş başlıklar orada ekli. Metin aynı sohbette olduğu için {senaryo} göndermek gerekmez. {geminiNotu} = editör notu (varsa).",
     yerTutucular: ["{geminiNotu}"],
@@ -121,7 +121,7 @@ BASLIK_DE: ...
 
   aciklama: {
     ad: "Video açıklaması (+ bölümler)",
-    sira: "8b", hedef: "Gemini",
+    sira: "8b",
     nezaman: "Seslendirme bitip altyazı (SRT) hazır olduktan sonra çalışır. Tek bir YouTube açıklaması üretir; bölüm (kapitel) zaman damgaları SRT'den çıkarılır.",
     aciklama: "Tek video açıklaması + SRT'den türetilmiş bölümlendirme. {baslik} = seçilen A başlığı, {senaryo} = metin, {zamanCizelgesi} = SRT'den üretilen zaman damgalı özet, {geminiNotu} = editör notu.",
     yerTutucular: ["{baslik}", "{senaryo}", "{zamanCizelgesi}", "{geminiNotu}"],
@@ -164,7 +164,7 @@ Video senaryosu:
 
   gorsel: {
     ad: "Görsel promptları",
-    sira: "6", hedef: "Claude",
+    sira: "6",
     nezaman: "Yayın paketinden sonra, aynı Claude sohbetinde çalışır. Gemini'nin kalite raporu {geminiNotu} olarak buraya eklenir. Çıktı promptlar Flow'a gidip görselleri üretir.",
     aciklama: "Görsel promptları — senaryodaki sahneleri anlatan promptlar. Referans görseller SADECE stil kaynağı (grain, sepia, ışık, doku); konularını taklit etmez. {adet} = istenen görsel sayısı, {geminiNotu} = editör notu (varsa).",
     yerTutucular: ["{adet}", "{geminiNotu}"],
@@ -205,9 +205,9 @@ Sadece numaralı promptları ver (istersen bölüm başlıklarıyla), başka aç
   },
 
   geminiKontrol: {
-    ad: "Gemini kalite kontrolü",
-    sira: "3", hedef: "Gemini",
-    nezaman: "Senaryo yazıldıktan HEMEN sonra çalışır. Bu prompt Claude'a DEĞİL, gemini.google.com'a (iç StreamGenerate API) gider. Dönen kalite raporu, ilerideki 'Görsel promptları' adımına {geminiNotu} (editör notu) olarak eklenir.",
+    ad: "Kalite kontrolü",
+    sira: "3",
+    nezaman: "Senaryo yazıldıktan HEMEN sonra çalışır. Dönen kalite raporu, ilerideki 'Görsel promptları' adımına {geminiNotu} (editör notu) olarak eklenir.",
     aciklama: "Senaryoyu yayına hazır mı diye denetler; çıktı görsel adımına 'editör notu' olur. {senaryo} = kontrol edilecek metin.",
     yerTutucular: ["{senaryo}"],
     metin:

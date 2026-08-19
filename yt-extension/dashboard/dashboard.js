@@ -845,12 +845,16 @@ async function promptEkraniYukle() {
     const na = parseFloat(hepsi[a].sira) || 0, nb = parseFloat(hepsi[b].sira) || 0;
     return na !== nb ? na - nb : String(hepsi[a].sira).length - String(hepsi[b].sira).length;
   });
+  // Hedef sağlayıcı STATİK metadata'dan değil GERÇEK yönlendirmeden okunur; yoksa
+  // "Kalite = Claude" seçiliyken kart "Gemini" yazmaya devam ediyordu.
+  const hedefler = {};
+  for (const k of anahtarlar) hedefler[k] = await saglayici.promptHedefi(k);
   $("promptList").innerHTML = anahtarlar.map((k) => {
     const p = hepsi[k];
     const vars = (p.yerTutucular || []).map((v) => `<span>${escapeHtml(v)}</span>`).join("");
     return `<article class="prompt-card" data-prompt="${escapeHtml(k)}">
       <h3>${escapeHtml(p.ad)}${p.ozel ? '<span class="prompt-badge">özel</span>' : ""}</h3>
-      <div class="prompt-meta"><span>Adım ${escapeHtml(p.sira || "-")}</span><span>${escapeHtml(p.hedef || "-")}</span></div>
+      <div class="prompt-meta"><span>Adım ${escapeHtml(p.sira || "-")}</span><span>${escapeHtml(hedefler[k] || "-")}</span></div>
       <p>${escapeHtml(p.nezaman || p.aciklama || "")}</p>
       <div class="prompt-vars">${vars}</div>
       <textarea spellcheck="false">${escapeHtml(p.metin)}</textarea>

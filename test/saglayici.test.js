@@ -2,7 +2,13 @@
 // Kritik olan üç şey: varsayılanlar mevcut davranışı BOZMAMALI, kilitli adımlar
 // zorlanamamalı, telemetri hiçbir koşulda üretimi düşürmemeli.
 
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { test, grup, esit, dogru } from "./yardimci.js";
+
+const kok = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "yt-extension");
+const oku = (...p) => fs.readFileSync(path.join(kok, ...p), "utf8");
 
 // chrome.storage stub — adapter'lar yüklenmeden saf modülleri test edebilmek için.
 //
@@ -128,6 +134,66 @@ export default async function calistir() {
     const b = telemetri.promptSurumu("prompt v2");
     esit(telemetri.promptSurumu("prompt v1"), a, "aynı metin aynı sürüm");
     dogru(a !== b, "farklı metin farklı sürüm");
+  });
+
+  grup("çapraz sağlayıcı — bağlam sözleşmesi");
+
+  // Bu grup, dış incelemenin yakaladığı sınıfı korur: 271 test geçerken "Gemini senaryo →
+  // Claude düzeltme" bug'ı içeri girmişti, çünkü testler resolver'ı kontrol ediyordu,
+  // sağlayıcılar arası BAĞLAM AKIŞINI değil.
+
+  await test("senaryoDuzelt güncel metni parametre olarak KABUL EDER", () => {
+    const src = oku("adapters", "claude.js");
+    dogru(/export async function senaryoDuzelt\([^)]*guncelSenaryo/.test(src),
+      "senaryoDuzelt guncelSenaryo parametresi almalı — Gemini yazdığında sohbette metin yok");
+    const bas = src.indexOf("export async function senaryoDuzelt");
+    const govde = src.slice(bas, bas + 1400);
+    dogru(/GUNCEL_METIN/.test(govde), "metin bloğu prompta eklenmeli");
+  });
+
+  await test("düzeltme adımı güncel metni GEÇİRİR", () => {
+    const src = oku("background.js");
+    dogru(/senaryoDuzelt\([^)]*claudeIcinGuncelSenaryo\(job\)/.test(src),
+      "background senaryoDuzelt'e güncel metni geçirmeli");
+  });
+
+  await test("sağlayıcı adım içinde İKİ KEZ okunmaz (yarış koşulu)", () => {
+    // Üretim sürerken operatör ayarı değiştirirse ikinci okuma farklı değer verir ve
+    // Gemini sonucu Claude'a atfedilir; job.claudeOturum = null yazılıp sohbet silinir.
+    const src = oku("background.js");
+    // Yalnızca GERÇEK çağrıyı say: yorumlarda da "saglayiciAl()" geçiyor, önek şart.
+    const cagrilar = (src.match(/saglayici\.saglayiciAl\(/g) || []).length;
+    esit(cagrilar, 1, "background yalnızca adimiCalistir içinde bir kez çözmeli, bulundu: " + cagrilar);
+    dogru(/return \{ sonuc, saglayici: secilenSaglayici \}/.test(src),
+      "adimiCalistir sağlayıcıyı sonuçla birlikte döndürmeli");
+  });
+
+  await test("scene plan düzeltme turu GÖREVİN TAMAMINI tekrar gönderir", () => {
+    // Gemini'de sohbet zinciri yok: yalnızca "bunu düzelt" demek, kuralları görmeden
+    // düzeltme yazdırmak demekti.
+    const src = oku("lib", "sahneplan.js");
+    dogru(/\$\{anaIstek\}\s*\n\s*\n---\s*\nYOUR PREVIOUS OUTPUT WAS INVALID/.test(src),
+      "düzeltme isteği anaIstek'i yeniden içermeli");
+  });
+
+  await test("prompt hedefi yönlendirmeden okunur, statik metadata'dan değil", () => {
+    dogru(!/hedef:\s*"(Claude|Gemini)"/.test(oku("lib", "promptlar.js")),
+      "prompt şablonlarında statik hedef kalmamalı");
+    dogru(oku("dashboard", "dashboard.js").includes("promptHedefi"),
+      "Prompt Merkezi gerçek yönlendirmeyi göstermeli");
+  });
+
+  await test("format tek kaynaktan okunur", () => {
+    const c = oku("adapters", "claude.js");
+    dogru(c.includes('from "../lib/format.js"'), "claude.js ortak format modülünü kullanmalı");
+    dogru(!/^const VARSAYILAN = \{[\s\S]*?kelimeMin/m.test(c), "claude.js kendi format kopyasını tutmamalı");
+  });
+
+  await test("scene plan telemetride prompt sürümü TAŞIR", () => {
+    dogru(oku("lib", "sahneplan.js").includes("PROMPT_IMZASI"),
+      "koda gömülü prompt imza dışa açmalı");
+    dogru(oku("background.js").includes("PROMPT_IMZASI"),
+      "scene plan çağrısı imzayı telemetriye geçirmeli");
   });
 
   await test("kayıt sayısı sınırlı — storage sınırsız büyümez", async () => {

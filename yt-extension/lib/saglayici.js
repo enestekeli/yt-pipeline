@@ -30,6 +30,28 @@ export const KILITLI_ADIMLAR = {
   baslik: { ad: "Başlık üretimi", saglayici: "claude", sebep: "claude.ai projesindeki geçmiş başlıkları analiz ediyor" },
 };
 
+// Prompt anahtarı → yönlendirme adımı. Prompt Merkezi "bu prompt kime gidiyor" derken
+// STATİK metadata yazıyordu ("Gemini kalite kontrolü"); yönlendirme geldikten sonra o
+// metin yalan söylemeye başladı — kaliteyi Claude'a alsan bile "Gemini" yazıyordu.
+// Artık ekran hedefi buradan, gerçek yönlendirmeden okuyor.
+export const PROMPT_ADIM = {
+  konu: "konu",
+  konuYenile: "konu",
+  senaryo: "senaryo",
+  baslik: "baslik",
+  gorsel: "gorselPrompt",
+  geminiKontrol: "kalite",
+  aciklama: "aciklama",
+};
+
+// Bir prompt şablonunun GERÇEKTE hangi sağlayıcıya gittiği.
+export async function promptHedefi(promptAnahtari) {
+  const adim = PROMPT_ADIM[promptAnahtari];
+  if (!adim) return "";
+  const s = await saglayiciAl(adim);
+  return s === "claude" ? "Claude" : "Gemini";
+}
+
 export async function saglayiciAl(adim) {
   const tanim = ADIMLAR[adim];
   if (!tanim) {

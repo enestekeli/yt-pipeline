@@ -6,24 +6,14 @@ import * as state from "../lib/state.js";
 import * as promptlar from "../lib/promptlar.js";
 import * as parsers from "../lib/parsers.js";
 import { scenePlanUret } from "../lib/sahneplan.js";
+import { formatOku } from "../lib/format.js";
 
 const HAZIRLIK_TIMEOUT = 12000;
 
-// --- Kanal formatı (uzun-form Almanca anlatı videosu). Ayarlardan geçersiz kılınabilir. ---
-const VARSAYILAN = {
-  dil: "Almanca",
-  kelimeMin: 3400,
-  kelimeMax: 4000,
-  gorselAdet: 45 // ~24 dk metin için: her görsel ~30-35 sn ekranda (22 görselde 65 sn çok uzun kalıyordu)
-};
-
-async function format() {
-  const a = await state.ayarlar();
-  return Object.assign({}, VARSAYILAN, (a.format || {}));
-}
-
-// Orkestratör de çıktı doğrulaması için aynı formatı okur (beklenen kelime/görsel sayısı).
-export { format as formatOku };
+// Kanal formatı lib/format.js'te — iki adapter de AYNI kaynaktan okur. Ayrı kopya
+// tutmak, format değişince birinin eskide kalması demekti (v0.32.0 bunu iddia etti
+// ama claude.js kendi kopyasını korumuştu).
+export { formatOku };
 
 // Konu bulma — MÜŞTERİNİN BİREBİR PROMPTU (mehmet). Kanalı analiz edip 15 video fikri önerir
 // operatör popup'tan BİRİNİ seçer. Prompt, claude.ai PROJESİNE dayanır (projede geçmiş video
@@ -81,7 +71,7 @@ export async function konuYenile(oncekiBasliklar, oturum) {
 // otomasyon için çıktı işaretleri (###METIN###/###BITIS###) ve TTS güvenliği notu eklendi.
 // oturum = { convId, parentId } | null. Aynı sohbette devam için background bunu job'da saklar.
 export async function senaryoYaz(secim, oturum) {
-  const f = await format();
+  const f = await formatOku();
   const baslik = (secim && typeof secim === "object") ? (secim.baslik || "") : String(secim || "");
   const aciklama = (secim && typeof secim === "object") ? (secim.aciklama || "") : "";
   const konuBasi = aciklama ? `"${baslik}"\n${aciklama}` : `"${baslik}"`;
@@ -91,11 +81,26 @@ export async function senaryoYaz(secim, oturum) {
   return { metin: temizle(m ? m[1] : r.metin), oturum: r.oturum };
 }
 
-// Gemini'nin bulduğu hataları Claude'a düzelttir — aynı sohbette devam eder.
-export async function senaryoDuzelt(geminiNotu, oturum) {
-  const f = await format();
-  const istek =
-`Gemini editörümüz senaryoda bazı sorunlar tespit etti. Lütfen AŞAĞIDAKİ RAPORU dikkate alarak senaryoyu düzelt ve tam metni yeniden yaz. Düzeltmeler dışında metni değiştirme, kelime sayısını koru (minimum ${f.kelimeMin} kelime). Seslendirme karakterleri (tire, yıldız, köşeli parantez vb.) kullanma.
+// Editör raporundaki hataları düzelttirir.
+//
+// guncelSenaryo: sohbette metin YOKSA (senaryoyu Gemini yazdıysa ya da operatör
+// düzenlediyse) metin açıkça gönderilir. Bu parametre olmadan fonksiyon yalnızca raporu
+// yolluyordu ve "aynı sohbette devam eder" varsayımına dayanıyordu — Faz 1'de senaryo
+// başka sağlayıcıya verilebildiği için o varsayım artık geçerli değil. Claude "yukarıdaki
+// senaryoyu düzelt" diyeceği bir metin bulamadan düzeltme yazmaya çalışıyordu.
+export async function senaryoDuzelt(geminiNotu, oturum, guncelSenaryo) {
+  const f = await formatOku();
+  const metinBloku = guncelSenaryo
+    ? `Düzeltilecek metin AŞAĞIDADIR (bu sohbetteki başka bir sürüm varsa GEÇERSİZDİR):
+
+###GUNCEL_METIN###
+${String(guncelSenaryo).trim()}
+###BITIS###
+
+`
+    : "";
+  const istek = metinBloku +
+`Editörümüz senaryoda bazı sorunlar tespit etti. Lütfen AŞAĞIDAKİ RAPORU dikkate alarak senaryoyu düzelt ve tam metni yeniden yaz. Düzeltmeler dışında metni değiştirme, kelime sayısını koru (minimum ${f.kelimeMin} kelime). Seslendirme karakterleri (tire, yıldız, köşeli parantez vb.) kullanma.
 
 Gemini Raporu:
 ${geminiNotu}
@@ -112,7 +117,7 @@ ${geminiNotu}
 // (ESKİ mühendislik promptu — referans için korunuyor, artık kullanılmıyor. Müşteri birebir
 // kendi promptunu istedi; kanal formülü bilgisi Claude PROJESİNDE mevcut.)
 async function _senaryoYazEski(konu, oturum) {
-  const f = await format();
+  const f = await formatOku();
   const istek =
 `Sen "Zwischen den Leben" adlı ${f.dil} YouTube kanalı için uzun-form anlatı videosu metni yazan profesyonel bir senaristsin.
 
@@ -264,7 +269,7 @@ export async function aciklamaUret(senaryo, geminiNotu, baslik, srt) {
 }
 
 export async function gorselPromptYaz(guncelSenaryo, geminiNotu, oturum) {
-  const f = await format();
+  const f = await formatOku();
   const istek = guncelMetinBloku(guncelSenaryo) + promptlar.doldur(await promptlar.al("gorsel"), {
     adet: f.gorselAdet,
     geminiNotu: geminiNotu ? `\n\nEditör notu (dikkate al): ${geminiNotu}` : ""
