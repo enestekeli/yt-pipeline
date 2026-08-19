@@ -189,6 +189,43 @@ export default async function calistir() {
     dogru(!/^const VARSAYILAN = \{[\s\S]*?kelimeMin/m.test(c), "claude.js kendi format kopyasını tutmamalı");
   });
 
+  await test("görsel promptları Claude'a KİLİTLİ — referans görseller projede", async () => {
+    // Prompt "projeye eklediğim referans görselleri analiz et" diyor; stil (grain, sepia,
+    // ışık, dönem) oradan geliyor. Claude istekleri projectUuid ile açılıyor, Gemini'ye o
+    // görseller HİÇ gitmiyor. Çökme değil, SESSİZ KALİTE KAYBI — konu/başlıkla aynı sınıf.
+    stubKur(); depo.ayarlar = { saglayicilar: { gorselPrompt: "gemini" } };
+    esit(await saglayici.saglayiciAl("gorselPrompt"), "claude", "ayarla bile zorlanamamalı");
+    dogru(!saglayici.ADIMLAR.gorselPrompt, "değiştirilebilir listede olmamalı");
+    dogru(saglayici.KILITLI_ADIMLAR.gorselPrompt, "kilitli listede olmalı");
+  });
+
+  await test("kilidin gerekçesi referans görsellere işaret eder", () => {
+    const s = saglayici.KILITLI_ADIMLAR.gorselPrompt.sebep;
+    dogru(/referans/i.test(s), "sebep referans görselleri anmalı: " + s);
+  });
+
+  await test("telemetri imzası sağlayıcı sarmalayıcısını da içerir", () => {
+    // Sarmalayıcı Prompt Merkezi şablonunda GÖRÜNMEZ ama isteğe girer. İmzaya girmezse
+    // biri sarmalayıcıyı değiştirdiğinde "aynı sürüm" görünür, çıktı farklı olur.
+    dogru(saglayici.sarmalayiciImzasi("gemini", "gorselPrompt"), "bilinen sarmalayıcı imza döndürmeli");
+    esit(saglayici.sarmalayiciImzasi("claude", "senaryo"), "", "sarmalayıcısı olmayan boş döner");
+  });
+
+  await test("model telemetriye giriyor — deney birimi provider+model+prompt", async () => {
+    stubKur(); depo.ayarlar = { claude: { model: "claude-opus-5" } };
+    esit(await saglayici.modelAl("claude"), "claude-opus-5");
+    stubKur();
+    esit(await saglayici.modelAl("claude"), "claude-sonnet-5", "ayar yoksa varsayılan model");
+    dogru((await saglayici.modelAl("gemini")).length > 0, "gemini için de bir değer dönmeli");
+    dogru(oku("background.js").includes("model,"), "adimiCalistir modeli telemetriye geçirmeli");
+  });
+
+  await test("kalite durumu metni sağlayıcıya göre değişir", () => {
+    const src = oku("dashboard", "dashboard.js");
+    dogru(src.includes("{saglayici} editör incelemesinde"), "metin yer tutucu kullanmalı");
+    dogru(/replace\("\{saglayici\}"/.test(src), "yer tutucu çalışma anında doldurulmalı");
+  });
+
   await test("scene plan telemetride prompt sürümü TAŞIR", () => {
     dogru(oku("lib", "sahneplan.js").includes("PROMPT_IMZASI"),
       "koda gömülü prompt imza dışa açmalı");

@@ -35,8 +35,11 @@ const ADIM_REWIND = {
 const STATUS = {
   SIRADA: ["Sırada", "İş kuyruğa alındı"], KONU_BULMA: ["Konu aranıyor", "Claude kanal arşivini tarıyor"],
   ONAY_BEKLIYOR_KONU: ["Seçim bekliyor", "15 fikirden birini seç"], SENARYO_YAZILIYOR: ["Senaryo yazılıyor", "Anlatı kuruluyor"],
-  GEMINI_KONTROL: ["Kalite kontrolü", "Gemini editör incelemesinde"],
-  GEMINI_ONAY_BEKLIYOR: ["Gemini bulguları", "Operatör kararı bekleniyor"],
+  // Durum ADLARI şema göçü riski yüzünden GEMINI_* kaldı, ama kullanıcı metni
+  // sağlayıcıya göre değişmeli: kaliteyi Claude yapıyorken "Gemini incelemesinde"
+  // yazmak yalan olur. {saglayici} çalışma anında doldurulur (bkz. durumMetni).
+  GEMINI_KONTROL: ["Kalite kontrolü", "{saglayici} editör incelemesinde"],
+  GEMINI_ONAY_BEKLIYOR: ["Kalite bulguları", "Operatör kararı bekleniyor"],
   SENARYO_DUZELTILIYOR: ["Senaryo düzeltiliyor", "Claude editör notlarına göre yeniden yazıyor"],
   ONAY_BEKLIYOR_BASLIK: ["Başlık seçimi", "A/B testi için 3 başlık seç"],
   BASLIK_VE_PAKET: ["Başlık önerileri", "Claude 20 başlık + kapak yazısı hazırlıyor"],
@@ -130,7 +133,7 @@ function renderJobs() {
     const label = job.baslik || job.konu || (job.konu_onerileri ? "Konu seçimi bekliyor" : "Yeni yayın");
     return `<button class="job-item ${job.id === selectedId ? "active" : ""}" data-job="${escapeHtml(job.id)}">
       <span class="job-num">${String(i + 1).padStart(2, "0")}</span><span><span class="job-name">${escapeHtml(label)}</span>
-      <span class="job-meta"><i class="job-dot ${jobDot(job)}"></i>${escapeHtml((STATUS[job.durum] || [job.durum])[0])} · %${progress(job)}</span></span></button>`;
+      <span class="job-meta"><i class="job-dot ${jobDot(job)}"></i>${escapeHtml(String((STATUS[job.durum] || [job.durum])[0]).replace("{saglayici}", "").trim())} · %${progress(job)}</span></span></button>`;
   }).join("");
   $("jobList").querySelectorAll("[data-job]").forEach((el) => el.addEventListener("click", () => { selectedId = el.dataset.job; render(); }));
 }
@@ -509,7 +512,12 @@ async function render() {
   selectedId = job.id; renderJobs();
   if (activeView === "home") { $("emptyState").hidden = true; $("dashboard").hidden = false; }
   const index = jobs.indexOf(job) + 1;
-  const pct = progress(job); const status = STATUS[job.durum] || [job.durum, "Akış devam ediyor"];
+  const pct = progress(job);
+  // {saglayici} yer tutucusu çalışma anında doldurulur: durum adları GEMINI_* kalsa da
+  // metin gerçek yönlendirmeyi söylemeli.
+  const kaliteAdi = (await saglayici.saglayiciAl("kalite")) === "claude" ? "Claude" : "Gemini";
+  const status = (STATUS[job.durum] || [job.durum, "Akış devam ediyor"])
+    .map((x) => String(x).replace("{saglayici}", kaliteAdi));
   $("jobIndex").textContent = `YAYIN ${String(index).padStart(2, "0")}`;
   $("jobId").textContent = job.id.slice(-10);
   $("jobTitle").textContent = job.baslik || job.konu || (job.konu_onerileri ? "Yeni konu masada" : "Başlık hazırlanıyor");

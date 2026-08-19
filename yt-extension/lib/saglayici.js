@@ -17,17 +17,24 @@ export const SAGLAYICILAR = ["claude", "gemini"];
 // Değiştirilebilir adımlar. `varsayilan` mevcut davranışı birebir korur — ayar yoksa
 // sistem bugünkü gibi çalışır.
 export const ADIMLAR = {
-  senaryo:      { ad: "Senaryo yazımı",      varsayilan: "claude" },
-  kalite:       { ad: "Kalite kontrolü",     varsayilan: "gemini" },
-  gorselPrompt: { ad: "Görsel promptları",   varsayilan: "claude" },
-  scenePlan:    { ad: "Sahne planı",         varsayilan: "claude" },
-  aciklama:     { ad: "Video açıklaması",    varsayilan: "gemini" },
+  senaryo:   { ad: "Senaryo yazımı",   varsayilan: "claude" },
+  kalite:    { ad: "Kalite kontrolü",  varsayilan: "gemini" },
+  scenePlan: { ad: "Sahne planı",      varsayilan: "claude" },
+  aciklama:  { ad: "Video açıklaması", varsayilan: "gemini" },
 };
 
 // Neden kilitli olduğu arayüzde gösterilir — "seçenek yok" demek yetmez, sebebi gerekir.
 export const KILITLI_ADIMLAR = {
   konu:   { ad: "Konu bulma", saglayici: "claude", sebep: "claude.ai projesindeki kanal arşivini analiz ediyor" },
   baslik: { ad: "Başlık üretimi", saglayici: "claude", sebep: "claude.ai projesindeki geçmiş başlıkları analiz ediyor" },
+  // v0.32.2'de kilitlendi. Prompt "projeye eklediğim referans görselleri analiz et" diyor
+  // ve stil (grain, sepia, ışık, dönem) oradan geliyor. Claude istekleri projectUuid ile
+  // proje bağlamında açılıyor; Gemini'ye o görseller HİÇ gitmiyor. Çökme üretmez —
+  // SESSİZ KALİTE KAYBI üretir, yani konu/başlığı kilitleme sebebimizle aynı sınıf.
+  // Açılabilmesi için önce referans stilinin sağlayıcıdan bağımsız bir "stil profili"ne
+  // (dönem, palet, grain, ışık, kompozisyon) çıkarılması gerekir; o zaman iki sağlayıcı
+  // da aynı bilgiyi metin olarak alır.
+  gorselPrompt: { ad: "Görsel promptları", saglayici: "claude", sebep: "prompt, claude.ai projesindeki referans görsellerin stilini kullanıyor" },
 };
 
 // Prompt anahtarı → yönlendirme adımı. Prompt Merkezi "bu prompt kime gidiyor" derken
@@ -72,6 +79,32 @@ export async function tumSaglayicilar() {
     out[anahtar] = SAGLAYICILAR.includes(s) ? s : tanim.varsayilan;
   }
   return out;
+}
+
+// Sağlayıcıya özgü sarmalayıcılar: Prompt Merkezi şablonunda GÖRÜNMEYEN ama isteğe
+// giren metinler. Telemetri imzasına girmezlerse, biri sarmalayıcıyı değiştirdiğinde
+// prompt sürümü aynı görünür ve çıktı farklı olur — karşılaştırma yalan söyler.
+//
+// Kural: yeni bir sağlayıcı sarmalayıcısı eklenirse BURAYA da bir satır eklenmeli.
+// (Şu an tek sarmalayıcı Gemini görsel promptundaydı; gorselPrompt Claude'a kilitlendiği
+// için devre dışı, ama kilit kalkarsa imza hazır olsun diye kayıt duruyor.)
+const SARMALAYICILAR = {
+  "gemini:gorselPrompt": "metin-blogu-onek-v1",
+};
+
+export function sarmalayiciImzasi(saglayiciAdi, adim) {
+  return SARMALAYICILAR[saglayiciAdi + ":" + adim] || "";
+}
+
+// Sağlayıcının GERÇEKTE kullandığı model. Deney birimi "provider + model + prompt"
+// olduğu için telemetri bunu tutmalı; yalnızca provider kaydetmek ileride
+// "model A mı B mi daha iyi" sorusunu cevapsız bırakır.
+export async function modelAl(saglayiciAdi) {
+  const a = await state.ayarlar();
+  if (saglayiciAdi === "claude") return (a.claude && a.claude.model) || "claude-sonnet-5";
+  // Gemini'de model, yakalanmış bir header ile seçiliyor; yoksa hesabın varsayılanı.
+  const h = a.gemini && a.gemini.modelHeader;
+  return h ? "header:" + String(h).slice(0, 24) : "varsayilan";
 }
 
 // Metni yazan model kendi metnini denetlerse ikinci göz olmanın değeri kaybolur.

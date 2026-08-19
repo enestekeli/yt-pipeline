@@ -59,7 +59,7 @@ NEDEN: (neden kanala uyduğu — TÜRKÇE)
   senaryo: {
     ad: "Senaryo yazımı",
     sira: "2",
-    nezaman: "Konu seçildikten sonra, aynı Claude sohbetinde çalışır. Seslendirilecek tam metni üretir.",
+    nezaman: "Konu seçildikten sonra çalışır; Claude seçiliyse aynı sohbette devam eder. Seslendirilecek tam metni üretir.",
     aciklama: "Seçilen konu için tam metin (müşterinin birebir promptu). {konuBasi} = seçilen başlık+açıklama. {dil} ve {kelimeMin} de kullanılabilir (istersen metne ekle).",
     yerTutucular: ["{konuBasi}", "{dil}", "{kelimeMin}"],
     metin:
@@ -165,7 +165,7 @@ Video senaryosu:
   gorsel: {
     ad: "Görsel promptları",
     sira: "6",
-    nezaman: "Yayın paketinden sonra, aynı Claude sohbetinde çalışır. Gemini'nin kalite raporu {geminiNotu} olarak buraya eklenir. Çıktı promptlar Flow'a gidip görselleri üretir.",
+    nezaman: "Yayın paketinden sonra, aynı Claude sohbetinde çalışır (bu adım Claude'a KİLİTLİ — referans görseller orada). Kalite raporu {geminiNotu} olarak buraya eklenir. Çıktı promptlar Flow'a gidip görselleri üretir.",
     aciklama: "Görsel promptları — senaryodaki sahneleri anlatan promptlar. Referans görseller SADECE stil kaynağı (grain, sepia, ışık, doku); konularını taklit etmez. {adet} = istenen görsel sayısı, {geminiNotu} = editör notu (varsa).",
     yerTutucular: ["{adet}", "{geminiNotu}"],
     metin:

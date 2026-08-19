@@ -779,16 +779,27 @@ function claudeIcinGuncelSenaryo(job) {
 // Claude sohbeti SİLİNİR — tam da önlemeye çalıştığımız hata, yarış yoluyla geri gelir.
 async function adimiCalistir(adim, jobId, promptAnahtari, calistir, ciktiCikar, promptImzasi) {
   const secilenSaglayici = await saglayici.saglayiciAl(adim);
-  // Etkin prompt = şablon + sağlayıcıya özgü sarmalayıcı. Telemetri şablonun değil
-  // GERÇEKTEN GÖNDERİLENİN hash'ini tutmalı, yoksa "aynı sürüm" görünüp farklı çıktı verir.
-  // promptAnahtari: Prompt Merkezi şablonu · promptImzasi: koda gömülü prompt (scene plan)
-  const temelPrompt = promptAnahtari ? await promptlar.al(promptAnahtari) : (promptImzasi || "");
-  const etkinPrompt = temelPrompt ? temelPrompt + "|" + secilenSaglayici : "";
+  // KONFİGÜRASYON PARMAK İZİ. Deney birimi "sağlayıcı + model + prompt", imza hepsini içerir:
+  //   · Prompt Merkezi şablonu (operatör düzenleyebiliyor)
+  //   · koda gömülü statik kurallar (scene plan gibi, şablonda görünmez)
+  //   · sağlayıcıya özgü sarmalayıcı (şablonda YOK ama isteğe giriyor)
+  //   · gerçek model
+  // Çalışma anı verisi (senaryo metni, cue listesi) BİLEREK dışarıda: içeri girseydi
+  // her video ayrı "sürüm" sayılır ve karşılaştırma imkânsızlaşırdı.
+  const model = await saglayici.modelAl(secilenSaglayici);
+  const imzaParcalari = [
+    promptAnahtari ? await promptlar.al(promptAnahtari) : "",
+    promptImzasi || "",
+    saglayici.sarmalayiciImzasi(secilenSaglayici, adim),
+    secilenSaglayici,
+    model,
+  ].filter(Boolean);
   const sonuc = await telemetri.olc({
     adim,
     jobId,
     saglayici: secilenSaglayici,
-    promptSurum: etkinPrompt ? telemetri.promptSurumu(etkinPrompt) : "",
+    model,
+    promptSurum: imzaParcalari.length ? telemetri.promptSurumu(imzaParcalari.join("")) : "",
     ciktiCikar,
   }, () => calistir(secilenSaglayici));
   return { sonuc, saglayici: secilenSaglayici };
