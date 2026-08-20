@@ -852,6 +852,7 @@ async function adimIlerlet(job) {
       // Zaten yapılmış videoları tekrar önermesin diye kanal başlıklarını + önceki işleri yasakla.
       let mevcut = [];
       try { mevcut = await youtube.kanalBasliklari(); } catch (e) { await log.yaz("youtube", job.id, String(e)); }
+      const mevcutBasliklar = mevcut.map((v) => v.title);
       const uretilenler = (await state.tumJoblar())
         .filter((j) => j.id !== job.id && (j.baslik || j.konu))
         .map((j) => j.baslik || j.konu);
@@ -860,7 +861,7 @@ async function adimIlerlet(job) {
       const oncekiOneriler = await state.onerilmisKonular();
       // Önceki öneriler ÖNCE — claude.js'de slice(0,400) ile kesilebileceğinden
       // en kritik liste (daha önce gösterilen fikirler) başta olsun, kanal videoları sonda.
-      const yasakli = [...oncekiOneriler, ...uretilenler, ...mevcut].filter(Boolean);
+      const yasakli = [...oncekiOneriler, ...uretilenler, ...mevcutBasliklar].filter(Boolean);
       await log.bilgi("KONU_BULMA", `Claude'dan 15 fikir isteniyor (${mevcut.length} kanal videosu + ${oncekiOneriler.length} önceki öneri hariç)`, { jobId: job.id });
       const r = await claude.konuOnerileri(yasakli, job.claudeOturum);
       if (!r.oneriler || !r.oneriler.length) throw new Error("claude: fikir önerisi boş döndü (proje bağlamı/URL doğru mu?)");

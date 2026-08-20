@@ -20,30 +20,45 @@ const MAX_DEVAM_ADIMI = 20; // her adım ~30 video getirir; 100+ videolu kanalla
 // Kanaldaki video başlıkları. Önbellek tazeyse VE aynı kanala aitse ağa çıkmaz.
 // Not: alan adı "V3" ile bitiyor — önceki (DOM tabanlı / service-worker-fetch tabanlı,
 // ikisi de eksik sonuç veren) önbellekler otomatik geçersiz sayılsın diye versiyonlandı.
+// Dönüş tipi: {id: string|null, title: string}[]
+// id: analytics eşleşmesi için; eski önbellekten yüklenen kayıtlarda null olabilir.
 export async function kanalBasliklari(zorla = false) {
   const a = await state.ayarlar();
   const kanal = (a.youtube && a.youtube.kanalUrl) || "https://www.youtube.com/@ZwischendenLeben";
-  const onbellek = (a.youtube && a.youtube.basliklarV3) || null;
+  const onbellek = (a.youtube && a.youtube.videolarV3) || null;
   const zaman = (a.youtube && a.youtube.basliklarZamanV3) || 0;
   const onbellekKanal = (a.youtube && a.youtube.basliklarKanalV3) || null;
   if (!zorla && onbellek && onbellek.length && onbellekKanal === kanal && Date.now() - zaman < ONBELLEK_SURE) return onbellek;
 
+  // Eski önbellek formatı (string[]) varsa {id:null, title} listesine çevir — soğuk başlangıçta
+  // yeni tarama yapılana kadar background.js'in başlık listesine erişimi kesilmesin.
+  const eskiOnbellek = (a.youtube && a.youtube.basliklarV3) || null;
+  const eskiYedek = (onbellekKanal === kanal && eskiOnbellek && !onbellek)
+    ? eskiOnbellek.map((t) => ({ id: null, title: t }))
+    : null;
+
   const url = kanal.replace(/\/+$/, "") + "/videos";
-  let basliklar = [];
+  let videolar = [];
   let taramaHatasi = null;
   try {
-    basliklar = await tabDaTumBasliklariGetir(url);
+    videolar = await tabDaTumBasliklariGetir(url);
   } catch (e) { taramaHatasi = String((e && e.message) || e); }
 
-  if (basliklar.length) {
-    const yeni = Object.assign({}, a.youtube || {}, { kanalUrl: kanal, basliklarV3: basliklar, basliklarZamanV3: Date.now(), basliklarKanalV3: kanal });
+  if (videolar.length) {
+    const yeni = Object.assign({}, a.youtube || {}, {
+      kanalUrl: kanal,
+      videolarV3: videolar,
+      basliklarV3: videolar.map((v) => v.title), // geriye dönük uyumluluk
+      basliklarZamanV3: Date.now(),
+      basliklarKanalV3: kanal,
+    });
     await state.ayarPatch({ youtube: yeni });
-    return basliklar;
+    return videolar;
   }
 
   // Tarama başarısız. Eskiden hata tamamen yutuluyordu: Claude kanal geçmişini görmeden
   // tekrar eden fikir üretiyor, operatör sebebini anlamıyordu. Artık akış kaydına düşer.
-  const yedek = onbellekKanal === kanal ? (onbellek || []) : [];
+  const yedek = onbellekKanal === kanal ? (onbellek || eskiYedek || []) : [];
   const saat = zaman ? Math.round((Date.now() - zaman) / 3600000) : null;
   if (yedek.length) {
     await log.uyari("KONU_BULMA", `YouTube taraması başarısız${taramaHatasi ? " (" + taramaHatasi + ")" : ""} — ${saat != null ? saat + " saatlik " : ""}önbellek kullanılıyor (${yedek.length} başlık)`);
@@ -80,17 +95,22 @@ function sekmeYuklenmeyiBekle(tabId) {
 // için youtubei/v1/browse isteği (service worker'ın aksine) düzgün cevap verir. ---
 function sayfadaTumBasliklariGetir(maxAdim) {
   return (async () => {
-    function gezVeTopla(o, basliklar, derinlik) {
+    function gezVeTopla(o, videolar, derinlik) {
       derinlik = derinlik || 0;
       if (!o || typeof o !== "object" || derinlik > 25) return;
       const lm = o.lockupMetadataViewModel;
-      if (lm && lm.title && lm.title.content) basliklar.add(String(lm.title.content).trim());
+      if (lm && lm.title && lm.title.content) {
+        const title = String(lm.title.content).trim();
+        const id = (lm.onTap && lm.onTap.innertubeCommand && lm.onTap.innertubeCommand.watchEndpoint && lm.onTap.innertubeCommand.watchEndpoint.videoId) || null;
+        if (title) videolar.set(id || title, { id, title });
+      }
       const vr = o.videoRenderer;
       if (vr && vr.title && Array.isArray(vr.title.runs)) {
-        const t = vr.title.runs.map((r) => r.text).join("").trim();
-        if (t) basliklar.add(t);
+        const title = vr.title.runs.map((r) => r.text).join("").trim();
+        const id = vr.videoId || null;
+        if (title) videolar.set(id || title, { id, title });
       }
-      for (const k in o) { if (o[k] && typeof o[k] === "object") gezVeTopla(o[k], basliklar, derinlik + 1); }
+      for (const k in o) { if (o[k] && typeof o[k] === "object") gezVeTopla(o[k], videolar, derinlik + 1); }
     }
     function devamTokeniBul(o, derinlik) {
       derinlik = derinlik || 0;
@@ -110,9 +130,9 @@ function sayfadaTumBasliklariGetir(maxAdim) {
     }
 
     try {
-      const basliklar = new Set();
+      const videolar = new Map(); // id → title (id yoksa title → title)
       const ilkVeri = (window.ytInitialData) || null;
-      gezVeTopla(ilkVeri, basliklar);
+      gezVeTopla(ilkVeri, videolar);
 
       const apiKey = window.ytcfg && window.ytcfg.get && window.ytcfg.get("INNERTUBE_API_KEY");
       const clientVersion = window.ytcfg && window.ytcfg.get && window.ytcfg.get("INNERTUBE_CLIENT_VERSION");
@@ -120,7 +140,7 @@ function sayfadaTumBasliklariGetir(maxAdim) {
 
       if (apiKey && clientVersion) {
         for (let i = 0; i < maxAdim && token; i++) {
-          const oncekiBoyut = basliklar.size;
+          const oncekiBoyut = videolar.size;
           let veri;
           try {
             const r = await fetch("https://www.youtube.com/youtubei/v1/browse?key=" + apiKey, {
@@ -131,13 +151,13 @@ function sayfadaTumBasliklariGetir(maxAdim) {
             });
             veri = await r.json();
           } catch (e) { break; }
-          gezVeTopla(veri, basliklar);
+          gezVeTopla(veri, videolar);
           token = devamTokeniBul(veri);
-          if (basliklar.size === oncekiBoyut) break; // yeni video gelmiyorsa dur
+          if (videolar.size === oncekiBoyut) break; // yeni video gelmiyorsa dur
         }
       }
 
-      return [...basliklar].filter((t) => t.length > 3);
+      return [...videolar.values()].filter((v) => v.title.length > 3);
     } catch (e) {
       return [];
     }
