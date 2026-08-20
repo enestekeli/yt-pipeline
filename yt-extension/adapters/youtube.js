@@ -95,20 +95,34 @@ function sekmeYuklenmeyiBekle(tabId) {
 // için youtubei/v1/browse isteği (service worker'ın aksine) düzgün cevap verir. ---
 function sayfadaTumBasliklariGetir(maxAdim) {
   return (async () => {
+    function videoEkle(videolar, id, title) {
+      if (!title) return;
+      const anahtar = id || title;
+      // Aynı video hem lockupViewModel hem videoRenderer'da görünebilir; biri null-ID
+      // döndürürse ve diğeri gerçek ID döndürürse iki ayrı entry oluşur. Gerçek ID
+      // varsa title-key'li null-ID girişi silinir.
+      if (id) {
+        const eskiTitleKey = videolar.get(title);
+        if (eskiTitleKey && eskiTitleKey.id === null) videolar.delete(title);
+      }
+      if (!videolar.has(anahtar)) videolar.set(anahtar, { id, title });
+    }
     function gezVeTopla(o, videolar, derinlik) {
       derinlik = derinlik || 0;
       if (!o || typeof o !== "object" || derinlik > 25) return;
-      const lm = o.lockupMetadataViewModel;
-      if (lm && lm.title && lm.title.content) {
-        const title = String(lm.title.content).trim();
-        const id = (lm.onTap && lm.onTap.innertubeCommand && lm.onTap.innertubeCommand.watchEndpoint && lm.onTap.innertubeCommand.watchEndpoint.videoId) || null;
-        if (title) videolar.set(id || title, { id, title });
+      // Modern YouTube formatı: lockupViewModel.contentId + metadata.lockupMetadataViewModel.title
+      const lockup = o.lockupViewModel;
+      if (lockup && lockup.contentType === "LOCKUP_CONTENT_TYPE_VIDEO") {
+        const id = lockup.contentId || null;
+        const lm = lockup.metadata && lockup.metadata.lockupMetadataViewModel;
+        const title = lm && lm.title && String(lm.title.content || "").trim();
+        videoEkle(videolar, id, title);
       }
+      // Eski/alternatif format: videoRenderer.videoId + title.runs
       const vr = o.videoRenderer;
       if (vr && vr.title && Array.isArray(vr.title.runs)) {
         const title = vr.title.runs.map((r) => r.text).join("").trim();
-        const id = vr.videoId || null;
-        if (title) videolar.set(id || title, { id, title });
+        videoEkle(videolar, vr.videoId || null, title);
       }
       for (const k in o) { if (o[k] && typeof o[k] === "object") gezVeTopla(o[k], videolar, derinlik + 1); }
     }
