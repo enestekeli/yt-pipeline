@@ -274,4 +274,14 @@ export default async function calistir() {
     dogru(videoOzel.length > 0, "video-özel blok bulunmalı");
     dogru(!videoOzel.includes("medya_stratejisi"), "video onayı özel bloğu medya_stratejisi'ni değiştirmemeli");
   });
+
+  await test("dashboard Montajı yeniden kur: önce video onayına döndürür", () => {
+    const dashboard = EKRANLAR["dashboard/dashboard.js"];
+    const markerBas = '"remountJob").addEventListener';
+    const markerSon = '"cancelJob").addEventListener';
+    const blok = dashboard.slice(dashboard.indexOf(markerBas), dashboard.indexOf(markerSon));
+    dogru(blok.includes('tip: "adimaDon"'), "remount doğrudan montajaDon göndermemeli");
+    dogru(blok.includes('hedef: "ONAY_BEKLIYOR_VIDEO"'), "remount önce altyazı stili seçilen video onayına dönmeli");
+    dogru(!blok.includes('tip: "montajaDon"'), "remount doğrudan render başlatmamalı");
+  });
 }

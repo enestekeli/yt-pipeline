@@ -889,10 +889,10 @@ $("geminiDuzeltBtn").addEventListener("click", () => {
 });
 $("retryJob").addEventListener("click", () => selectedId && action({ tip: "yenidenDene", id: selectedId }, "İş kaldığı yerden yeniden denenecek."));
 $("remountJob").addEventListener("click", () => selectedId && action({
-  tip: "montajaDon",
+  tip: "adimaDon",
   id: selectedId,
-  altyaziStili: { preset: altyaziTaslak.preset, animation: altyaziTaslak.animation, mode: altyaziTaslak.mode },
-}, "Montaj yeniden kurulacak."));
+  hedef: "ONAY_BEKLIYOR_VIDEO",
+}, "Altyazı stilini seçip montajı onayla."));
 $("cancelJob").addEventListener("click", async () => {
   if (!selectedId || !confirm("Bu işi silmek istiyor musun?")) return;
   await action({ tip: "jobIptal", id: selectedId }, "İş silindi.");
