@@ -173,12 +173,19 @@ export default async function calistir() {
     dogru(d.includes("çok önemli"),          "Türkçe karakter 2 korunmalı");
   });
 
-  await test("ters eğik çizgi (\\) ASS'te çift ters eğik çizgiye dönüşür, \\N üretmez", () => {
+  await test("ters eğik çizgi (\\) libass \\N dizisini tetiklemez (WORD JOINER yaklaşımı)", () => {
+    const WJ = "⁠"; // WORD JOINER
     const backslashSrt = "1\n00:00:01,000 --> 00:00:03,000\nC:\\TEST\\NEW klasörü";
     const ass = A.srtToAss(backslashSrt, { preset: "classic", animation: "none" }, 1920, 1080);
     const d = ass.split("\n").find((l) => l.startsWith("Dialogue:")) || "";
-    dogru(!d.match(/[^\\]\\N/),  "kaçırılmamış \\N olmamalı — C:\\NEW satırı bölünmüş gibi görünür");
-    dogru(d.includes("\\\\TEST"), "ters eğik çizgi çift olmalı");
+    // \ + WJ kombinasyonu → libass \N dizisini algılayamaz
+    dogru(d.includes("\\" + WJ + "TEST"), "backslash + WORD JOINER korunmalı");
+    dogru(d.includes("\\" + WJ + "NEW"),  "\\NEW dizisi kırılmalı (libass satır sonu görmemeli)");
+    // Gerçek satır sonu (cue içi \n) hâlâ \N olmalı — bu dokunulmadı
+    const ikiSatirSrt = "1\n00:00:01,000 --> 00:00:03,000\nBirinci satır\nİkinci satır";
+    const ass2 = A.srtToAss(ikiSatirSrt, { preset: "classic", animation: "none" }, 1920, 1080);
+    const d2 = ass2.split("\n").find((l) => l.startsWith("Dialogue:")) || "";
+    dogru(d2.includes("\\N"), "gerçek satır sonu hâlâ \\N olmalı");
   });
 
   await test("altyaziStili değişince parmak izi değişir (cache geçersiz olur)", () => {

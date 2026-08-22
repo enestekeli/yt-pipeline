@@ -294,12 +294,13 @@ function altyaziYolKacis(p) {
 }
 
 // ASS metin içindeki özel karakterleri kaçırır.
-// Sıra kritik: önce \ escape edilmeli, yoksa sonraki adımların eklediği \ çiftlenir.
-// \N \n \h → ASS özel dizisi; { } → override tag başlangıcı.
+// libass'ta \\ literal backslash ANLAMINA GELMEZ; çiftlemek \N gibi kaçış dizilerini önlemiyor.
+// MPV yaklaşımı (osd_libass.c): \ sonrasına U+2060 WORD JOINER ekle → dizi optik olarak bozulmaz
+// ama libass \N/\n/\h/\{ dizilerini tanıyamaz. { } → override tag başlangıcı.
 function assEscape(metin) {
   return String(metin || "")
     .replace(/\r\n|\r/g, "\n")
-    .replace(/\\/g, "\\\\")
+    .replace(/\\/g, "\\⁠")   // \ + WORD JOINER: libass kaçış dizisini kırar
     .replace(/\n/g, "\\N")
     .replace(/\{/g, "\\{")
     .replace(/\}/g, "\\}");
