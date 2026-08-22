@@ -55,6 +55,23 @@ const ALTYAZI_KURTARMA_SURESI_MS = 6 * 60 * 1000;  // FFMPEG_MONTAJ yedek pencer
 // başarısız olduğunda altyazının bir daha hiç tetiklenmemesine yol açıyordu.
 const ALTYAZI_TEKRAR_ARALIK_MS = 4 * 60 * 1000;
 
+function altyaziStiliDogrula(raw) {
+  const p  = String(raw?.preset    || "");
+  const an = String(raw?.animation || "");
+  const mo = String(raw?.mode      || "");
+  const preset = ALTYAZI_PRESETLERI.includes(p) ? p : "classic";
+  const stili = {
+    preset,
+    animation: ALTYAZI_ANIMASYONLARI.includes(an) ? an : (preset === "classic" ? "none" : "fade"),
+    mode:      ALTYAZI_MODLARI.includes(mo)       ? mo : "phrase",
+  };
+  const fs = Number(raw?.fontSize);
+  if (Number.isFinite(fs) && fs >= 8 && fs <= 120) stili.fontSize = Math.round(fs);
+  const pc = String(raw?.primaryColour || "");
+  if (/^&H[0-9A-Fa-f]{8}$/.test(pc)) stili.primaryColour = pc;
+  return stili;
+}
+
 // Onay durumları, montaj kilidi ve mesaj sözleşmesi lib/sozlesme.js'ten gelir — üç yerde
 // elle tekrarlandıkları sürece birbirinden kopuyor ve sessiz hatalara dönüşüyorlardı.
 
@@ -202,17 +219,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       const j = await state.bul(msg.id);
       if (j) {
         // Dashboard'dan altyazı stili gönderilebilir; gönderilmezse mevcut stil korunur.
-        if (msg.altyaziStili) {
-          const p  = String((msg.altyaziStili.preset)    || "");
-          const an = String((msg.altyaziStili.animation) || "");
-          const mo = String((msg.altyaziStili.mode)      || "");
-          const preset = ALTYAZI_PRESETLERI.includes(p) ? p : "classic";
-          j.altyazi_stili = {
-            preset,
-            animation: ALTYAZI_ANIMASYONLARI.includes(an) ? an : (preset === "classic" ? "none" : "fade"),
-            mode:      ALTYAZI_MODLARI.includes(mo)       ? mo : "phrase",
-          };
-        }
+        if (msg.altyaziStili) j.altyazi_stili = altyaziStiliDogrula(msg.altyaziStili);
         j.durum = "FFMPEG_MONTAJ";
         j.render_izni = true;
         j.final_video = null;
@@ -236,15 +243,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         }
         // Video onayında dashboard altyazı taslağını atomik gönderir — preset+animation yarış yok.
         if (j.durum === "ONAY_BEKLIYOR_VIDEO" && msg.altyaziStili) {
-          const p  = String((msg.altyaziStili.preset)    || "");
-          const an = String((msg.altyaziStili.animation) || "");
-          const mo = String((msg.altyaziStili.mode)      || "");
-          const preset = ALTYAZI_PRESETLERI.includes(p) ? p : "classic";
-          j.altyazi_stili = {
-            preset,
-            animation: ALTYAZI_ANIMASYONLARI.includes(an) ? an : (preset === "classic" ? "none" : "fade"),
-            mode:      ALTYAZI_MODLARI.includes(mo)       ? mo : "phrase",
-          };
+          j.altyazi_stili = altyaziStiliDogrula(msg.altyaziStili);
           if (j.altyazi_stili.mode === "active_word" && j.altyazi_kaynak_mod !== "active_word") {
             delete j.ses_task_id; delete j.ses_url; delete j.altyazi_srt; delete j.altyazi_url;
             delete j.ses_bekleme_sonu; delete j.altyazi_bekleme_sonu; delete j.altyazi_kurtarma_sonu;

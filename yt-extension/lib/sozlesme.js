@@ -124,7 +124,7 @@ export const JOB_PATCH_ALANLARI = ["senaryo", "baslik", "gemini_notu", "gorsel_p
 // background.js (onayVer validasyonu) ve dashboard.js (kart UI) buradan okur.
 // ffmpeg-helper/server.js kendi ALTYAZI_PRESETLERI/ANIMASYONLARI sabitlerini tutar;
 // test/sunucu.test.js her iki listenin aynı olduğunu doğrular.
-export const ALTYAZI_PRESETLERI    = ["classic", "youtube_bold", "documentary", "impact", "box"];
+export const ALTYAZI_PRESETLERI    = ["classic", "youtube_bold", "documentary", "impact", "box", "minimal", "neon"];
 export const ALTYAZI_ANIMASYONLARI = ["none", "fade"];
 // altyazi_stili.mode — cue render modu:
 //   phrase      → tüm cue tek seferde görünür (mevcut davranış)

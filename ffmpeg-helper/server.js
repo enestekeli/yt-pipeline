@@ -26,7 +26,7 @@ const MAKS_JSON = 2 * 1024 * 1024;
 const TIMING_REV = 4;
 // Saniye başına sabit zoom artışı: kısa sahnede hızlı, uzun sahnede ağır zoom — tempo tutarlı.
 const ZOOM_HIZI = 0.02;
-const ALTYAZI_PRESETLERI    = new Set(["classic", "youtube_bold", "documentary", "impact", "box"]);
+const ALTYAZI_PRESETLERI    = new Set(["classic", "youtube_bold", "documentary", "impact", "box", "minimal", "neon"]);
 const ALTYAZI_ANIMASYONLARI = new Set(["none", "fade"]);
 const ALTYAZI_MODLARI       = new Set(["phrase", "active_word"]);
 
@@ -320,11 +320,13 @@ function srtZamaniAss(sn) {
 // ASS stil tablosu — üst seviye sabit; test doğrudan Object.keys() ile kontrol eder.
 // Renkler AABBGGRR (ASS): AA=alpha (00=opak, 80=yarı), BB=mavi, GG=yeşil, RR=kırmızı.
 const ALTYAZI_STILLERI = {
-  classic:      { fontName: "Arial", fontSize: 16, bold: -1, primaryColour: "&H00FFFFFF", outlineColour: "&H00000000", backColour: "&H80000000", borderStyle: 1, outline: 2, shadow: 0, alignment: 2, marginV: 28 },
+  classic:      { fontName: "Arial", fontSize: 66, bold: -1, primaryColour: "&H00FFFFFF", outlineColour: "&H00000000", backColour: "&H80000000", borderStyle: 1, outline: 2, shadow: 0, alignment: 2, marginV: 40 },
   youtube_bold: { fontName: "Arial", fontSize: 56, bold: -1, primaryColour: "&H00FFFFFF", outlineColour: "&H00000000", backColour: "&H80000000", borderStyle: 1, outline: 4, shadow: 0, alignment: 2, marginV: 55 },
   documentary:  { fontName: "Arial", fontSize: 32, bold:  0, primaryColour: "&H00FFFFFF", outlineColour: "&H00000000", backColour: "&H80000000", borderStyle: 1, outline: 1, shadow: 1, alignment: 2, marginV: 40 },
   impact:       { fontName: "Arial", fontSize: 68, bold: -1, primaryColour: "&H00FFFFFF", outlineColour: "&H00000000", backColour: "&H80000000", borderStyle: 1, outline: 3, shadow: 0, alignment: 2, marginV: 55 },
   box:          { fontName: "Arial", fontSize: 44, bold:  0, primaryColour: "&H00FFFFFF", outlineColour: "&H00000000", backColour: "&H80000000", borderStyle: 3, outline: 0, shadow: 0, alignment: 2, marginV: 55 },
+  minimal:      { fontName: "Arial", fontSize: 26, bold:  0, primaryColour: "&H00FFFFFF", outlineColour: "&H00000000", backColour: "&H80000000", borderStyle: 1, outline: 1, shadow: 1, alignment: 2, marginV: 35 },
+  neon:         { fontName: "Arial", fontSize: 50, bold: -1, primaryColour: "&H0000FFFF", outlineColour: "&H00003C3C", backColour: "&H80000000", borderStyle: 1, outline: 3, shadow: 0, alignment: 2, marginV: 55 },
 };
 
 // Preset adından ASS stil parametrelerini döndürür. Bilinmeyen preset → classic.
@@ -411,13 +413,16 @@ function srtToAss(srt, stili, genislik, yukseklik, kelimeZamanlari) {
   const animation = (stili && stili.animation === "fade") ? "fade" : "none";
   const mode      = (stili && ALTYAZI_MODLARI.has(stili.mode)) ? stili.mode : "phrase";
   const st        = altyaziPresetStili(preset);
+  // Kullanıcı override'ları: preset varsayılanının üzerine yazar.
+  const fontSize      = (stili?.fontSize != null && Number.isFinite(Number(stili.fontSize))) ? Math.round(Number(stili.fontSize)) : st.fontSize;
+  const primaryColour = (stili?.primaryColour && /^&H[0-9A-Fa-f]{8}$/.test(stili.primaryColour)) ? stili.primaryColour : st.primaryColour;
   // active_word'de her kelime segmenti ayrı event; kelime başına fade flicker yaratır → kapalı.
   const fadeTag   = (animation === "fade" && mode !== "active_word") ? "{\\fad(120,100)}" : "";
   const cueler    = srtParse(srt);
   if (!cueler.length) throw new Error("ASS: geçerli cue bulunamadı");
 
   const stilSatiri = "Style: Default," + [
-    st.fontName, st.fontSize, st.primaryColour,
+    st.fontName, fontSize, primaryColour,
     "&H000000FF", st.outlineColour, st.backColour,
     st.bold, 0, 0, 0,        // Bold, Italic, Underline, StrikeOut
     100, 100, 0, 0,           // ScaleX, ScaleY, Spacing, Angle
@@ -560,13 +565,15 @@ function ayarlariSinirla(ham) {
   return a;
 }
 
-const KLASIK_ESKI_FORCE_STYLE = "FontName=Arial,FontSize=16,Bold=1,PrimaryColour=&H00FFFFFF&,OutlineColour=&H00000000&,BorderStyle=1,Outline=2,Shadow=0,Alignment=2,MarginV=28";
+const KLASIK_ESKI_FORCE_STYLE = "FontName=Arial,FontSize=66,Bold=1,PrimaryColour=&H00FFFFFF&,OutlineColour=&H00000000&,BorderStyle=1,Outline=2,Shadow=0,Alignment=2,MarginV=40";
 
 function klasikEskiRenderYoluMu(stili, kelimeZamanlari) {
   const preset    = stili && stili.preset    ? stili.preset    : "classic";
   const animation = stili && stili.animation ? stili.animation : "none";
   const mode      = stili && stili.mode      ? stili.mode      : "phrase";
-  return preset === "classic" && animation === "none" && mode === "phrase" && !(Array.isArray(kelimeZamanlari) && kelimeZamanlari.length);
+  // fontSize veya primaryColour override varsa ASS yolu gerekir (force_style override desteklemez).
+  const hasOverride = (stili?.fontSize != null) || (stili?.primaryColour != null);
+  return preset === "classic" && animation === "none" && mode === "phrase" && !hasOverride && !(Array.isArray(kelimeZamanlari) && kelimeZamanlari.length);
 }
 
 // Global render kuyruğu: job başına kilit vardı ama farklı job'lar aynı anda ağır ffmpeg

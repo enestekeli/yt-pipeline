@@ -524,17 +524,36 @@ function renderDetails(job, montajDurum) {
 
 // Preset listesi sozlesme.js'den — helper listesiyle tutarlılık test tarafından doğrulanır.
 const PRESET_META = {
-  classic:      { isim: "Classic",    aciklama: "Arial 16 · Bold · Outline 2 · Margin 28", onizleme: "Aa" },
-  youtube_bold: { isim: "Bold",       aciklama: "Kalın hat, yüksek kontrast", onizleme: "Aa" },
-  documentary:  { isim: "Documentary",aciklama: "Küçük, sinematik", onizleme: "Aa" },
-  impact:       { isim: "Impact",     aciklama: "Büyük, dramatik", onizleme: "Aa" },
-  box:          { isim: "Box",        aciklama: "Opak arka plan kutusu", onizleme: "Aa" },
+  classic:      { isim: "Classic",     aciklama: "66pt · Bold · Outline 2",         stil: "font-size:17px;font-weight:bold;text-shadow:-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000,1px 1px 0 #000" },
+  youtube_bold: { isim: "Bold",        aciklama: "56pt · Kalın hat · Yüksek kontrast", stil: "font-size:20px;font-weight:bold;text-shadow:-2px -2px 0 #000,2px -2px 0 #000,-2px 2px 0 #000,2px 2px 0 #000" },
+  documentary:  { isim: "Documentary", aciklama: "32pt · İnce · Sinematik",          stil: "font-size:16px;font-weight:normal;text-shadow:1px 1px 3px #000" },
+  impact:       { isim: "Impact",      aciklama: "68pt · Dramatik · Büyük",          stil: "font-size:24px;font-weight:bold;letter-spacing:1px;text-shadow:-2px -2px 0 #000,2px 2px 0 #000" },
+  box:          { isim: "Box",         aciklama: "44pt · Opak arka plan kutusu",      stil: "font-size:18px;background:rgba(0,0,0,.72);padding:2px 7px;border-radius:3px" },
+  minimal:      { isim: "Minimal",     aciklama: "26pt · İnce · Gölgeli",            stil: "font-size:14px;font-weight:normal;text-shadow:1px 1px 4px #000,0 0 8px #000" },
+  neon:         { isim: "Neon",        aciklama: "50pt · Sarı · Neon glow",           stil: "font-size:19px;font-weight:bold;color:#ffff00;text-shadow:0 0 6px #ff0,0 0 12px #ff0,-1px -1px 0 #3c3c00,1px 1px 0 #3c3c00" },
 };
 const PRESET_BILGI = ALTYAZI_PRESETLERI.map((key) => ({ key, ...(PRESET_META[key] || { isim: key, aciklama: "" }) }));
 
+// Renk dönüşümleri: CSS hex ↔ ASS AABBGGRR
+function hexToAss(hex) {
+  const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
+  return "&H00" + b.toString(16).padStart(2, "0").toUpperCase() + g.toString(16).padStart(2, "0").toUpperCase() + r.toString(16).padStart(2, "0").toUpperCase();
+}
+function assToHex(ass) {
+  if (!ass || !/^&H[0-9A-Fa-f]{8}$/.test(ass)) return "#ffffff";
+  const b = parseInt(ass.slice(2, 4), 16), g = parseInt(ass.slice(4, 6), 16), r = parseInt(ass.slice(6, 8), 16);
+  return "#" + r.toString(16).padStart(2, "0") + g.toString(16).padStart(2, "0") + b.toString(16).padStart(2, "0");
+}
+const RENK_SWATCHI = [
+  { etiket: "Beyaz",  ass: "&H00FFFFFF", hex: "#ffffff" },
+  { etiket: "Sarı",   ass: "&H0000FFFF", hex: "#ffff00" },
+  { etiket: "Cyan",   ass: "&H00FFFF00", hex: "#00ffff" },
+  { etiket: "Turuncu",ass: "&H000080FF", hex: "#ff8000" },
+];
+
 // Taslak: storage'a dokunmaz, sadece "Onayla" anında gönderilir.
 // Yarış koşulunu önler: preset, animation ve mode seçimleri birbirini ezmez.
-let altyaziTaslak = { preset: "classic", animation: "none", mode: "phrase" };
+let altyaziTaslak = { preset: "classic", animation: "none", mode: "phrase", fontSize: null, primaryColour: null };
 let medyaTaslak = { mod: "full_flow" };
 
 function varsayilanAltyaziAnimasyonu(preset) {
@@ -547,10 +566,12 @@ function renderPresetKartlari(job) {
   if (!altyaziTaslak._jobId || altyaziTaslak._jobId !== job.id) {
     const preset = kayitliStil.preset || "classic";
     altyaziTaslak = {
-      _jobId:    job.id,
+      _jobId:       job.id,
       preset,
-      animation: preset === "classic" ? "none" : (kayitliStil.animation || varsayilanAltyaziAnimasyonu(preset)),
-      mode:      kayitliStil.mode      || "phrase",
+      animation:    preset === "classic" ? "none" : (kayitliStil.animation || varsayilanAltyaziAnimasyonu(preset)),
+      mode:         kayitliStil.mode      || "phrase",
+      fontSize:     kayitliStil.fontSize  || null,
+      primaryColour:kayitliStil.primaryColour || null,
     };
   }
 
@@ -561,9 +582,12 @@ function renderPresetKartlari(job) {
     const btn = document.createElement("button");
     btn.className = "preset-kart" + (p.key === altyaziTaslak.preset ? " secili" : "");
     btn.dataset.preset = p.key;
+    const onizlemeSatiri = p.stil
+      ? `<span class="preset-kart-onizleme" style="${p.stil}">Aa</span>`
+      : `<span class="preset-kart-onizleme">Aa</span>`;
     btn.innerHTML =
       `<span class="preset-kart-isim">${p.isim}</span>` +
-      `<span class="preset-kart-onizleme">${escapeHtml(p.onizleme || "Aa")}</span>` +
+      onizlemeSatiri +
       `<span class="preset-kart-aciklama">${p.aciklama}</span>`;
     btn.addEventListener("click", () => {
       altyaziTaslak.preset = p.key;
@@ -607,6 +631,79 @@ function renderPresetKartlari(job) {
       });
       modGrid.appendChild(btn);
     }
+  }
+
+  // Font boyutu
+  const fontBoyutWrap = $("fontBoyutWrap");
+  if (fontBoyutWrap) {
+    fontBoyutWrap.innerHTML = "";
+    const presetDefault = (PRESET_META[altyaziTaslak.preset] ? altyaziTaslak.preset : "classic");
+    // Preset'e özgü varsayılan göster; server'dakiyle eşleşmeli.
+    const PRESET_FONT = { classic: 66, youtube_bold: 56, documentary: 32, impact: 68, box: 44, minimal: 26, neon: 50 };
+    const defaultSize = PRESET_FONT[presetDefault] || 32;
+    const gosterge = document.createElement("span");
+    gosterge.className = "font-boyut-gosterge";
+    gosterge.textContent = (altyaziTaslak.fontSize ?? defaultSize) + "pt";
+    const slider = document.createElement("input");
+    slider.type = "range"; slider.min = 8; slider.max = 120; slider.step = 2;
+    slider.className = "font-boyut-slider";
+    slider.value = altyaziTaslak.fontSize ?? defaultSize;
+    const sifirla = document.createElement("button");
+    sifirla.className = "preset-anim-btn" + (altyaziTaslak.fontSize == null ? " secili" : "");
+    sifirla.textContent = "Varsayılan";
+    sifirla.title = "Preset varsayılanına dön";
+    slider.addEventListener("input", () => {
+      const v = Number(slider.value);
+      altyaziTaslak.fontSize = v === defaultSize ? null : v;
+      gosterge.textContent = v + "pt";
+      sifirla.className = "preset-anim-btn" + (altyaziTaslak.fontSize == null ? " secili" : "");
+    });
+    sifirla.addEventListener("click", () => {
+      altyaziTaslak.fontSize = null;
+      slider.value = defaultSize;
+      gosterge.textContent = defaultSize + "pt";
+      sifirla.className = "preset-anim-btn secili";
+    });
+    fontBoyutWrap.append(slider, gosterge, sifirla);
+  }
+
+  // Renk swatchları
+  const renkGrid = $("renkGrid");
+  if (renkGrid) {
+    renkGrid.innerHTML = "";
+    for (const sw of RENK_SWATCHI) {
+      const btn = document.createElement("button");
+      btn.className = "renk-swatch" + (altyaziTaslak.primaryColour === sw.ass ? " secili" : "");
+      btn.title = sw.etiket;
+      btn.style.setProperty("--swatch-c", sw.hex);
+      btn.addEventListener("click", () => {
+        altyaziTaslak.primaryColour = altyaziTaslak.primaryColour === sw.ass ? null : sw.ass;
+        renderPresetKartlari(job);
+      });
+      renkGrid.appendChild(btn);
+    }
+    // Özel hex renk girişi
+    const renkInput = document.createElement("input");
+    renkInput.type = "color";
+    renkInput.className = "renk-custom-input";
+    renkInput.title = "Özel renk";
+    renkInput.value = altyaziTaslak.primaryColour ? assToHex(altyaziTaslak.primaryColour) : "#ffffff";
+    renkInput.addEventListener("input", () => {
+      altyaziTaslak.primaryColour = hexToAss(renkInput.value);
+      // Swatchi güncelle
+      renkGrid.querySelectorAll(".renk-swatch").forEach((b) => b.classList.remove("secili"));
+    });
+    // Beyaz → null (varsayılan)
+    const sifirlaRenk = document.createElement("button");
+    sifirlaRenk.className = "preset-anim-btn" + (altyaziTaslak.primaryColour == null ? " secili" : "");
+    sifirlaRenk.textContent = "Preset";
+    sifirlaRenk.title = "Preset rengine dön";
+    sifirlaRenk.addEventListener("click", () => {
+      altyaziTaslak.primaryColour = null;
+      renkInput.value = "#ffffff";
+      renderPresetKartlari(job);
+    });
+    renkGrid.append(renkInput, sifirlaRenk);
   }
 }
 
@@ -875,7 +972,7 @@ $("approveButton").addEventListener("click", async (e) => {
     // Video onayında altyazı taslağı atomik olarak gönder; diğer onay adımlarında taslak yoktur.
     const msg = { tip: "onayVer", id: selectedId };
     if (job && job.durum === "ONAY_BEKLIYOR_PROMPT") msg.medyaStratejisi = { mod: medyaTaslak.mod };
-    if (job && job.durum === "ONAY_BEKLIYOR_VIDEO") msg.altyaziStili = { preset: altyaziTaslak.preset, animation: altyaziTaslak.animation, mode: altyaziTaslak.mode };
+    if (job && job.durum === "ONAY_BEKLIYOR_VIDEO") msg.altyaziStili = { preset: altyaziTaslak.preset, animation: altyaziTaslak.animation, mode: altyaziTaslak.mode, fontSize: altyaziTaslak.fontSize, primaryColour: altyaziTaslak.primaryColour };
     await action(msg, "Onay verildi; akış devam ediyor.");
   } finally {
     btn.disabled = false;
