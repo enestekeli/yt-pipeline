@@ -41,7 +41,7 @@ export default async function calistir() {
   const S = new Function("crypto", `${kumeler}\n${parcalar.join("\n")}\nreturn { ${isimler.join(", ")} };`)(req("node:crypto"));
 
   // ASS compiler fonksiyonları — ayrı kapsamda kurulur (srtToAss → srtParse bağımlılığı dahil).
-  const assIsimler = ["srtParse", "assEscape", "srtZamaniAss", "altyaziPresetStili", "srtToAss"];
+  const assIsimler = ["srtParse", "assEscape", "srtZamaniAss", "altyaziPresetStili", "kelimeVurgula", "activeWordDiyaloglar", "srtToAss"];
   const assParcalar = assIsimler.map((isim) => govdeCikar(kaynak, isim));
 
   // Çok satırlı sabit objeyi kaynaktan çıkarır: "const NAME = {" satırından eşleşen "};" satırına dek.
@@ -57,7 +57,7 @@ export default async function calistir() {
   }
 
   const assKumeler = [
-    ...(kaynak.match(/^const ALTYAZI_(?:PRESETLERI|ANIMASYONLARI)\s+= new Set\(\[[^\]]*\]\);$/gm) || []),
+    ...(kaynak.match(/^const ALTYAZI_(?:PRESETLERI|ANIMASYONLARI|MODLARI)\s+= new Set\(\[[^\]]*\]\);$/gm) || []),
     ...(kaynak.match(/^const WORD_JOINER = [^\n]+$/gm) || []),
     sabitObjeCikar(kaynak, "ALTYAZI_STILLERI"),
   ].join("\n");
@@ -291,5 +291,77 @@ export default async function calistir() {
         !kz.text.trim();
       dogru(gecersiz, "ihlal tespit edilmeli: " + JSON.stringify(kz));
     }
+  });
+
+  grup("helper — active_word ASS compiler");
+
+  await test("mode=phrase → kelimeZamanlari verilse bile phrase davranışı", () => {
+    const kz = [{ text: "CIA", start: 5.00, end: 5.31 }];
+    const ass = A.srtToAss(ornekSrt, { preset: "classic", animation: "none", mode: "phrase" }, 1920, 1080, kz);
+    const diyaloglar = ass.split("\n").filter((l) => l.startsWith("Dialogue:"));
+    esit(diyaloglar.length, 2, "phrase modda cue başına 1 Dialogue (2 cue = 2 satır)");
+    dogru(!ass.includes("0000FFFF"), "phrase modda vurgu rengi olmamalı");
+  });
+
+  await test("mode=active_word + kelimeZamanlari boş → phrase fallback", () => {
+    const ass = A.srtToAss(ornekSrt, { preset: "classic", animation: "none", mode: "active_word" }, 1920, 1080, []);
+    const diyaloglar = ass.split("\n").filter((l) => l.startsWith("Dialogue:"));
+    esit(diyaloglar.length, 2, "boş kelimeZamanlari → phrase fallback, 2 Dialogue");
+    dogru(!ass.includes("0000FFFF"), "boş kelimeZamanlari → vurgu yok");
+  });
+
+  await test("active_word: her kelime için vurgulu Dialogue satırı üretilir", () => {
+    const kz = [
+      { text: "CIA",       start: 5.00, end: 5.31 },
+      { text: "bu",        start: 5.32, end: 5.47 },
+      { text: "operasyonu",start: 5.48, end: 5.80 },
+      { text: "gizledi",   start: 5.81, end: 6.20 },
+    ];
+    const ass = A.srtToAss(ornekSrt, { preset: "classic", animation: "none", mode: "active_word" }, 1920, 1080, kz);
+    const diyaloglar = ass.split("\n").filter((l) => l.startsWith("Dialogue:"));
+    dogru(diyaloglar.length > 2, "active_word modda birden fazla Dialogue satırı olmalı");
+    const vurgulu = diyaloglar.filter((d) => d.includes("0000FFFF"));
+    dogru(vurgulu.length >= 4, "her kelime için en az 1 vurgulu satır olmalı");
+    dogru(vurgulu.some((d) => d.includes("CIA")),        "CIA vurgulu satırda görünmeli");
+    dogru(vurgulu.some((d) => d.includes("operasyonu")), "operasyonu vurgulu satırda görünmeli");
+  });
+
+  await test("active_word: kelimeler arası boşlukta düz cue satırı çıkar", () => {
+    // 5.31–5.32 arasında gap var → tam metin, vurgusuz bir Dialogue satırı beklenir
+    const kz = [
+      { text: "CIA", start: 5.00, end: 5.31 },
+      { text: "bu",  start: 5.32, end: 5.47 },
+    ];
+    const ass = A.srtToAss(ornekSrt, { preset: "classic", animation: "none", mode: "active_word" }, 1920, 1080, kz);
+    const diyaloglar = ass.split("\n").filter((l) => l.startsWith("Dialogue:"));
+    // CIA vurgulu, gap satırı (düz), bu vurgulu, son kısım (düz) = en az 4
+    dogru(diyaloglar.length >= 4, "gap döneminde ek düz satır oluşmalı");
+  });
+
+  await test("kelimeVurgula: eşleşen kelime sarı+kalın tag'larıyla sarılır", () => {
+    const sonuc = A.kelimeVurgula("CIA bu operasyonu gizledi.", "bu");
+    dogru(sonuc.includes("{\\1c&H0000FFFF&\\b1}bu{\\r}"), "aktif kelime vurgu etiketleriyle sarılmalı");
+    dogru(!sonuc.includes("{\\1c&H0000FFFF&\\b1}CIA"),        "CIA sarılmamalı");
+    dogru(!sonuc.includes("{\\1c&H0000FFFF&\\b1}operasyonu"), "operasyonu sarılmamalı");
+  });
+
+  await test("kelimeVurgula: kelime bulunamazsa tüm metin düz çıkar", () => {
+    const sonuc = A.kelimeVurgula("CIA bu operasyonu gizledi.", "yokkelime");
+    dogru(!sonuc.includes("0000FFFF"), "bilinmeyen kelime vurgu tag'i içermemeli");
+    dogru(sonuc.includes("CIA"), "metin korunmalı");
+  });
+
+  await test("kelimeVurgula: noktalama işareti eşleşmeyi engellemez", () => {
+    // "gizledi." ← nokta var, activeText "gizledi" (noktasız)
+    const sonuc = A.kelimeVurgula("CIA bu operasyonu gizledi.", "gizledi");
+    dogru(sonuc.includes("{\\1c&H0000FFFF&\\b1}gizledi.{\\r}"), "sondaki nokta eşleşmeyi engellememeli");
+  });
+
+  await test("kelimeZamanlari parmak izine girer — değişince cache geçersiz olur", () => {
+    const kzA = [{ text: "CIA", start: 5.0, end: 5.31 }];
+    const kzB = [{ text: "CIA", start: 5.0, end: 5.50 }];
+    const izA = S.parmakIzi(3, ornekSrt, { altyaziStili: { mode: "active_word" }, kelimeZamanlari: kzA });
+    const izB = S.parmakIzi(3, ornekSrt, { altyaziStili: { mode: "active_word" }, kelimeZamanlari: kzB });
+    dogru(izA !== izB, "farklı kelimeZamanlari farklı parmak izi vermeli");
   });
 }

@@ -332,11 +332,57 @@ function altyaziPresetStili(preset) {
   return ALTYAZI_STILLERI[preset] || ALTYAZI_STILLERI.classic;
 }
 
+// Cue metninde tek kelimeyi bulur; ASS sarı+kalın vurgu etiketleriyle sarar.
+// Eşleşme: noktalama atılır, büyük/küçük harf duyarsız (Türkçe dahil).
+function kelimeVurgula(metin, activeText) {
+  const norm = (s) => s.toLowerCase().replace(/[^a-z0-9ğüşıöçâêî]/g, "");
+  const hedef = norm(activeText);
+  let found = false;
+  return metin.split(/(\s+)/).map((t) => {
+    if (/^\s+$/.test(t)) return t;
+    const esc = assEscape(t);
+    if (!found && norm(t) === hedef) { found = true; return "{\\1c&H0000FFFF&\\b1}" + esc + "{\\r}"; }
+    return esc;
+  }).join("");
+}
+
+// active_word modu: her kelime vurgu aralığı için sıralı (örtüşmeyen) Dialogue satırları üretir.
+// Cue metni ekranda sabit kalır; konuşulan kelime sarı+kalın olarak vurgulanır.
+function activeWordDiyaloglar(cueler, kelimeZamanlari, fadeTag) {
+  const diyaloglar = [];
+  for (const c of cueler) {
+    const tamMetin = assEscape(c.metin);
+    const cueBas   = srtZamaniAss(c.start);
+    const cueSon   = srtZamaniAss(c.end);
+    const cueKw    = kelimeZamanlari.filter((w) => w.end > c.start && w.start < c.end);
+    if (!cueKw.length) {
+      diyaloglar.push(`Dialogue: 0,${cueBas},${cueSon},Default,,0,0,0,,${fadeTag}${tamMetin}`);
+      continue;
+    }
+    let kursor = c.start;
+    for (const kw of cueKw) {
+      const kBas = Math.max(c.start, kw.start);
+      const kSon = Math.min(c.end, kw.end);
+      if (kBas >= kSon) continue;
+      if (kursor < kBas - 0.001) {
+        diyaloglar.push(`Dialogue: 0,${srtZamaniAss(kursor)},${srtZamaniAss(kBas)},Default,,0,0,0,,${fadeTag}${tamMetin}`);
+      }
+      diyaloglar.push(`Dialogue: 0,${srtZamaniAss(kBas)},${srtZamaniAss(kSon)},Default,,0,0,0,,${fadeTag}${kelimeVurgula(c.metin, kw.text)}`);
+      kursor = kSon;
+    }
+    if (kursor < c.end - 0.001) {
+      diyaloglar.push(`Dialogue: 0,${srtZamaniAss(kursor)},${srtZamaniAss(c.end)},Default,,0,0,0,,${fadeTag}${tamMetin}`);
+    }
+  }
+  return diyaloglar;
+}
+
 // SRT metnini + stil nesnesini alır, tam ASS dosyası içeriğini döndürür.
 // Render sırasında türetilir; job'daki SRT asıl kaynak olarak korunur.
-function srtToAss(srt, stili, genislik, yukseklik) {
+function srtToAss(srt, stili, genislik, yukseklik, kelimeZamanlari) {
   const preset    = (stili && ALTYAZI_PRESETLERI.has(stili.preset)) ? stili.preset : "classic";
   const animation = (stili && stili.animation === "none") ? "none" : "fade";
+  const mode      = (stili && ALTYAZI_MODLARI.has(stili.mode)) ? stili.mode : "phrase";
   const st        = altyaziPresetStili(preset);
   const fadeTag   = animation === "fade" ? "{\\fad(120,100)}" : "";
   const cueler    = srtParse(srt);
@@ -365,10 +411,11 @@ function srtToAss(srt, stili, genislik, yukseklik) {
     "[Events]",
     "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
   ];
-  for (const c of cueler) {
-    satirlar.push("Dialogue: 0," + srtZamaniAss(c.start) + "," + srtZamaniAss(c.end) + ",Default,,0,0,0,," + fadeTag + assEscape(c.metin));
-  }
-  return satirlar.join("\n");
+  const kz = Array.isArray(kelimeZamanlari) && kelimeZamanlari.length ? kelimeZamanlari : null;
+  const diyaloglar = (mode === "active_word" && kz)
+    ? activeWordDiyaloglar(cueler, kz, fadeTag)
+    : cueler.map((c) => "Dialogue: 0," + srtZamaniAss(c.start) + "," + srtZamaniAss(c.end) + ",Default,,0,0,0,," + fadeTag + assEscape(c.metin));
+  return satirlar.concat(diyaloglar).join("\n");
 }
 
 const metaYolu = (isId) => path.join(YUKLEME_DIR, isId, "meta.json");
@@ -466,6 +513,8 @@ function ayarlariSinirla(ham) {
     animation: ALTYAZI_ANIMASYONLARI.has(an) ? an : "fade",
     mode:      ALTYAZI_MODLARI.has(mo)       ? mo : "phrase",
   };
+  // kelime_zamanlari zaten ses.js kelimeDogrula'dan geçti; burada sadece tip denetimi.
+  a.kelimeZamanlari = Array.isArray(a.kelimeZamanlari) ? a.kelimeZamanlari : null;
   const zh = Number(a.zoomHedef);
   a.zoomHedef = Number.isFinite(zh) ? Math.min(2, Math.max(1, zh)) : 1.4;
   const gs = Number(a.gecisSuresi);
@@ -848,7 +897,7 @@ async function montajYap(isId, meta, geciciCikti) {
   let srtP = null;
   if (meta.srt && meta.srt.trim()) {
     try {
-      const assMetni = srtToAss(meta.srt, ayar.altyaziStili, ayar.genislik, ayar.yukseklik);
+      const assMetni = srtToAss(meta.srt, ayar.altyaziStili, ayar.genislik, ayar.yukseklik, ayar.kelimeZamanlari);
       assP = path.join(workdir, "altyazi.ass");
       fs.writeFileSync(assP, assMetni, "utf8");
     } catch (e) {

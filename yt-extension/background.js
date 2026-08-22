@@ -1358,7 +1358,10 @@ async function adimIlerlet(job) {
       }
       await log.bilgi("FFMPEG_MONTAJ", "yerel ffmpeg ile montaj başladı (görseller yardımcıya gönderiliyor)", { jobId: job.id });
       const renderAnahtari = `${job.id}_rev${Number(job.montaj_revizyon || 0)}_flt${FFMPEG_FILTRE_REV}`;
-      const ekAyar = { altyaziStili: job.altyazi_stili || { preset: "classic", animation: "fade", mode: "phrase" } };
+      const ekAyar = {
+        altyaziStili:    job.altyazi_stili || { preset: "classic", animation: "fade", mode: "phrase" },
+        kelimeZamanlari: job.kelime_zamanlari || null,
+      };
       const r = await ffmpeg.montajla(job.id, job.image_generation ?? null, job.altyazi_srt, ekAyar, (job.gorsel_promptlar || []).length, job.gorsel_haric || [], renderAnahtari, scenePlan);
       if (!r || typeof r.dosya !== "string" || !/\.mp4$/i.test(r.dosya)) throw new Error("ffmpeg: geçerli MP4 dönmedi");
       job.final_video = "ffmpeg. Çıktı: " + r.dosya;
