@@ -556,17 +556,21 @@ function renderPresetKartlari(job) {
     grid.appendChild(btn);
   }
 
-  // Animasyon butonları — sozlesme.js ALTYAZI_ANIMASYONLARI listesinden
-  for (const anim of ALTYAZI_ANIMASYONLARI) {
-    const b = $("anim" + (anim === "fade" ? "Fade" : "None"));
-    if (b) {
-      b.classList.toggle("secili", anim === altyaziTaslak.animation);
-      const yeni = b.cloneNode(true);
-      b.parentNode.replaceChild(yeni, b);
-      yeni.addEventListener("click", () => {
+  // Animasyon butonları — sozlesme.js ALTYAZI_ANIMASYONLARI listesinden dinamik üretilir
+  const animGrid = $("animasyonGrid");
+  if (animGrid) {
+    animGrid.innerHTML = "";
+    const ANIM_ETIKET = { fade: "Geçiş", none: "Yok" };
+    for (const anim of ALTYAZI_ANIMASYONLARI) {
+      const btn = document.createElement("button");
+      btn.className = "preset-anim-btn" + (anim === altyaziTaslak.animation ? " secili" : "");
+      btn.dataset.anim = anim;
+      btn.textContent = ANIM_ETIKET[anim] ?? anim;
+      btn.addEventListener("click", () => {
         altyaziTaslak.animation = anim;
         renderPresetKartlari(job);  // sadece DOM güncelle, network yok
       });
+      animGrid.appendChild(btn);
     }
   }
 }
