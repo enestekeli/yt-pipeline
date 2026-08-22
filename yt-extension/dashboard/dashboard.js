@@ -524,11 +524,11 @@ function renderDetails(job, montajDurum) {
 
 // Preset listesi sozlesme.js'den — helper listesiyle tutarlılık test tarafından doğrulanır.
 const PRESET_META = {
-  classic:      { isim: "Classic",    aciklama: "Orijinal küçük kalın stil" },
-  youtube_bold: { isim: "Bold",       aciklama: "Kalın hat, yüksek kontrast" },
-  documentary:  { isim: "Documentary",aciklama: "Küçük, sinematik" },
-  impact:       { isim: "Impact",     aciklama: "Büyük, dramatik" },
-  box:          { isim: "Box",        aciklama: "Opak arka plan kutusu" },
+  classic:      { isim: "Classic",    aciklama: "Orijinal küçük kalın stil", onizleme: "Merhaba dünya" },
+  youtube_bold: { isim: "Bold",       aciklama: "Kalın hat, yüksek kontrast", onizleme: "Aa" },
+  documentary:  { isim: "Documentary",aciklama: "Küçük, sinematik", onizleme: "Aa" },
+  impact:       { isim: "Impact",     aciklama: "Büyük, dramatik", onizleme: "Aa" },
+  box:          { isim: "Box",        aciklama: "Opak arka plan kutusu", onizleme: "Aa" },
 };
 const PRESET_BILGI = ALTYAZI_PRESETLERI.map((key) => ({ key, ...(PRESET_META[key] || { isim: key, aciklama: "" }) }));
 
@@ -563,7 +563,7 @@ function renderPresetKartlari(job) {
     btn.dataset.preset = p.key;
     btn.innerHTML =
       `<span class="preset-kart-isim">${p.isim}</span>` +
-      `<span class="preset-kart-onizleme">Aa</span>` +
+      `<span class="preset-kart-onizleme">${escapeHtml(p.onizleme || "Aa")}</span>` +
       `<span class="preset-kart-aciklama">${p.aciklama}</span>`;
     btn.addEventListener("click", () => {
       altyaziTaslak.preset = p.key;
