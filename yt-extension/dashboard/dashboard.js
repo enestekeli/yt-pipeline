@@ -512,13 +512,14 @@ function renderDetails(job, montajDurum) {
       if (promptOnayi) renderMedyaSec(job);
     }
 
-    // Altyazı preset kartları: video onayında veya yeniden render mümkünken göster
-    const remountEligible = ["ONAY_BEKLIYOR_VIDEO", "HATA", "TAMAM"].includes(job.durum);
-    const presetDiv = $("altyaziPresetler");
-    if (presetDiv) {
-      presetDiv.classList.toggle("aktif", remountEligible);
-      if (remountEligible) renderPresetKartlari(job);
-    }
+  }
+
+  // Altyazı preset paneli: onay gate'inden bağımsız — remount mümkün her durumda göster
+  const remountEligible = ["ONAY_BEKLIYOR_VIDEO", "HATA", "TAMAM"].includes(job.durum);
+  const presetDiv = $("altyaziPresetler");
+  if (presetDiv) {
+    presetDiv.classList.toggle("aktif", remountEligible);
+    if (remountEligible) renderPresetKartlari(job);
   }
 }
 

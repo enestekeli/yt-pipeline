@@ -106,7 +106,7 @@ export default async function calistir() {
     esit(a.altyaziStilDegerleri.fontName, "Arial", "font adı montaj ayarında görünmeli");
     esit(a.altyaziStilDegerleri.fontSize, 66, "font boyutu montaj ayarında görünmeli");
     esit(a.altyaziStilDegerleri.bold, -1, "kalınlık montaj ayarında görünmeli");
-    esit(a.altyaziStilDegerleri.marginV, 40, "alt boşluk montaj ayarında görünmeli");
+    esit(a.altyaziStilDegerleri.marginV, 80, "alt boşluk montaj ayarında görünmeli");
   });
 
   await test("zoom ve geçiş süresi aralığa çekilir", () => {
@@ -234,9 +234,9 @@ export default async function calistir() {
     esit(stil.outline, 2, "classic eski orijinal Outline=2 olmalı");
     esit(stil.shadow, 0, "classic eski orijinal Shadow=0 olmalı");
     esit(stil.alignment, 2, "classic eski orijinal Alignment=2 olmalı");
-    esit(stil.marginV, 40, "classic eski orijinal MarginV=40 olmalı");
+    esit(stil.marginV, 80, "classic eski orijinal MarginV=80 olmalı");
     dogru(kaynak.includes("KLASIK_ESKI_FORCE_STYLE"), "classic eski force_style sabiti korunmalı");
-    dogru(kaynak.includes("FontName=Arial,FontSize=66,Bold=1,PrimaryColour=&H00FFFFFF&,OutlineColour=&H00000000&,BorderStyle=1,Outline=2,Shadow=0,Alignment=2,MarginV=40"), "classic SRT force_style birebir kalmalı");
+    dogru(kaynak.includes("FontName=Arial,FontSize=66,Bold=1,PrimaryColour=&H00FFFFFF&,OutlineColour=&H00000000&,BorderStyle=1,Outline=2,Shadow=0,Alignment=2,MarginV=80"), "classic SRT force_style birebir kalmalı");
     dogru(kaynak.includes("klasikEskiRenderYoluMu"), "classic/none/phrase eski SRT render yolunu seçmeli");
   });
 
