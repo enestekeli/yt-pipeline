@@ -207,9 +207,20 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         tik();
       } else cevapla({ ok: false, hata: "iş bulunamadı" });
     } else if (msg.tip === "onayVer") {
-      // Popup'tan onay: prompt onayı ya da video onayı adımını geçir (Telegram gerekmez).
+      // Popup/dashboard'dan onay: prompt onayı ya da video onayı adımını geçir (Telegram gerekmez).
       const j = await state.bul(msg.id);
       if (j && (j.durum === "ONAY_BEKLIYOR_PROMPT" || j.durum === "ONAY_BEKLIYOR_GORSEL" || j.durum === "ONAY_BEKLIYOR_VIDEO")) {
+        // Video onayında dashboard altyazı taslağını atomik gönderir — preset+animation yarış yok.
+        if (j.durum === "ONAY_BEKLIYOR_VIDEO" && msg.altyaziStili) {
+          const p  = String((msg.altyaziStili.preset)    || "");
+          const an = String((msg.altyaziStili.animation) || "");
+          const PRESETLER  = new Set(["classic", "youtube_bold", "documentary", "impact", "box"]);
+          const ANIMASYONLAR = new Set(["fade", "none"]);
+          j.altyazi_stili = {
+            preset:    PRESETLER.has(p)    ? p  : "classic",
+            animation: ANIMASYONLAR.has(an) ? an : "fade",
+          };
+        }
         j.elleOnay = true;
         await state.kaydet(j);
         await log.basari(j.durum, "operatör onayladı (popup)", { jobId: j.id });

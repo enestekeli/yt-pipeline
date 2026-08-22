@@ -514,29 +514,43 @@ function renderDetails(job, montajDurum) {
 }
 
 const PRESET_BILGI = [
-  { key: "classic",      isim: "Classic",      onizleme: "Aa",  aciklama: "İnce dış hat, evrensel" },
-  { key: "youtube_bold", isim: "Bold",          onizleme: "𝗔𝗮", aciklama: "Kalın hat, yüksek kontrast" },
-  { key: "documentary",  isim: "Documentary",   onizleme: "Aa",  aciklama: "Küçük, sinematik" },
-  { key: "impact",       isim: "Impact",        onizleme: "Aa",  aciklama: "Büyük, dramatik" },
-  { key: "box",          isim: "Box",           onizleme: "Aa",  aciklama: "Opak arka plan kutusu" },
+  { key: "classic",      isim: "Classic",      aciklama: "İnce dış hat, evrensel" },
+  { key: "youtube_bold", isim: "Bold",          aciklama: "Kalın hat, yüksek kontrast" },
+  { key: "documentary",  isim: "Documentary",   aciklama: "Küçük, sinematik" },
+  { key: "impact",       isim: "Impact",        aciklama: "Büyük, dramatik" },
+  { key: "box",          isim: "Box",           aciklama: "Opak arka plan kutusu" },
 ];
 
+// Taslak: storage'a dokunmaz, sadece "Onayla" anında gönderilir.
+// Yarış koşulunu önler: preset ve animation seçimleri birbirini ezmez.
+let altyaziTaslak = { preset: "classic", animation: "fade" };
+
 function renderPresetKartlari(job) {
-  const mevcut = (job.altyazi_stili && job.altyazi_stili.preset)    || "classic";
-  const animMevcut = (job.altyazi_stili && job.altyazi_stili.animation) || "fade";
+  // İlk açılışta mevcut job stilini taslağa yükle
+  const kayitliStil = job.altyazi_stili || {};
+  if (!altyaziTaslak._jobId || altyaziTaslak._jobId !== job.id) {
+    altyaziTaslak = {
+      _jobId: job.id,
+      preset:    kayitliStil.preset    || "classic",
+      animation: kayitliStil.animation || "fade",
+    };
+  }
 
   const grid = $("presetGrid");
   if (!grid) return;
   grid.innerHTML = "";
   for (const p of PRESET_BILGI) {
     const btn = document.createElement("button");
-    btn.className = "preset-kart" + (p.key === mevcut ? " secili" : "");
+    btn.className = "preset-kart" + (p.key === altyaziTaslak.preset ? " secili" : "");
     btn.dataset.preset = p.key;
     btn.innerHTML =
       `<span class="preset-kart-isim">${p.isim}</span>` +
-      `<span class="preset-kart-onizleme">${p.onizleme}</span>` +
+      `<span class="preset-kart-onizleme">Aa</span>` +
       `<span class="preset-kart-aciklama">${p.aciklama}</span>`;
-    btn.addEventListener("click", () => presetSec(job, p.key, animMevcut));
+    btn.addEventListener("click", () => {
+      altyaziTaslak.preset = p.key;
+      renderPresetKartlari(job);   // sadece DOM güncelle, network yok
+    });
     grid.appendChild(btn);
   }
 
@@ -544,25 +558,15 @@ function renderPresetKartlari(job) {
   for (const anim of ["fade", "none"]) {
     const b = $("anim" + (anim === "fade" ? "Fade" : "None"));
     if (b) {
-      b.classList.toggle("secili", anim === animMevcut);
-      // Listener her render'da yeniden bağlanıyor; önce eskiyi temizle
+      b.classList.toggle("secili", anim === altyaziTaslak.animation);
       const yeni = b.cloneNode(true);
       b.parentNode.replaceChild(yeni, b);
-      yeni.addEventListener("click", () => presetSec(job, mevcut, anim));
+      yeni.addEventListener("click", () => {
+        altyaziTaslak.animation = anim;
+        renderPresetKartlari(job);  // sadece DOM güncelle, network yok
+      });
     }
   }
-}
-
-async function presetSec(job, preset, animation) {
-  const eskiStil = job.altyazi_stili || { preset: "classic", animation: "fade" };
-  const degisti   = eskiStil.preset !== preset || eskiStil.animation !== animation;
-  const degisiklikler = { altyazi_stili: { preset, animation } };
-  // Stil değişince eski render geçersiz — revizyon artır, final_video sıfırla
-  if (degisti && job.final_video) {
-    degisiklikler.montaj_revizyon = (job.montaj_revizyon || 0) + 1;
-    degisiklikler.final_video = null;
-  }
-  await action({ tip: "jobPatch", id: job.id, degisiklikler }, null);
 }
 
 async function render() {
@@ -796,7 +800,14 @@ $("baslikOnayla").addEventListener("click", async () => {
   if (r) baslikSecim = { jobId: null, indeksler: [] };
   else baslikOnayDurumu();
 });
-$("approveButton").addEventListener("click", () => selectedId && action({ tip: "onayVer", id: selectedId }, "Onay verildi; akış devam ediyor."));
+$("approveButton").addEventListener("click", () => {
+  if (!selectedId) return;
+  const job = jobs.find((j) => j.id === selectedId);
+  // Video onayında altyazı taslağı atomik olarak gönder; diğer onay adımlarında taslak yoktur.
+  const msg = { tip: "onayVer", id: selectedId };
+  if (job && job.durum === "ONAY_BEKLIYOR_VIDEO") msg.altyaziStili = { preset: altyaziTaslak.preset, animation: altyaziTaslak.animation };
+  action(msg, "Onay verildi; akış devam ediyor.");
+});
 $("geminiRaporToggle").addEventListener("click", () => {
   geminiRaporAcik = !geminiRaporAcik;
   const gate = $("geminiGate");
