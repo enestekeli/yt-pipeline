@@ -348,7 +348,8 @@ export function sayfadaSesBekle(taskId, apiKey, altyaziIstendi, tekrarIste) {
       }
       const t = await gr.json();
       if (t.status === "failed") return { ok: false, hata: "SES_TASK_GECERSIZ: seslendirme başarısız (task " + taskId.slice(0, 12) + "…), yeni seslendirme gerekiyor" };
-      if (t.status !== "completed" || !t.result) return { ok: true, hazir: false, url: null, altyaziUrl: null, altyaziIstendi };
+      const sesUrl = sesUrlBul(t);
+      if (t.status !== "completed" || !sesUrl) return { ok: true, hazir: false, url: null, altyaziUrl: null, altyaziIstendi };
 
       // Ses hazır. Altyazı: varsa URL'yi al ve VTT'yi SAYFA BAĞLAMINDA çek (CDN CORS sorunu yok).
       // Yoksa üretimini BİR KEZ tetikle — sonraki sorguda veya FFMPEG_MONTAJ adımında kurtarılır.
@@ -420,7 +421,7 @@ export function sayfadaSesBekle(taskId, apiKey, altyaziIstendi, tekrarIste) {
       }
       const kelimeZamanlari = alignmentBul(t);
       const alignmentTani = alignmentBul._tani || null;
-      return { ok: true, hazir: true, url: t.result, altyaziUrl, vttMetin, altyaziIstendi: istendi, tani, kelimeZamanlari, alignmentTani };
+      return { ok: true, hazir: true, url: sesUrl, altyaziUrl, vttMetin, altyaziIstendi: istendi, tani, kelimeZamanlari, alignmentTani };
     } catch (e) {
       return { ok: false, hata: String((e && e.message) || e) };
     }
@@ -478,65 +479,73 @@ export function sayfadaSesBekle(taskId, apiKey, altyaziIstendi, tekrarIste) {
     }
 
     // ElevenLabs character-level alignment → { text, start, end }[] sözleşmesi.
-    // Probe sırası: normalized_alignment önce (daha temiz metin), sonra alignment.
-    // t.result.words doğrudan kelime listesi gelirse onu da kabul eder.
-    // Döner: liste (başarı) veya null (alignment yok veya validator reddetti).
-    // Yan çıktı: dönerken alignmentTani objesini de günceller — GenAIPro probe için.
+    // Cascade: words[] → normalized_alignment → alignment. Biri başarısız olursa
+    // bir sonraki aday denenir (kısa devre yok). Validator reddederse de devam eder.
     function alignmentBul(t) {
       if (!t) return null;
 
-      // Tanı: hangi adaylar var, hangisi seçildi → probe aşamasında karar için.
       const tani = {
-        adaylar: {
-          words: false,
-          normalized_alignment: false,
-          alignment: false,
-        },
+        adaylar: { words: false, normalized_alignment: false, alignment: false },
         secilen: null,
-        taskKeys: t ? Object.keys(t).slice(0, 12) : [],
+        taskKeys: Object.keys(t).slice(0, 12),
         resultType: t.result == null ? "null" : Array.isArray(t.result) ? "array" : typeof t.result,
       };
 
-      // Önce doğrudan words[] — ileride ElevenLabs forced-alignment veya başka sağlayıcılar.
-      const words = (t.result && t.result.words) || t.words;
+      // words[] kolu — validator reddederse character kolu denenir.
+      const words = (t.result && typeof t.result === "object" && t.result.words) || t.words;
       if (Array.isArray(words) && words.length) {
         tani.adaylar.words = true;
-        tani.secilen = "words";
         const liste = words.map((w) => {
           const startHam = w.start   ?? w.start_time   ?? w.start_seconds;
           const endHam   = w.end     ?? w.end_time     ?? w.end_seconds;
-          return {
-            text:  String(w.word ?? w.text ?? ""),
-            start: Number(startHam),
-            end:   Number(endHam),
-          };
+          return { text: String(w.word ?? w.text ?? ""), start: Number(startHam), end: Number(endHam) };
         }).filter((w) => w.text.trim());
-        alignmentBul._tani = tani;
-        return kelimeDogrula(liste) ? liste : null;
-      }
-
-      // Character-level alignment (ElevenLabs TTS with-timestamps şekli):
-      //   { characters[], character_start_times_seconds[], character_end_times_seconds[] }
-      const kandidatlar = [
-        { alan: "normalized_alignment", deger: (t.result && t.result.normalized_alignment) || t.normalized_alignment },
-        { alan: "alignment",            deger: (t.result && t.result.alignment) || t.alignment },
-      ];
-      let secilen = null;
-      for (const k of kandidatlar) {
-        if (k.deger && Array.isArray(k.deger.characters)) {
-          tani.adaylar[k.alan] = true;
-          if (!secilen) { secilen = k.deger; tani.secilen = k.alan; }
+        if (kelimeDogrula(liste)) {
+          tani.secilen = "words";
+          alignmentBul._tani = tani;
+          return liste;
         }
       }
-      alignmentBul._tani = tani;
-      if (!secilen) return null;
 
-      const chars  = secilen.characters;
-      const starts = secilen.character_start_times_seconds;
-      const ends   = secilen.character_end_times_seconds;
-      if (!Array.isArray(chars) || !Array.isArray(starts) || chars.length !== starts.length) return null;
-      const liste = karakterdenKelime(chars, starts, ends || starts);
-      return kelimeDogrula(liste) ? liste : null;
+      // Character-level candidates — cascade: biri starts/ends eksikse veya validator
+      // reddederse bir sonraki aday denenir. ends zorunlu — starts fallback yok.
+      const charKandidatlar = [
+        { alan: "normalized_alignment", deger: (t.result && typeof t.result === "object" && t.result.normalized_alignment) || t.normalized_alignment },
+        { alan: "alignment",            deger: (t.result && typeof t.result === "object" && t.result.alignment) || t.alignment },
+      ];
+      for (const k of charKandidatlar) {
+        if (!k.deger || !Array.isArray(k.deger.characters)) continue;
+        tani.adaylar[k.alan] = true;
+
+        const chars  = k.deger.characters;
+        const starts = k.deger.character_start_times_seconds;
+        const ends   = k.deger.character_end_times_seconds;
+        // ends zorunlu ve uzunluklar eşleşmeli — sahte timing üretmemek için.
+        if (
+          !Array.isArray(starts) || starts.length !== chars.length ||
+          !Array.isArray(ends)   || ends.length   !== chars.length
+        ) continue;
+
+        const liste = karakterdenKelime(chars, starts, ends);
+        if (kelimeDogrula(liste)) {
+          tani.secilen = k.alan;
+          alignmentBul._tani = tani;
+          return liste;
+        }
+      }
+
+      alignmentBul._tani = tani;
+      return null;
+    }
+
+    // t.result string URL veya { url, audio_url, audioUrl } objesi olabilir.
+    // Yalnızca string URL dönünce ses hazır sayılır; obje ama URL yoksa beklenmeye devam.
+    function sesUrlBul(t) {
+      if (typeof t.result === "string" && t.result) return t.result;
+      if (t.result && typeof t.result === "object") {
+        return t.result.url ?? t.result.audio_url ?? t.result.audioUrl ?? null;
+      }
+      return null;
     }
 
     // Karakter dizisini whitespace sınırlarında gruplayan ve [{ text, start, end }] üreten yardımcı.

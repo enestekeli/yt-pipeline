@@ -172,13 +172,33 @@ export default async function calistir() {
     esit(r.alignmentTani && r.alignmentTani.secilen, "normalized_alignment", "doğru aday seçilmeli");
   });
 
-  await test("result.alignment alanı da kabul edilir", async () => {
-    fetchKur([["/task/", taskTamamlandi({ result: { alignment: charAlignFixture() } })]]);
-    // result string değil obje — url string olmadığından ses hazır olmaz; sadece alignment test.
+  await test("root-level alignment alanı kabul edilir (result string URL iken)", async () => {
+    // Gerçek GenAIPro: result=string URL; alignment root-level veya result objede değil.
+    fetchKur([["/task/", taskTamamlandi({ alignment: charAlignFixture() })]]);
     const r = await sayfadaSesBekle("t", "k", false);
-    // status completed ve result obje → hazır sayılmaz; alignment ayrıştırılır
+    dogru(r.hazir, "ses hazır olmalı (result string URL)");
     esit(r.alignmentTani && r.alignmentTani.adaylar && r.alignmentTani.adaylar.alignment, true,
-      "result.alignment aday olarak görülmeli");
+      "root-level alignment aday olarak görülmeli");
+    dogru(Array.isArray(r.kelimeZamanlari), "alignment bulundu ise kelimeZamanlari dolu olmalı");
+  });
+
+  await test("result obje ama url alanı var → hazır, sesUrl objeden çekilir", async () => {
+    // sesUrlBul: result.url → string URL çıkarır.
+    const alignFixture = charAlignFixture();
+    fetchKur([["/task/", yanit(200, {
+      status: "completed",
+      result: { url: "https://cdn/ses.mp3", alignment: alignFixture },
+    })]]);
+    const r = await sayfadaSesBekle("t", "k", false);
+    esit(r.hazir, true, "result.url string ise hazır sayılmalı");
+    esit(r.url, "https://cdn/ses.mp3");
+    dogru(Array.isArray(r.kelimeZamanlari), "result.alignment da probe edilmeli");
+  });
+
+  await test("result obje ama URL yok → hazır değil (sahte URL üretmez)", async () => {
+    fetchKur([["/task/", yanit(200, { status: "completed", result: { alignment: charAlignFixture() } })]]);
+    const r = await sayfadaSesBekle("t", "k", false);
+    esit(r.hazir, false, "result obje ve URL alanı yok → hâlâ bekleniyor");
   });
 
   await test("words[] fixture → doğrudan kelime listesi kabul edilir", async () => {
@@ -219,10 +239,37 @@ export default async function calistir() {
     dogru(!r.alignmentTani.adaylar.alignment,            "alignment aday değil");
   });
 
-  await test("characters ve starts farklı uzunlukta → null", async () => {
-    const bozuk = charAlignFixture({ character_start_times_seconds: [5.0, 5.1] }); // uzunluk mismatch
+  await test("characters ve starts farklı uzunlukta → null değil, bir sonraki aday denenir", async () => {
+    // normalized_alignment bozuk → cascade → alignment sağlam → kelimeZamanlari üretilir.
+    const bozuk  = charAlignFixture({ character_start_times_seconds: [5.0, 5.1] });
+    const sagLam = charAlignFixture();
+    fetchKur([["/task/", taskTamamlandi({ normalized_alignment: bozuk, alignment: sagLam })]]);
+    const r = await sayfadaSesBekle("t", "k", false);
+    dogru(Array.isArray(r.kelimeZamanlari), "sağlam fallback aday sonuç üretmeli");
+    esit(r.alignmentTani.secilen, "alignment", "fallback alignment seçilmeli");
+  });
+
+  await test("words[] başarısız olursa character fallback denenir", async () => {
+    // words timestamp eksik → validator reddi → cascade → normalized_alignment kullanılır.
+    const words = [{ word: "CIA" }]; // start/end yok → NaN → validator reddeder
+    fetchKur([["/task/", taskTamamlandi({ words, normalized_alignment: charAlignFixture() })]]);
+    const r = await sayfadaSesBekle("t", "k", false);
+    dogru(Array.isArray(r.kelimeZamanlari), "words reddi → character fallback sonuç üretmeli");
+    esit(r.alignmentTani.secilen, "normalized_alignment", "fallback aday seçilmeli");
+  });
+
+  await test("ends dizisi eksikse aday geçilir (sahte timing üretilmez)", async () => {
+    // ends YOK → starts fallback kaldırıldı → bu aday atlanır.
+    const endsiz = { characters: ["C","I","A"], character_start_times_seconds: [5.0, 5.1, 5.2] };
+    fetchKur([["/task/", taskTamamlandi({ normalized_alignment: endsiz })]]);
+    const r = await sayfadaSesBekle("t", "k", false);
+    esit(r.kelimeZamanlari, null, "ends eksik → aday geçilir → null");
+  });
+
+  await test("ends ve starts uzunluk mismatch → aday geçilir", async () => {
+    const bozuk = charAlignFixture({ character_end_times_seconds: [5.10, 5.20] }); // 2, olması gereken 6
     fetchKur([["/task/", taskTamamlandi({ normalized_alignment: bozuk })]]);
     const r = await sayfadaSesBekle("t", "k", false);
-    esit(r.kelimeZamanlari, null, "uzunluk uyumsuzluğu reddedilmeli");
+    esit(r.kelimeZamanlari, null, "ends uzunluk mismatch → null");
   });
 }
