@@ -249,17 +249,18 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         if (j.durum === "ONAY_BEKLIYOR_VIDEO" && msg.altyaziStili) {
           j.altyazi_stili = altyaziStiliDogrula(msg.altyaziStili);
           if (j.altyazi_stili.mode === "active_word" && j.altyazi_kaynak_mod !== "active_word") {
-            delete j.ses_task_id; delete j.ses_url; delete j.altyazi_srt; delete j.altyazi_url;
-            delete j.ses_bekleme_sonu; delete j.altyazi_bekleme_sonu; delete j.altyazi_kurtarma_sonu;
-            delete j.ses_zaman_asimi; delete j.altyazi_istendi; delete j.altyazi_son_istek;
+            // ses_task_id ve ses_url KORUNUYOR: aynı task'tan active_word formatında altyazı yeniden
+            // çekilir. SESLENDIRME task'ı hazır görür, ses blob'unu sadece yeniler (kredi harcanmaz).
+            delete j.altyazi_srt; delete j.altyazi_url;
+            delete j.altyazi_bekleme_sonu; delete j.altyazi_kurtarma_sonu;
+            delete j.altyazi_istendi; delete j.altyazi_son_istek;
             delete j.kelime_zamanlari; delete j.altyazi_kaynak_mod;
-            delete j.anlatim;
             j.final_video = null;
             j.montaj_revizyon = Number(j.montaj_revizyon || 0) + 1;
             j.durum = "SESLENDIRME";
             j.elleOnay = false;
             await state.kaydet(j);
-            await log.bilgi("SESLENDIRME", "Aktif kelime seçildi — mikro-SRT için ses/alttazı yeniden üretilecek (yeni TTS task)", { jobId: j.id });
+            await log.bilgi("SESLENDIRME", "Aktif kelime seçildi — mikro-SRT aynı TTS task'tan yeniden çekilecek (kredi harcanmaz)", { jobId: j.id });
             cevapla({ ok: true, yenidenSes: true });
             tik();
             return;
