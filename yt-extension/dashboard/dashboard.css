@@ -125,7 +125,6 @@ button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .preset-kart-onizleme { font-size: 15px; line-height: 1.2; color: var(--paper); min-height: 36px; display: flex; align-items: center; }
 .preset-kart-aciklama { font-size: 9px; color: #68738c; margin-top: auto; }
 /* Preset'e göre önizleme farklılıkları */
-[data-preset="classic"] .preset-kart-onizleme { min-height: 44px; padding: 0 4px 6px; align-items: flex-end; justify-content: center; color: #fff; background: #111827; border-radius: 4px; font: 700 10px/1.15 Arial, sans-serif; text-align: center; letter-spacing: 0; text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 0 2px #000; }
 [data-preset="youtube_bold"] .preset-kart-onizleme { font-size: 19px; font-weight: 900; -webkit-text-stroke: 1px rgba(0,0,0,.6); }
 [data-preset="documentary"]  .preset-kart-onizleme { font-size: 11px; opacity: .75; letter-spacing: .5px; }
 [data-preset="impact"]       .preset-kart-onizleme { font-size: 23px; font-weight: 900; }
