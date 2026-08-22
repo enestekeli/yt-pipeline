@@ -394,7 +394,8 @@ function srtToAss(srt, stili, genislik, yukseklik, kelimeZamanlari) {
   const animation = (stili && stili.animation === "none") ? "none" : "fade";
   const mode      = (stili && ALTYAZI_MODLARI.has(stili.mode)) ? stili.mode : "phrase";
   const st        = altyaziPresetStili(preset);
-  const fadeTag   = animation === "fade" ? "{\\fad(120,100)}" : "";
+  // active_word'de her kelime segmenti ayrı event; kelime başına fade flicker yaratır → kapalı.
+  const fadeTag   = (animation === "fade" && mode !== "active_word") ? "{\\fad(120,100)}" : "";
   const cueler    = srtParse(srt);
   if (!cueler.length) throw new Error("ASS: geçerli cue bulunamadı");
 

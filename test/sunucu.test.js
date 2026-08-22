@@ -369,6 +369,23 @@ export default async function calistir() {
     dogru(ikinci.includes("iş {\\1c&H0000FFFF&\\b1}bu{\\r} kadar"), "olusum=1: ikinci 'bu' vurgulanmalı");
   });
 
+  await test("active_word + fade: her Dialogue satırında \\fad tag'i olmamalı (flicker önlemi)", () => {
+    const kz = [
+      { text: "CIA", start: 5.00, end: 5.31 },
+      { text: "bu",  start: 5.32, end: 5.47 },
+    ];
+    const ass = A.srtToAss(ornekSrt, { preset: "classic", animation: "fade", mode: "active_word" }, 1920, 1080, kz);
+    const diyaloglar = ass.split("\n").filter((l) => l.startsWith("Dialogue:"));
+    dogru(diyaloglar.length > 0, "Dialogue satırı üretilmeli");
+    for (const d of diyaloglar) dogru(!d.includes("{\\fad"), "active_word+fade: fad tag olmamalı: " + d);
+  });
+
+  await test("phrase + fade: fad tag korunur (active_word fix phrase'i etkilememeli)", () => {
+    const ass = A.srtToAss(ornekSrt, { preset: "classic", animation: "fade", mode: "phrase" }, 1920, 1080);
+    const diyaloglar = ass.split("\n").filter((l) => l.startsWith("Dialogue:"));
+    for (const d of diyaloglar) dogru(d.includes("{\\fad"), "phrase+fade: her satırda fad olmalı: " + d);
+  });
+
   await test("kelimeZamanlari parmak izine girer — değişince cache geçersiz olur", () => {
     const kzA = [{ text: "CIA", start: 5.0, end: 5.31 }];
     const kzB = [{ text: "CIA", start: 5.0, end: 5.50 }];
