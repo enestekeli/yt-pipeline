@@ -408,7 +408,7 @@ function activeWordDiyaloglar(cueler, kelimeZamanlari, fadeTag) {
 // Render sırasında türetilir; job'daki SRT asıl kaynak olarak korunur.
 function srtToAss(srt, stili, genislik, yukseklik, kelimeZamanlari) {
   const preset    = (stili && ALTYAZI_PRESETLERI.has(stili.preset)) ? stili.preset : "classic";
-  const animation = (stili && stili.animation === "none") ? "none" : "fade";
+  const animation = (stili && stili.animation === "fade") ? "fade" : "none";
   const mode      = (stili && ALTYAZI_MODLARI.has(stili.mode)) ? stili.mode : "phrase";
   const st        = altyaziPresetStili(preset);
   // active_word'de her kelime segmenti ayrı event; kelime başına fade flicker yaratır → kapalı.
@@ -536,9 +536,10 @@ function ayarlariSinirla(ham) {
   const p  = String((a.altyaziStili && a.altyaziStili.preset)    || "");
   const an = String((a.altyaziStili && a.altyaziStili.animation) || "");
   const mo = String((a.altyaziStili && a.altyaziStili.mode)      || "");
+  const preset = ALTYAZI_PRESETLERI.has(p) ? p : "classic";
   a.altyaziStili = {
-    preset:    ALTYAZI_PRESETLERI.has(p)     ? p  : "classic",
-    animation: ALTYAZI_ANIMASYONLARI.has(an) ? an : "fade",
+    preset,
+    animation: ALTYAZI_ANIMASYONLARI.has(an) ? an : (preset === "classic" ? "none" : "fade"),
     mode:      ALTYAZI_MODLARI.has(mo)       ? mo : "phrase",
   };
   a.altyaziStilDegerleri = altyaziStilDegerleri(a.altyaziStili.preset);
@@ -557,6 +558,15 @@ function ayarlariSinirla(ham) {
   // ayrıca kontrol edilir (bkz. presetSec); burada yalnızca tanınmayan değer atılır.
   if (!NVENC_PRESETLERI.has(String(a.preset || "")) && !X264_PRESETLERI.has(String(a.preset || ""))) delete a.preset;
   return a;
+}
+
+const KLASIK_ESKI_FORCE_STYLE = "FontName=Arial,FontSize=16,Bold=1,PrimaryColour=&H00FFFFFF&,OutlineColour=&H00000000&,BorderStyle=1,Outline=2,Shadow=0,Alignment=2,MarginV=28";
+
+function klasikEskiRenderYoluMu(stili, kelimeZamanlari) {
+  const preset    = stili && stili.preset    ? stili.preset    : "classic";
+  const animation = stili && stili.animation ? stili.animation : "none";
+  const mode      = stili && stili.mode      ? stili.mode      : "phrase";
+  return preset === "classic" && animation === "none" && mode === "phrase" && !(Array.isArray(kelimeZamanlari) && kelimeZamanlari.length);
 }
 
 // Global render kuyruğu: job başına kilit vardı ama farklı job'lar aynı anda ağır ffmpeg
@@ -921,18 +931,23 @@ async function montajYap(isId, meta, geciciCikti) {
     );
   }
 
-  // Altyazı: SRT → ASS derleme. Başarısız olursa SRT fallback (render patlamaz).
+  // Altyazı: classic/none/phrase eski SRT force_style yoludur; diğer modlar ASS derlenir.
   let assP = null;
   let srtP = null;
   if (meta.srt && meta.srt.trim()) {
-    try {
-      const assMetni = srtToAss(meta.srt, ayar.altyaziStili, ayar.genislik, ayar.yukseklik, ayar.kelimeZamanlari);
-      assP = path.join(workdir, "altyazi.ass");
-      fs.writeFileSync(assP, assMetni, "utf8");
-    } catch (e) {
+    if (klasikEskiRenderYoluMu(ayar.altyaziStili, ayar.kelimeZamanlari)) {
       srtP = path.join(workdir, "altyazi.srt");
       fs.writeFileSync(srtP, meta.srt, "utf8");
-      console.error("[altyazi] ASS derleme hatası — SRT fallback kullanılıyor:", e.message);
+    } else {
+      try {
+        const assMetni = srtToAss(meta.srt, ayar.altyaziStili, ayar.genislik, ayar.yukseklik, ayar.kelimeZamanlari);
+        assP = path.join(workdir, "altyazi.ass");
+        fs.writeFileSync(assP, assMetni, "utf8");
+      } catch (e) {
+        srtP = path.join(workdir, "altyazi.srt");
+        fs.writeFileSync(srtP, meta.srt, "utf8");
+        console.error("[altyazi] ASS derleme hatası — SRT fallback kullanılıyor:", e.message);
+      }
     }
   }
 
@@ -969,7 +984,7 @@ async function montajYap(isId, meta, geciciCikti) {
       f.push("[vcat]ass='" + altyaziYolKacis(assP) + "'[vout]");
     } else if (srtP) {
       // SRT fallback: classic preset sabit stiliyle
-      f.push("[vcat]subtitles='" + altyaziYolKacis(srtP) + "':force_style='FontName=Arial,FontSize=16,Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=0,Alignment=2,MarginV=28'[vout]");
+      f.push("[vcat]subtitles='" + altyaziYolKacis(srtP) + "':force_style='" + KLASIK_ESKI_FORCE_STYLE + "'[vout]");
     } else {
       f.push("[vcat]null[vout]");
     }

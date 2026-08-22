@@ -534,17 +534,22 @@ const PRESET_BILGI = ALTYAZI_PRESETLERI.map((key) => ({ key, ...(PRESET_META[key
 
 // Taslak: storage'a dokunmaz, sadece "Onayla" anında gönderilir.
 // Yarış koşulunu önler: preset, animation ve mode seçimleri birbirini ezmez.
-let altyaziTaslak = { preset: "classic", animation: "fade", mode: "phrase" };
+let altyaziTaslak = { preset: "classic", animation: "none", mode: "phrase" };
 let medyaTaslak = { mod: "full_flow" };
+
+function varsayilanAltyaziAnimasyonu(preset) {
+  return preset === "classic" ? "none" : "fade";
+}
 
 function renderPresetKartlari(job) {
   // İlk açılışta mevcut job stilini taslağa yükle
   const kayitliStil = job.altyazi_stili || {};
   if (!altyaziTaslak._jobId || altyaziTaslak._jobId !== job.id) {
+    const preset = kayitliStil.preset || "classic";
     altyaziTaslak = {
       _jobId:    job.id,
-      preset:    kayitliStil.preset    || "classic",
-      animation: kayitliStil.animation || "fade",
+      preset,
+      animation: preset === "classic" ? "none" : (kayitliStil.animation || varsayilanAltyaziAnimasyonu(preset)),
       mode:      kayitliStil.mode      || "phrase",
     };
   }
@@ -562,6 +567,7 @@ function renderPresetKartlari(job) {
       `<span class="preset-kart-aciklama">${p.aciklama}</span>`;
     btn.addEventListener("click", () => {
       altyaziTaslak.preset = p.key;
+      altyaziTaslak.animation = varsayilanAltyaziAnimasyonu(p.key);
       renderPresetKartlari(job);   // sadece DOM güncelle, network yok
     });
     grid.appendChild(btn);

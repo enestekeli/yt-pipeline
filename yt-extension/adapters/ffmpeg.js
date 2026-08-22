@@ -102,7 +102,7 @@ export async function montajla(jobId, gen, altyaziSrt, ekAyar, beklenenGorselSay
   const ayar = Object.assign(
     { genislik: 1920, yukseklik: 1080, fps: 30, zoom: true, zoomHedef: 1.4, gecis: true, gecisSuresi: 0.7 },
     (c.ayar || {}), (ekAyar || {})
-    // altyaziStili: background.js'den ekAyar içinde gelir (job.altyazi_stili || classic/fade)
+    // altyaziStili: background.js'den ekAyar içinde gelir (job.altyazi_stili || classic/none)
   );
   const hazirlik = await api(c, "/montaj/hazirla", {
     method: "POST",

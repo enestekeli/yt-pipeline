@@ -98,7 +98,7 @@ export default async function calistir() {
   await test("altyaziStili — bilinmeyen preset ve animation güvenli varsayılana düşer", () => {
     const a = S.ayarlariSinirla({ altyaziStili: { preset: "'; DROP TABLE--", animation: "XSS<script>" } });
     esit(a.altyaziStili.preset,    "classic", "zararlı preset kalmamalı");
-    esit(a.altyaziStili.animation, "fade",    "zararlı animation kalmamalı");
+    esit(a.altyaziStili.animation, "none",    "zararlı animation kalmamalı");
   });
 
   await test("altyaziStili — montaj ayarı çözümlenmiş font değerlerini taşır", () => {
@@ -147,15 +147,15 @@ export default async function calistir() {
     esit(S.ayarlariSinirla({ altyaziStili: { preset: "box" } }).altyaziStili.preset, "box");
   });
 
-  await test("altyaziStili — geçersiz animation fade'e düşer", () => {
-    esit(S.ayarlariSinirla({ altyaziStili: { animation: "karaoke" } }).altyaziStili.animation, "fade");
+  await test("altyaziStili — geçersiz animation none'a düşer", () => {
+    esit(S.ayarlariSinirla({ altyaziStili: { animation: "karaoke" } }).altyaziStili.animation, "none");
     esit(S.ayarlariSinirla({ altyaziStili: { animation: "none" } }).altyaziStili.animation, "none");
   });
 
-  await test("altyaziStili — alan yoksa (eski job) classic/fade varsayılanı gelir", () => {
+  await test("altyaziStili — alan yoksa (eski job) classic/none varsayılanı gelir", () => {
     const a = S.ayarlariSinirla({});
     esit(a.altyaziStili.preset, "classic", "eski job — preset varsayılanı");
-    esit(a.altyaziStili.animation, "fade",  "eski job — animation varsayılanı");
+    esit(a.altyaziStili.animation, "none",  "eski job — animation varsayılanı");
   });
 
   grup("helper — ASS compiler");
@@ -235,6 +235,9 @@ export default async function calistir() {
     esit(stil.shadow, 0, "classic eski orijinal Shadow=0 olmalı");
     esit(stil.alignment, 2, "classic eski orijinal Alignment=2 olmalı");
     esit(stil.marginV, 28, "classic eski orijinal MarginV=28 olmalı");
+    dogru(kaynak.includes("KLASIK_ESKI_FORCE_STYLE"), "classic eski force_style sabiti korunmalı");
+    dogru(kaynak.includes("FontName=Arial,FontSize=16,Bold=1,PrimaryColour=&H00FFFFFF&,OutlineColour=&H00000000&,BorderStyle=1,Outline=2,Shadow=0,Alignment=2,MarginV=28"), "classic eski SRT force_style birebir kalmalı");
+    dogru(kaynak.includes("klasikEskiRenderYoluMu"), "classic/none/phrase eski SRT render yolunu seçmeli");
   });
 
   await test("sozlesme.js preset listesi helper ile senkron — yeni preset her iki yere de eklenmeli", () => {

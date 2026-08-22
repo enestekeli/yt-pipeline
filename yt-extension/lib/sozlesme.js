@@ -125,7 +125,7 @@ export const JOB_PATCH_ALANLARI = ["senaryo", "baslik", "gemini_notu", "gorsel_p
 // ffmpeg-helper/server.js kendi ALTYAZI_PRESETLERI/ANIMASYONLARI sabitlerini tutar;
 // test/sunucu.test.js her iki listenin aynı olduğunu doğrular.
 export const ALTYAZI_PRESETLERI    = ["classic", "youtube_bold", "documentary", "impact", "box"];
-export const ALTYAZI_ANIMASYONLARI = ["fade", "none"];
+export const ALTYAZI_ANIMASYONLARI = ["none", "fade"];
 // altyazi_stili.mode — cue render modu:
 //   phrase      → tüm cue tek seferde görünür (mevcut davranış)
 //   active_word → konuşulan kelime vurgulanır (kelime_zamanlari gerektirir)

@@ -40,7 +40,7 @@ const FLOW_INDIRME_ESZAMANLI = 3;
 // Render semantiği sürümü. Aynı SRT/ayar/medya girdileriyle farklı MP4 üretecek
 // FFmpeg filtre veya ASS compiler davranışı değişirse artır (girdi değişmese bile).
 // Örnekler: highlight rengi, gap davranışı, xfade parametresi, font size vb.
-const FFMPEG_FILTRE_REV = 16; // 16: classic preset eski orijinal altyazı font/stiline döndü
+const FFMPEG_FILTRE_REV = 17; // 17: classic preset eski SRT force_style render yoluna döndü
 // Harici servis yoklama aralığı. Bu değer artık GERÇEKTEN geçerli: tik, bekleme süresi kadar
 // kendini zincirliyor. Eskiden yalnızca "zincirleme yapma" anlamına geliyordu ve sonraki tik
 // 1 dakikalık alarmdan geldiği için efektif aralık 60 sn'ydi.
@@ -206,9 +206,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           const p  = String((msg.altyaziStili.preset)    || "");
           const an = String((msg.altyaziStili.animation) || "");
           const mo = String((msg.altyaziStili.mode)      || "");
+          const preset = ALTYAZI_PRESETLERI.includes(p) ? p : "classic";
           j.altyazi_stili = {
-            preset:    ALTYAZI_PRESETLERI.includes(p)     ? p  : "classic",
-            animation: ALTYAZI_ANIMASYONLARI.includes(an) ? an : "fade",
+            preset,
+            animation: ALTYAZI_ANIMASYONLARI.includes(an) ? an : (preset === "classic" ? "none" : "fade"),
             mode:      ALTYAZI_MODLARI.includes(mo)       ? mo : "phrase",
           };
         }
@@ -238,9 +239,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           const p  = String((msg.altyaziStili.preset)    || "");
           const an = String((msg.altyaziStili.animation) || "");
           const mo = String((msg.altyaziStili.mode)      || "");
+          const preset = ALTYAZI_PRESETLERI.includes(p) ? p : "classic";
           j.altyazi_stili = {
-            preset:    ALTYAZI_PRESETLERI.includes(p)    ? p  : "classic",
-            animation: ALTYAZI_ANIMASYONLARI.includes(an) ? an : "fade",
+            preset,
+            animation: ALTYAZI_ANIMASYONLARI.includes(an) ? an : (preset === "classic" ? "none" : "fade"),
             mode:      ALTYAZI_MODLARI.includes(mo)       ? mo : "phrase",
           };
           if (j.altyazi_stili.mode === "active_word" && j.altyazi_kaynak_mod !== "active_word") {
@@ -1443,7 +1445,7 @@ async function adimIlerlet(job) {
       await log.bilgi("FFMPEG_MONTAJ", "yerel ffmpeg ile montaj başladı (görseller yardımcıya gönderiliyor)", { jobId: job.id });
       const renderAnahtari = `${job.id}_rev${Number(job.montaj_revizyon || 0)}_flt${FFMPEG_FILTRE_REV}`;
       const ekAyar = {
-        altyaziStili:    job.altyazi_stili || { preset: "classic", animation: "fade", mode: "phrase" },
+        altyaziStili:    job.altyazi_stili || { preset: "classic", animation: "none", mode: "phrase" },
         kelimeZamanlari: job.kelime_zamanlari || null,
       };
       const r = await ffmpeg.montajla(job.id, job.image_generation ?? null, job.altyazi_srt, ekAyar, (job.gorsel_promptlar || []).length, job.gorsel_haric || [], renderAnahtari, scenePlan);
