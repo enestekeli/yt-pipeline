@@ -61,7 +61,7 @@ export default async function calistir() {
     ...(kaynak.match(/^const WORD_JOINER = [^\n]+$/gm) || []),
     sabitObjeCikar(kaynak, "ALTYAZI_STILLERI"),
   ].join("\n");
-  const A = new Function(`${assKumeler}\n${assParcalar.join("\n")}\nreturn { ${assIsimler.join(", ")} };`)();
+  const A = new Function(`${assKumeler}\n${assParcalar.join("\n")}\nreturn { ${assIsimler.join(", ")}, ALTYAZI_STILLERI };`)();
 
   grup("helper — render ayarı sınırlama");
 
@@ -234,18 +234,10 @@ export default async function calistir() {
       "sozlesme.js ve helper animasyon listeleri farklı");
   });
 
-  await test("her preset için ALTYAZI_STILLERI'nde explicit tanım var — sessiz classic fallback yok", () => {
-    // ALTYAZI_STILLERI'nin anahtarlarını kaynaktan çek (scope'ta zaten var, ama doğrudan erişim yok)
-    // Test kapsamındaki A nesnesi altyaziPresetStili'yi içeriyor; stil tablosuna erişim için helper'dan al.
-    // Yaklaşım: sozlesme.js ALTYAZI_PRESETLERI listesindeki her preset için altyaziPresetStili çağrıldığında
-    // classic ile AYNI nesneyi döndürmemeli (eğer aynıysa → o preset için explicit tanım yok demektir).
-    const classicStil = A.altyaziPresetStili("classic");
-    for (const preset of ALTYAZI_PRESETLERI) {
-      if (preset === "classic") continue;  // classic kendisidir; karşılaştırma anlamsız
-      const stilJson = JSON.stringify(A.altyaziPresetStili(preset));
-      const classicJson = JSON.stringify(classicStil);
-      dogru(stilJson !== classicJson,
-        `${preset}: ALTYAZI_STILLERI'nde explicit tanım yok (classic fallback'e düşüyor)`);
-    }
+  await test("ALTYAZI_STILLERI anahtarları sozlesme.js preset listesiyle birebir eşleşmeli", () => {
+    const stilAnahtarlari = Object.keys(A.ALTYAZI_STILLERI).sort();
+    const presetler = [...ALTYAZI_PRESETLERI].sort();
+    esit(JSON.stringify(stilAnahtarlari), JSON.stringify(presetler),
+      "preset listesi ile explicit ASS stil tablosu farklı — yeni preset her iki yere de eklenmeli");
   });
 }
