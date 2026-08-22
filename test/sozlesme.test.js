@@ -283,5 +283,11 @@ export default async function calistir() {
     dogru(blok.includes('tip: "adimaDon"'), "remount doğrudan montajaDon göndermemeli");
     dogru(blok.includes('hedef: "ONAY_BEKLIYOR_VIDEO"'), "remount önce altyazı stili seçilen video onayına dönmeli");
     dogru(!blok.includes('tip: "montajaDon"'), "remount doğrudan render başlatmamalı");
+
+    const actionsBas = "function renderJobActions";
+    const actionsSon = "async function action";
+    const actions = dashboard.slice(dashboard.indexOf(actionsBas), dashboard.indexOf(actionsSon));
+    dogru(actions.includes('"ONAY_BEKLIYOR_VIDEO", "HATA", "TAMAM"'), "remount yalnız video onayı/hata/tamam durumlarında aktif olmalı");
+    dogru(!actions.includes("MONTAJ_DURUMLARI"), "render sürerken remount aktif kalmamalı");
   });
 }

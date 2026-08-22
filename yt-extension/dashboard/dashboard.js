@@ -513,7 +513,7 @@ function renderDetails(job, montajDurum) {
     }
 
     // Altyazı preset kartları: video onayında veya yeniden render mümkünken göster
-    const remountEligible = [...MONTAJ_DURUMLARI, "ONAY_BEKLIYOR_VIDEO", "HATA", "TAMAM"].includes(job.durum);
+    const remountEligible = ["ONAY_BEKLIYOR_VIDEO", "HATA", "TAMAM"].includes(job.durum);
     const presetDiv = $("altyaziPresetler");
     if (presetDiv) {
       presetDiv.classList.toggle("aktif", remountEligible);
@@ -731,7 +731,7 @@ function renderStaleBanner(job) {
 function renderJobActions(job) {
   const bitti = BITMIS_DURUMLARI.includes(job.durum);
   $("retryJob").disabled = job.durum !== "HATA";
-  $("remountJob").disabled = ![...MONTAJ_DURUMLARI, "ONAY_BEKLIYOR_VIDEO", "HATA", "TAMAM"].includes(job.durum);
+  $("remountJob").disabled = !["ONAY_BEKLIYOR_VIDEO", "HATA", "TAMAM"].includes(job.durum);
   $("cancelJob").disabled = bitti;
 }
 
