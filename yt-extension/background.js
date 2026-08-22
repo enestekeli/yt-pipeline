@@ -1082,10 +1082,13 @@ async function adimIlerlet(job) {
       const mod = job.medya_stratejisi?.mod || "full_flow";
       if (mod === "flow_foto") throw new Error("medya araştırma adapteri henüz hazır değil (flow_foto)");
       job.medya_plan = (job.gorsel_promptlar || []).map((p, i) => ({
-        sahneNo: i + 1,
+        idx: i,
+        sahneAmaci: null,
         kaynakTipi: "flow",
+        secimNedeni: "Operatör Full Flow medya stratejisini seçti.",
+        aramaSorgusu: null,
         flowPrompt: p,
-        secimNedeni: "full_flow — tüm sahneler Flow'dan üretilir",
+        asset: null,
       }));
       await log.basari("MEDYA_PLAN", `${job.medya_plan.length} sahne planlandı (full_flow)`, { jobId: job.id });
       job.durum = "FLOW_URETIM";

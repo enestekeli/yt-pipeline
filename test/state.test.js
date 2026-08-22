@@ -221,4 +221,33 @@ export async function regresyonlar() {
     await state.tumJoblar();                           // göç tekrar çalışsa bile
     esit((await state.bul("yaris")).flow_index, 12, "göç yazımı alanı ezmemeli");
   });
+
+  grup("state — şema göçü 5→6 (medya stratejisi)");
+
+  await test("sürüm 5 kayıt medya_stratejisi ve medya_plan alır", async () => {
+    chromeKur({ jobs: [{ id: "s5", durum: "SIRADA", schemaVersion: 5 }] });
+    const state = await import("../yt-extension/lib/state.js?ms1");
+    const j = await state.bul("s5");
+    esit(j.schemaVersion, 6, "sürüm 6'ya çekilmeli");
+    esit(j.medya_stratejisi?.mod, "full_flow", "varsayılan mod full_flow");
+    esit(Array.isArray(j.medya_plan), true, "medya_plan dizi olmalı");
+    esit(j.medya_plan.length, 0, "başlangıçta boş");
+  });
+
+  await test("bozuk medya_stratejisi objesi de düzelir", async () => {
+    chromeKur({ jobs: [{ id: "s5b", durum: "SIRADA", schemaVersion: 5, medya_stratejisi: "yanlis" }] });
+    const state = await import("../yt-extension/lib/state.js?ms2");
+    const j = await state.bul("s5b");
+    esit(j.medya_stratejisi?.mod, "full_flow", "bozuk değer full_flow'a çekilmeli");
+  });
+
+  await test("yeni job medya_stratejisi full_flow ve medya_plan [] ile oluşur", async () => {
+    chromeKur();
+    const state = await import("../yt-extension/lib/state.js?ms3");
+    const j = await state.jobEkle("test konusu");
+    esit(j.medya_stratejisi?.mod, "full_flow", "yeni job full_flow ile başlamalı");
+    esit(Array.isArray(j.medya_plan), true, "medya_plan dizi olmalı");
+    esit(j.medya_plan.length, 0, "medya_plan boş başlamalı");
+    esit(j.schemaVersion, state.SEMA_SURUMU, "yeni job güncel şemada");
+  });
 }

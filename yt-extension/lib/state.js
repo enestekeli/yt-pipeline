@@ -13,7 +13,7 @@ const BITMIS = BITMIS_DURUMLARI;
 // Job modeli zamanla alan kazandı (flow_bekleyen, flow_x2, ses_task_id, gemini_karar,
 // montaj_revizyon, op...). Sürüm izi olmadan eski kayıtlar yeni kodda beklenmedik davranıyordu.
 // gocler[] sıralı çalışır: bir job'un sürümü neyse ondan sonraki tüm göçler uygulanır.
-export const SEMA_SURUMU = 5;
+export const SEMA_SURUMU = 6;
 
 const gocler = [
   // 0 → 1: ilk sürümleme. Sonradan eklenen alanların varlığını garanti et.
@@ -56,6 +56,15 @@ const gocler = [
   (job) => {
     if (!job.artifacts || typeof job.artifacts !== "object" || Array.isArray(job.artifacts))
       job.artifacts = {};
+    return job;
+  },
+  // 5 → 6: medya stratejisi (v0.36). Varsayılan full_flow — mevcut tüm işler fallback olmadan
+  // gerçek bir schema değerine taşınır. Adapter hazır olduğunda default flow_foto yapılabilir.
+  (job) => {
+    if (!job.medya_stratejisi || typeof job.medya_stratejisi !== "object")
+      job.medya_stratejisi = { mod: "full_flow" };
+    if (!Array.isArray(job.medya_plan))
+      job.medya_plan = [];
     return job;
   }
 ];
@@ -150,6 +159,8 @@ export async function jobEkle(konu) {
     gorsel_promptlar: [],
     video_urller: [],
     final_video: null,
+    medya_stratejisi: { mod: "full_flow" },
+    medya_plan: [],
     hata: null,
     onayIstendi: false,
     artifacts: {},

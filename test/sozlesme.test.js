@@ -13,7 +13,8 @@ import { fileURLToPath } from "node:url";
 import { test, grup, esit, dogru } from "./yardimci.js";
 import {
   AKIS_DURUMLARI, BITMIS_DURUMLARI, TUM_DURUMLAR, ONAY_DURUMLARI, ONAY_GIRDISI,
-  MESAJ_TIPLERI, JOB_PATCH_ALANLARI, BASLIK_SECIM_ADEDI, atilBekliyor
+  MESAJ_TIPLERI, JOB_PATCH_ALANLARI, BASLIK_SECIM_ADEDI, atilBekliyor,
+  MEDYA_MODLARI, MEDYA_KAYNAK_TURLERI
 } from "../yt-extension/lib/sozlesme.js";
 
 const kok = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "yt-extension");
@@ -205,5 +206,65 @@ export default async function calistir() {
     dogru(/uyari:/.test(govde), "ses.js canary uyarı durumunu ayrı taşımalı");
     dogru(/ok:\s*true/.test(govde), "düşük bakiye ok:false yapmamalı");
     dogru(oku("lib", "saglik.js").includes("uyariVar"), "saglik.js uyarı durumunu toplamalı");
+  });
+
+  grup("sözleşme — medya stratejisi");
+
+  await test("MEDYA_MODLARI sözleşmesi tanımlı", () => {
+    esit(Array.isArray(MEDYA_MODLARI), true);
+    dogru(MEDYA_MODLARI.includes("full_flow"), "full_flow bulunmalı");
+    dogru(MEDYA_MODLARI.includes("flow_foto"), "flow_foto sözleşmede tanımlı olmalı");
+    esit(Array.isArray(MEDYA_KAYNAK_TURLERI), true);
+    dogru(MEDYA_KAYNAK_TURLERI.includes("flow"), "flow kaynağı tanımlı olmalı");
+    dogru(MEDYA_KAYNAK_TURLERI.includes("real_photo"), "real_photo kaynağı tanımlı olmalı");
+  });
+
+  await test("MEDYA_PLAN full_flow: slot sözleşmesi (idx, sahneAmaci, kaynakTipi, secimNedeni, aramaSorgusu, flowPrompt, asset)", () => {
+    // background.js MEDYA_PLAN case'inin ürettiği yapıyı kaynak taramasıyla doğrula.
+    // Adapter gelince bu yapı genişlemeye hazır; buradaki test kontrat stabilitesini sağlar.
+    const medyaBlok = BACKGROUND.slice(
+      BACKGROUND.indexOf('case "MEDYA_PLAN"'),
+      BACKGROUND.indexOf('case "FLOW_URETIM"')
+    );
+    dogru(medyaBlok.includes("idx: i"), "slot.idx 0-based olmalı (idx: i)");
+    dogru(medyaBlok.includes("sahneAmaci: null"), "slot.sahneAmaci başlangıçta null");
+    dogru(medyaBlok.includes("kaynakTipi: \"flow\""), "full_flow slotları flow kaynağı");
+    dogru(medyaBlok.includes("aramaSorgusu: null"), "slot.aramaSorgusu başlangıçta null");
+    dogru(medyaBlok.includes("flowPrompt: p"), "slot.flowPrompt prompt değerini taşımalı");
+    dogru(medyaBlok.includes("asset: null"), "slot.asset başlangıçta null");
+    dogru(!medyaBlok.includes("sahneNo"), "sahneNo yerine idx kullanılmalı");
+  });
+
+  await test("MEDYA_PLAN flow_foto: adapter yokken sessizce FLOW_URETIM'e geçmez", () => {
+    const medyaBlok = BACKGROUND.slice(
+      BACKGROUND.indexOf('case "MEDYA_PLAN"'),
+      BACKGROUND.indexOf('case "FLOW_URETIM"')
+    );
+    dogru(medyaBlok.includes("flow_foto"), "flow_foto dalı bulunmalı");
+    dogru(medyaBlok.includes("throw"), "flow_foto hata fırlatmalı — sessizce geçmemeli");
+    dogru(!medyaBlok.includes("flow_foto\") job.durum = \"FLOW_URETIM\""), "flow_foto FLOW_URETIM'e yönlendirmemeli");
+  });
+
+  await test("onayVer ONAY_BEKLIYOR_PROMPT: medyaStratejisi kaydedilir, MEDYA_MODLARI ile validate edilir", () => {
+    const onayBlok = BACKGROUND.slice(
+      BACKGROUND.indexOf('"onayVer"'),
+      BACKGROUND.indexOf('"geminiOnayla"')
+    );
+    dogru(onayBlok.includes("ONAY_BEKLIYOR_PROMPT"), "onay handler ONAY_BEKLIYOR_PROMPT'u tanımalı");
+    dogru(onayBlok.includes("medyaStratejisi"), "medyaStratejisi mesajdan okunmalı");
+    dogru(onayBlok.includes("MEDYA_MODLARI"), "mod değeri MEDYA_MODLARI ile validate edilmeli");
+    dogru(onayBlok.includes("medya_stratejisi"), "job.medya_stratejisi kaydedilmeli");
+  });
+
+  await test("onayVer ONAY_BEKLIYOR_VIDEO: medyaStratejisi değiştirilmez", () => {
+    // video-özel iç blok: altyaziStili satırından j.elleOnay'a kadar
+    const markerBas = 'j.durum === "ONAY_BEKLIYOR_VIDEO" && msg.altyaziStili';
+    const markerSon = "j.elleOnay = true";
+    const videoOzel = BACKGROUND.slice(
+      BACKGROUND.indexOf(markerBas),
+      BACKGROUND.indexOf(markerSon)
+    );
+    dogru(videoOzel.length > 0, "video-özel blok bulunmalı");
+    dogru(!videoOzel.includes("medya_stratejisi"), "video onayı özel bloğu medya_stratejisi'ni değiştirmemeli");
   });
 }
