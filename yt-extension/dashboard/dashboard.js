@@ -707,9 +707,7 @@ async function action(message, success) {
 }
 
 function newJob() {
-  const konu = prompt("Konu yazabilirsin. Boş bırakırsan Claude 15 yeni fikir önerecek:", "");
-  if (konu === null) return;
-  action({ tip: "konuEkle", konu: konu.trim() }, "Yeni yayın kuyruğa eklendi.");
+  action({ tip: "konuEkle", konu: "" }, "Yeni yayın kuyruğa eklendi.");
 }
 
 $("newJob").addEventListener("click", newJob); $("emptyNewJob").addEventListener("click", newJob);
