@@ -213,6 +213,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           };
         }
         j.durum = "FFMPEG_MONTAJ";
+        j.final_video = null;
+        j.montaj_revizyon = Number(j.montaj_revizyon || 0) + 1;
         j.deneme = 0; j.buyukDeneme = 0; j.hata = null; j.hata_durum = null; j.oturumBildirildi = false;
         // Terk edilmiş replacement state'ini temizle — farklı indekse ait eski pending kalmamalı.
         delete j.gorsel_degistir_bekleyen; delete j.gorsel_degistir_idx; delete j.gorsel_degistir_sonra;
