@@ -159,6 +159,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           delete j.ses_zaman_asimi;
           delete j.altyazi_istendi; delete j.altyazi_son_istek;
           delete j.altyazi_bekleme_sonu;
+          delete j.kelime_zamanlari;
           await log.bilgi("SESLENDIRME", "ses_task_id temizlendi — yeni seslendirme başlatılacak", { jobId: j.id });
         }
         await state.kaydet(j);
@@ -453,6 +454,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       if (dan === "ses") {
         delete j.ses_task_id; delete j.ses_url; delete j.altyazi_srt; delete j.altyazi_url;
         delete j.ses_bekleme_sonu; delete j.altyazi_bekleme_sonu; delete j.altyazi_kurtarma_sonu; delete j.ses_zaman_asimi; delete j.altyazi_istendi; delete j.altyazi_son_istek;
+        delete j.kelime_zamanlari;
         delete j.anlatim;
         // Ses değişecek → render önbelleği geçersiz.
         j.montaj_revizyon = Number(j.montaj_revizyon || 0) + 1;
@@ -659,6 +661,7 @@ async function tik() {
           delete job.ses_bekleme_sonu;
           delete job.altyazi_istendi; delete job.altyazi_son_istek;
           delete job.altyazi_bekleme_sonu;
+          delete job.kelime_zamanlari;
         }
         job.deneme = 0;
         job.hata = orkestra.hataMetni(mesaj);
@@ -1199,7 +1202,13 @@ async function adimIlerlet(job) {
       await gorseldb.sesEkle(job.id, sesBlob);
       job.ses_url = s.url;
       job.altyazi_url = s.altyaziUrl || null;
-      if (s.kelimeZamanlari) job.kelime_zamanlari = s.kelimeZamanlari;
+      if (s.kelimeZamanlari) {
+        job.kelime_zamanlari = s.kelimeZamanlari;
+        await log.bilgi("SESLENDIRME", `alignment bulundu: ${s.kelimeZamanlari.length} kelime (${s.alignmentTani && s.alignmentTani.secilen || "?"})`, { jobId: job.id });
+      } else {
+        delete job.kelime_zamanlari;
+        if (s.alignmentTani) await log.bilgi("SESLENDIRME", `alignment yok — probe: ${JSON.stringify(s.alignmentTani)}`, { jobId: job.id });
+      }
       // altyazı: VTT sayfa bağlamında çekildi (s.vttMetin) → SRT'ye çevir.
       // CDN URL'lerini background fetch edemeyebilir; sayfa bağlamı her URL'e erişir.
       if (s.vttMetin) {
