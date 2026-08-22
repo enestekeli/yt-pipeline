@@ -1261,8 +1261,10 @@ async function adimIlerlet(job) {
       const altyaziTekrar = !!job.altyazi_istendi &&
         (Date.now() - Number(job.altyazi_son_istek || 0)) >= ALTYAZI_TEKRAR_ARALIK_MS;
       if (altyaziTekrar || !job.altyazi_istendi) job.altyazi_son_istek = Date.now();
-      const altyaziMod = job.altyazi_stili?.mode === "active_word" ? "active_word" : "phrase";
-      const s = await ses.bekle(job.ses_task_id, job.altyazi_istendi, altyaziTekrar, altyaziMod);
+      // Her zaman active_word (mikro-SRT) iste: aynı task destekliyor, kelime zamanlamaları
+      // çıkarılıyor, mikroSrtToNormalSrt ile doğal gruplara (max 42 karakter / 7 sn / cümle sonu)
+      // bölünüyor. Bu, GenAIPro'nun kendi phrase gruplama mantığından bağımsız ve daha tutarlı.
+      const s = await ses.bekle(job.ses_task_id, job.altyazi_istendi, altyaziTekrar, "active_word");
       if (s.altyaziIstendi) job.altyazi_istendi = true;
       if (!s.hazir) {
         // ses.bekle() BLOKLAMIYOR (tek sorgu). Bu yüzden burada açıkça beklemek şart, yoksa
@@ -1320,17 +1322,17 @@ async function adimIlerlet(job) {
       // CDN URL'lerini background fetch edemeyebilir; sayfa bağlamı her URL'e erişir.
       if (s.vttMetin) {
         let srt = parsers.vttToSrt(s.vttMetin);
-        if (altyaziMod === "active_word") {
-          const mikroKelime = parsers.kelimeZamanlariSrtden(srt);
-          if (mikroKelime && mikroKelime.length) {
-            job.kelime_zamanlari = mikroKelime;
-            job.altyazi_kaynak_mod = "active_word";
-            srt = parsers.mikroSrtToNormalSrt(srt);
-            await log.bilgi("SESLENDIRME", `mikro-SRT kelime zamanına çevrildi: ${mikroKelime.length} kelime`, { jobId: job.id });
-          }
+        // Mikro-SRT → kelime zamanları + doğal gruplu SRT (her iki mod da buradan beslenior).
+        const mikroKelime = parsers.kelimeZamanlariSrtden(srt);
+        if (mikroKelime && mikroKelime.length) {
+          job.kelime_zamanlari = mikroKelime;
+          srt = parsers.mikroSrtToNormalSrt(srt);
+          await log.bilgi("SESLENDIRME", `mikro-SRT kelime zamanına çevrildi: ${mikroKelime.length} kelime`, { jobId: job.id });
         } else {
-          job.altyazi_kaynak_mod = "phrase";
+          delete job.kelime_zamanlari;
         }
+        // Her zaman active_word kaynak: kelime_zamanlari mevcut → mod geçişleri re-fetch gerektirmez.
+        job.altyazi_kaynak_mod = "active_word";
         const cueSayisi = parsers.srtCueSayisi(srt);
         if (cueSayisi > 0) {
           job.altyazi_srt = srt;
@@ -1396,7 +1398,9 @@ async function adimIlerlet(job) {
         try {
           const r = await ses.altyaziGetir(job.ses_task_id);
           if (r.vttMetin) {
-            const srt = parsers.vttToSrt(r.vttMetin);
+            let srt = parsers.vttToSrt(r.vttMetin);
+            const kw = parsers.kelimeZamanlariSrtden(srt);
+            if (kw && kw.length) { job.kelime_zamanlari = kw; srt = parsers.mikroSrtToNormalSrt(srt); job.altyazi_kaynak_mod = "active_word"; }
             const cueSayisi = parsers.srtCueSayisi(srt);
             if (cueSayisi > 0) {
               job.altyazi_srt = srt;
