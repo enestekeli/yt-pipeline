@@ -21,13 +21,53 @@ export async function ilerlemeTemizle() {
   try { await chrome.storage.local.remove("montajDurum"); } catch (e) {}
 }
 
-// Süren render'ı yarıda kes. Operatör altyazı stilini değiştirmek isteyince kullanılır;
+// --- İptal kaydı ------------------------------------------------------------
+// Eskiden iptal SADECE helper'daki ffmpeg süreçlerini öldürmeye çalışıyordu ve helper'a
+// gönderilecek `isId` ancak /montaj/hazirla döndükten sonra oluşuyordu. Operatör hazırlama ya da
+// yükleme aşamasında "render'ı durdur" derse iptal() öldürecek bir şey bulamıyor,
+// `aktifDegildi: true` ile BAŞARILI dönüyordu: arayüz durdu sanıyor, montajla() ise 80 küsur
+// görseli yüklemeye devam edip render'ı başlatıyordu.
+//
+// Çözüm iki katmanlı:
+//   1. İşaret (aşağıdaki küme + kalıcı job.render_iptal bayrağı): zincirin adımları arasında
+//      sınanır, yani hazırlama → yükleme → render'ın TAMAMI iptal edilebilir.
+//   2. isId oluşur oluşmaz ilerleme kaydına yazılır → helper'a da haber gidebilir.
+// RAM kümesi worker ölümünde kaybolur; kalıcı bayrak onun yedeğidir.
+const iptalIstenenler = new Set();
+let sonDepoKontrolu = 0;
+
+export const IPTAL_IZI = "RENDER_IPTAL";
+
+export function iptalIsaretle(jobId) { if (jobId != null) iptalIstenenler.add(String(jobId)); }
+export function iptalIsaretiniSil(jobId) { if (jobId != null) iptalIstenenler.delete(String(jobId)); }
+export function iptalIsaretliMi(jobId) { return iptalIstenenler.has(String(jobId)); }
+
+// Zincirin iptal noktası. Atılan hata background.js'in tik catch'inde iptal olarak tanınır
+// (taze job kaydındaki render_iptal bayrağı üzerinden) — sıradan hata sayılıp tekrar denenmez.
+async function iptalKontrol(jobId, tazele = false) {
+  if (iptalIstenenler.has(String(jobId))) throw new Error(IPTAL_IZI + ": render operatörce durduruldu");
+  // Kalıcı bayrağı her adımda okumak 80 yüklemede 80 storage taraması demek; saniyede bir yeter.
+  // Kritik noktalarda (render'ı başlatmadan hemen önce) tazele=true ile zorlanır.
+  if (!tazele && Date.now() - sonDepoKontrolu < 1000) return;
+  sonDepoKontrolu = Date.now();
+  const j = await state.bul(jobId).catch(() => null);
+  if (j && j.render_iptal) {
+    iptalIstenenler.add(String(jobId));
+    throw new Error(IPTAL_IZI + ": render operatörce durduruldu");
+  }
+}
+
+// Süren montajı yarıda kes. Operatör altyazı stilini değiştirmek isteyince kullanılır;
 // helper ffmpeg süreçlerini öldürür ve yarım .part dosyasını siler (mevcut MP4 korunur).
-// Render zaten bittiyse/başlamadıysa sessizce başarılı döner — çağıran tarafta özel durum yok.
-export async function iptal() {
+// Helper'a gidecek iş henüz oluşmadıysa (hazırlama/yükleme) yalnızca işaret bırakılır —
+// zincir bir sonraki iptal noktasında kendini durdurur.
+export async function iptal(jobId) {
   const { montajDurum = null } = await chrome.storage.local.get("montajDurum");
-  const isId = montajDurum && montajDurum.isId;
-  if (!/^[a-f0-9]{32}$/.test(String(isId || ""))) return { ok: true, aktifDegildi: true };
+  const hedef = jobId != null ? String(jobId) : (montajDurum && montajDurum.jobId ? String(montajDurum.jobId) : null);
+  if (hedef) iptalIsaretle(hedef);
+  const ayniIs = !hedef || !montajDurum || !montajDurum.jobId || String(montajDurum.jobId) === hedef;
+  const isId = ayniIs && montajDurum ? montajDurum.isId : null;
+  if (!/^[a-f0-9]{32}$/.test(String(isId || ""))) return { ok: true, aktifDegildi: true, isaretlendi: !!hedef };
   const c = await cfg();
   return await api(c, "/montaj/" + isId + "/iptal", { method: "POST" }, 10000);
 }
@@ -105,6 +145,7 @@ export async function montajla(jobId, gen, altyaziSrt, ekAyar, beklenenGorselSay
   if (!gorseller.length) throw new Error("ffmpeg: dizecek görsel yok (IndexedDB boş)");
   if (!sesler.length) throw new Error("ffmpeg: ses dosyası yok");
 
+  await iptalKontrol(jobId, true);
   await ilerleme(jobId, { asama: "hazirlaniyor", toplam: gorseller.length, gonderilen: 0 });
   const s = await saglik();
   if (!s || !s.ok) throw new Error("oturum: ffmpeg yardımcısı çalışmıyor — ffmpeg-helper/start.bat dosyasını çalıştır");
@@ -138,18 +179,38 @@ export async function montajla(jobId, gen, altyaziSrt, ekAyar, beklenenGorselSay
   // Yalnızca eksik parçaları yükle. Her fetch gövdesi tek Blob'dur; toplu base64/JSON kopyası oluşmaz.
   const yuklu = Array.isArray(hazirlik.gorseller) ? hazirlik.gorseller : [];
   let gonderilen = yuklu.filter(Boolean).length;
-  await ilerleme(jobId, { asama: "yukleniyor", toplam: gorseller.length, gonderilen });
+  // isId YÜKLEMEDEN ÖNCE yayınlanır: "render'ı durdur" ayrı bir mesaj handler'ından gelir ve
+  // buradaki yerel değişkeni göremez. Eskiden bu kayıt ancak yükleme bittikten sonra yazıldığı
+  // için yükleme aşamasında verilen iptal kararı helper'a hiç ulaşamıyordu.
+  await ilerleme(jobId, { asama: "yukleniyor", isId, toplam: gorseller.length, gonderilen });
   await log.bilgi("FFMPEG_MONTAJ", `${gorseller.length} görsel + ses yardımcıya gönderiliyor`, { jobId });
   // Yükleme localhost'a gidiyor: oran limiti yok, darboğaz istek gidiş-dönüşü ve disk yazımı.
   // Tek tek göndermek 82 dosyada bu beklemeleri topluyordu. Helper eşzamanlı yüklemeye hazır —
   // aktifYuklemeler kilidi HEDEF DOSYA başına, farklı indeksler birbirini engellemez.
   const eksikler = gorseller.map((g, i) => i).filter((i) => !yuklu[i]);
-  await paralel.havuz(eksikler, YUKLEME_ESZAMANLI, async (i) => {
-    await blobYukle(c, isId, "gorsel/" + i, gorseller[i].blob);
-    gonderilen++;
-    if (gonderilen % 5 === 0 || gonderilen === gorseller.length) await ilerleme(jobId, { asama: "yukleniyor", toplam: gorseller.length, gonderilen });
-  });
-  if (!hazirlik.ses) await blobYukle(c, isId, "ses", sesler[0].blob);
+  try {
+    await paralel.havuz(eksikler, YUKLEME_ESZAMANLI, async (i) => {
+      // Her dosyadan ÖNCE sınanır: 80 karelik yükleme dakikalar sürüyor ve operatör tam bu
+      // pencerede "durdur" diyor. İşaret varsa havuz burada patlar, kalan yüklemeler başlamaz.
+      await iptalKontrol(jobId);
+      await blobYukle(c, isId, "gorsel/" + i, gorseller[i].blob);
+      gonderilen++;
+      if (gonderilen % 5 === 0 || gonderilen === gorseller.length) await ilerleme(jobId, { asama: "yukleniyor", isId, toplam: gorseller.length, gonderilen });
+    });
+    await iptalKontrol(jobId);
+    if (!hazirlik.ses) await blobYukle(c, isId, "ses", sesler[0].blob);
+    // Render'ı başlatmadan önceki SON kapı — kalıcı bayrak zorla tazelenir. Bu kapı olmadan
+    // yükleme sırasında verilen iptal kararı ancak render bittikten sonra fark edilirdi.
+    await iptalKontrol(jobId, true);
+  } catch (e) {
+    // Yarım kalan helper işini de temizle (yarım .part + kilit): iptal zincirin tamamını
+    // kapsamalı, yalnızca ffmpeg süreçlerini değil.
+    if (String((e && e.message) || e).startsWith(IPTAL_IZI)) {
+      try { await api(c, "/montaj/" + isId + "/iptal", { method: "POST" }, 10000); } catch (e2) {}
+      await ilerlemeTemizle();
+    }
+    throw e;
+  }
 
   // Render uzun sürebilir. Bağlantı/worker kopsa bile helper job kilidini ve atomik çıktıyı korur;
   // sonraki tik /hazirla üzerinden tamamlanmış dosyayı bulur veya aynı render'a katılır.
@@ -161,6 +222,12 @@ export async function montajla(jobId, gen, altyaziSrt, ekAyar, beklenenGorselSay
   // Render ilerlemesini her 3 saniyede bir helper'dan sorgula; montajDurum'a yaz.
   const pollerInterval = setInterval(async () => {
     try {
+      // Render sürerken gelen iptal işareti helper'a buradan da iletilir: iptal mesajı ile
+      // /tamamla arasındaki yarışta öldürme isteği kaybolmasın.
+      if (iptalIstenenler.has(String(jobId))) {
+        try { await api(c, "/montaj/" + isId + "/iptal", { method: "POST" }, 10000); } catch (e2) {}
+        return;
+      }
       const prog = await api(c, "/montaj/" + isId + "/ilerleme", {}, 5000);
       if (prog && prog.yuzde != null) {
         await ilerleme(jobId, { asama: "render", yuzde: prog.yuzde, isId, toplam: gorseller.length, gonderilen: gorseller.length });

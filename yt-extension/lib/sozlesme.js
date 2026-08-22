@@ -115,6 +115,30 @@ export const MESAJ_TIPLERI = [
   "renderIptal"
 ];
 
+// Pipeline'ı İLERLETEN operatör mesajları. Bu tiplerin hepsi background.js'te `ilerlet()`
+// üzerinden geçer: önce duraklatma bayrağı kaldırılır (lib/yasam.js), sonra tik tetiklenir.
+//
+// Neden liste: eskiden freni yalnızca "tik" mesajı ("Devam ettir" düğmesi) bırakıyordu.
+// Uzantı yeniden yüklendikten sonra operatör konu seçse, onay verse, başlık seçse bile iş
+// duruma geçiyor ama alarm duraklatılmış olduğu için hiç işlenmiyordu — akış sessizce ölüyordu.
+// Burada olmayan tipler bilinçli olarak dışarıda: renderIptal/jobIptal DURDURUR, konuYenile ve
+// gorselKullanimi aynı kapıda kalır, kredi/ayarPatch/jobPatch/saglikKontrol akışa dokunmaz.
+export const ILERLETEN_MESAJLAR = [
+  "konuEkle",
+  "tik",
+  "yenidenDene",
+  "konuSec",
+  "baslikSec",
+  "montajaDon",
+  "onayVer",
+  "geminiOnayla",
+  "geminiDuzelt",
+  "gorselDegistir",
+  "gorselPromptEkle",
+  "artifactYenile",
+  "adimaDon"
+];
+
 // jobPatch ile ekranlardan yazılabilen alanlar. Buraya eklenmeyen bir alan sessizce
 // yok sayılır — ekranda "kaydedildi" görünüp hiçbir şey yazılmaması bu yüzden oluyordu.
 // altyazi_stili BURADA YOK: onayVer mesajıyla atomik yönetiliyor (background.js).

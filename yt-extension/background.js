@@ -19,7 +19,8 @@ import * as telemetri from "./lib/telemetri.js";
 import * as promptlar from "./lib/promptlar.js";
 import * as orkestra from "./lib/orkestra.js";
 import * as bildirim from "./lib/bildirim.js";
-import { ONAY_DURUMLARI, BITMIS_DURUMLARI, SONLANDIRILMIS_DURUMLARI, MONTAJ_DURUMLARI, BASLIK_SECIM_ADEDI, JOB_PATCH_ALANLARI, ARTIFACT_YENILE_DURUM, ALTYAZI_PRESETLERI, ALTYAZI_ANIMASYONLARI, ALTYAZI_MODLARI, MEDYA_MODLARI } from "./lib/sozlesme.js";
+import * as yasam from "./lib/yasam.js";
+import { ONAY_DURUMLARI, BITMIS_DURUMLARI, SONLANDIRILMIS_DURUMLARI, MONTAJ_DURUMLARI, ILERLETEN_MESAJLAR, BASLIK_SECIM_ADEDI, JOB_PATCH_ALANLARI, ARTIFACT_YENILE_DURUM, ALTYAZI_PRESETLERI, ALTYAZI_ANIMASYONLARI, ALTYAZI_MODLARI, MEDYA_MODLARI } from "./lib/sozlesme.js";
 import * as artifact from "./lib/artifact.js";
 import { adimaDon, gorselRuntimeTemizle } from "./lib/rewind.js";
 
@@ -40,7 +41,7 @@ const FLOW_INDIRME_ESZAMANLI = 3;
 // Render semantiği sürümü. Aynı SRT/ayar/medya girdileriyle farklı MP4 üretecek
 // FFmpeg filtre veya ASS compiler davranışı değişirse artır (girdi değişmese bile).
 // Örnekler: highlight rengi, gap davranışı, xfade parametresi, font size vb.
-const FFMPEG_FILTRE_REV = 17; // 17: classic preset eski SRT force_style render yoluna döndü
+const FFMPEG_FILTRE_REV = 18; // 18: mikro-SRT + active_word/phrase render ayrımı, font/margin değişiklikleri
 // Harici servis yoklama aralığı. Bu değer artık GERÇEKTEN geçerli: tik, bekleme süresi kadar
 // kendini zincirliyor. Eskiden yalnızca "zincirleme yapma" anlamına geliyordu ve sonraki tik
 // 1 dakikalık alarmdan geldiği için efektif aralık 60 sn'ydi.
@@ -108,16 +109,33 @@ async function panelAc() {
   await chrome.tabs.create({ url });
 }
 
-chrome.runtime.onInstalled.addListener(() => { alarmKur(); chrome.storage.local.set({ duraksatildi: true }); panelAc().catch(() => {}); });
-chrome.runtime.onStartup.addListener(() => { alarmKur(); chrome.storage.local.set({ duraksatildi: true }); panelAc().catch(() => {}); });
+// Kurulum/yeniden yükleme ve tarayıcı açılışı freni ÇEKER: reload anında yarım kalmış bir adım
+// kendiliğinden devam etmesin. Freni bırakmak operatörün işi — ama artık "Devam ettir" düğmesi
+// değil, pipeline'ı ilerleten HERHANGİ bir aksiyon bırakıyor (bkz. ilerlet()).
+chrome.runtime.onInstalled.addListener(() => { alarmKur(); yasam.duraklat(); panelAc().catch(() => {}); });
+chrome.runtime.onStartup.addListener(() => { alarmKur(); yasam.duraklat(); panelAc().catch(() => {}); });
 chrome.action.onClicked.addListener(() => panelAc().catch(() => {}));
 
 chrome.alarms.onAlarm.addListener(async (a) => {
   if (a.name !== "tik") return;
-  const { duraksatildi } = await chrome.storage.local.get("duraksatildi");
-  if (duraksatildi) return;
+  if (await yasam.duraklatildiMi()) return;
   tik();
 });
+
+// Operatör aksiyonu → akışı ilerlet. TEK GİRİŞ NOKTASI.
+//
+// Duraklatma bayrağını burada kaldırmak şart: reload sonrası fren çekili gelir ve eskiden onu
+// yalnızca "Devam ettir" düğmesi bırakıyordu. Operatör konu seçip, onay verip, başlık seçip
+// hiçbir şeyin olmadığını görüyordu — iş doğru duruma geçmiş ama alarm tik'i her seferinde
+// duraksatildi kontrolünden geri dönüyordu. Hangi mesajların "ilerletici" sayıldığı
+// sozlesme.js ILERLETEN_MESAJLAR listesinde; test/yasam.test.js sapmayı yakalar.
+//
+// Fren SADECE aksiyon gerçekten kabul edildiğinde bırakılır: reddedilen bir istek (yanlış durum,
+// meşgul akış) tik çağırmaz, dolayısıyla buradan da geçmez.
+async function ilerlet() {
+  await yasam.devamEt();
+  return tik();
+}
 
 // Popup'tan gelen komutlar
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
@@ -125,15 +143,23 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   // hiç çağrılmaz ve çağıran taraf (dashboard/iş ekranı) sonsuza kadar bekler. Üst seviye catch
   // her koşulda bir cevap döndürmeyi garanti eder.
   let cevaplandi = false;
-  const cevapla = (c) => { if (!cevaplandi) { cevaplandi = true; sendResponse(c); } };
+  // Fren MERKEZÎ olarak burada bırakılır: aksiyon gerçekten KABUL edildiyse (ok) ve tipi
+  // pipeline'ı ilerletiyorsa. Dalların tek tek ilerlet() çağırmayı unutması ya da yeni bir
+  // aksiyon eklenirken atlanması sistemi bir daha sessizce kilitlemesin — reddedilen istek
+  // (yanlış durum, meşgul akış) ok:false döndüğü için freni bırakmaz.
+  const cevapla = (c) => {
+    if (cevaplandi) return;
+    cevaplandi = true;
+    if (c && c.ok && ILERLETEN_MESAJLAR.includes(msg.tip)) yasam.devamEt().catch(() => {});
+    sendResponse(c);
+  };
   (async () => {
     if (msg.tip === "konuEkle") {
       const job = await state.jobEkle(msg.konu);
       cevapla({ ok: true, id: job.id });
-      tik();
+      ilerlet();
     } else if (msg.tip === "tik") {
-      await chrome.storage.local.set({ duraksatildi: false });
-      await tik();
+      await ilerlet();
       cevapla({ ok: true });
     } else if (msg.tip === "saglikKontrol") {
       // Sağlayıcı canary'leri: KREDİ HARCAMAZ, içerik üretmez. Hepsi paralel koşar.
@@ -189,7 +215,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         await state.kaydet(j);
         await log.bilgi(hedef, "elle yeniden denendi", { jobId: j.id });
         cevapla({ ok: true, durum: hedef });
-        tik();
+        ilerlet();
       } else cevapla({ ok: false, hata: "iş bulunamadı" });
     } else if (msg.tip === "konuSec") {
       // Operatör 15 fikirden birini seçti → işe yaz, senaryo adımına doğru ilerlet.
@@ -200,7 +226,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         await state.kaydet(j);
         await log.basari("ONAY_BEKLIYOR_KONU", "operatör seçti: " + String(j.secilen_konu.baslik || "").slice(0, 90), { jobId: j.id });
         cevapla({ ok: true, secilen: j.secilen_konu });
-        tik();
+        ilerlet();
       } else cevapla({ ok: false, hata: "fikir bulunamadı" });
     } else if (msg.tip === "baslikSec") {
       // Ekran artık başlık METNİ değil İNDEKS gönderir: öneriler {baslikDe, baslikEn, kapaklar[]}
@@ -215,7 +241,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         await state.kaydet(j);
         await log.basari("ONAY_BEKLIYOR_BASLIK", `A/B/C seçildi: ${String(j.secilen_basliklar[0].baslikDe || "").slice(0, 60)}…`, { jobId: j.id });
         cevapla({ ok: true });
-        tik();
+        ilerlet();
       } else cevapla({ ok: false, hata: `tam ${BASLIK_SECIM_ADEDI} başlık seçilmeli (A/B/C)` });
     } else if (msg.tip === "montajaDon") {
       // Montajı sıfırdan kur — görseller ve ses IndexedDB'de saklı olduğundan KREDİ HARCAMAZ,
@@ -234,7 +260,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         await state.kaydet(j);
         await log.bilgi("FFMPEG_MONTAJ", "montaj elle yeniden kuruluyor (görsel/ses korunur, kredi harcanmaz)", { jobId: j.id });
         cevapla({ ok: true });
-        tik();
+        ilerlet();
       } else cevapla({ ok: false, hata: "iş bulunamadı" });
     } else if (msg.tip === "onayVer") {
       // Popup/dashboard'dan onay: prompt onayı ya da video onayı adımını geçir (Telegram gerekmez).
@@ -262,7 +288,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
             await state.kaydet(j);
             await log.bilgi("SESLENDIRME", "Aktif kelime seçildi — mikro-SRT aynı TTS task'tan yeniden çekilecek (kredi harcanmaz)", { jobId: j.id });
             cevapla({ ok: true, yenidenSes: true });
-            tik();
+            ilerlet();
             return;
           }
         }
@@ -270,7 +296,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         await state.kaydet(j);
         await log.basari(j.durum, "operatör onayladı (popup)", { jobId: j.id });
         cevapla({ ok: true });
-        tik();
+        ilerlet();
       } else cevapla({ ok: false, hata: "onay bekleyen adım değil" });
     } else if (msg.tip === "geminiOnayla") {
       // Operatör Gemini raporunu inceledi, "devam et" dedi.
@@ -280,7 +306,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       await state.kaydet(j);
       await log.basari("GEMINI_ONAY_BEKLIYOR", "operatör onayladı — Gemini notu kaydedildi, devam", { jobId: j.id });
       cevapla({ ok: true });
-      tik();
+      ilerlet();
     } else if (msg.tip === "geminiDuzelt") {
       // Operatör "düzelt" dedi — Claude'a aynı sohbette Gemini notu gönderilip senaryo yeniden
       // yazdırılır. Düzeltmenin KENDİSİ burada çalışmaz: yalnızca durum değiştirilir, tik tetiklenir.
@@ -302,7 +328,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       await state.kaydet(j);
       await log.bilgi("SENARYO_DUZELTILIYOR", "düzeltme kuyruğa alındı — Claude'a gönderiliyor", { jobId: j.id });
       cevapla({ ok: true });
-      tik();
+      ilerlet();
     } else if (msg.tip === "konuYenile") {
       // "↻ Farklı fikirler": öncekilerden farklı 15 yeni fikir iste. Şimdiye dek gösterilen tüm
       // başlıkları biriktirip (job.gosterilen_konular) Claude'a yasaklat → tekrar gelmesin.
@@ -371,7 +397,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         await state.kaydet(j);
         await log.bilgi("GORSEL_DEGISTIRME", `gorsel ${idx + 1} yeniden üretim kuyruğa alındı`, { jobId: j.id });
         cevapla({ ok: true });
-        tik();
+        ilerlet();
       }
     } else if (msg.tip === "gorselPromptEkle") {
       // v0.24: Claude çağrısı (dakikalar) mesaj handler'ından EK_GORSEL_YAZILIYOR adımına taşındı.
@@ -390,7 +416,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         await state.kaydet(j);
         await log.bilgi("EK_GORSEL_YAZILIYOR", `${adet * FLOW_PROMPT_CARPAN} kare (${adet} prompt x${FLOW_PROMPT_CARPAN}) kuyruğa alındı`, { jobId: j.id });
         cevapla({ ok: true });
-        tik();
+        ilerlet();
       }
     } else if (msg.tip === "kredi") {
       try { cevapla({ ok: true, kalan: await ses.kredi() }); }
@@ -543,6 +569,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       await state.kaydet(j);
       await log.bilgi(dan, `yeniden üretim başlatıldı: ${dan} → ${hedefDurum}`, { jobId: j.id });
       cevapla({ ok: true });
+      ilerlet();
     } else if (msg.tip === "renderIptal") {
       // Süren montajı yarıda kes. Krediyle alakası yok: görsel/ses IndexedDB'de duruyor,
       // yalnızca ffmpeg süreçleri öldürülür. Bayrak kill'den ÖNCE yazılır — /tamamla isteği
@@ -552,15 +579,21 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       if (!MONTAJ_DURUMLARI.includes(j.durum)) { cevapla({ ok: false, hata: "render sürmüyor" }); return; }
       j.render_iptal = true;
       await state.kaydet(j);
+      // RAM işareti: kalıcı bayrak sadece saniyede bir okunuyor, bu ise hazırlama/yükleme
+      // zincirindeki bir sonraki iptal noktasında ANINDA yakalanır. Helper'daki ffmpeg
+      // süreçlerini öldürmek zincirin yalnızca SON halkası: render henüz başlamadıysa
+      // (görseller yükleniyorsa) öldürülecek süreç yoktur ama işi durdurmak yine gerekir.
+      ffmpeg.iptalIsaretle(j.id);
       try {
-        await ffmpeg.iptal();
-        await log.uyari("FFMPEG_MONTAJ", "render durdurma isteği gönderildi", { jobId: j.id });
+        await ffmpeg.iptal(j.id);
+        await log.uyari("FFMPEG_MONTAJ", "render durdurma isteği gönderildi (hazırlama/yükleme/render zincirinin tamamı)", { jobId: j.id });
         cevapla({ ok: true });
       } catch (e) {
         // Helper'a ulaşılamadı: bayrağı geri al, yoksa render normal bitse bile iş
         // "iptal edildi" sanılıp ONAY_BEKLIYOR_VIDEO'ya düşerdi.
         delete j.render_iptal;
         await state.kaydet(j);
+        ffmpeg.iptalIsaretiniSil(j.id);
         cevapla({ ok: false, hata: String((e && e.message) || e) });
       }
     } else if (msg.tip === "adimaDon") {
@@ -577,7 +610,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         await state.kaydet(j);
         await log.bilgi("adimaDon", `${hedef} adımına döndü (maliyet: ${maliyet})`, { jobId: j.id });
         cevapla({ ok: true, maliyet });
-        tik();
+        ilerlet();
       } catch (e) {
         cevapla({ ok: false, hata: String(e && e.message || e) });
       }
@@ -670,6 +703,11 @@ async function tik() {
   let zincirMs = 250; // adımlar arası hızlı geçiş; poll beklemesinde bekleme süresine çekilir
   let aktifJobId = null;
   try {
+    // Fren çekiliyse ZİNCİR de durur. Eskiden bu bayrağa yalnızca alarm bakıyordu; tik kendini
+    // zincirlediği için duraklatma emri SÜREN bir akışı durdurmuyordu — "durdurdum" denen sistem
+    // adım adım ilerlemeye devam ediyordu. ilerlet() freni önce bıraktığı için operatör
+    // aksiyonları bu kapıdan etkilenmez.
+    if (await yasam.duraklatildiMi()) return;
     // NOT: tamamlanan işlerin medyası artık OTOMATİK silinmiyor — re-montaj (↺) mümkün olsun diye
     // görseller/ses korunuyor. Temizlik yalnızca "Biteni temizle" ile (elle) yapılır.
 
@@ -712,16 +750,25 @@ async function tik() {
       // ÖNEMLI: flag tik() BAŞLADIKTAN SONRA yazıldı — in-memory job bunu bilmiyor. Taze kaydı oku.
       const tazeBakis = await state.bul(job.id).catch(() => null);
       if (tazeBakis && tazeBakis.render_iptal) {
-        // Devam eden işlemi in-memory nesnesiyle güncelle ki kaydet() doğru yazsın.
+        // DİKKAT: kayıt TAZE NESNE üzerinden yapılır, elimizdeki `job` üzerinden değil.
+        // state.kaydet() yalnızca çağıranın kendi okuduğu tabana göre DEĞİŞEN alanları yazar;
+        // render_iptal bu tikten sonra BAŞKA bir nesneyle (mesaj handler'ı) yazıldığı için
+        // `job`un tabanında hiç yok. Ondan silmek "değişiklik yok" sayılıyor ve bayrak depoda
+        // TAKILI KALIYORDU: iş ONAY_BEKLIYOR_VIDEO'ya dönüyor ama operatör yeniden onayladığında
+        // montaj zinciri ilk iptal noktasında kendini durduruyor, render bir daha hiç başlamıyordu.
+        // tazeBakis bayrağı tabanında taşıdığı için silme gerçekten yazılır.
+        ffmpeg.iptalIsaretiniSil(tazeBakis.id);
+        delete tazeBakis.render_iptal;
+        delete tazeBakis.op;
+        delete tazeBakis.render_izni;
+        tazeBakis.deneme = 0; tazeBakis.buyukDeneme = 0; tazeBakis.hata = null; tazeBakis.hata_durum = null;
+        tazeBakis.durum = "ONAY_BEKLIYOR_VIDEO";
+        tazeBakis.elleOnay = false;
+        tazeBakis.onayIstendi = false;
+        tazeBakis.guncellendi = new Date().toISOString();
+        await state.kaydet(tazeBakis);
+        // Elimizdeki nesneyi de kaydedilen hâle çek: tik'in geri kalanı bu nesneye bakıyor.
         Object.assign(job, tazeBakis);
-        delete job.render_iptal;
-        delete job.op;
-        delete job.render_izni;
-        job.deneme = 0; job.buyukDeneme = 0; job.hata = null; job.hata_durum = null;
-        job.durum = "ONAY_BEKLIYOR_VIDEO";
-        job.elleOnay = false;
-        job.onayIstendi = false;
-        await state.kaydet(job);
         await ffmpeg.ilerlemeTemizle();
         await log.bilgi("FFMPEG_MONTAJ", "render operatörce durduruldu → altyazı seçimine dönüldü (medya korunuyor)", { jobId: job.id, sure: Date.now() - t0 });
         return;

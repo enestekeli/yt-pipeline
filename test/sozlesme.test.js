@@ -295,14 +295,21 @@ export default async function calistir() {
     dogru(actions.includes("MONTAJ_DURUMLARI"), "render sürerken tuş etiketi 'durdur'a dönmeli");
   });
 
+  // Davranışın kendisi test/yasam.test.js'te gerçek background koşturularak sınanır (yükleme
+  // sırasında iptal, render sırasında iptal, iptal sonrası kendiliğinden başlamama). Buradaki
+  // tarama yalnızca sıralama sözleşmesini korur: bayrak öldürmeden ÖNCE yazılmalı.
   await test("renderIptal: hata sayılmaz, altyazı seçimine döner", () => {
     const bg = BACKGROUND;
-    dogru(bg.includes("job.render_iptal"), "iptal bayrağı tik'in catch'inde okunmalı");
+    dogru(bg.includes("render_iptal"), "iptal bayrağı tik'in catch'inde okunmalı");
     // Bayrak kill'den ÖNCE yazılmazsa /tamamla patladığında tik bunu sıradan hata sanıp
     // render'ı baştan başlatır — iptal hiç işe yaramaz.
     const h = bg.slice(bg.indexOf('msg.tip === "renderIptal"'), bg.indexOf('msg.tip === "adimaDon"'));
-    dogru(h.indexOf("render_iptal = true") < h.indexOf("ffmpeg.iptal()"), "bayrak öldürmeden ÖNCE kaydedilmeli");
+    dogru(h.indexOf("render_iptal = true") < h.indexOf("ffmpeg.iptal("), "bayrak öldürmeden ÖNCE kaydedilmeli");
     dogru(h.includes("delete j.render_iptal"), "helper'a ulaşılamazsa bayrak geri alınmalı");
+    // Helper'daki ffmpeg süreçlerini öldürmek zincirin SON halkası: render henüz başlamadıysa
+    // (hazırlama/yükleme) öldürülecek süreç yok ama işin durması yine gerekir.
+    dogru(h.indexOf("ffmpeg.iptalIsaretle(") < h.indexOf("ffmpeg.iptal("), "RAM işareti helper isteğinden ÖNCE bırakılmalı");
+    dogru(h.includes("ffmpeg.iptalIsaretiniSil("), "geri alınan iptalde RAM işareti de silinmeli");
   });
 
   await test("FFMPEG_MONTAJ: reload izinsiz render başlatmaz", () => {
