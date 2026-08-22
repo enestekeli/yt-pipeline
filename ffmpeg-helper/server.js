@@ -332,23 +332,29 @@ function altyaziPresetStili(preset) {
   return ALTYAZI_STILLERI[preset] || ALTYAZI_STILLERI.classic;
 }
 
-// Cue metninde tek kelimeyi bulur; ASS sarı+kalın vurgu etiketleriyle sarar.
+// Cue metninde N. oluşumunu (olusum=0 → ilk) bulur; ASS sarı+kalın etiketleriyle sarar.
 // Eşleşme: noktalama atılır, büyük/küçük harf duyarsız (Türkçe dahil).
-function kelimeVurgula(metin, activeText) {
+// olusum parametresi tekrar eden kelimelerde doğru token'ı hedeflemek için şart.
+function kelimeVurgula(metin, activeText, olusum) {
   const norm = (s) => s.toLowerCase().replace(/[^a-z0-9ğüşıöçâêî]/g, "");
   const hedef = norm(activeText);
-  let found = false;
+  const n = (olusum == null) ? 0 : olusum;
+  let sayac = 0;
   return metin.split(/(\s+)/).map((t) => {
     if (/^\s+$/.test(t)) return t;
     const esc = assEscape(t);
-    if (!found && norm(t) === hedef) { found = true; return "{\\1c&H0000FFFF&\\b1}" + esc + "{\\r}"; }
+    if (norm(t) === hedef) {
+      if (sayac++ === n) return "{\\1c&H0000FFFF&\\b1}" + esc + "{\\r}";
+    }
     return esc;
   }).join("");
 }
 
 // active_word modu: her kelime vurgu aralığı için sıralı (örtüşmeyen) Dialogue satırları üretir.
 // Cue metni ekranda sabit kalır; konuşulan kelime sarı+kalın olarak vurgulanır.
+// Tekrar eden kelimelerde olusum sayacı doğru token'ın seçilmesini sağlar.
 function activeWordDiyaloglar(cueler, kelimeZamanlari, fadeTag) {
+  const norm = (s) => s.toLowerCase().replace(/[^a-z0-9ğüşıöçâêî]/g, "");
   const diyaloglar = [];
   for (const c of cueler) {
     const tamMetin = assEscape(c.metin);
@@ -359,6 +365,7 @@ function activeWordDiyaloglar(cueler, kelimeZamanlari, fadeTag) {
       diyaloglar.push(`Dialogue: 0,${cueBas},${cueSon},Default,,0,0,0,,${fadeTag}${tamMetin}`);
       continue;
     }
+    const olusumSayaci = new Map();
     let kursor = c.start;
     for (const kw of cueKw) {
       const kBas = Math.max(c.start, kw.start);
@@ -367,7 +374,10 @@ function activeWordDiyaloglar(cueler, kelimeZamanlari, fadeTag) {
       if (kursor < kBas - 0.001) {
         diyaloglar.push(`Dialogue: 0,${srtZamaniAss(kursor)},${srtZamaniAss(kBas)},Default,,0,0,0,,${fadeTag}${tamMetin}`);
       }
-      diyaloglar.push(`Dialogue: 0,${srtZamaniAss(kBas)},${srtZamaniAss(kSon)},Default,,0,0,0,,${fadeTag}${kelimeVurgula(c.metin, kw.text)}`);
+      const hedef = norm(kw.text);
+      const olusum = olusumSayaci.get(hedef) ?? 0;
+      olusumSayaci.set(hedef, olusum + 1);
+      diyaloglar.push(`Dialogue: 0,${srtZamaniAss(kBas)},${srtZamaniAss(kSon)},Default,,0,0,0,,${fadeTag}${kelimeVurgula(c.metin, kw.text, olusum)}`);
       kursor = kSon;
     }
     if (kursor < c.end - 0.001) {

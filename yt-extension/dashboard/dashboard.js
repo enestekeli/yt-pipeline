@@ -1,6 +1,6 @@
 import * as gorseldb from "../lib/gorseldb.js";
 import * as promptlar from "../lib/promptlar.js";
-import { BASLIK_SECIM_ADEDI, BITMIS_DURUMLARI, MONTAJ_DURUMLARI, ARTIFACT_YENILE_DURUM, ALTYAZI_PRESETLERI, ALTYAZI_ANIMASYONLARI } from "../lib/sozlesme.js";
+import { BASLIK_SECIM_ADEDI, BITMIS_DURUMLARI, MONTAJ_DURUMLARI, ARTIFACT_YENILE_DURUM, ALTYAZI_PRESETLERI, ALTYAZI_ANIMASYONLARI, ALTYAZI_MODLARI } from "../lib/sozlesme.js";
 import { REWIND_POLITIKASI } from "../lib/rewind.js";
 import { staleDurumu } from "../lib/artifact.js";
 import * as saglayici from "../lib/saglayici.js";
@@ -524,17 +524,18 @@ const PRESET_META = {
 const PRESET_BILGI = ALTYAZI_PRESETLERI.map((key) => ({ key, ...(PRESET_META[key] || { isim: key, aciklama: "" }) }));
 
 // Taslak: storage'a dokunmaz, sadece "Onayla" anında gönderilir.
-// Yarış koşulunu önler: preset ve animation seçimleri birbirini ezmez.
-let altyaziTaslak = { preset: "classic", animation: "fade" };
+// Yarış koşulunu önler: preset, animation ve mode seçimleri birbirini ezmez.
+let altyaziTaslak = { preset: "classic", animation: "fade", mode: "phrase" };
 
 function renderPresetKartlari(job) {
   // İlk açılışta mevcut job stilini taslağa yükle
   const kayitliStil = job.altyazi_stili || {};
   if (!altyaziTaslak._jobId || altyaziTaslak._jobId !== job.id) {
     altyaziTaslak = {
-      _jobId: job.id,
+      _jobId:    job.id,
       preset:    kayitliStil.preset    || "classic",
       animation: kayitliStil.animation || "fade",
+      mode:      kayitliStil.mode      || "phrase",
     };
   }
 
@@ -568,9 +569,27 @@ function renderPresetKartlari(job) {
       btn.textContent = ANIM_ETIKET[anim] ?? anim;
       btn.addEventListener("click", () => {
         altyaziTaslak.animation = anim;
-        renderPresetKartlari(job);  // sadece DOM güncelle, network yok
+        renderPresetKartlari(job);
       });
       animGrid.appendChild(btn);
+    }
+  }
+
+  // Mod butonları — sozlesme.js ALTYAZI_MODLARI listesinden dinamik üretilir
+  const modGrid = $("modGrid");
+  if (modGrid) {
+    modGrid.innerHTML = "";
+    const MOD_ETIKET = { phrase: "Normal", active_word: "Aktif kelime" };
+    for (const mod of ALTYAZI_MODLARI) {
+      const btn = document.createElement("button");
+      btn.className = "preset-anim-btn" + (mod === altyaziTaslak.mode ? " secili" : "");
+      btn.dataset.mod = mod;
+      btn.textContent = MOD_ETIKET[mod] ?? mod;
+      btn.addEventListener("click", () => {
+        altyaziTaslak.mode = mod;
+        renderPresetKartlari(job);
+      });
+      modGrid.appendChild(btn);
     }
   }
 }
@@ -814,7 +833,7 @@ $("approveButton").addEventListener("click", async (e) => {
     const job = jobs.find((j) => j.id === selectedId);
     // Video onayında altyazı taslağı atomik olarak gönder; diğer onay adımlarında taslak yoktur.
     const msg = { tip: "onayVer", id: selectedId };
-    if (job && job.durum === "ONAY_BEKLIYOR_VIDEO") msg.altyaziStili = { preset: altyaziTaslak.preset, animation: altyaziTaslak.animation };
+    if (job && job.durum === "ONAY_BEKLIYOR_VIDEO") msg.altyaziStili = { preset: altyaziTaslak.preset, animation: altyaziTaslak.animation, mode: altyaziTaslak.mode };
     await action(msg, "Onay verildi; akış devam ediyor.");
   } finally {
     btn.disabled = false;

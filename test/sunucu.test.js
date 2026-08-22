@@ -339,22 +339,34 @@ export default async function calistir() {
   });
 
   await test("kelimeVurgula: eşleşen kelime sarı+kalın tag'larıyla sarılır", () => {
-    const sonuc = A.kelimeVurgula("CIA bu operasyonu gizledi.", "bu");
+    const sonuc = A.kelimeVurgula("CIA bu operasyonu gizledi.", "bu", 0);
     dogru(sonuc.includes("{\\1c&H0000FFFF&\\b1}bu{\\r}"), "aktif kelime vurgu etiketleriyle sarılmalı");
     dogru(!sonuc.includes("{\\1c&H0000FFFF&\\b1}CIA"),        "CIA sarılmamalı");
     dogru(!sonuc.includes("{\\1c&H0000FFFF&\\b1}operasyonu"), "operasyonu sarılmamalı");
   });
 
   await test("kelimeVurgula: kelime bulunamazsa tüm metin düz çıkar", () => {
-    const sonuc = A.kelimeVurgula("CIA bu operasyonu gizledi.", "yokkelime");
+    const sonuc = A.kelimeVurgula("CIA bu operasyonu gizledi.", "yokkelime", 0);
     dogru(!sonuc.includes("0000FFFF"), "bilinmeyen kelime vurgu tag'i içermemeli");
     dogru(sonuc.includes("CIA"), "metin korunmalı");
   });
 
   await test("kelimeVurgula: noktalama işareti eşleşmeyi engellemez", () => {
     // "gizledi." ← nokta var, activeText "gizledi" (noktasız)
-    const sonuc = A.kelimeVurgula("CIA bu operasyonu gizledi.", "gizledi");
+    const sonuc = A.kelimeVurgula("CIA bu operasyonu gizledi.", "gizledi", 0);
     dogru(sonuc.includes("{\\1c&H0000FFFF&\\b1}gizledi.{\\r}"), "sondaki nokta eşleşmeyi engellememeli");
+  });
+
+  await test("kelimeVurgula: tekrar eden kelimede olusum=1 → ikinci token vurgulanır", () => {
+    const metin = "bu iş bu kadar kolay değil";
+    // olusum=0 → ilk 'bu' vurgulanır
+    const ilk = A.kelimeVurgula(metin, "bu", 0);
+    dogru(ilk.startsWith("{\\1c&H0000FFFF&\\b1}bu{\\r}"), "olusum=0: ilk 'bu' vurgulanmalı");
+    dogru(!ilk.includes("iş {\\1c"), "ilk oluşumda ikinci 'bu' sarılmamalı");
+    // olusum=1 → ikinci 'bu' vurgulanır
+    const ikinci = A.kelimeVurgula(metin, "bu", 1);
+    dogru(!ikinci.startsWith("{\\1c"), "olusum=1: ilk 'bu' sarılmamalı");
+    dogru(ikinci.includes("iş {\\1c&H0000FFFF&\\b1}bu{\\r} kadar"), "olusum=1: ikinci 'bu' vurgulanmalı");
   });
 
   await test("kelimeZamanlari parmak izine girer — değişince cache geçersiz olur", () => {
