@@ -37,7 +37,7 @@ const FLOW_GRUP_ARALIK_MS = 10_000;
 // Grup içi indirme eşzamanlılığı. Grup 6 kare taşıyor; 3 ile süre yarıya iner ve karşı
 // tarafa aynı anda 6 istek gitmez. Sorun görülürse 1 yapmak sıralı davranışa döndürür.
 const FLOW_INDIRME_ESZAMANLI = 3;
-const FFMPEG_FILTRE_REV = 12; // 12: zoom interpolasyonu linear (bkz. ffmpeg-helper/server.js zoomFiltre)
+const FFMPEG_FILTRE_REV = 13; // 13: SRT → ASS compiler, preset stili (classic/youtube_bold/documentary/impact/box)
 // Harici servis yoklama aralığı. Bu değer artık GERÇEKTEN geçerli: tik, bekleme süresi kadar
 // kendini zincirliyor. Eskiden yalnızca "zincirleme yapma" anlamına geliyordu ve sonraki tik
 // 1 dakikalık alarmdan geldiği için efektif aralık 60 sn'ydi.
@@ -1337,7 +1337,8 @@ async function adimIlerlet(job) {
       }
       await log.bilgi("FFMPEG_MONTAJ", "yerel ffmpeg ile montaj başladı (görseller yardımcıya gönderiliyor)", { jobId: job.id });
       const renderAnahtari = `${job.id}_rev${Number(job.montaj_revizyon || 0)}_flt${FFMPEG_FILTRE_REV}`;
-      const r = await ffmpeg.montajla(job.id, job.image_generation ?? null, job.altyazi_srt, undefined, (job.gorsel_promptlar || []).length, job.gorsel_haric || [], renderAnahtari, scenePlan);
+      const ekAyar = { altyaziStili: job.altyazi_stili || { preset: "classic", animation: "fade" } };
+      const r = await ffmpeg.montajla(job.id, job.image_generation ?? null, job.altyazi_srt, ekAyar, (job.gorsel_promptlar || []).length, job.gorsel_haric || [], renderAnahtari, scenePlan);
       if (!r || typeof r.dosya !== "string" || !/\.mp4$/i.test(r.dosya)) throw new Error("ffmpeg: geçerli MP4 dönmedi");
       job.final_video = "ffmpeg. Çıktı: " + r.dosya;
       job.montaj_ozet = "ffmpeg montaj";

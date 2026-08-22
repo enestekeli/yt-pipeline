@@ -34,9 +34,18 @@ export default async function calistir() {
   // ayarlariSinirla preset kümelerine, parmakIzi ise TIMING_REV sabitine bakıyor; kaynaktan al.
   const kumeler = [
     ...(kaynak.match(/^const (?:NVENC|X264)_PRESETLERI = new Set\(\[[^\]]*\]\);$/gm) || []),
-    ...(kaynak.match(/^const TIMING_REV = \d+;$/gm) || [])
+    ...(kaynak.match(/^const TIMING_REV = \d+;$/gm) || []),
+    ...(kaynak.match(/^const ALTYAZI_(?:PRESETLERI|ANIMASYONLARI) = new Set\(\[[^\]]*\]\);$/gm) || [])
   ].join("\n");
   const S = new Function("crypto", `${kumeler}\n${parcalar.join("\n")}\nreturn { ${isimler.join(", ")} };`)(req("node:crypto"));
+
+  // ASS compiler fonksiyonları — ayrı kapsamda kurulur (srtToAss → srtParse bağımlılığı dahil).
+  const assIsimler = ["srtParse", "assEscape", "srtZamaniAss", "altyaziPresetStili", "srtToAss"];
+  const assParcalar = assIsimler.map((isim) => govdeCikar(kaynak, isim));
+  const assKumeler = [
+    ...(kaynak.match(/^const ALTYAZI_(?:PRESETLERI|ANIMASYONLARI) = new Set\(\[[^\]]*\]\);$/gm) || [])
+  ].join("\n");
+  const A = new Function(`${assKumeler}\n${assParcalar.join("\n")}\nreturn { ${assIsimler.join(", ")} };`)();
 
   grup("helper — render ayarı sınırlama");
 
@@ -69,9 +78,10 @@ export default async function calistir() {
     esit(S.presetSec(false, ""), "veryfast", "boş değer varsayılana düşmeli");
   });
 
-  await test("altyazı stilinden tırnak ve satır sonu temizlenir", () => {
-    const a = S.ayarlariSinirla({ altyaziStil: "FontName=Arial,FontSize=16'\"\n\\x" });
-    dogru(!/['"\\\r\n]/.test(a.altyaziStil), "tehlikeli karakter kalmamalı");
+  await test("altyaziStili — bilinmeyen preset ve animation güvenli varsayılana düşer", () => {
+    const a = S.ayarlariSinirla({ altyaziStili: { preset: "'; DROP TABLE--", animation: "XSS<script>" } });
+    esit(a.altyaziStili.preset,    "classic", "zararlı preset kalmamalı");
+    esit(a.altyaziStili.animation, "fade",    "zararlı animation kalmamalı");
   });
 
   await test("zoom ve geçiş süresi aralığa çekilir", () => {
@@ -105,5 +115,74 @@ export default async function calistir() {
 
   await test("altyazısız ve boş-altyazılı iz aynıdır", () => {
     esit(S.parmakIzi(3, "", {}), S.parmakIzi(3, null, {}), "null ile boş string aynı sayılmalı");
+  });
+
+  await test("altyaziStili — geçersiz preset classic'e düşer", () => {
+    esit(S.ayarlariSinirla({ altyaziStili: { preset: "yok", animation: "fade" } }).altyaziStili.preset, "classic");
+    esit(S.ayarlariSinirla({ altyaziStili: { preset: "box" } }).altyaziStili.preset, "box");
+  });
+
+  await test("altyaziStili — geçersiz animation fade'e düşer", () => {
+    esit(S.ayarlariSinirla({ altyaziStili: { animation: "karaoke" } }).altyaziStili.animation, "fade");
+    esit(S.ayarlariSinirla({ altyaziStili: { animation: "none" } }).altyaziStili.animation, "none");
+  });
+
+  await test("altyaziStili — alan yoksa (eski job) classic/fade varsayılanı gelir", () => {
+    const a = S.ayarlariSinirla({});
+    esit(a.altyaziStili.preset, "classic", "eski job — preset varsayılanı");
+    esit(a.altyaziStili.animation, "fade",  "eski job — animation varsayılanı");
+  });
+
+  grup("helper — ASS compiler");
+
+  const ornekSrt = [
+    "1", "00:00:05,000 --> 00:00:08,200", "CIA bu operasyonu gizledi.",
+    "", "2", "00:00:09,000 --> 00:00:11,500", "Tam yirmi yıl."
+  ].join("\n");
+
+  await test("beş preset geçerli ASS üretir", () => {
+    for (const preset of ["classic", "youtube_bold", "documentary", "impact", "box"]) {
+      const ass = A.srtToAss(ornekSrt, { preset, animation: "fade" }, 1920, 1080);
+      dogru(ass.includes("[Script Info]"),     preset + ": Script Info eksik");
+      dogru(ass.includes("[V4+ Styles]"),      preset + ": Styles eksik");
+      dogru(ass.includes("[Events]"),          preset + ": Events eksik");
+      dogru(ass.includes("Dialogue:"),         preset + ": Dialogue satırı eksik");
+      dogru(ass.includes("Style: Default,"),   preset + ": Style satırı eksik");
+    }
+  });
+
+  await test("fade seçilince her Dialogue'da \\fad(120,100) var", () => {
+    const ass = A.srtToAss(ornekSrt, { preset: "classic", animation: "fade" }, 1920, 1080);
+    const satirlar = ass.split("\n").filter((l) => l.startsWith("Dialogue:"));
+    dogru(satirlar.length >= 2, "en az 2 Dialogue satırı olmalı");
+    for (const s of satirlar) dogru(s.includes("{\\fad(120,100)}"), "fade tag eksik: " + s);
+  });
+
+  await test("animation=none seçilince \\fad yok", () => {
+    const ass = A.srtToAss(ornekSrt, { preset: "classic", animation: "none" }, 1920, 1080);
+    dogru(!ass.includes("{\\fad"), "fade tag olmamalı");
+  });
+
+  await test("Türkçe/Almanca ve { \\ karakterleri ASS'i bozmaz", () => {
+    const ozelSrt = "1\n00:00:01,000 --> 00:00:03,000\nŞüpheci {gizli} karar — çok önemli \\ ağır";
+    const ass = A.srtToAss(ozelSrt, { preset: "classic", animation: "none" }, 1920, 1080);
+    const d = ass.split("\n").find((l) => l.startsWith("Dialogue:")) || "";
+    dogru(d.includes("\\{gizli\\}"),         "küme parantezi escape edilmeli");
+    dogru(!d.match(/(?<!\\)\{(?!\\fad)/),    "escape edilmemiş ASS tag açılışı olmamalı");
+    dogru(d.includes("Şüpheci"),             "Türkçe karakter korunmalı");
+    dogru(d.includes("çok önemli"),          "Türkçe karakter 2 korunmalı");
+  });
+
+  await test("altyaziStili değişince parmak izi değişir (cache geçersiz olur)", () => {
+    const iz1 = S.parmakIzi(3, ornekSrt, { altyaziStili: { preset: "classic",      animation: "fade" } });
+    const iz2 = S.parmakIzi(3, ornekSrt, { altyaziStili: { preset: "youtube_bold", animation: "fade" } });
+    const iz3 = S.parmakIzi(3, ornekSrt, { altyaziStili: { preset: "classic",      animation: "none" } });
+    dogru(iz1 !== iz2, "preset farkı izi değiştirmeli");
+    dogru(iz1 !== iz3, "animation farkı izi değiştirmeli");
+  });
+
+  await test("box preset BorderStyle=3 kullanır (kutu efekti)", () => {
+    const stil = A.altyaziPresetStili("box");
+    esit(stil.borderStyle, 3, "box için BorderStyle=3 şart (ASS opaque box)");
   });
 }

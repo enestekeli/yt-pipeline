@@ -26,6 +26,8 @@ const MAKS_JSON = 2 * 1024 * 1024;
 const TIMING_REV = 4;
 // Saniye başına sabit zoom artışı: kısa sahnede hızlı, uzun sahnede ağır zoom — tempo tutarlı.
 const ZOOM_HIZI = 0.02;
+const ALTYAZI_PRESETLERI = new Set(["classic", "youtube_bold", "documentary", "impact", "box"]);
+const ALTYAZI_ANIMASYONLARI = new Set(["none", "fade"]);
 
 const INDIR = path.join(os.homedir(), "Downloads");
 const CIKTI_DIR = fs.existsSync(INDIR) ? path.join(INDIR, "yt-pipeline") : path.join(__dirname, "cikti");
@@ -291,6 +293,76 @@ function altyaziYolKacis(p) {
   return p.replace(/\\/g, "/").replace(/:/g, "\\:").replace(/'/g, "\\'");
 }
 
+// ASS metin içindeki özel karakterleri kaçırır.
+// { } → override tag olarak yorumlanmasını önler; satır sonu → ASS hard newline.
+function assEscape(metin) {
+  return String(metin || "")
+    .replace(/\r\n|\r/g, "\n")
+    .replace(/\n/g, "\\N")
+    .replace(/\{/g, "\\{")
+    .replace(/\}/g, "\\}");
+}
+
+// Saniyeyi ASS zaman formatına çevirir: H:MM:SS.cs (centisaniye, 2 hane).
+function srtZamaniAss(sn) {
+  const h  = Math.floor(sn / 3600);
+  const m  = Math.floor((sn % 3600) / 60);
+  const s  = Math.floor(sn % 60);
+  const cs = Math.floor((sn % 1) * 100);
+  return h + ":" + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0") + "." + String(cs).padStart(2, "0");
+}
+
+// Preset adından ASS stil parametrelerini döndürür. Bilinmeyen preset → classic.
+// Renkler AABBGGRR (ASS): AA=alpha (00=opak, 80=yarı), BB=mavi, GG=yeşil, RR=kırmızı.
+function altyaziPresetStili(preset) {
+  const stiller = {
+    classic:      { fontName: "Arial", fontSize: 44, bold:  0, primaryColour: "&H00FFFFFF", outlineColour: "&H00000000", backColour: "&H80000000", borderStyle: 1, outline: 2, shadow: 0, alignment: 2, marginV: 55 },
+    youtube_bold: { fontName: "Arial", fontSize: 56, bold: -1, primaryColour: "&H00FFFFFF", outlineColour: "&H00000000", backColour: "&H80000000", borderStyle: 1, outline: 4, shadow: 0, alignment: 2, marginV: 55 },
+    documentary:  { fontName: "Arial", fontSize: 32, bold:  0, primaryColour: "&H00FFFFFF", outlineColour: "&H00000000", backColour: "&H80000000", borderStyle: 1, outline: 1, shadow: 1, alignment: 2, marginV: 40 },
+    impact:       { fontName: "Arial", fontSize: 68, bold: -1, primaryColour: "&H00FFFFFF", outlineColour: "&H00000000", backColour: "&H80000000", borderStyle: 1, outline: 3, shadow: 0, alignment: 2, marginV: 55 },
+    box:          { fontName: "Arial", fontSize: 44, bold:  0, primaryColour: "&H00FFFFFF", outlineColour: "&H00000000", backColour: "&H80000000", borderStyle: 3, outline: 0, shadow: 0, alignment: 2, marginV: 55 },
+  };
+  return stiller[preset] || stiller.classic;
+}
+
+// SRT metnini + stil nesnesini alır, tam ASS dosyası içeriğini döndürür.
+// Render sırasında türetilir; job'daki SRT asıl kaynak olarak korunur.
+function srtToAss(srt, stili, genislik, yukseklik) {
+  const preset    = (stili && ALTYAZI_PRESETLERI.has(stili.preset)) ? stili.preset : "classic";
+  const animation = (stili && stili.animation === "none") ? "none" : "fade";
+  const st        = altyaziPresetStili(preset);
+  const fadeTag   = animation === "fade" ? "{\\fad(120,100)}" : "";
+  const cueler    = srtParse(srt);
+
+  const stilSatiri = "Style: Default," + [
+    st.fontName, st.fontSize, st.primaryColour,
+    "&H000000FF", st.outlineColour, st.backColour,
+    st.bold, 0, 0, 0,        // Bold, Italic, Underline, StrikeOut
+    100, 100, 0, 0,           // ScaleX, ScaleY, Spacing, Angle
+    st.borderStyle, st.outline, st.shadow,
+    st.alignment, 10, 10, st.marginV, 1  // MarginL, MarginR, MarginV, Encoding
+  ].join(",");
+
+  const satirlar = [
+    "[Script Info]",
+    "ScriptType: v4.00+",
+    "PlayResX: " + (genislik || 1920),
+    "PlayResY: " + (yukseklik || 1080),
+    "WrapStyle: 0",
+    "",
+    "[V4+ Styles]",
+    "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
+    stilSatiri,
+    "",
+    "[Events]",
+    "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
+  ];
+  for (const c of cueler) {
+    satirlar.push("Dialogue: 0," + srtZamaniAss(c.start) + "," + srtZamaniAss(c.end) + ",Default,,0,0,0,," + fadeTag + assEscape(c.metin));
+  }
+  return satirlar.join("\n");
+}
+
 const metaYolu = (isId) => path.join(YUKLEME_DIR, isId, "meta.json");
 const isKlasoru = (isId) => path.join(YUKLEME_DIR, isId);
 const gorselYolu = (isId, i) => path.join(isKlasoru(isId), "img_" + String(i).padStart(4, "0") + ".bin");
@@ -378,7 +450,12 @@ function ayarlariSinirla(ham) {
   a.yukseklik = sayiSinirla(a.yukseklik, 144, 2160, 1080);
   a.fps = sayiSinirla(a.fps, 10, 60, 30);
   a.crf = sayiSinirla(a.crf, 0, 51, 23);
-  a.altyaziFontSize = sayiSinirla(a.altyaziFontSize, 8, 96, 16);
+  const p  = String((a.altyaziStili && a.altyaziStili.preset)    || "");
+  const an = String((a.altyaziStili && a.altyaziStili.animation) || "");
+  a.altyaziStili = {
+    preset:    ALTYAZI_PRESETLERI.has(p)    ? p    : "classic",
+    animation: ALTYAZI_ANIMASYONLARI.has(an) ? an   : "fade",
+  };
   const zh = Number(a.zoomHedef);
   a.zoomHedef = Number.isFinite(zh) ? Math.min(2, Math.max(1, zh)) : 1.4;
   const gs = Number(a.gecisSuresi);
@@ -391,10 +468,6 @@ function ayarlariSinirla(ham) {
   // verilmesine ve fallback'in de patlamasına yol açıyordu. Geçerlilik encoder seçilirken
   // ayrıca kontrol edilir (bkz. presetSec); burada yalnızca tanınmayan değer atılır.
   if (!NVENC_PRESETLERI.has(String(a.preset || "")) && !X264_PRESETLERI.has(String(a.preset || ""))) delete a.preset;
-  if (a.altyaziStil != null) {
-    const temiz = String(a.altyaziStil).replace(/['"\\\r\n]/g, "").slice(0, 500);
-    if (temiz) a.altyaziStil = temiz; else delete a.altyaziStil;
-  }
   return a;
 }
 
@@ -760,14 +833,20 @@ async function montajYap(isId, meta, geciciCikti) {
     );
   }
 
-  // SRT dosyası (her iki yol da kullanır)
+  // Altyazı: SRT → ASS derleme. Başarısız olursa SRT fallback (render patlamaz).
+  let assP = null;
   let srtP = null;
   if (meta.srt && meta.srt.trim()) {
-    srtP = path.join(workdir, "altyazi.srt");
-    fs.writeFileSync(srtP, meta.srt, "utf8");
+    try {
+      const assMetni = srtToAss(meta.srt, ayar.altyaziStili, ayar.genislik, ayar.yukseklik);
+      assP = path.join(workdir, "altyazi.ass");
+      fs.writeFileSync(assP, assMetni, "utf8");
+    } catch (e) {
+      srtP = path.join(workdir, "altyazi.srt");
+      fs.writeFileSync(srtP, meta.srt, "utf8");
+      console.error("[altyazi] ASS derleme hatası — SRT fallback kullanılıyor:", e.message);
+    }
   }
-  const varsayilanFontSize = Number(ayar.altyaziFontSize) || 16;
-  const altyaziStil = ayar.altyaziStil || ("FontName=Arial,FontSize=" + varsayilanFontSize + ",Bold=1,PrimaryColour=&H00FFFFFF&,OutlineColour=&H00000000&,BorderStyle=1,Outline=2,Shadow=0,Alignment=2,MarginV=28");
 
   // xfade + altyazı filtre zinciri — her iki render yolu aynı mantığı kullanır.
   // inLabels: [i:v] (iki geçiş için dosya indeksleri) veya vi (tek geçiş için etiketler).
@@ -798,8 +877,11 @@ async function montajYap(isId, meta, geciciCikti) {
     } else {
       f.push(inLabels.map((l) => "[" + l + "]").join("") + "concat=n=" + gorselSayisi + ":v=1:a=0[vcat]");
     }
-    if (srtP) {
-      f.push("[vcat]subtitles='" + altyaziYolKacis(srtP) + "':force_style='" + altyaziStil + "'[vout]");
+    if (assP) {
+      f.push("[vcat]ass='" + altyaziYolKacis(assP) + "'[vout]");
+    } else if (srtP) {
+      // SRT fallback: classic preset sabit stiliyle
+      f.push("[vcat]subtitles='" + altyaziYolKacis(srtP) + "':force_style='FontName=Arial,FontSize=44,Bold=0,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=0,Alignment=2,MarginV=55'[vout]");
     } else {
       f.push("[vcat]null[vout]");
     }
