@@ -108,12 +108,15 @@ async function panelAc() {
   await chrome.tabs.create({ url });
 }
 
-chrome.runtime.onInstalled.addListener(() => { alarmKur(); panelAc().catch(() => {}); });
-chrome.runtime.onStartup.addListener(() => { alarmKur(); panelAc().catch(() => {}); });
+chrome.runtime.onInstalled.addListener(() => { alarmKur(); chrome.storage.local.set({ duraksatildi: true }); panelAc().catch(() => {}); });
+chrome.runtime.onStartup.addListener(() => { alarmKur(); chrome.storage.local.set({ duraksatildi: true }); panelAc().catch(() => {}); });
 chrome.action.onClicked.addListener(() => panelAc().catch(() => {}));
 
-chrome.alarms.onAlarm.addListener((a) => {
-  if (a.name === "tik") tik();
+chrome.alarms.onAlarm.addListener(async (a) => {
+  if (a.name !== "tik") return;
+  const { duraksatildi } = await chrome.storage.local.get("duraksatildi");
+  if (duraksatildi) return;
+  tik();
 });
 
 // Popup'tan gelen komutlar
@@ -129,6 +132,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       cevapla({ ok: true, id: job.id });
       tik();
     } else if (msg.tip === "tik") {
+      await chrome.storage.local.set({ duraksatildi: false });
       await tik();
       cevapla({ ok: true });
     } else if (msg.tip === "saglikKontrol") {
@@ -538,6 +542,26 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       await state.kaydet(j);
       await log.bilgi(dan, `yeniden üretim başlatıldı: ${dan} → ${hedefDurum}`, { jobId: j.id });
       cevapla({ ok: true });
+    } else if (msg.tip === "renderIptal") {
+      // Süren montajı yarıda kes. Krediyle alakası yok: görsel/ses IndexedDB'de duruyor,
+      // yalnızca ffmpeg süreçleri öldürülür. Bayrak kill'den ÖNCE yazılır — /tamamla isteği
+      // hemen patlayacağı için tik'in catch'i bayrağı hazır bulmalı, yoksa hata sayıp tekrar dener.
+      const j = await state.bul(msg.id);
+      if (!j) { cevapla({ ok: false, hata: "iş bulunamadı" }); return; }
+      if (!MONTAJ_DURUMLARI.includes(j.durum)) { cevapla({ ok: false, hata: "render sürmüyor" }); return; }
+      j.render_iptal = true;
+      await state.kaydet(j);
+      try {
+        await ffmpeg.iptal();
+        await log.uyari("FFMPEG_MONTAJ", "render durdurma isteği gönderildi", { jobId: j.id });
+        cevapla({ ok: true });
+      } catch (e) {
+        // Helper'a ulaşılamadı: bayrağı geri al, yoksa render normal bitse bile iş
+        // "iptal edildi" sanılıp ONAY_BEKLIYOR_VIDEO'ya düşerdi.
+        delete j.render_iptal;
+        await state.kaydet(j);
+        cevapla({ ok: false, hata: String((e && e.message) || e) });
+      }
     } else if (msg.tip === "adimaDon") {
       const j = await state.bul(msg.id);
       if (!j) { cevapla({ ok: false, hata: "iş bulunamadı" }); return; }
@@ -682,6 +706,25 @@ async function tik() {
       // isteği almış ve kredi harcamış olabilir, körlemesine tekrar edilmemeli.
       // Sınıflandırma ve tekrar politikası lib/orkestra.js'te — iç içe if/else olarak burada
       // yaşarken test edilemiyordu, oysa projenin en pahalı hatası tam bu daldan çıkar.
+      // Render'ı operatör kendisi durdurduysa bu bir HATA değil: tekrar deneme sayacı işletilmez,
+      // iş altyazı seçimine döner.
+      // ÖNEMLI: flag tik() BAŞLADIKTAN SONRA yazıldı — in-memory job bunu bilmiyor. Taze kaydı oku.
+      const tazeBakis = await state.bul(job.id).catch(() => null);
+      if (tazeBakis && tazeBakis.render_iptal) {
+        // Devam eden işlemi in-memory nesnesiyle güncelle ki kaydet() doğru yazsın.
+        Object.assign(job, tazeBakis);
+        delete job.render_iptal;
+        delete job.op;
+        delete job.render_izni;
+        job.deneme = 0; job.buyukDeneme = 0; job.hata = null; job.hata_durum = null;
+        job.durum = "ONAY_BEKLIYOR_VIDEO";
+        job.elleOnay = false;
+        job.onayIstendi = false;
+        await state.kaydet(job);
+        await ffmpeg.ilerlemeTemizle();
+        await log.bilgi("FFMPEG_MONTAJ", "render operatörce durduruldu → altyazı seçimine dönüldü (medya korunuyor)", { jobId: job.id, sure: Date.now() - t0 });
+        return;
+      }
       const sinif = orkestra.hataSinifla(mesaj);
       // İz yalnızca sonucu BİLİNEN hatalarda temizlenir. Belirsizlikte korunur: sağlayıcı isteği
       // almış ve kredi harcamış olabilir, sonraki tik körlemesine tekrar etmemeli.

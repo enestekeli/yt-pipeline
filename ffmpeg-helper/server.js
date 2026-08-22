@@ -40,6 +40,26 @@ fs.mkdirSync(YUKLEME_DIR, { recursive: true });
 const aktifRenderlar = new Map();
 const aktifYuklemeler = new Set();
 const renderIlerlemesi = new Map(); // isId → { yuzde, sn, ts }
+// İptal desteği: operatör render'ı yarıda kesip altyazı stilini değiştirmek isteyebiliyor.
+// Süreçler isId başına tutulur (iki geçişli render aynı anda birden fazla ffmpeg açar).
+const aktifSurecler = new Map();   // isId → Set<ChildProcess>
+const iptalIstenenler = new Set(); // isId — kill'in kaza mı kasıt mı olduğunu ayırt eder
+
+function surecKaydet(isId, p) {
+  if (!isId) return;
+  if (!aktifSurecler.has(isId)) aktifSurecler.set(isId, new Set());
+  aktifSurecler.get(isId).add(p);
+}
+function surecSil(isId, p) {
+  const s = isId && aktifSurecler.get(isId);
+  if (!s) return;
+  s.delete(p);
+  if (!s.size) aktifSurecler.delete(isId);
+}
+// Render adımları arasında çağrılır: iptal istendiyse sıradaki ffmpeg hiç başlamasın.
+function iptalKontrol(isId) {
+  if (isId && iptalIstenenler.has(isId)) throw new Error("render iptal edildi");
+}
 
 // -filter_complex_script desteği: ilk çağrıda test edilir, sonuç cache'lenir.
 let filterScriptCache = null;
@@ -145,10 +165,12 @@ async function nvencVarMi() {
   return nvencCache;
 }
 
-function ffmpegCalistir(args, workdir, onIlerleme) {
+function ffmpegCalistir(args, workdir, onIlerleme, isId) {
   return new Promise((resolve, reject) => {
     let bitti = false;
+    iptalKontrol(isId);
     const p = spawn(FFMPEG, args, { cwd: workdir });
+    surecKaydet(isId, p);
     let err = "";
     const zamanlayici = setTimeout(() => {
       if (bitti) return;
@@ -159,6 +181,9 @@ function ffmpegCalistir(args, workdir, onIlerleme) {
       if (bitti) return;
       bitti = true;
       clearTimeout(zamanlayici);
+      surecSil(isId, p);
+      // Süreç iptal yüzünden öldüyse çıkış kodu hata gibi görünür; gerçek sebebi yaz.
+      if (isId && iptalIstenenler.has(isId)) { reject(new Error("render iptal edildi")); return; }
       hata ? reject(hata) : resolve();
     };
     p.stderr.on("data", (d) => {
@@ -320,7 +345,7 @@ function srtZamaniAss(sn) {
 // ASS stil tablosu — üst seviye sabit; test doğrudan Object.keys() ile kontrol eder.
 // Renkler AABBGGRR (ASS): AA=alpha (00=opak, 80=yarı), BB=mavi, GG=yeşil, RR=kırmızı.
 const ALTYAZI_STILLERI = {
-  classic:      { fontName: "Arial", fontSize: 66, bold: -1, primaryColour: "&H00FFFFFF", outlineColour: "&H00000000", backColour: "&H80000000", borderStyle: 1, outline: 2, shadow: 0, alignment: 2, marginV: 80 },
+  classic:      { fontName: "Arial", fontSize: 66, bold: -1, primaryColour: "&H00FFFFFF", outlineColour: "&H00000000", backColour: "&H80000000", borderStyle: 1, outline: 2, shadow: 0, alignment: 2, marginV: 150 },
   youtube_bold: { fontName: "Arial", fontSize: 56, bold: -1, primaryColour: "&H00FFFFFF", outlineColour: "&H00000000", backColour: "&H80000000", borderStyle: 1, outline: 4, shadow: 0, alignment: 2, marginV: 55 },
   documentary:  { fontName: "Arial", fontSize: 32, bold:  0, primaryColour: "&H00FFFFFF", outlineColour: "&H00000000", backColour: "&H80000000", borderStyle: 1, outline: 1, shadow: 1, alignment: 2, marginV: 40 },
   impact:       { fontName: "Arial", fontSize: 68, bold: -1, primaryColour: "&H00FFFFFF", outlineColour: "&H00000000", backColour: "&H80000000", borderStyle: 1, outline: 3, shadow: 0, alignment: 2, marginV: 55 },
@@ -565,7 +590,7 @@ function ayarlariSinirla(ham) {
   return a;
 }
 
-const KLASIK_ESKI_FORCE_STYLE = "FontName=Arial,FontSize=66,Bold=1,PrimaryColour=&H00FFFFFF&,OutlineColour=&H00000000&,BorderStyle=1,Outline=2,Shadow=0,Alignment=2,MarginV=80";
+const KLASIK_ESKI_FORCE_STYLE = "FontName=Arial,FontSize=66,Bold=1,PrimaryColour=&H00FFFFFF&,OutlineColour=&H00000000&,BorderStyle=1,Outline=2,Shadow=0,Alignment=2,MarginV=150";
 
 function klasikEskiRenderYoluMu(stili, kelimeZamanlari) {
   const preset    = stili && stili.preset    ? stili.preset    : "classic";
@@ -1064,14 +1089,14 @@ async function montajYap(isId, meta, geciciCikti) {
         geciciCikti
       ];
       try {
-        await ffmpegCalistir(argsUret(nvenc), workdir, ilerlemeCb);
+        await ffmpegCalistir(argsUret(nvenc), workdir, ilerlemeCb, isId);
       } catch (e) {
         if (!nvenc) throw e;
         nvencCache = false;
         console.log("[encoder] NVENC başarısız → libx264: " + String((e && e.message) || e));
         try { fs.rmSync(geciciCikti, { force: true }); } catch (e2) {}
         renderIlerlemesi.delete(isId);
-        await ffmpegCalistir(argsUret(false), workdir, ilerlemeCb);
+        await ffmpegCalistir(argsUret(false), workdir, ilerlemeCb, isId);
       }
     } else {
       // ② İki geçiş: filter_complex_script desteklenmiyor, PASS1 klip + PASS2 concat
@@ -1090,7 +1115,7 @@ async function montajYap(isId, meta, geciciCikti) {
             "-vf", vfStr[i],
             "-c:v", "libx264", "-preset", "ultrafast", "-crf", "10",
             "-pix_fmt", "yuv420p", "-r", String(F), "-an", klipDosya
-          ], workdir, null);
+          ], workdir, null, isId);
         }));
         console.log("[render] PASS1: " + son + "/" + gorselSayisi + " klip hazır");
       }
@@ -1109,14 +1134,14 @@ async function montajYap(isId, meta, geciciCikti) {
         geciciCikti
       ];
       try {
-        await ffmpegCalistir(p2ArgsUret(nvenc), workdir, ilerlemeCb);
+        await ffmpegCalistir(p2ArgsUret(nvenc), workdir, ilerlemeCb, isId);
       } catch (e) {
         if (!nvenc) throw e;
         nvencCache = false;
         console.log("[encoder] NVENC PASS2'de başarısız → libx264: " + String((e && e.message) || e));
         try { fs.rmSync(geciciCikti, { force: true }); } catch (e2) {}
         renderIlerlemesi.delete(isId);
-        await ffmpegCalistir(p2ArgsUret(false), workdir, ilerlemeCb);
+        await ffmpegCalistir(p2ArgsUret(false), workdir, ilerlemeCb, isId);
       }
       for (const f of klipDosyalari) { try { fs.rmSync(f, { force: true }); } catch (e2) {} }
     }
@@ -1149,14 +1174,14 @@ async function montajYap(isId, meta, geciciCikti) {
       geciciCikti
     ];
     try {
-      await ffmpegCalistir(argsUret(nvenc), workdir, ilerlemeCb);
+      await ffmpegCalistir(argsUret(nvenc), workdir, ilerlemeCb, isId);
     } catch (e) {
       if (!nvenc) throw e;
       nvencCache = false;
       console.log("[encoder] NVENC render sırasında başarısız → libx264: " + String((e && e.message) || e));
       try { fs.rmSync(geciciCikti, { force: true }); } catch (e2) {}
       renderIlerlemesi.delete(isId);
-      await ffmpegCalistir(argsUret(false), workdir, ilerlemeCb);
+      await ffmpegCalistir(argsUret(false), workdir, ilerlemeCb, isId);
     }
   }
 
@@ -1186,6 +1211,10 @@ async function renderla(isId) {
     let sure;
     try {
       sure = await montajYap(isId, meta, geciciCikti);
+    } catch (e) {
+      // İptal edilen render yarım .part dosyası bırakmasın; mevcut MP4 (varsa) korunur.
+      if (iptalIstenenler.has(isId)) { try { fs.rmSync(geciciCikti, { force: true }); } catch (e2) {} }
+      throw e;
     } finally {
       renderSirasiBirak();
     }
@@ -1199,7 +1228,12 @@ async function renderla(isId) {
   })();
   aktifRenderlar.set(isId, islem);
   try { return await islem; }
-  finally { aktifRenderlar.delete(isId); renderIlerlemesi.delete(isId); }
+  finally {
+    aktifRenderlar.delete(isId);
+    renderIlerlemesi.delete(isId);
+    iptalIstenenler.delete(isId);
+    aktifSurecler.delete(isId);
+  }
 }
 
 function vtKalite(crf) {
@@ -1381,6 +1415,21 @@ const sunucu = http.createServer(async (req, res) => {
       if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
       const prog = renderIlerlemesi.get(m[1]);
       cevap(res, 200, { ok: true, aktif: !!prog, yuzde: prog ? prog.yuzde : null, sn: prog ? prog.sn : null });
+      return;
+    }
+
+    m = url.match(/^\/montaj\/([a-f0-9]{32})\/iptal$/);
+    if (req.method === "POST" && m) {
+      if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
+      const isId = m[1];
+      if (!aktifRenderlar.has(isId)) { cevap(res, 200, { ok: true, aktifDegildi: true }); return; }
+      // Önce bayrak, sonra kill: ffmpegCalistir kill'i iptal olarak yorumlayabilsin.
+      iptalIstenenler.add(isId);
+      const surecler = aktifSurecler.get(isId);
+      let oldurulen = 0;
+      if (surecler) for (const p of surecler) { try { p.kill("SIGKILL"); oldurulen++; } catch (e) {} }
+      console.log("[iptal] render durduruldu: " + isId + " (" + oldurulen + " ffmpeg süreci)");
+      cevap(res, 200, { ok: true, oldurulen });
       return;
     }
 

@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "YT Pipeline",
   "description": "Tarayici uzerinden YouTube video uretim hatti: senaryo, kontrol, gorsel prompt, video uretimi, montaj.",
-  "version": "0.37.0",
+  "version": "0.39.0",
   "background": { "service_worker": "background.js", "type": "module" },
   "permissions": ["storage", "alarms", "scripting", "tabs", "unlimitedStorage", "downloads", "notifications"],
   "host_permissions": [

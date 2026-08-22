@@ -275,7 +275,7 @@ export default async function calistir() {
     dogru(!videoOzel.includes("medya_stratejisi"), "video onayı özel bloğu medya_stratejisi'ni değiştirmemeli");
   });
 
-  await test("dashboard Montajı yeniden kur: önce video onayına döndürür", () => {
+  await test("dashboard altyazı tuşu: önce video onayına döndürür", () => {
     const dashboard = EKRANLAR["dashboard/dashboard.js"];
     const markerBas = '"remountJob").addEventListener';
     const markerSon = '"cancelJob").addEventListener';
@@ -283,12 +283,26 @@ export default async function calistir() {
     dogru(blok.includes('tip: "adimaDon"'), "remount doğrudan montajaDon göndermemeli");
     dogru(blok.includes('hedef: "ONAY_BEKLIYOR_VIDEO"'), "remount önce altyazı stili seçilen video onayına dönmeli");
     dogru(!blok.includes('tip: "montajaDon"'), "remount doğrudan render başlatmamalı");
+    // Render sürerken aynı tuş önce montajı keser: yoksa operatör altyazıyı değiştirmek için
+    // dakikalarca bitmesini beklemek zorunda kalıyordu (buton kapalı görünüyordu).
+    dogru(blok.includes('tip: "renderIptal"'), "render sürerken tuş önce render'ı durdurmalı");
+    dogru(blok.includes("confirm("), "render kesme onay istemeli — kazara tıklama montajı çöpe atmasın");
 
     const actionsBas = "function renderJobActions";
     const actionsSon = "async function action";
     const actions = dashboard.slice(dashboard.indexOf(actionsBas), dashboard.indexOf(actionsSon));
-    dogru(actions.includes('"ONAY_BEKLIYOR_VIDEO", "HATA", "TAMAM"'), "remount yalnız video onayı/hata/tamam durumlarında aktif olmalı");
-    dogru(!actions.includes("MONTAJ_DURUMLARI"), "render sürerken remount aktif kalmamalı");
+    dogru(/\$\("remountJob"\)\.disabled = false/.test(actions), "altyazı tuşu her durumda tıklanabilir olmalı");
+    dogru(actions.includes("MONTAJ_DURUMLARI"), "render sürerken tuş etiketi 'durdur'a dönmeli");
+  });
+
+  await test("renderIptal: hata sayılmaz, altyazı seçimine döner", () => {
+    const bg = BACKGROUND;
+    dogru(bg.includes("job.render_iptal"), "iptal bayrağı tik'in catch'inde okunmalı");
+    // Bayrak kill'den ÖNCE yazılmazsa /tamamla patladığında tik bunu sıradan hata sanıp
+    // render'ı baştan başlatır — iptal hiç işe yaramaz.
+    const h = bg.slice(bg.indexOf('msg.tip === "renderIptal"'), bg.indexOf('msg.tip === "adimaDon"'));
+    dogru(h.indexOf("render_iptal = true") < h.indexOf("ffmpeg.iptal()"), "bayrak öldürmeden ÖNCE kaydedilmeli");
+    dogru(h.includes("delete j.render_iptal"), "helper'a ulaşılamazsa bayrak geri alınmalı");
   });
 
   await test("FFMPEG_MONTAJ: reload izinsiz render başlatmaz", () => {

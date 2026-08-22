@@ -754,11 +754,12 @@ async function render() {
   $("jobSummary").textContent = job.hata || (job.secilen_konu && job.secilen_konu.aciklama) || status[1];
   $("progressValue").textContent = pct + "%"; document.querySelector(".status-orbit").style.setProperty("--progress", `${pct * 3.6}deg`);
   $("statusLabel").textContent = status[0]; $("statusDetail").textContent = status[1];
-  $("systemState").textContent = job.durum === "HATA" ? "Müdahale gerekiyor" : job.durum === "TAMAM" ? "Yayın hazır" : "Akış canlı";
+  const { duraksatildi = false, montajDurum = null } = await chrome.storage.local.get(["duraksatildi", "montajDurum"]);
+  $("forceTick").textContent = duraksatildi ? "Devam ettir" : "Akışı şimdi ilerlet";
+  $("systemState").textContent = duraksatildi ? "Sistem durdu" : job.durum === "HATA" ? "Müdahale gerekiyor" : job.durum === "TAMAM" ? "Yayın hazır" : "Akış canlı";
   $("lastUpdate").textContent = job.guncellendi ? `GÜNCEL ${new Date(job.guncellendi).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}` : "—";
   renderStaleBanner(job);
   renderPipeline(job); renderIdeas(job); renderSenaryo(job); renderBaslikler(job);
-  const { montajDurum = null } = await chrome.storage.local.get("montajDurum");
   renderDetails(job, montajDurum);
   renderJobActions(job);
   const token = ++renderToken; await renderStoryboard(job, token);
@@ -835,7 +836,10 @@ function renderStaleBanner(job) {
 function renderJobActions(job) {
   const bitti = BITMIS_DURUMLARI.includes(job.durum);
   $("retryJob").disabled = job.durum !== "HATA";
-  $("remountJob").disabled = !["ONAY_BEKLIYOR_VIDEO", "HATA", "TAMAM"].includes(job.durum);
+  // Render sürerken de açık: buton o durumda "render'ı durdurup altyazıya dön" anlamına gelir.
+  const renderSuruyor = MONTAJ_DURUMLARI.includes(job.durum);
+  $("remountJob").disabled = false;
+  $("remountJob").textContent = renderSuruyor ? "Render'ı durdur + altyazı seç" : "Altyazı seç + render al";
   $("cancelJob").disabled = bitti;
 }
 
@@ -992,11 +996,18 @@ $("geminiDuzeltBtn").addEventListener("click", () => {
   action({ tip: "geminiDuzelt", id: selectedId }, "Düzeltme kuyruğa alındı; Claude yeniden yazıyor.");
 });
 $("retryJob").addEventListener("click", () => selectedId && action({ tip: "yenidenDene", id: selectedId }, "İş kaldığı yerden yeniden denenecek."));
-$("remountJob").addEventListener("click", () => selectedId && action({
-  tip: "adimaDon",
-  id: selectedId,
-  hedef: "ONAY_BEKLIYOR_VIDEO",
-}, "Altyazı stilini seçip montajı onayla."));
+$("remountJob").addEventListener("click", async () => {
+  if (!selectedId) return;
+  const job = jobs.find((j) => j.id === selectedId);
+  if (!job) return;
+  // Render sürüyorsa önce onu kes: görsel/ses korunur, kredi harcanmaz, yalnızca ffmpeg ölür.
+  if (MONTAJ_DURUMLARI.includes(job.durum)) {
+    if (!confirm("Süren render durdurulacak ve altyazı seçimine dönülecek.\nGörseller ve ses korunur, kredi harcanmaz. Devam?")) return;
+    await action({ tip: "renderIptal", id: selectedId }, "Render durduruluyor — altyazı seçimine dönülüyor.");
+    return;
+  }
+  await action({ tip: "adimaDon", id: selectedId, hedef: "ONAY_BEKLIYOR_VIDEO" }, "Altyazı stilini seçip montajı onayla.");
+});
 $("cancelJob").addEventListener("click", async () => {
   if (!selectedId || !confirm("Bu işi silmek istiyor musun?")) return;
   await action({ tip: "jobIptal", id: selectedId }, "İş silindi.");

@@ -21,6 +21,17 @@ export async function ilerlemeTemizle() {
   try { await chrome.storage.local.remove("montajDurum"); } catch (e) {}
 }
 
+// Süren render'ı yarıda kes. Operatör altyazı stilini değiştirmek isteyince kullanılır;
+// helper ffmpeg süreçlerini öldürür ve yarım .part dosyasını siler (mevcut MP4 korunur).
+// Render zaten bittiyse/başlamadıysa sessizce başarılı döner — çağıran tarafta özel durum yok.
+export async function iptal() {
+  const { montajDurum = null } = await chrome.storage.local.get("montajDurum");
+  const isId = montajDurum && montajDurum.isId;
+  if (!/^[a-f0-9]{32}$/.test(String(isId || ""))) return { ok: true, aktifDegildi: true };
+  const c = await cfg();
+  return await api(c, "/montaj/" + isId + "/iptal", { method: "POST" }, 10000);
+}
+
 async function cfg() {
   const a = await state.ayarlar();
   return (a.ffmpeg) || {};
@@ -142,7 +153,9 @@ export async function montajla(jobId, gen, altyaziSrt, ekAyar, beklenenGorselSay
 
   // Render uzun sürebilir. Bağlantı/worker kopsa bile helper job kilidini ve atomik çıktıyı korur;
   // sonraki tik /hazirla üzerinden tamamlanmış dosyayı bulur veya aynı render'a katılır.
-  await ilerleme(jobId, { asama: "render", yuzde: 0, toplam: gorseller.length, gonderilen: gorseller.length });
+  // isId ilerleme kaydına yazılır: "render'ı durdur" komutu ayrı bir mesaj handler'ından
+  // gelir ve buradaki yerel değişkeni göremez — helper'a hangi işi iptal edeceğini söylemeli.
+  await ilerleme(jobId, { asama: "render", yuzde: 0, isId, toplam: gorseller.length, gonderilen: gorseller.length });
   await log.bilgi("FFMPEG_MONTAJ", "tüm parçalar gönderildi → ffmpeg render başladı (zoom + 0,7 sn Karıştır geçişi + altyazı + ses, ~1-3 dk)", { jobId });
 
   // Render ilerlemesini her 3 saniyede bir helper'dan sorgula; montajDurum'a yaz.
@@ -150,7 +163,7 @@ export async function montajla(jobId, gen, altyaziSrt, ekAyar, beklenenGorselSay
     try {
       const prog = await api(c, "/montaj/" + isId + "/ilerleme", {}, 5000);
       if (prog && prog.yuzde != null) {
-        await ilerleme(jobId, { asama: "render", yuzde: prog.yuzde, toplam: gorseller.length, gonderilen: gorseller.length });
+        await ilerleme(jobId, { asama: "render", yuzde: prog.yuzde, isId, toplam: gorseller.length, gonderilen: gorseller.length });
       }
     } catch (e) {}
   }, 3000);
