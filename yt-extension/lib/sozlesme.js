@@ -115,7 +115,7 @@ export const MESAJ_TIPLERI = [
 
 // jobPatch ile ekranlardan yazılabilen alanlar. Buraya eklenmeyen bir alan sessizce
 // yok sayılır — ekranda "kaydedildi" görünüp hiçbir şey yazılmaması bu yüzden oluyordu.
-export const JOB_PATCH_ALANLARI = ["senaryo", "baslik", "gemini_notu", "gorsel_promptlar", "baslik_paketleri", "aciklama", "bolumler"];
+export const JOB_PATCH_ALANLARI = ["senaryo", "baslik", "gemini_notu", "gorsel_promptlar", "baslik_paketleri", "aciklama", "bolumler", "altyazi_stili", "montaj_revizyon", "final_video"];
 
 // --- Artifact bağımlılık sistemi — v0.23 -------------------------------------
 

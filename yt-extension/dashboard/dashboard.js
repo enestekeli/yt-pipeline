@@ -495,14 +495,74 @@ function renderDetails(job, montajDurum) {
   if (approve) {
     const promptOnayi = job.durum === "ONAY_BEKLIYOR_PROMPT";
     const gorselOnayi = job.durum === "ONAY_BEKLIYOR_GORSEL";
+    const videoOnayi  = job.durum === "ONAY_BEKLIYOR_VIDEO";
     $("approvalTitle").textContent = promptOnayi ? "Görsel promptlarını kontrol et" : gorselOnayi ? "Flow görsellerini kontrol et" : "Storyboard montaja hazır";
     $("approvalText").textContent = promptOnayi
       ? "Onay verdiğinde Flow her prompt için x2 görsel üretmeye başlayacak."
       : gorselOnayi
         ? "Kareleri değiştir veya render dışında bırak; onaydan sonra ses üretimi başlayacak."
-        : "Kullanılacak kareleri son kez kontrol et; onaydan sonra MP4 render başlayacak.";
+        : "Altyazı stilini seç; onaydan sonra MP4 render başlayacak.";
     $("approveButton").textContent = promptOnayi ? "Promptları onayla ve üretime geç" : gorselOnayi ? "Görselleri onayla ve sese geç" : "Onayla ve render al";
+
+    // Altyazı preset kartları: yalnızca video onayı aşamasında göster
+    const presetDiv = $("altyaziPresetler");
+    if (presetDiv) {
+      presetDiv.classList.toggle("aktif", videoOnayi);
+      if (videoOnayi) renderPresetKartlari(job);
+    }
   }
+}
+
+const PRESET_BILGI = [
+  { key: "classic",      isim: "Classic",      onizleme: "Aa",  aciklama: "İnce dış hat, evrensel" },
+  { key: "youtube_bold", isim: "Bold",          onizleme: "𝗔𝗮", aciklama: "Kalın hat, yüksek kontrast" },
+  { key: "documentary",  isim: "Documentary",   onizleme: "Aa",  aciklama: "Küçük, sinematik" },
+  { key: "impact",       isim: "Impact",        onizleme: "Aa",  aciklama: "Büyük, dramatik" },
+  { key: "box",          isim: "Box",           onizleme: "Aa",  aciklama: "Opak arka plan kutusu" },
+];
+
+function renderPresetKartlari(job) {
+  const mevcut = (job.altyazi_stili && job.altyazi_stili.preset)    || "classic";
+  const animMevcut = (job.altyazi_stili && job.altyazi_stili.animation) || "fade";
+
+  const grid = $("presetGrid");
+  if (!grid) return;
+  grid.innerHTML = "";
+  for (const p of PRESET_BILGI) {
+    const btn = document.createElement("button");
+    btn.className = "preset-kart" + (p.key === mevcut ? " secili" : "");
+    btn.dataset.preset = p.key;
+    btn.innerHTML =
+      `<span class="preset-kart-isim">${p.isim}</span>` +
+      `<span class="preset-kart-onizleme">${p.onizleme}</span>` +
+      `<span class="preset-kart-aciklama">${p.aciklama}</span>`;
+    btn.addEventListener("click", () => presetSec(job, p.key, animMevcut));
+    grid.appendChild(btn);
+  }
+
+  // Animasyon butonları
+  for (const anim of ["fade", "none"]) {
+    const b = $("anim" + (anim === "fade" ? "Fade" : "None"));
+    if (b) {
+      b.classList.toggle("secili", anim === animMevcut);
+      // Listener her render'da yeniden bağlanıyor; önce eskiyi temizle
+      const yeni = b.cloneNode(true);
+      b.parentNode.replaceChild(yeni, b);
+      yeni.addEventListener("click", () => presetSec(job, mevcut, anim));
+    }
+  }
+}
+
+async function presetSec(job, preset, animation) {
+  const eskiStil = job.altyazi_stili || { preset: "classic", animation: "fade" };
+  const degisti   = eskiStil.preset !== preset || eskiStil.animation !== animation;
+  const degisiklikler = { altyazi_stili: { preset, animation } };
+  // Stil değişince eski render geçersiz — revizyon artır, final_video sıfırla
+  if (degisti && job.final_video) {
+    degisiklikler.montaj_revizyon = (job.montaj_revizyon || 0) + 1;
+    degisiklikler.final_video = null;
+  }
+  await action({ tip: "jobPatch", id: job.id, degisiklikler }, null);
 }
 
 async function render() {

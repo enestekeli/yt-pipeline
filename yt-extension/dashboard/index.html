@@ -126,11 +126,26 @@
         </section>
 
         <section class="approval-gate" id="approvalGate" hidden>
-          <div class="approval-copy">
-            <span class="approval-mark">✓</span>
-            <div><span class="kicker">ONAY BEKLİYOR</span><h2 id="approvalTitle">Görsel promptlarını kontrol et</h2><p id="approvalText">Onay verdiğinde Flow görselleri sırayla üretmeye başlayacak.</p></div>
+          <div class="approval-gate-top">
+            <div class="approval-copy">
+              <span class="approval-mark">✓</span>
+              <div><span class="kicker">ONAY BEKLİYOR</span><h2 id="approvalTitle">Görsel promptlarını kontrol et</h2><p id="approvalText">Onay verdiğinde Flow görselleri sırayla üretmeye başlayacak.</p></div>
+            </div>
+            <button id="approveButton">Promptları onayla ve üretime geç</button>
           </div>
-          <button id="approveButton">Promptları onayla ve üretime geç</button>
+
+          <!-- Yalnızca ONAY_BEKLIYOR_VIDEO durumunda gösterilir -->
+          <div class="preset-altyazi" id="altyaziPresetler">
+            <div class="preset-altyazi-bas">ALTYAZI STİLİ</div>
+            <div class="preset-grid" id="presetGrid"></div>
+            <div class="preset-animasyon">
+              <span class="preset-animasyon-bas">ANİMASYON</span>
+              <div class="preset-animasyon-sec">
+                <button class="preset-anim-btn" data-anim="fade" id="animFade">Geçiş</button>
+                <button class="preset-anim-btn" data-anim="none" id="animNone">Yok</button>
+              </div>
+            </div>
+          </div>
         </section>
 
         <section class="ideas-section" id="ideasSection" hidden>

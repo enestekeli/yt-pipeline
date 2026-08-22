@@ -297,10 +297,11 @@ function altyaziYolKacis(p) {
 // libass'ta \\ literal backslash ANLAMINA GELMEZ; çiftlemek \N gibi kaçış dizilerini önlemiyor.
 // MPV yaklaşımı (osd_libass.c): \ sonrasına U+2060 WORD JOINER ekle → dizi optik olarak bozulmaz
 // ama libass \N/\n/\h/\{ dizilerini tanıyamaz. { } → override tag başlangıcı.
+const WORD_JOINER = "⁠";
 function assEscape(metin) {
   return String(metin || "")
     .replace(/\r\n|\r/g, "\n")
-    .replace(/\\/g, "\\⁠")   // \ + WORD JOINER: libass kaçış dizisini kırar
+    .replace(/\\/g, "\\" + WORD_JOINER)  // \ + U+2060: libass \N/\n/\h kaçış dizisini kırar
     .replace(/\n/g, "\\N")
     .replace(/\{/g, "\\{")
     .replace(/\}/g, "\\}");

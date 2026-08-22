@@ -43,7 +43,8 @@ export default async function calistir() {
   const assIsimler = ["srtParse", "assEscape", "srtZamaniAss", "altyaziPresetStili", "srtToAss"];
   const assParcalar = assIsimler.map((isim) => govdeCikar(kaynak, isim));
   const assKumeler = [
-    ...(kaynak.match(/^const ALTYAZI_(?:PRESETLERI|ANIMASYONLARI) = new Set\(\[[^\]]*\]\);$/gm) || [])
+    ...(kaynak.match(/^const ALTYAZI_(?:PRESETLERI|ANIMASYONLARI) = new Set\(\[[^\]]*\]\);$/gm) || []),
+    ...(kaynak.match(/^const WORD_JOINER = [^\n]+$/gm) || [])
   ].join("\n");
   const A = new Function(`${assKumeler}\n${assParcalar.join("\n")}\nreturn { ${assIsimler.join(", ")} };`)();
 
@@ -174,7 +175,7 @@ export default async function calistir() {
   });
 
   await test("ters eğik çizgi (\\) libass \\N dizisini tetiklemez (WORD JOINER yaklaşımı)", () => {
-    const WJ = "⁠"; // WORD JOINER
+    const WJ = "⁠"; // U+2060 WORD JOINER
     const backslashSrt = "1\n00:00:01,000 --> 00:00:03,000\nC:\\TEST\\NEW klasörü";
     const ass = A.srtToAss(backslashSrt, { preset: "classic", animation: "none" }, 1920, 1080);
     const d = ass.split("\n").find((l) => l.startsWith("Dialogue:")) || "";
