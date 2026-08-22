@@ -119,12 +119,16 @@ export const MESAJ_TIPLERI = [
 // montaj_revizyon ve final_video da yok: sistem invariant'ı, UI doğrudan yazamaz.
 export const JOB_PATCH_ALANLARI = ["senaryo", "baslik", "gemini_notu", "gorsel_promptlar", "baslik_paketleri", "aciklama", "bolumler"];
 
-// Altyazı preset ve animasyon listesi — TEK KAYNAK.
+// Altyazı preset, animasyon ve mod listesi — TEK KAYNAK.
 // background.js (onayVer validasyonu) ve dashboard.js (kart UI) buradan okur.
 // ffmpeg-helper/server.js kendi ALTYAZI_PRESETLERI/ANIMASYONLARI sabitlerini tutar;
 // test/sunucu.test.js her iki listenin aynı olduğunu doğrular.
-export const ALTYAZI_PRESETLERI   = ["classic", "youtube_bold", "documentary", "impact", "box"];
+export const ALTYAZI_PRESETLERI    = ["classic", "youtube_bold", "documentary", "impact", "box"];
 export const ALTYAZI_ANIMASYONLARI = ["fade", "none"];
+// altyazi_stili.mode — cue render modu:
+//   phrase      → tüm cue tek seferde görünür (mevcut davranış)
+//   active_word → konuşulan kelime vurgulanır (kelime_zamanlari gerektirir)
+export const ALTYAZI_MODLARI = ["phrase", "active_word"];
 
 // --- Artifact bağımlılık sistemi — v0.23 -------------------------------------
 

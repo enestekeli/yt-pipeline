@@ -93,7 +93,7 @@ export async function bekle(taskId, altyaziIstendi = false, tekrarIste = false) 
   const r = enj?.result;
   if (!r) throw new Error("genaipro: enjeksiyon sonucu boş");
   if (!r.ok) throw new Error(r.hata);
-  return { url: r.url, altyaziUrl: r.altyaziUrl || null, vttMetin: r.vttMetin || null, hazir: r.hazir, altyaziIstendi: !!r.altyaziIstendi, tani: r.tani || null };
+  return { url: r.url, altyaziUrl: r.altyaziUrl || null, vttMetin: r.vttMetin || null, hazir: r.hazir, altyaziIstendi: !!r.altyaziIstendi, tani: r.tani || null, kelimeZamanlari: r.kelimeZamanlari || null };
 }
 
 // Sadece altyazı URL'sini çek (ses yeniden indirilmez). Montaj sırasında altyazi_srt boşsa çağrılır.
@@ -418,7 +418,8 @@ export function sayfadaSesBekle(taskId, apiKey, altyaziIstendi, tekrarIste) {
           else tani = "VTT indirilemedi: HTTP " + vr.status;
         } catch (e) { tani = "VTT fetch hatası: " + String((e && e.message) || e); }
       }
-      return { ok: true, hazir: true, url: t.result, altyaziUrl, vttMetin, altyaziIstendi: istendi, tani };
+      const kelimeZamanlari = alignmentBul(t);
+      return { ok: true, hazir: true, url: t.result, altyaziUrl, vttMetin, altyaziIstendi: istendi, tani, kelimeZamanlari };
     } catch (e) {
       return { ok: false, hata: String((e && e.message) || e) };
     }
@@ -473,6 +474,70 @@ export function sayfadaSesBekle(taskId, apiKey, altyaziIstendi, tekrarIste) {
         return null;
       }
       return null;
+    }
+
+    // ElevenLabs character-level alignment → { text, start, end }[] sözleşmesi.
+    // Probe sırası: normalized_alignment önce (daha temiz metin), sonra alignment.
+    // t.result.words doğrudan kelime listesi gelirse onu da kabul eder.
+    function alignmentBul(t) {
+      if (!t) return null;
+      // Önce doğrudan words[] — ileride ElevenLabs forced-alignment veya başka sağlayıcılar.
+      const words = (t.result && t.result.words) || t.words;
+      if (Array.isArray(words) && words.length) {
+        const liste = words.map((w) => ({
+          text:  String(w.word || w.text || ""),
+          start: Number(w.start || w.start_time || w.start_seconds || 0),
+          end:   Number(w.end   || w.end_time   || w.end_seconds   || 0),
+        })).filter((w) => w.text.trim());
+        return kelimeDogrula(liste) ? liste : null;
+      }
+      // Character-level alignment (ElevenLabs TTS with-timestamps şekli):
+      //   { characters[], character_start_times_seconds[], character_end_times_seconds[] }
+      const aln =
+        (t.result && t.result.normalized_alignment) ||
+        (t.result && t.result.alignment) ||
+        t.normalized_alignment ||
+        t.alignment || null;
+      if (!aln) return null;
+      const chars  = aln.characters;
+      const starts = aln.character_start_times_seconds;
+      const ends   = aln.character_end_times_seconds;
+      if (!Array.isArray(chars) || !Array.isArray(starts) || chars.length !== starts.length) return null;
+      const liste = karakterdenKelime(chars, starts, ends || starts);
+      return kelimeDogrula(liste) ? liste : null;
+    }
+
+    // Karakter dizisini whitespace sınırlarında gruplayan ve [{ text, start, end }] üreten yardımcı.
+    function karakterdenKelime(chars, starts, ends) {
+      const sonuc = [];
+      let metin = "", bas = null, son = null;
+      for (let i = 0; i < chars.length; i++) {
+        const c = chars[i];
+        if (/\s/.test(c)) {
+          if (metin.trim()) sonuc.push({ text: metin.trim(), start: bas, end: son });
+          metin = ""; bas = null; son = null;
+        } else {
+          if (bas === null) bas = Number(starts[i]);
+          son = Number(ends[i]);
+          metin += c;
+        }
+      }
+      if (metin.trim()) sonuc.push({ text: metin.trim(), start: bas, end: son });
+      return sonuc;
+    }
+
+    // Sözleşme ihlali varsa false döner → özellik kapanır, normal SRT render devam eder.
+    function kelimeDogrula(liste) {
+      if (!Array.isArray(liste) || liste.length === 0) return false;
+      let onceki = -1;
+      for (const kz of liste) {
+        if (typeof kz.text !== "string" || !kz.text.trim()) return false;
+        if (!Number.isFinite(kz.start) || !Number.isFinite(kz.end)) return false;
+        if (kz.start < 0 || kz.end <= kz.start) return false;
+        if (kz.start < onceki - 0.001) return false; // monotonluk (küçük float toleransı)
+        onceki = kz.start;
+      }
+      return true;
     }
   })();
 }

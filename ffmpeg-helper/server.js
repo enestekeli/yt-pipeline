@@ -26,8 +26,9 @@ const MAKS_JSON = 2 * 1024 * 1024;
 const TIMING_REV = 4;
 // Saniye başına sabit zoom artışı: kısa sahnede hızlı, uzun sahnede ağır zoom — tempo tutarlı.
 const ZOOM_HIZI = 0.02;
-const ALTYAZI_PRESETLERI = new Set(["classic", "youtube_bold", "documentary", "impact", "box"]);
+const ALTYAZI_PRESETLERI    = new Set(["classic", "youtube_bold", "documentary", "impact", "box"]);
 const ALTYAZI_ANIMASYONLARI = new Set(["none", "fade"]);
+const ALTYAZI_MODLARI       = new Set(["phrase", "active_word"]);
 
 const INDIR = path.join(os.homedir(), "Downloads");
 const CIKTI_DIR = fs.existsSync(INDIR) ? path.join(INDIR, "yt-pipeline") : path.join(__dirname, "cikti");
@@ -459,9 +460,11 @@ function ayarlariSinirla(ham) {
   a.crf = sayiSinirla(a.crf, 0, 51, 23);
   const p  = String((a.altyaziStili && a.altyaziStili.preset)    || "");
   const an = String((a.altyaziStili && a.altyaziStili.animation) || "");
+  const mo = String((a.altyaziStili && a.altyaziStili.mode)      || "");
   a.altyaziStili = {
-    preset:    ALTYAZI_PRESETLERI.has(p)    ? p    : "classic",
-    animation: ALTYAZI_ANIMASYONLARI.has(an) ? an   : "fade",
+    preset:    ALTYAZI_PRESETLERI.has(p)     ? p  : "classic",
+    animation: ALTYAZI_ANIMASYONLARI.has(an) ? an : "fade",
+    mode:      ALTYAZI_MODLARI.has(mo)       ? mo : "phrase",
   };
   const zh = Number(a.zoomHedef);
   a.zoomHedef = Number.isFinite(zh) ? Math.min(2, Math.max(1, zh)) : 1.4;

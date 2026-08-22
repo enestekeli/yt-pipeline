@@ -19,7 +19,7 @@ import * as telemetri from "./lib/telemetri.js";
 import * as promptlar from "./lib/promptlar.js";
 import * as orkestra from "./lib/orkestra.js";
 import * as bildirim from "./lib/bildirim.js";
-import { ONAY_DURUMLARI, BITMIS_DURUMLARI, SONLANDIRILMIS_DURUMLARI, MONTAJ_DURUMLARI, BASLIK_SECIM_ADEDI, JOB_PATCH_ALANLARI, ARTIFACT_YENILE_DURUM, ALTYAZI_PRESETLERI, ALTYAZI_ANIMASYONLARI } from "./lib/sozlesme.js";
+import { ONAY_DURUMLARI, BITMIS_DURUMLARI, SONLANDIRILMIS_DURUMLARI, MONTAJ_DURUMLARI, BASLIK_SECIM_ADEDI, JOB_PATCH_ALANLARI, ARTIFACT_YENILE_DURUM, ALTYAZI_PRESETLERI, ALTYAZI_ANIMASYONLARI, ALTYAZI_MODLARI } from "./lib/sozlesme.js";
 import * as artifact from "./lib/artifact.js";
 import { adimaDon, gorselRuntimeTemizle } from "./lib/rewind.js";
 
@@ -214,9 +214,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         if (j.durum === "ONAY_BEKLIYOR_VIDEO" && msg.altyaziStili) {
           const p  = String((msg.altyaziStili.preset)    || "");
           const an = String((msg.altyaziStili.animation) || "");
+          const mo = String((msg.altyaziStili.mode)      || "");
           j.altyazi_stili = {
             preset:    ALTYAZI_PRESETLERI.includes(p)    ? p  : "classic",
             animation: ALTYAZI_ANIMASYONLARI.includes(an) ? an : "fade",
+            mode:      ALTYAZI_MODLARI.includes(mo)       ? mo : "phrase",
           };
         }
         j.elleOnay = true;
@@ -1197,6 +1199,7 @@ async function adimIlerlet(job) {
       await gorseldb.sesEkle(job.id, sesBlob);
       job.ses_url = s.url;
       job.altyazi_url = s.altyaziUrl || null;
+      if (s.kelimeZamanlari) job.kelime_zamanlari = s.kelimeZamanlari;
       // altyazı: VTT sayfa bağlamında çekildi (s.vttMetin) → SRT'ye çevir.
       // CDN URL'lerini background fetch edemeyebilir; sayfa bağlamı her URL'e erişir.
       if (s.vttMetin) {
@@ -1346,7 +1349,7 @@ async function adimIlerlet(job) {
       }
       await log.bilgi("FFMPEG_MONTAJ", "yerel ffmpeg ile montaj başladı (görseller yardımcıya gönderiliyor)", { jobId: job.id });
       const renderAnahtari = `${job.id}_rev${Number(job.montaj_revizyon || 0)}_flt${FFMPEG_FILTRE_REV}`;
-      const ekAyar = { altyaziStili: job.altyazi_stili || { preset: "classic", animation: "fade" } };
+      const ekAyar = { altyaziStili: job.altyazi_stili || { preset: "classic", animation: "fade", mode: "phrase" } };
       const r = await ffmpeg.montajla(job.id, job.image_generation ?? null, job.altyazi_srt, ekAyar, (job.gorsel_promptlar || []).length, job.gorsel_haric || [], renderAnahtari, scenePlan);
       if (!r || typeof r.dosya !== "string" || !/\.mp4$/i.test(r.dosya)) throw new Error("ffmpeg: geçerli MP4 dönmedi");
       job.final_video = "ffmpeg. Çıktı: " + r.dosya;

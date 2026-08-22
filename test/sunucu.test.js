@@ -6,7 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test, grup, esit, dogru } from "./yardimci.js";
-import { ALTYAZI_PRESETLERI, ALTYAZI_ANIMASYONLARI } from "../yt-extension/lib/sozlesme.js";
+import { ALTYAZI_PRESETLERI, ALTYAZI_ANIMASYONLARI, ALTYAZI_MODLARI } from "../yt-extension/lib/sozlesme.js";
 
 const buDosya = path.dirname(fileURLToPath(import.meta.url));
 const SUNUCU = path.join(buDosya, "..", "ffmpeg-helper", "server.js");
@@ -36,7 +36,7 @@ export default async function calistir() {
   const kumeler = [
     ...(kaynak.match(/^const (?:NVENC|X264)_PRESETLERI = new Set\(\[[^\]]*\]\);$/gm) || []),
     ...(kaynak.match(/^const TIMING_REV = \d+;$/gm) || []),
-    ...(kaynak.match(/^const ALTYAZI_(?:PRESETLERI|ANIMASYONLARI) = new Set\(\[[^\]]*\]\);$/gm) || [])
+    ...(kaynak.match(/^const ALTYAZI_(?:PRESETLERI|ANIMASYONLARI|MODLARI)\s+= new Set\(\[[^\]]*\]\);$/gm) || [])
   ].join("\n");
   const S = new Function("crypto", `${kumeler}\n${parcalar.join("\n")}\nreturn { ${isimler.join(", ")} };`)(req("node:crypto"));
 
@@ -57,7 +57,7 @@ export default async function calistir() {
   }
 
   const assKumeler = [
-    ...(kaynak.match(/^const ALTYAZI_(?:PRESETLERI|ANIMASYONLARI) = new Set\(\[[^\]]*\]\);$/gm) || []),
+    ...(kaynak.match(/^const ALTYAZI_(?:PRESETLERI|ANIMASYONLARI)\s+= new Set\(\[[^\]]*\]\);$/gm) || []),
     ...(kaynak.match(/^const WORD_JOINER = [^\n]+$/gm) || []),
     sabitObjeCikar(kaynak, "ALTYAZI_STILLERI"),
   ].join("\n");
@@ -219,14 +219,14 @@ export default async function calistir() {
 
   await test("sozlesme.js preset listesi helper ile senkron — yeni preset her iki yere de eklenmeli", () => {
     // Helper'daki ALTYAZI_PRESETLERI Set'ini kaynaktan çıkar
-    const helperPresetSatiri = kaynak.match(/^const ALTYAZI_PRESETLERI = new Set\(\[([^\]]*)\]\);$/m);
+    const helperPresetSatiri = kaynak.match(/^const ALTYAZI_PRESETLERI\s+= new Set\(\[([^\]]*)\]\);$/m);
     dogru(!!helperPresetSatiri, "helper'da ALTYAZI_PRESETLERI sabiti bulunamadı");
     const helperPresetler = (helperPresetSatiri[1].match(/"([^"]+)"/g) || []).map((s) => s.replace(/"/g, ""));
     const sozlesmePresetler = ALTYAZI_PRESETLERI;
     esit(JSON.stringify([...sozlesmePresetler].sort()), JSON.stringify([...helperPresetler].sort()),
       "sozlesme.js ve helper preset listeleri farklı — yeni preset her iki yere eklenmeli");
 
-    const helperAnimSatiri = kaynak.match(/^const ALTYAZI_ANIMASYONLARI = new Set\(\[([^\]]*)\]\);$/m);
+    const helperAnimSatiri = kaynak.match(/^const ALTYAZI_ANIMASYONLARI\s+= new Set\(\[([^\]]*)\]\);$/m);
     dogru(!!helperAnimSatiri, "helper'da ALTYAZI_ANIMASYONLARI sabiti bulunamadı");
     const helperAnimler = (helperAnimSatiri[1].match(/"([^"]+)"/g) || []).map((s) => s.replace(/"/g, ""));
     const sozlesmeAnimler = ALTYAZI_ANIMASYONLARI;
@@ -239,5 +239,57 @@ export default async function calistir() {
     const presetler = [...ALTYAZI_PRESETLERI].sort();
     esit(JSON.stringify(stilAnahtarlari), JSON.stringify(presetler),
       "preset listesi ile explicit ASS stil tablosu farklı — yeni preset her iki yere de eklenmeli");
+  });
+
+  grup("helper — altyazi_stili mode validasyonu");
+
+  await test("geçersiz mode phrase'e düşer", () => {
+    esit(S.ayarlariSinirla({ altyaziStili: { mode: "karaoke" } }).altyaziStili.mode, "phrase");
+    esit(S.ayarlariSinirla({ altyaziStili: { mode: "active_word" } }).altyaziStili.mode, "active_word");
+    esit(S.ayarlariSinirla({ altyaziStili: {} }).altyaziStili.mode, "phrase", "mode eksikse phrase varsayılanı");
+  });
+
+  await test("ALTYAZI_MODLARI sozlesme.js ile helper senkron", () => {
+    const helperSatiri = kaynak.match(/^const ALTYAZI_MODLARI\s+= new Set\(\[([^\]]*)\]\);$/m);
+    dogru(!!helperSatiri, "helper'da ALTYAZI_MODLARI sabiti bulunamadı");
+    const helperModlar = (helperSatiri[1].match(/"([^"]+)"/g) || []).map((s) => s.replace(/"/g, ""));
+    esit(JSON.stringify([...ALTYAZI_MODLARI].sort()), JSON.stringify(helperModlar.sort()),
+      "sozlesme.js ve helper mod listeleri farklı");
+  });
+
+  grup("helper — kelime_zamanlari sözleşmesi");
+
+  // kelimeDogrula ve karakterdenKelime ses.js sayfa bağlamında çalışıyor;
+  // burada sözleşmenin kendisini (yapısal kuralları) doğrulayan testler yazıyoruz.
+  await test("geçerli kelime listesi yapısı", () => {
+    const liste = [
+      { text: "CIA", start: 5.00, end: 5.31 },
+      { text: "bu",  start: 5.32, end: 5.47 },
+    ];
+    // Yapısal kurallar: text string, start>=0, end>start, monoton
+    for (const kz of liste) {
+      dogru(typeof kz.text === "string" && kz.text.trim().length > 0, "text string ve dolu olmalı");
+      dogru(Number.isFinite(kz.start) && kz.start >= 0, "start geçerli ve pozitif olmalı");
+      dogru(Number.isFinite(kz.end) && kz.end > kz.start, "end start'tan büyük olmalı");
+    }
+    dogru(liste[1].start >= liste[0].start, "zamanlar monoton olmalı");
+  });
+
+  await test("sözleşme ihlalleri: end<=start, negatif, NaN", () => {
+    const ihlaller = [
+      { text: "test", start: 5.0, end: 5.0 },  // end === start
+      { text: "test", start: -1,  end: 0.5  },  // negatif start
+      { text: "test", start: NaN, end: 1.0  },  // NaN start
+      { text: "",     start: 0,   end: 0.5  },  // boş text
+    ];
+    for (const kz of ihlaller) {
+      const gecersiz =
+        kz.end <= kz.start ||
+        kz.start < 0 ||
+        !Number.isFinite(kz.start) ||
+        !Number.isFinite(kz.end) ||
+        !kz.text.trim();
+      dogru(gecersiz, "ihlal tespit edilmeli: " + JSON.stringify(kz));
+    }
   });
 }
