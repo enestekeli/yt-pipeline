@@ -504,11 +504,12 @@ function renderDetails(job, montajDurum) {
         : "Altyazı stilini seç; onaydan sonra MP4 render başlayacak.";
     $("approveButton").textContent = promptOnayi ? "Promptları onayla ve üretime geç" : gorselOnayi ? "Görselleri onayla ve sese geç" : "Onayla ve render al";
 
-    // Altyazı preset kartları: yalnızca video onayı aşamasında göster
+    // Altyazı preset kartları: video onayında veya yeniden render mümkünken göster
+    const remountEligible = [...MONTAJ_DURUMLARI, "ONAY_BEKLIYOR_VIDEO", "HATA", "TAMAM"].includes(job.durum);
     const presetDiv = $("altyaziPresetler");
     if (presetDiv) {
-      presetDiv.classList.toggle("aktif", videoOnayi);
-      if (videoOnayi) renderPresetKartlari(job);
+      presetDiv.classList.toggle("aktif", remountEligible);
+      if (remountEligible) renderPresetKartlari(job);
     }
   }
 }
@@ -850,7 +851,11 @@ $("geminiDuzeltBtn").addEventListener("click", () => {
   action({ tip: "geminiDuzelt", id: selectedId }, "Düzeltme kuyruğa alındı; Claude yeniden yazıyor.");
 });
 $("retryJob").addEventListener("click", () => selectedId && action({ tip: "yenidenDene", id: selectedId }, "İş kaldığı yerden yeniden denenecek."));
-$("remountJob").addEventListener("click", () => selectedId && action({ tip: "montajaDon", id: selectedId }, "Montaj yeniden kurulacak."));
+$("remountJob").addEventListener("click", () => selectedId && action({
+  tip: "montajaDon",
+  id: selectedId,
+  altyaziStili: { preset: altyaziTaslak.preset, animation: altyaziTaslak.animation, mode: altyaziTaslak.mode },
+}, "Montaj yeniden kurulacak."));
 $("cancelJob").addEventListener("click", async () => {
   if (!selectedId || !confirm("Bu işi silmek istiyor musun?")) return;
   await action({ tip: "jobIptal", id: selectedId }, "İş silindi.");

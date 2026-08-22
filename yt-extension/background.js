@@ -201,6 +201,17 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       // yalnızca render yeniden alınır (ör. storyboard değiştikten sonra).
       const j = await state.bul(msg.id);
       if (j) {
+        // Dashboard'dan altyazı stili gönderilebilir; gönderilmezse mevcut stil korunur.
+        if (msg.altyaziStili) {
+          const p  = String((msg.altyaziStili.preset)    || "");
+          const an = String((msg.altyaziStili.animation) || "");
+          const mo = String((msg.altyaziStili.mode)      || "");
+          j.altyazi_stili = {
+            preset:    ALTYAZI_PRESETLERI.includes(p)     ? p  : "classic",
+            animation: ALTYAZI_ANIMASYONLARI.includes(an) ? an : "fade",
+            mode:      ALTYAZI_MODLARI.includes(mo)       ? mo : "phrase",
+          };
+        }
         j.durum = "FFMPEG_MONTAJ";
         j.deneme = 0; j.buyukDeneme = 0; j.hata = null; j.hata_durum = null; j.oturumBildirildi = false;
         // Terk edilmiş replacement state'ini temizle — farklı indekse ait eski pending kalmamalı.
