@@ -316,17 +316,19 @@ function srtZamaniAss(sn) {
   return h + ":" + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0") + "." + String(cs).padStart(2, "0");
 }
 
-// Preset adından ASS stil parametrelerini döndürür. Bilinmeyen preset → classic.
+// ASS stil tablosu — üst seviye sabit; test doğrudan Object.keys() ile kontrol eder.
 // Renkler AABBGGRR (ASS): AA=alpha (00=opak, 80=yarı), BB=mavi, GG=yeşil, RR=kırmızı.
+const ALTYAZI_STILLERI = {
+  classic:      { fontName: "Arial", fontSize: 44, bold:  0, primaryColour: "&H00FFFFFF", outlineColour: "&H00000000", backColour: "&H80000000", borderStyle: 1, outline: 2, shadow: 0, alignment: 2, marginV: 55 },
+  youtube_bold: { fontName: "Arial", fontSize: 56, bold: -1, primaryColour: "&H00FFFFFF", outlineColour: "&H00000000", backColour: "&H80000000", borderStyle: 1, outline: 4, shadow: 0, alignment: 2, marginV: 55 },
+  documentary:  { fontName: "Arial", fontSize: 32, bold:  0, primaryColour: "&H00FFFFFF", outlineColour: "&H00000000", backColour: "&H80000000", borderStyle: 1, outline: 1, shadow: 1, alignment: 2, marginV: 40 },
+  impact:       { fontName: "Arial", fontSize: 68, bold: -1, primaryColour: "&H00FFFFFF", outlineColour: "&H00000000", backColour: "&H80000000", borderStyle: 1, outline: 3, shadow: 0, alignment: 2, marginV: 55 },
+  box:          { fontName: "Arial", fontSize: 44, bold:  0, primaryColour: "&H00FFFFFF", outlineColour: "&H00000000", backColour: "&H80000000", borderStyle: 3, outline: 0, shadow: 0, alignment: 2, marginV: 55 },
+};
+
+// Preset adından ASS stil parametrelerini döndürür. Bilinmeyen preset → classic.
 function altyaziPresetStili(preset) {
-  const stiller = {
-    classic:      { fontName: "Arial", fontSize: 44, bold:  0, primaryColour: "&H00FFFFFF", outlineColour: "&H00000000", backColour: "&H80000000", borderStyle: 1, outline: 2, shadow: 0, alignment: 2, marginV: 55 },
-    youtube_bold: { fontName: "Arial", fontSize: 56, bold: -1, primaryColour: "&H00FFFFFF", outlineColour: "&H00000000", backColour: "&H80000000", borderStyle: 1, outline: 4, shadow: 0, alignment: 2, marginV: 55 },
-    documentary:  { fontName: "Arial", fontSize: 32, bold:  0, primaryColour: "&H00FFFFFF", outlineColour: "&H00000000", backColour: "&H80000000", borderStyle: 1, outline: 1, shadow: 1, alignment: 2, marginV: 40 },
-    impact:       { fontName: "Arial", fontSize: 68, bold: -1, primaryColour: "&H00FFFFFF", outlineColour: "&H00000000", backColour: "&H80000000", borderStyle: 1, outline: 3, shadow: 0, alignment: 2, marginV: 55 },
-    box:          { fontName: "Arial", fontSize: 44, bold:  0, primaryColour: "&H00FFFFFF", outlineColour: "&H00000000", backColour: "&H80000000", borderStyle: 3, outline: 0, shadow: 0, alignment: 2, marginV: 55 },
-  };
-  return stiller[preset] || stiller.classic;
+  return ALTYAZI_STILLERI[preset] || ALTYAZI_STILLERI.classic;
 }
 
 // SRT metnini + stil nesnesini alır, tam ASS dosyası içeriğini döndürür.

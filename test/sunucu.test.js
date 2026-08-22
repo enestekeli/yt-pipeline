@@ -43,9 +43,23 @@ export default async function calistir() {
   // ASS compiler fonksiyonları — ayrı kapsamda kurulur (srtToAss → srtParse bağımlılığı dahil).
   const assIsimler = ["srtParse", "assEscape", "srtZamaniAss", "altyaziPresetStili", "srtToAss"];
   const assParcalar = assIsimler.map((isim) => govdeCikar(kaynak, isim));
+
+  // Çok satırlı sabit objeyi kaynaktan çıkarır: "const NAME = {" satırından eşleşen "};" satırına dek.
+  function sabitObjeCikar(kaynak, isim) {
+    const bas = kaynak.indexOf("const " + isim + " = {");
+    if (bas < 0) throw new Error("server.js içinde sabit bulunamadı: " + isim);
+    let i = kaynak.indexOf("{", bas), derinlik = 0;
+    for (; i < kaynak.length; i++) {
+      if (kaynak[i] === "{") derinlik++;
+      else if (kaynak[i] === "}") { derinlik--; if (derinlik === 0) return kaynak.slice(bas, i + 2); }
+    }
+    throw new Error("sabit gövdesi ayrıştırılamadı: " + isim);
+  }
+
   const assKumeler = [
     ...(kaynak.match(/^const ALTYAZI_(?:PRESETLERI|ANIMASYONLARI) = new Set\(\[[^\]]*\]\);$/gm) || []),
-    ...(kaynak.match(/^const WORD_JOINER = [^\n]+$/gm) || [])
+    ...(kaynak.match(/^const WORD_JOINER = [^\n]+$/gm) || []),
+    sabitObjeCikar(kaynak, "ALTYAZI_STILLERI"),
   ].join("\n");
   const A = new Function(`${assKumeler}\n${assParcalar.join("\n")}\nreturn { ${assIsimler.join(", ")} };`)();
 
@@ -218,5 +232,20 @@ export default async function calistir() {
     const sozlesmeAnimler = ALTYAZI_ANIMASYONLARI;
     esit(JSON.stringify([...sozlesmeAnimler].sort()), JSON.stringify([...helperAnimler].sort()),
       "sozlesme.js ve helper animasyon listeleri farklı");
+  });
+
+  await test("her preset için ALTYAZI_STILLERI'nde explicit tanım var — sessiz classic fallback yok", () => {
+    // ALTYAZI_STILLERI'nin anahtarlarını kaynaktan çek (scope'ta zaten var, ama doğrudan erişim yok)
+    // Test kapsamındaki A nesnesi altyaziPresetStili'yi içeriyor; stil tablosuna erişim için helper'dan al.
+    // Yaklaşım: sozlesme.js ALTYAZI_PRESETLERI listesindeki her preset için altyaziPresetStili çağrıldığında
+    // classic ile AYNI nesneyi döndürmemeli (eğer aynıysa → o preset için explicit tanım yok demektir).
+    const classicStil = A.altyaziPresetStili("classic");
+    for (const preset of ALTYAZI_PRESETLERI) {
+      if (preset === "classic") continue;  // classic kendisidir; karşılaştırma anlamsız
+      const stilJson = JSON.stringify(A.altyaziPresetStili(preset));
+      const classicJson = JSON.stringify(classicStil);
+      dogru(stilJson !== classicJson,
+        `${preset}: ALTYAZI_STILLERI'nde explicit tanım yok (classic fallback'e düşüyor)`);
+    }
   });
 }
