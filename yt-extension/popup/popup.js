@@ -434,12 +434,6 @@ async function ayarlariYukle() {
   document.getElementById("gorselAdet").value = fm.gorselAdet || "";
   document.getElementById("kelimeMin").value = fm.kelimeMin || "";
 
-  const al = ayarlar.altyazi || {};
-  document.getElementById("altFontBoyut").value = al.fontBoyut || "";
-  document.getElementById("altRenk").value = al.renk || "beyaz";
-  document.getElementById("altDisCizgi").value = al.disCizgi || "ince";
-  document.getElementById("altKonum").value = al.konum || "alt";
-  document.getElementById("altKalin").checked = al.kalin === true;
   formatOzetGuncelle();
 }
 
@@ -565,13 +559,6 @@ document.getElementById("kaydetBtn").addEventListener("click", async () => {
       ...(eski.format || {}),
       gorselAdet: Number(document.getElementById("gorselAdet").value) || 45,
       kelimeMin: Number(document.getElementById("kelimeMin").value) || 3400
-    },
-    altyazi: {
-      fontBoyut: Number(document.getElementById("altFontBoyut").value) || 16,
-      renk: document.getElementById("altRenk").value || "beyaz",
-      disCizgi: document.getElementById("altDisCizgi").value || "ince",
-      konum: document.getElementById("altKonum").value || "alt",
-      kalin: document.getElementById("altKalin").checked
     }
   };
   await chrome.storage.local.set({ ayarlar });

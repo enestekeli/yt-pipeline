@@ -173,6 +173,14 @@ export default async function calistir() {
     dogru(d.includes("çok önemli"),          "Türkçe karakter 2 korunmalı");
   });
 
+  await test("ters eğik çizgi (\\) ASS'te çift ters eğik çizgiye dönüşür, \\N üretmez", () => {
+    const backslashSrt = "1\n00:00:01,000 --> 00:00:03,000\nC:\\TEST\\NEW klasörü";
+    const ass = A.srtToAss(backslashSrt, { preset: "classic", animation: "none" }, 1920, 1080);
+    const d = ass.split("\n").find((l) => l.startsWith("Dialogue:")) || "";
+    dogru(!d.match(/[^\\]\\N/),  "kaçırılmamış \\N olmamalı — C:\\NEW satırı bölünmüş gibi görünür");
+    dogru(d.includes("\\\\TEST"), "ters eğik çizgi çift olmalı");
+  });
+
   await test("altyaziStili değişince parmak izi değişir (cache geçersiz olur)", () => {
     const iz1 = S.parmakIzi(3, ornekSrt, { altyaziStili: { preset: "classic",      animation: "fade" } });
     const iz2 = S.parmakIzi(3, ornekSrt, { altyaziStili: { preset: "youtube_bold", animation: "fade" } });

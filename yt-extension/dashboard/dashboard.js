@@ -814,7 +814,6 @@ async function ayarlariYukle() {
   const c = ayarlar.claude || {};
   $("claudeProjeUrl").value = c.projectUrl || "";
   $("claudeModel").value = c.model || "";
-  $("altyaziBoyut").value = ayarlar.altyaziBoyut || "";
   const f = ayarlar.flow || {};
   $("flowProjeUrl").value = f.projectUrl || "";
   $("flowReferansId").value = f.referansMediaId || "";
@@ -900,8 +899,7 @@ $("saveSettings").addEventListener("click", async () => {
   // dokunulmayan her şeyi (özellikle ayarlar.promptlar) korur. Nesneyi burada sıfırdan kurmak
   // Prompt Merkezi'ndeki tüm şablonları siliyordu.
   const yama = {
-    altyaziBoyut: Number($("altyaziBoyut").value) || 0,
-    gemini: { modelHeader: modelOzel ? $("gemModelHeader").value.trim() : "", gemUrl: $("gemProjeUrl").value.trim() },
+gemini: { modelHeader: modelOzel ? $("gemModelHeader").value.trim() : "", gemUrl: $("gemProjeUrl").value.trim() },
     claude: { projectUrl: $("claudeProjeUrl").value.trim(), projectUuid: projeUuidCikar($("claudeProjeUrl").value.trim()), model: $("claudeModel").value.trim() || "claude-sonnet-5" },
     flow: { projectUrl: $("flowProjeUrl").value.trim(), projectId: projeUuidCikar($("flowProjeUrl").value.trim()), referansMediaId: $("flowReferansId").value.trim() },
     genaipro: { apiKey: $("ttsApiKey").value.trim(), voiceId: $("ttsVoiceId").value.trim(), modelId: $("ttsModel").value.trim() || "eleven_multilingual_v2" },

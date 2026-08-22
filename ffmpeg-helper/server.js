@@ -294,10 +294,12 @@ function altyaziYolKacis(p) {
 }
 
 // ASS metin içindeki özel karakterleri kaçırır.
-// { } → override tag olarak yorumlanmasını önler; satır sonu → ASS hard newline.
+// Sıra kritik: önce \ escape edilmeli, yoksa sonraki adımların eklediği \ çiftlenir.
+// \N \n \h → ASS özel dizisi; { } → override tag başlangıcı.
 function assEscape(metin) {
   return String(metin || "")
     .replace(/\r\n|\r/g, "\n")
+    .replace(/\\/g, "\\\\")
     .replace(/\n/g, "\\N")
     .replace(/\{/g, "\\{")
     .replace(/\}/g, "\\}");
@@ -333,6 +335,7 @@ function srtToAss(srt, stili, genislik, yukseklik) {
   const st        = altyaziPresetStili(preset);
   const fadeTag   = animation === "fade" ? "{\\fad(120,100)}" : "";
   const cueler    = srtParse(srt);
+  if (!cueler.length) throw new Error("ASS: geçerli cue bulunamadı");
 
   const stilSatiri = "Style: Default," + [
     st.fontName, st.fontSize, st.primaryColour,
@@ -570,7 +573,7 @@ function srtParse(srt) {
       if (!m) continue;
       const start = +m[1] * 3600 + +m[2] * 60 + +m[3] + +m[4] / 1000;
       const end   = +m[5] * 3600 + +m[6] * 60 + +m[7] + +m[8] / 1000;
-      const metin = satirlar.slice(j + 1).join(" ").replace(/<[^>]+>/g, "").trim();
+      const metin = satirlar.slice(j + 1).join("\n").replace(/<[^>]+>/g, "").trim();
       if (end > start) cueler.push({ start, end, metin });
       break; // Her blokta bir zaman satiri
     }
