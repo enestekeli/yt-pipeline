@@ -60,6 +60,7 @@ export function flowSonuclariniEslestir(istenenPromptlar, kalemler) {
 // Hiç geçerli cue yoksa BOŞ string döner; çağıran "altyazı var" sanmasın.
 export function vttToSrt(vtt) {
   const s = String(vtt || "").replace(/\r/g, "");
+  if (srtIcerigiMi(s)) return srtNormalizeEt(s);
   const bloklar = s.split(/\n\n+/).filter((b) => b.includes("-->"));
   const parcalar = [];
   for (const b of bloklar) {
@@ -76,6 +77,94 @@ export function vttToSrt(vtt) {
   }
   if (!parcalar.length) return "";
   return parcalar.map((p, i) => (i + 1) + "\n" + p).join("\n\n") + "\n";
+}
+
+function srtIcerigiMi(s) {
+  return /^\s*\d+\s*\n\d{2}:\d{2}:\d{2}[,.]\d{1,3}\s*-->/.test(String(s || ""));
+}
+
+function srtNormalizeEt(srt) {
+  const cueler = srtCuelerAyistir(srt);
+  return srtYaz(cueler);
+}
+
+function srtZaman(sn) {
+  const msToplam = Math.max(0, Math.round(Number(sn || 0) * 1000));
+  const ms = String(msToplam % 1000).padStart(3, "0");
+  const toplamSn = Math.floor(msToplam / 1000);
+  const ss = String(toplamSn % 60).padStart(2, "0");
+  const toplamDk = Math.floor(toplamSn / 60);
+  const dd = String(toplamDk % 60).padStart(2, "0");
+  const hh = String(Math.floor(toplamDk / 60)).padStart(2, "0");
+  return `${hh}:${dd}:${ss},${ms}`;
+}
+
+function srtYaz(cueler) {
+  if (!Array.isArray(cueler) || !cueler.length) return "";
+  return cueler.map((c, i) => `${i + 1}\n${srtZaman(c.start)} --> ${srtZaman(c.end)}\n${String(c.metin || "").trim()}`)
+    .join("\n\n") + "\n";
+}
+
+// GenAIPro active_word modunda 10/1/1 mikro-SRT üretir. Render için tek kelimelik cue'lar
+// fazla parçalıdır; bunları phrase cue'larına birleştirirken kelime zamanlarını ayrıca saklarız.
+export function mikroSrtToNormalSrt(srt, { maxKarakter = 42, maxSure = 7 } = {}) {
+  const cueler = srtCuelerAyistir(srt);
+  if (!cueler.length) return "";
+  const gruplar = [];
+  let cur = null;
+  const flush = () => {
+    if (cur && cur.metin.trim()) gruplar.push(cur);
+    cur = null;
+  };
+  for (const c of cueler) {
+    const metin = String(c.metin || "").trim();
+    if (!metin) continue;
+    if (!cur) cur = { start: c.start, end: c.end, metin };
+    else {
+      cur.end = c.end;
+      cur.metin += " " + metin;
+    }
+    const sure = cur.end - cur.start;
+    const cumleSonu = /[.!?…]["')\]]?$/.test(metin);
+    if ((cumleSonu && sure >= 0.8) || cur.metin.length >= maxKarakter || sure >= maxSure) flush();
+  }
+  flush();
+  return srtYaz(gruplar);
+}
+
+export function kelimeZamanlariSrtden(srt) {
+  const cueler = srtCuelerAyistir(srt);
+  const sonuc = [];
+  for (const c of cueler) {
+    const kelimeler = String(c.metin || "").trim().split(/\s+/).filter(Boolean);
+    if (!kelimeler.length) continue;
+    if (kelimeler.length === 1) {
+      sonuc.push({ text: kelimeler[0], start: c.start, end: c.end });
+      continue;
+    }
+    const agirliklar = kelimeler.map((k) => Math.max(1, k.replace(/[^\p{L}\p{N}]/gu, "").length || k.length));
+    const toplam = agirliklar.reduce((a, b) => a + b, 0);
+    let t = c.start;
+    for (let i = 0; i < kelimeler.length; i++) {
+      const pay = (c.end - c.start) * (agirliklar[i] / toplam);
+      const end = i === kelimeler.length - 1 ? c.end : t + pay;
+      sonuc.push({ text: kelimeler[i], start: Number(t.toFixed(3)), end: Number(end.toFixed(3)) });
+      t = end;
+    }
+  }
+  return kelimeZamanlariDogrula(sonuc) ? sonuc : null;
+}
+
+function kelimeZamanlariDogrula(liste) {
+  if (!Array.isArray(liste) || !liste.length) return false;
+  let onceki = -1;
+  for (const k of liste) {
+    if (!k || typeof k.text !== "string" || !k.text.trim()) return false;
+    if (!Number.isFinite(k.start) || !Number.isFinite(k.end) || k.start < 0 || k.end <= k.start) return false;
+    if (k.start < onceki - 0.001) return false;
+    onceki = k.start;
+  }
+  return true;
 }
 
 // SRT içindeki cue sayısı — "altyazı gerçekten üretildi mi" kontrolü için.

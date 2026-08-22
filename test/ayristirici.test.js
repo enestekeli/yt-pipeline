@@ -8,6 +8,8 @@ import {
   vttToSrt,
   srtCueSayisi,
   srtCuelerAyistir,
+  kelimeZamanlariSrtden,
+  mikroSrtToNormalSrt,
   baslikOnerileriAyristir,
   scenePlanDogrula,
   scenePlanOnar,
@@ -110,6 +112,32 @@ export default async function calistir() {
     esit(vttToSrt("WEBVTT\n\n"), "");
     esit(vttToSrt(""), "");
     esit(srtCueSayisi(""), 0);
+  });
+
+  await test("SRT input passthrough normalize edilir", () => {
+    const srt = vttToSrt("1\n00:00:00.000 --> 00:00:00.476\nMerhaba\n\n2\n00:00:00.476 --> 00:00:01.115\ndünya.\n\n");
+    esit(srtCueSayisi(srt), 2);
+    dogru(srt.includes("00:00:00,476"), "noktalı SRT virgüle normalize edilmeli");
+  });
+
+  await test("mikro-SRT kelime_zamanlari üretir", () => {
+    const srt = "1\n00:00:00,000 --> 00:00:00,476\nMerhaba\n\n2\n00:00:00,476 --> 00:00:01,115\ndünya.\n\n";
+    const kz = kelimeZamanlariSrtden(srt);
+    esit(kz.length, 2);
+    esit(kz[0].text, "Merhaba");
+    esit(kz[0].start, 0);
+    esit(kz[0].end, 0.476);
+    esit(kz[1].text, "dünya.");
+  });
+
+  await test("mikro-SRT normal phrase SRT'ye birleştirilir", () => {
+    const mikro = "1\n00:00:00,000 --> 00:00:00,476\nMerhaba\n\n2\n00:00:00,476 --> 00:00:01,115\ndünya.\n\n";
+    const normal = mikroSrtToNormalSrt(mikro);
+    esit(srtCueSayisi(normal), 1);
+    const cueler = srtCuelerAyistir(normal);
+    esit(cueler[0].metin, "Merhaba dünya.");
+    esit(cueler[0].start, 0);
+    esit(cueler[0].end, 1.115);
   });
 
   grup("scene planner — srtCuelerAyistir");

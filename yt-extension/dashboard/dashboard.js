@@ -524,7 +524,7 @@ function renderDetails(job, montajDurum) {
 
 // Preset listesi sozlesme.js'den — helper listesiyle tutarlılık test tarafından doğrulanır.
 const PRESET_META = {
-  classic:      { isim: "Classic",    aciklama: "İnce dış hat, evrensel" },
+  classic:      { isim: "Classic",    aciklama: "Orijinal küçük kalın stil" },
   youtube_bold: { isim: "Bold",       aciklama: "Kalın hat, yüksek kontrast" },
   documentary:  { isim: "Documentary",aciklama: "Küçük, sinematik" },
   impact:       { isim: "Impact",     aciklama: "Büyük, dramatik" },

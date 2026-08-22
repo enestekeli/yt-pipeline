@@ -5,6 +5,8 @@
 import * as state from "../lib/state.js";
 
 const HAZIRLIK_TIMEOUT = 12000;
+const GENAI_PRO_URL_PATTERNS = ["https://genaipro.io/*", "https://*.genaipro.io/*"];
+const GENAI_PRO_URL_RE = /^https:\/\/([^/]+\.)?genaipro\.io(?:\/|$)/i;
 
 async function cfg() {
   return (await state.ayarlar()).genaipro || {};
@@ -83,12 +85,13 @@ export async function baslat(metin) {
 // tekrarIste: altyazı export'u yeniden POST edilsin mi. Karar çağıranda ve duvar saatine
 // göre verilir (bkz. background.js) — eskiden burada poll sayacına bakılıyordu ve yoklama
 // aralığı değişince tetikleme sıklığı da farkında olmadan değişiyordu.
-export async function bekle(taskId, altyaziIstendi = false, tekrarIste = false) {
+export async function bekle(taskId, altyaziIstendi = false, tekrarIste = false, altyaziMod = "phrase") {
   const c = await cfg();
   if (!c.apiKey) throw new Error("oturum: GenAIPro API key girilmedi (ayarlardan gir)");
+  const mod = altyaziMod === "active_word" ? "active_word" : "phrase";
   const tabId = await genaiproTabHazirla();
   const [enj] = await chrome.scripting.executeScript({
-    target: { tabId }, world: "MAIN", args: [taskId, c.apiKey, !!altyaziIstendi, !!tekrarIste], func: sayfadaSesBekle
+    target: { tabId }, world: "MAIN", args: [taskId, c.apiKey, !!altyaziIstendi, !!tekrarIste, mod], func: sayfadaSesBekle
   });
   const r = enj?.result;
   if (!r) throw new Error("genaipro: enjeksiyon sonucu boş");
@@ -112,6 +115,30 @@ export async function altyaziGetir(taskId) {
   return { altyaziUrl: r.altyaziUrl, vttMetin: r.vttMetin, tani: r.tani || null }; // null = üretilmedi / zaman aşımı
 }
 
+// Debug/probe: yeni, kısa bir TTS task oluşturur ve o task için ilk subtitle export cevabının
+// ham yapısını özetler. Normal pipeline bunu çağırmaz; kredi harcar, yalnız DevTools içindir.
+export async function kelimeSubtitleTestYeniTask() {
+  const c = await cfg();
+  if (!c.apiKey) throw new Error("api key girilmemiş");
+  if (!c.voiceId) throw new Error("GenAIPro sesi seçilmedi (voice_id)");
+  const model = c.modelId || "eleven_multilingual_v2";
+  const ayar = {
+    speed: clamp(c.speed, 0.7, 1.2, 1.0),
+    stability: clamp(c.stability, 0, 1, 0.5),
+    similarity: clamp(c.similarity, 0, 1, 0.75),
+    style: clamp(c.style, 0, 1, 0),
+    use_speaker_boost: c.speakerBoost !== false
+  };
+  const tabId = await genaiproTabHazirla();
+  const [enj] = await chrome.scripting.executeScript({
+    target: { tabId }, world: "MAIN",
+    args: [c.apiKey, c.voiceId, model, ayar],
+    func: sayfadaKelimeSubtitleTestYeniTask
+  });
+  const r = enj?.result || { ok: false, hata: "enjeksiyon boş döndü" };
+  return apiKeyTemizle(r, c.apiKey);
+}
+
 // Geriye dönük tek adımlı kullanım (artık orkestratör baslat+bekle kullanıyor).
 export async function uret(metin) {
   const taskId = await baslat(metin);
@@ -129,9 +156,25 @@ function clamp(v, min, max, def) {
   return Math.min(max, Math.max(min, n));
 }
 
+function apiKeyTemizle(deger, apiKey) {
+  if (!apiKey) return deger;
+  const temizle = (v) => {
+    if (typeof v === "string") return v.split(apiKey).join("[REDACTED_API_KEY]");
+    if (Array.isArray(v)) return v.map(temizle);
+    if (v && typeof v === "object") {
+      const o = {};
+      for (const [k, val] of Object.entries(v)) o[k] = temizle(val);
+      return o;
+    }
+    return v;
+  };
+  return temizle(deger);
+}
+
 async function genaiproTabHazirla() {
-  const mevcut = await chrome.tabs.query({ url: "https://genaipro.io/*" });
-  if (mevcut.length) return mevcut[0].id;
+  const mevcut = await chrome.tabs.query({ url: GENAI_PRO_URL_PATTERNS });
+  const uygun = mevcut.find((t) => t && t.id && GENAI_PRO_URL_RE.test(String(t.url || "")));
+  if (uygun) return uygun.id;
   const yeni = await chrome.tabs.create({ url: "https://genaipro.io/labs", active: false });
   await new Promise((resolve, reject) => {
     const t = setTimeout(() => {
@@ -147,6 +190,10 @@ async function genaiproTabHazirla() {
     }
     chrome.tabs.onUpdated.addListener(d);
   });
+  const guncel = await chrome.tabs.get(yeni.id).catch(() => yeni);
+  if (!GENAI_PRO_URL_RE.test(String(guncel && guncel.url || ""))) {
+    throw new Error("oturum: GenAIPro sekmesi izinli hostta değil: " + String(guncel && guncel.url || "(url yok)").slice(0, 180));
+  }
   return yeni.id;
 }
 
@@ -335,7 +382,7 @@ export function sayfadaSadecAltyazi(taskId, apiKey) {
 // değilse çağıran bir sonraki tikte tekrar bakar. Kredi harcamaz, sınırsız tekrarlanabilir.
 // export yalnızca test içindir: bu fonksiyon sayfa bağlamına KAYNAK OLARAK gönderiliyor,
 // dolayısıyla modül kapsamından hiçbir şeye erişemez — dışarı açmak davranışını değiştirmez.
-export function sayfadaSesBekle(taskId, apiKey, altyaziIstendi, tekrarIste) {
+export function sayfadaSesBekle(taskId, apiKey, altyaziIstendi, tekrarIste, altyaziMod) {
   return (async () => {
     try {
       const h = { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" };
@@ -429,6 +476,9 @@ export function sayfadaSesBekle(taskId, apiKey, altyaziIstendi, tekrarIste) {
     // Spec varsayılanları (42/2/7). Projenin ilk sürümünde bunlar kullanılıyordu ve altyazı
     // sorunsuz geliyordu; 40/2/5'e çekmenin bir gerekçesi yoktu, varsayılana dönüldü.
     function altyaziGovdesi() {
+      if (altyaziMod === "active_word") {
+        return { max_characters_per_line: 10, max_lines_per_cue: 1, max_seconds_per_cue: 1 };
+      }
       return { max_characters_per_line: 42, max_lines_per_cue: 2, max_seconds_per_cue: 7 };
     }
 
@@ -579,6 +629,450 @@ export function sayfadaSesBekle(taskId, apiKey, altyaziIstendi, tekrarIste) {
         onceki = kz.start;
       }
       return true;
+    }
+  })();
+}
+
+export function subtitleProbeOzeti(hamGovde, subtitleHttpStatus) {
+  const rawPreview = kisalt(hamGovde, 1500);
+  const sonuc = {
+    ok: true,
+    subtitleHttpStatus,
+    rawType: "text",
+    rawPreview,
+    topLevelKeys: null,
+    deepTimingCandidates: bosTimingCandidates(),
+    structureSummary: []
+  };
+  let json = null;
+  try {
+    json = JSON.parse(String(hamGovde || ""));
+    sonuc.rawType = "json";
+  } catch (e) {
+    return sonuc;
+  }
+  sonuc.topLevelKeys = json && typeof json === "object" && !Array.isArray(json) ? Object.keys(json) : [];
+  sonuc.deepTimingCandidates = timingAdaylariniBul(json);
+  sonuc.structureSummary = yapiOzeti(json);
+  if (
+    Number(json && json.code) === 400 &&
+    /Task already has subtitle/i.test(String(json && json.error || json && json.message || ""))
+  ) {
+    sonuc.ok = false;
+    sonuc.hata = "probe başarısız: Task already has subtitle — yeni task'ta ilk subtitle POST bekleniyordu";
+  }
+  return sonuc;
+}
+
+const TIMING_ALANLARI = [
+  "words",
+  "word_timestamps",
+  "alignment",
+  "normalized_alignment",
+  "characters",
+  "character_start_times_seconds",
+  "character_end_times_seconds",
+  "start",
+  "end",
+  "start_time",
+  "end_time"
+];
+
+function bosTimingCandidates() {
+  return {
+    words: [],
+    word_timestamps: [],
+    alignment: [],
+    normalized_alignment: [],
+    characters: [],
+    character_start_times_seconds: [],
+    character_end_times_seconds: [],
+    start: [],
+    end: [],
+    start_time: [],
+    end_time: []
+  };
+}
+
+function timingAdaylariniBul(kok) {
+  const sonuc = bosTimingCandidates();
+  const gez = (v, yol, derinlik) => {
+    if (v == null || derinlik > 6) return;
+    if (Array.isArray(v)) {
+      for (let i = 0; i < Math.min(v.length, 20); i++) gez(v[i], `${yol}[${i}]`, derinlik + 1);
+      return;
+    }
+    if (typeof v !== "object") return;
+    for (const [k, deger] of Object.entries(v)) {
+      const p = yol ? `${yol}.${k}` : k;
+      if (TIMING_ALANLARI.includes(k)) sonuc[k].push(degerOzeti(p, deger));
+      gez(deger, p, derinlik + 1);
+    }
+  };
+  gez(kok, "", 0);
+  return sonuc;
+}
+
+function yapiOzeti(kok) {
+  const sonuc = [];
+  const gez = (v, yol, derinlik) => {
+    if (v == null || derinlik > 4 || sonuc.length >= 80) return;
+    if (Array.isArray(v)) {
+      sonuc.push(degerOzeti(yol || "$", v));
+      for (let i = 0; i < Math.min(v.length, 5); i++) gez(v[i], `${yol || "$"}[${i}]`, derinlik + 1);
+      return;
+    }
+    if (typeof v === "object") {
+      sonuc.push(degerOzeti(yol || "$", v));
+      for (const [k, deger] of Object.entries(v).slice(0, 12)) gez(deger, yol ? `${yol}.${k}` : k, derinlik + 1);
+    }
+  };
+  gez(kok, "", 0);
+  return sonuc;
+}
+
+function degerOzeti(path, deger) {
+  const type = deger === null ? "null" : Array.isArray(deger) ? "array" : typeof deger;
+  const o = { path, type };
+  if (Array.isArray(deger)) {
+    o.length = deger.length;
+    o.preview = kisalt(JSON.stringify(deger.slice(0, 3)), 220);
+  } else if (deger && typeof deger === "object") {
+    o.keys = Object.keys(deger).slice(0, 12);
+  } else if (typeof deger === "string") {
+    o.length = deger.length;
+    o.preview = kisalt(deger, 220);
+  } else if (deger !== undefined) {
+    o.preview = String(deger);
+  }
+  return o;
+}
+
+function kisalt(deger, n) {
+  const s = String(deger || "");
+  return s.length > n ? s.slice(0, n) + "...[truncated]" : s;
+}
+
+function vttCueOzeti(vttMetin) {
+  const ilk30 = [];
+  let cur = null;
+  for (const satir of String(vttMetin || "").split(/\r?\n/)) {
+    const m = satir.match(/^(\d{2}:\d{2}:\d{2}[.,]\d{3})\s*-->\s*(\d{2}:\d{2}:\d{2}[.,]\d{3})/);
+    if (m) {
+      if (cur) ilk30.push(cueSon(cur));
+      cur = { start: zamanSn(m[1]), end: zamanSn(m[2]), text: "" };
+    } else if (cur && satir.trim() && !/^\d+$/.test(satir.trim()) && !/^WEBVTT/i.test(satir.trim())) {
+      cur.text += (cur.text ? " " : "") + satir.trim();
+    }
+    if (ilk30.length >= 30) break;
+  }
+  if (cur && ilk30.length < 30) ilk30.push(cueSon(cur));
+  return { cueCount: (String(vttMetin || "").match(/-->/g) || []).length, first30: ilk30 };
+}
+
+function cueSon(c) {
+  return { start: c.start, end: c.end, text: c.text, wordCount: c.text.trim() ? c.text.trim().split(/\s+/).length : 0 };
+}
+
+function zamanSn(ts) {
+  const [hh, mm, ss] = String(ts).replace(",", ".").split(":");
+  return Number((Number(hh) * 3600 + Number(mm) * 60 + Number(ss)).toFixed(3));
+}
+
+// export — sayfa bağlamına kaynak olarak gönderilir, modül kapsamına erişemez.
+export function sayfadaKelimeSubtitleTestYeniTask(apiKey, voiceId, model, ayar) {
+  return (async () => {
+    const h = { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" };
+    const createBody = Object.assign({
+      input: "Merhaba dünya.",
+      voice_id: voiceId,
+      model_id: model || "eleven_multilingual_v2"
+    }, ayar || {});
+
+    try {
+      let cr;
+      try {
+        cr = await fetch("/api/v1/labs/task", { method: "POST", headers: h, body: JSON.stringify(createBody) });
+      } catch (e) {
+        return { ok: false, hata: "SES_BELIRSIZ: probe create cevabı alınamadı; GenAIPro'da task oluşmuş olabilir, otomatik tekrar yapma" };
+      }
+      const createText = await cr.text().catch(() => "");
+      if (cr.status === 401 || cr.status === 403) return { ok: false, hata: "oturum: GenAIPro API key geçersiz (" + cr.status + ")" };
+      if (cr.status >= 500) return { ok: false, hata: "SES_BELIRSIZ: probe create GenAIPro " + cr.status + " döndü; task oluşmuş olabilir, otomatik tekrar yapma" };
+      if (!cr.ok) return { ok: false, hata: "probe create HTTP " + cr.status + ": " + createText.slice(0, 180) };
+      let taskId = null;
+      try {
+        const cj = JSON.parse(createText);
+        taskId = cj.task_id || cj.taskId || cj.id || null;
+      } catch (e) {
+        return { ok: false, hata: "SES_BELIRSIZ: probe create JSON okunamadı; task oluşmuş olabilir" };
+      }
+      if (!taskId) return { ok: false, hata: "SES_BELIRSIZ: probe create task_id dönmedi; task oluşmuş olabilir" };
+
+      let task = null;
+      for (let i = 0; i < 20; i++) {
+        const gr = await fetch("/api/v1/labs/task/" + taskId, { headers: h });
+        if (gr.ok) {
+          task = await gr.json().catch(() => null);
+          const sesUrl = task && (
+            (typeof task.result === "string" && task.result) ||
+            (task.result && typeof task.result === "object" && (task.result.url || task.result.audio_url || task.result.audioUrl))
+          );
+          if (task && task.status === "completed" && sesUrl) break;
+          if (task && task.status === "failed") return { ok: false, taskId, hata: "probe task failed" };
+        }
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+      const sesUrl = task && (
+        (typeof task.result === "string" && task.result) ||
+        (task.result && typeof task.result === "object" && (task.result.url || task.result.audio_url || task.result.audioUrl))
+      );
+      if (!task || task.status !== "completed" || !sesUrl) return { ok: false, taskId, hata: "probe task kısa poll süresinde tamamlanmadı" };
+
+      const pr = await fetch("/api/v1/labs/task/subtitle/" + taskId, {
+        method: "POST", headers: h,
+        body: JSON.stringify({ max_characters_per_line: 42, max_lines_per_cue: 2, max_seconds_per_cue: 7 })
+      });
+      const raw = await pr.text().catch(() => "");
+      const ozet = subtitleProbeOzeti(raw, pr.status);
+
+      let cueProbe = null;
+      if (ozet.rawType === "text" && /^WEBVTT/i.test(String(raw || "").trim())) {
+        cueProbe = Object.assign(vttCueOzeti(raw), { rawPreview: String(raw).slice(0, 500) });
+      }
+      let afterSubtitleTask = null;
+      let afterSubtitlePolls = 0;
+      let afterJson = null;
+      for (let i = 0; i < 20; i++) {
+        afterSubtitlePolls = i + 1;
+        const ar = await fetch("/api/v1/labs/task/" + taskId, { headers: h });
+        const afterRaw = await ar.text().catch(() => "");
+        afterSubtitleTask = subtitleProbeOzeti(afterRaw, ar.status);
+        afterJson = null;
+        try { afterJson = JSON.parse(afterRaw); } catch (e) {}
+        const status = String(afterJson && afterJson.status || "");
+        const subtitle = afterJson && (afterJson.subtitle || afterJson.subtitle_url || afterJson.subtitleUrl || afterJson.subtitles);
+        if (status === "completed" && subtitle) break;
+        if (status === "failed") break;
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+      const subtitleFileProbe = await subtitleDosyasiProbe(afterJson);
+      const aggressiveCueProbe = await yeniTaskSubtitleCueProbe(
+        "10/1/1",
+        { max_characters_per_line: 10, max_lines_per_cue: 1, max_seconds_per_cue: 1 }
+      );
+      return { probeVersion: 4, taskId, ...ozet, cueProbe, afterSubtitlePolls, afterSubtitleTask, subtitleFileProbe, aggressiveCueProbe };
+    } catch (e) { return { ok: false, hata: String(e && e.message || e) }; }
+
+    async function yeniTaskSubtitleCueProbe(ad, subtitleBody) {
+      const cr = await fetch("/api/v1/labs/task", { method: "POST", headers: h, body: JSON.stringify(createBody) });
+      const createText = await cr.text().catch(() => "");
+      if (!cr.ok) return { ok: false, ad, hata: "create HTTP " + cr.status + ": " + createText.slice(0, 180) };
+      let tid = null;
+      try {
+        const cj = JSON.parse(createText);
+        tid = cj.task_id || cj.taskId || cj.id || null;
+      } catch (e) {
+        return { ok: false, ad, hata: "create JSON okunamadı" };
+      }
+      if (!tid) return { ok: false, ad, hata: "create task_id dönmedi" };
+
+      let t = null;
+      for (let i = 0; i < 20; i++) {
+        const gr = await fetch("/api/v1/labs/task/" + tid, { headers: h });
+        if (gr.ok) {
+          t = await gr.json().catch(() => null);
+          const sesUrl = t && (
+            (typeof t.result === "string" && t.result) ||
+            (t.result && typeof t.result === "object" && (t.result.url || t.result.audio_url || t.result.audioUrl))
+          );
+          if (t && t.status === "completed" && sesUrl) break;
+          if (t && t.status === "failed") return { ok: false, ad, taskId: tid, hata: "task failed" };
+        }
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+
+      const pr = await fetch("/api/v1/labs/task/subtitle/" + tid, { method: "POST", headers: h, body: JSON.stringify(subtitleBody) });
+      const postRaw = await pr.text().catch(() => "");
+      const postProbe = subtitleProbeOzeti(postRaw, pr.status);
+      let after = null, polls = 0;
+      for (let i = 0; i < 20; i++) {
+        polls = i + 1;
+        const ar = await fetch("/api/v1/labs/task/" + tid, { headers: h });
+        const raw = await ar.text().catch(() => "");
+        try { after = JSON.parse(raw); } catch (e) { after = null; }
+        const status = String(after && after.status || "");
+        const subtitle = after && (after.subtitle || after.subtitle_url || after.subtitleUrl || after.subtitles);
+        if (status === "completed" && subtitle) {
+          return {
+            ok: true,
+            ad,
+            taskId: tid,
+            subtitleBody,
+            subtitleHttpStatus: pr.status,
+            postRawPreview: String(postRaw || "").slice(0, 500),
+            postProbe,
+            afterSubtitlePolls: polls,
+            afterSubtitleTask: subtitleProbeOzeti(raw, ar.status),
+            subtitleFileProbe: await subtitleDosyasiProbe(after)
+          };
+        }
+        if (status === "failed") break;
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+      return { ok: false, ad, taskId: tid, subtitleBody, subtitleHttpStatus: pr.status, postRawPreview: String(postRaw || "").slice(0, 500), postProbe, afterSubtitlePolls: polls, hata: "subtitle poll tamamlanmadı" };
+    }
+
+    async function subtitleDosyasiProbe(taskJson) {
+      const url = subtitleUrlBul(taskJson);
+      if (!url) return null;
+      try {
+        const sr = await fetch(url);
+        const text = sr.ok ? await sr.text() : "";
+        return Object.assign({ ok: sr.ok, url, httpStatus: sr.status, rawPreview: text.slice(0, 800) }, sr.ok ? vttCueOzeti(text) : {});
+      } catch (e) {
+        return { ok: false, url, hata: String(e && e.message || e) };
+      }
+    }
+
+    function subtitleUrlBul(taskJson) {
+      if (!taskJson || typeof taskJson !== "object") return null;
+      const aday = taskJson.subtitle || taskJson.subtitle_url || taskJson.subtitleUrl ||
+        (taskJson.subtitles && (taskJson.subtitles.url || taskJson.subtitles.srt || taskJson.subtitles.vtt));
+      return typeof aday === "string" && /^https?:\/\//i.test(aday) ? aday : null;
+    }
+
+    function subtitleProbeOzeti(hamGovde, subtitleHttpStatus) {
+      const rawPreview = kisalt(hamGovde, 1500);
+      const sonuc = {
+        ok: true,
+        subtitleHttpStatus,
+        rawType: "text",
+        rawPreview,
+        topLevelKeys: null,
+        deepTimingCandidates: bosTimingCandidates(),
+        structureSummary: []
+      };
+      let json = null;
+      try {
+        json = JSON.parse(String(hamGovde || ""));
+        sonuc.rawType = "json";
+      } catch (e) {
+        return sonuc;
+      }
+      sonuc.topLevelKeys = json && typeof json === "object" && !Array.isArray(json) ? Object.keys(json) : [];
+      sonuc.deepTimingCandidates = timingAdaylariniBul(json);
+      sonuc.structureSummary = yapiOzeti(json);
+      if (
+        Number(json && json.code) === 400 &&
+        /Task already has subtitle/i.test(String(json && json.error || json && json.message || ""))
+      ) {
+        sonuc.ok = false;
+        sonuc.hata = "probe başarısız: Task already has subtitle — yeni task'ta ilk subtitle POST bekleniyordu";
+      }
+      return sonuc;
+    }
+
+    function bosTimingCandidates() {
+      return {
+        words: [],
+        word_timestamps: [],
+        alignment: [],
+        normalized_alignment: [],
+        characters: [],
+        character_start_times_seconds: [],
+        character_end_times_seconds: [],
+        start: [],
+        end: [],
+        start_time: [],
+        end_time: []
+      };
+    }
+
+    function timingAdaylariniBul(kok) {
+      const alanlar = ["words", "word_timestamps", "alignment", "normalized_alignment", "characters", "character_start_times_seconds", "character_end_times_seconds", "start", "end", "start_time", "end_time"];
+      const sonuc = bosTimingCandidates();
+      const gez = (v, yol, derinlik) => {
+        if (v == null || derinlik > 6) return;
+        if (Array.isArray(v)) {
+          for (let i = 0; i < Math.min(v.length, 20); i++) gez(v[i], `${yol}[${i}]`, derinlik + 1);
+          return;
+        }
+        if (typeof v !== "object") return;
+        for (const [k, deger] of Object.entries(v)) {
+          const p = yol ? `${yol}.${k}` : k;
+          if (alanlar.includes(k)) sonuc[k].push(degerOzeti(p, deger));
+          gez(deger, p, derinlik + 1);
+        }
+      };
+      gez(kok, "", 0);
+      return sonuc;
+    }
+
+    function yapiOzeti(kok) {
+      const sonuc = [];
+      const gez = (v, yol, derinlik) => {
+        if (v == null || derinlik > 4 || sonuc.length >= 80) return;
+        if (Array.isArray(v)) {
+          sonuc.push(degerOzeti(yol || "$", v));
+          for (let i = 0; i < Math.min(v.length, 5); i++) gez(v[i], `${yol || "$"}[${i}]`, derinlik + 1);
+          return;
+        }
+        if (typeof v === "object") {
+          sonuc.push(degerOzeti(yol || "$", v));
+          for (const [k, deger] of Object.entries(v).slice(0, 12)) gez(deger, yol ? `${yol}.${k}` : k, derinlik + 1);
+        }
+      };
+      gez(kok, "", 0);
+      return sonuc;
+    }
+
+    function degerOzeti(path, deger) {
+      const type = deger === null ? "null" : Array.isArray(deger) ? "array" : typeof deger;
+      const o = { path, type };
+      if (Array.isArray(deger)) {
+        o.length = deger.length;
+        o.preview = kisalt(JSON.stringify(deger.slice(0, 3)), 220);
+      } else if (deger && typeof deger === "object") {
+        o.keys = Object.keys(deger).slice(0, 12);
+      } else if (typeof deger === "string") {
+        o.length = deger.length;
+        o.preview = kisalt(deger, 220);
+      } else if (deger !== undefined) {
+        o.preview = String(deger);
+      }
+      return o;
+    }
+
+    function kisalt(deger, n) {
+      const s = String(deger || "");
+      return s.length > n ? s.slice(0, n) + "...[truncated]" : s;
+    }
+
+    function vttCueOzeti(vttMetin) {
+      const ilk30 = [];
+      let cur = null;
+      for (const satir of String(vttMetin || "").split(/\r?\n/)) {
+        const m = satir.match(/^(\d{2}:\d{2}:\d{2}[.,]\d{3})\s*-->\s*(\d{2}:\d{2}:\d{2}[.,]\d{3})/);
+        if (m) {
+          if (cur) ilk30.push(cueSon(cur));
+          cur = { start: zamanSn(m[1]), end: zamanSn(m[2]), text: "" };
+        } else if (cur && satir.trim() && !/^\d+$/.test(satir.trim()) && !/^WEBVTT/i.test(satir.trim())) {
+          cur.text += (cur.text ? " " : "") + satir.trim();
+        }
+        if (ilk30.length >= 30) break;
+      }
+      if (cur && ilk30.length < 30) ilk30.push(cueSon(cur));
+      return { cueCount: (String(vttMetin || "").match(/-->/g) || []).length, first30: ilk30 };
+    }
+
+    function cueSon(c) {
+      return { start: c.start, end: c.end, text: c.text, wordCount: c.text.trim() ? c.text.trim().split(/\s+/).length : 0 };
+    }
+
+    function zamanSn(ts) {
+      const [hh, mm, ss] = String(ts).replace(",", ".").split(":");
+      return Number((Number(hh) * 3600 + Number(mm) * 60 + Number(ss)).toFixed(3));
     }
   })();
 }

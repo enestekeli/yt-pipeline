@@ -58,6 +58,13 @@ export default async function calistir() {
     }
   });
 
+  await test("debug subtitle timing probe mesajı background'da tanınıyor", () => {
+    dogru(BACKGROUND.includes('msg.tip === "_kelimeSubtitleTestYeniTask"'),
+      "background _kelimeSubtitleTestYeniTask debug mesajını işlemeli");
+    dogru(!Object.values(EKRANLAR).some((kaynak) => kaynak.includes("_kelimeSubtitleTestYeniTask")),
+      "debug probe production UI ekranlarından çağrılmamalı");
+  });
+
   await test("iş ekranının jobPatch ile yazdığı alanlar izinli listede", () => {
     // İzin listesinde olmayan alan sessizce yok sayılıyordu: ekran "kaydedildi" diyor,
     // hiçbir şey yazılmıyordu (Açıklama/Topluluk/Kapak kartları tam olarak böyleydi).

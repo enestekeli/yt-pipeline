@@ -30,10 +30,11 @@ export default async function calistir() {
   const req = createRequire(import.meta.url);
   const kaynak = fs.readFileSync(SUNUCU, "utf8");
 
-  const isimler = ["sayiSinirla", "ayarlariSinirla", "kararliJson", "parmakIzi", "presetSec"];
+  const isimler = ["sayiSinirla", "altyaziPresetStili", "altyaziStilDegerleri", "ayarlariSinirla", "kararliJson", "parmakIzi", "presetSec"];
   const parcalar = isimler.map((isim) => govdeCikar(kaynak, isim));
   // ayarlariSinirla preset kümelerine, parmakIzi ise TIMING_REV sabitine bakıyor; kaynaktan al.
   const kumeler = [
+    sabitObjeCikar(kaynak, "ALTYAZI_STILLERI"),
     ...(kaynak.match(/^const (?:NVENC|X264)_PRESETLERI = new Set\(\[[^\]]*\]\);$/gm) || []),
     ...(kaynak.match(/^const TIMING_REV = \d+;$/gm) || []),
     ...(kaynak.match(/^const ALTYAZI_(?:PRESETLERI|ANIMASYONLARI|MODLARI)\s+= new Set\(\[[^\]]*\]\);$/gm) || [])
@@ -98,6 +99,14 @@ export default async function calistir() {
     const a = S.ayarlariSinirla({ altyaziStili: { preset: "'; DROP TABLE--", animation: "XSS<script>" } });
     esit(a.altyaziStili.preset,    "classic", "zararlı preset kalmamalı");
     esit(a.altyaziStili.animation, "fade",    "zararlı animation kalmamalı");
+  });
+
+  await test("altyaziStili — montaj ayarı çözümlenmiş font değerlerini taşır", () => {
+    const a = S.ayarlariSinirla({ altyaziStili: { preset: "classic", animation: "fade" } });
+    esit(a.altyaziStilDegerleri.fontName, "Arial", "font adı montaj ayarında görünmeli");
+    esit(a.altyaziStilDegerleri.fontSize, 16, "font boyutu montaj ayarında görünmeli");
+    esit(a.altyaziStilDegerleri.bold, -1, "kalınlık montaj ayarında görünmeli");
+    esit(a.altyaziStilDegerleri.marginV, 28, "alt boşluk montaj ayarında görünmeli");
   });
 
   await test("zoom ve geçiş süresi aralığa çekilir", () => {
@@ -215,6 +224,17 @@ export default async function calistir() {
   await test("box preset BorderStyle=3 kullanır (kutu efekti)", () => {
     const stil = A.altyaziPresetStili("box");
     esit(stil.borderStyle, 3, "box için BorderStyle=3 şart (ASS opaque box)");
+  });
+
+  await test("classic preset eski orijinal force_style değerlerini korur", () => {
+    const stil = A.altyaziPresetStili("classic");
+    esit(stil.fontName, "Arial", "classic font Arial kalmalı");
+    esit(stil.fontSize, 16, "classic eski orijinal FontSize=16 olmalı");
+    esit(stil.bold, -1, "ASS bold=true değeri -1 olmalı");
+    esit(stil.outline, 2, "classic eski orijinal Outline=2 olmalı");
+    esit(stil.shadow, 0, "classic eski orijinal Shadow=0 olmalı");
+    esit(stil.alignment, 2, "classic eski orijinal Alignment=2 olmalı");
+    esit(stil.marginV, 28, "classic eski orijinal MarginV=28 olmalı");
   });
 
   await test("sozlesme.js preset listesi helper ile senkron — yeni preset her iki yere de eklenmeli", () => {

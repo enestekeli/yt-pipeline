@@ -40,7 +40,7 @@ const FLOW_INDIRME_ESZAMANLI = 3;
 // Render semantiği sürümü. Aynı SRT/ayar/medya girdileriyle farklı MP4 üretecek
 // FFmpeg filtre veya ASS compiler davranışı değişirse artır (girdi değişmese bile).
 // Örnekler: highlight rengi, gap davranışı, xfade parametresi, font size vb.
-const FFMPEG_FILTRE_REV = 15; // 15: active_word modda fade devre dışı (per-kelime flicker önlemi)
+const FFMPEG_FILTRE_REV = 16; // 16: classic preset eski orijinal altyazı font/stiline döndü
 // Harici servis yoklama aralığı. Bu değer artık GERÇEKTEN geçerli: tik, bekleme süresi kadar
 // kendini zincirliyor. Eskiden yalnızca "zincirleme yapma" anlamına geliyordu ve sonraki tik
 // 1 dakikalık alarmdan geldiği için efektif aralık 60 sn'ydi.
@@ -240,6 +240,22 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
             animation: ALTYAZI_ANIMASYONLARI.includes(an) ? an : "fade",
             mode:      ALTYAZI_MODLARI.includes(mo)       ? mo : "phrase",
           };
+          if (j.altyazi_stili.mode === "active_word" && j.altyazi_kaynak_mod !== "active_word") {
+            delete j.ses_task_id; delete j.ses_url; delete j.altyazi_srt; delete j.altyazi_url;
+            delete j.ses_bekleme_sonu; delete j.altyazi_bekleme_sonu; delete j.altyazi_kurtarma_sonu;
+            delete j.ses_zaman_asimi; delete j.altyazi_istendi; delete j.altyazi_son_istek;
+            delete j.kelime_zamanlari; delete j.altyazi_kaynak_mod;
+            delete j.anlatim;
+            j.final_video = null;
+            j.montaj_revizyon = Number(j.montaj_revizyon || 0) + 1;
+            j.durum = "SESLENDIRME";
+            j.elleOnay = false;
+            await state.kaydet(j);
+            await log.bilgi("SESLENDIRME", "Aktif kelime seçildi — mikro-SRT için ses/alttazı yeniden üretilecek (yeni TTS task)", { jobId: j.id });
+            cevapla({ ok: true, yenidenSes: true });
+            tik();
+            return;
+          }
         }
         j.elleOnay = true;
         await state.kaydet(j);
@@ -474,6 +490,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         delete j.ses_task_id; delete j.ses_url; delete j.altyazi_srt; delete j.altyazi_url;
         delete j.ses_bekleme_sonu; delete j.altyazi_bekleme_sonu; delete j.altyazi_kurtarma_sonu; delete j.ses_zaman_asimi; delete j.altyazi_istendi; delete j.altyazi_son_istek;
         delete j.kelime_zamanlari;
+        delete j.altyazi_kaynak_mod;
         delete j.anlatim;
         // Ses değişecek → render önbelleği geçersiz.
         j.montaj_revizyon = Number(j.montaj_revizyon || 0) + 1;
@@ -535,6 +552,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       } catch (e) {
         cevapla({ ok: false, hata: String(e && e.message || e) });
       }
+    } else if (msg.tip === "_kelimeSubtitleTestYeniTask") {
+      // DEBUG/PROBE — kısa yeni task oluşturur; kredi harcar. UI'dan çağrılmaz.
+      await log.bilgi("TEST", "GenAIPro subtitle timing probe yeni task ile başlatıldı");
+      const sonuc = await ses.kelimeSubtitleTestYeniTask();
+      cevapla(sonuc);
     } else {
       cevapla({ ok: false, hata: "bilinmeyen mesaj tipi" });
     }
@@ -1191,7 +1213,8 @@ async function adimIlerlet(job) {
       const altyaziTekrar = !!job.altyazi_istendi &&
         (Date.now() - Number(job.altyazi_son_istek || 0)) >= ALTYAZI_TEKRAR_ARALIK_MS;
       if (altyaziTekrar || !job.altyazi_istendi) job.altyazi_son_istek = Date.now();
-      const s = await ses.bekle(job.ses_task_id, job.altyazi_istendi, altyaziTekrar);
+      const altyaziMod = job.altyazi_stili?.mode === "active_word" ? "active_word" : "phrase";
+      const s = await ses.bekle(job.ses_task_id, job.altyazi_istendi, altyaziTekrar, altyaziMod);
       if (s.altyaziIstendi) job.altyazi_istendi = true;
       if (!s.hazir) {
         // ses.bekle() BLOKLAMIYOR (tek sorgu). Bu yüzden burada açıkça beklemek şart, yoksa
@@ -1248,7 +1271,18 @@ async function adimIlerlet(job) {
       // altyazı: VTT sayfa bağlamında çekildi (s.vttMetin) → SRT'ye çevir.
       // CDN URL'lerini background fetch edemeyebilir; sayfa bağlamı her URL'e erişir.
       if (s.vttMetin) {
-        const srt = parsers.vttToSrt(s.vttMetin);
+        let srt = parsers.vttToSrt(s.vttMetin);
+        if (altyaziMod === "active_word") {
+          const mikroKelime = parsers.kelimeZamanlariSrtden(srt);
+          if (mikroKelime && mikroKelime.length) {
+            job.kelime_zamanlari = mikroKelime;
+            job.altyazi_kaynak_mod = "active_word";
+            srt = parsers.mikroSrtToNormalSrt(srt);
+            await log.bilgi("SESLENDIRME", `mikro-SRT kelime zamanına çevrildi: ${mikroKelime.length} kelime`, { jobId: job.id });
+          }
+        } else {
+          job.altyazi_kaynak_mod = "phrase";
+        }
         const cueSayisi = parsers.srtCueSayisi(srt);
         if (cueSayisi > 0) {
           job.altyazi_srt = srt;

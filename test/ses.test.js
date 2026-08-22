@@ -5,8 +5,8 @@
 // karışınca iş, aynı ölü task'ı saatlerce sorgulayan kurtarılamaz bir döngüye giriyordu:
 // ↻ yeniden dene de task izini temizlemediği için operatörün elinde çıkış yolu kalmıyordu.
 
-import { test, grup, esit, dogru } from "./yardimci.js";
-import { sayfadaSesBekle, sayfadaSadecAltyazi } from "../yt-extension/adapters/ses.js";
+import { test, grup, esit, dogru, chromeKur } from "./yardimci.js";
+import { sayfadaSesBekle, sayfadaSadecAltyazi, subtitleProbeOzeti, kelimeSubtitleTestYeniTask } from "../yt-extension/adapters/ses.js";
 
 // GenAIPro uçlarını taklit eden minik fetch stub'ı.
 function fetchKur(yanitlar) {
@@ -92,6 +92,22 @@ export default async function calistir() {
     // tetiklenmiyor, iş 12 tur boşuna sorgulayıp duruyordu. 4 turda bir yeniden denenir.
     await sayfadaSesBekle("task_abcdef123456", "key", true, 4);
     esit(tetik, 2, "4. turda export yeniden tetiklenmeli");
+  });
+
+  await test("active_word seçilirse mikro-SRT parametreleri kullanılır", async () => {
+    let govde = null;
+    globalThis.fetch = async (url, secenek = {}) => {
+      if (String(url).includes("/task/subtitle/")) {
+        govde = JSON.parse(secenek.body || "{}");
+        return yanit(200, {});
+      }
+      return yanit(200, { status: "completed", result: "https://cdn/ses.mp3" });
+    };
+    const r = await sayfadaSesBekle("task_abcdef123456", "key", false, false, "active_word");
+    esit(r.altyaziIstendi, true);
+    esit(govde.max_characters_per_line, 10);
+    esit(govde.max_lines_per_cue, 1);
+    esit(govde.max_seconds_per_cue, 1);
   });
 
   await test("export POST'u reddedilirse istendi işaretlenmez", async () => {
@@ -271,5 +287,61 @@ export default async function calistir() {
     fetchKur([["/task/", taskTamamlandi({ normalized_alignment: bozuk })]]);
     const r = await sayfadaSesBekle("t", "k", false);
     esit(r.kelimeZamanlari, null, "ends uzunluk mismatch → null");
+  });
+
+  grup("ses — GenAIPro subtitle timing probe");
+
+  await test("raw JSON response topLevelKeys çıkarılıyor", () => {
+    const r = subtitleProbeOzeti(JSON.stringify({ result: { subtitle: "x" }, meta: {} }), 200);
+    esit(r.ok, true);
+    esit(r.rawType, "json");
+    esit(r.topLevelKeys, ["result", "meta"]);
+  });
+
+  await test("nested alignment bulunuyor", () => {
+    const r = subtitleProbeOzeti(JSON.stringify({ result: { alignment: charAlignFixture() } }), 200);
+    esit(r.deepTimingCandidates.alignment[0].path, "result.alignment");
+    dogru(r.deepTimingCandidates.character_start_times_seconds.some((x) => x.path === "result.alignment.character_start_times_seconds"));
+  });
+
+  await test("nested normalized_alignment bulunuyor", () => {
+    const r = subtitleProbeOzeti(JSON.stringify({ data: { result: { normalized_alignment: charAlignFixture() } } }), 200);
+    esit(r.deepTimingCandidates.normalized_alignment[0].path, "data.result.normalized_alignment");
+  });
+
+  await test("nested words bulunuyor", () => {
+    const r = subtitleProbeOzeti(JSON.stringify({ payload: { words: [{ word: "Merhaba", start: 0, end: 0.4 }] } }), 200);
+    esit(r.deepTimingCandidates.words[0].path, "payload.words");
+    dogru(r.deepTimingCandidates.start.some((x) => x.path === "payload.words[0].start"), "word.start path'i yakalanmalı");
+    dogru(r.deepTimingCandidates.end.some((x) => x.path === "payload.words[0].end"), "word.end path'i yakalanmalı");
+  });
+
+  await test("plain text/VTT response güvenli işleniyor", () => {
+    const r = subtitleProbeOzeti("WEBVTT\n\n00:00:00.000 --> 00:00:01.000\nMerhaba", 200);
+    esit(r.ok, true);
+    esit(r.rawType, "text");
+    esit(r.topLevelKeys, null);
+    dogru(/WEBVTT/.test(r.rawPreview));
+  });
+
+  await test("Task already has subtitle hata olarak dönüyor", () => {
+    const r = subtitleProbeOzeti(JSON.stringify({ code: 400, error: "Task already has subtitle" }), 400);
+    esit(r.ok, false);
+    dogru(/Task already has subtitle/.test(r.hata));
+  });
+
+  await test("API key response'a sızmıyor", async () => {
+    const apiKey = "secret-genaipro-key";
+    const chromeApi = chromeKur({ ayarlar: { genaipro: { apiKey, voiceId: "voice_1" } } });
+    chromeApi.tabs = { async query() { return [{ id: 7, url: "https://genaipro.io/labs" }]; } };
+    chromeApi.scripting = {
+      async executeScript() {
+        return [{ result: { ok: false, hata: "hata içinde " + apiKey, rawPreview: "body " + apiKey } }];
+      }
+    };
+    const r = await kelimeSubtitleTestYeniTask();
+    const s = JSON.stringify(r);
+    dogru(!s.includes(apiKey), "API key dönen objede görünmemeli: " + s);
+    dogru(s.includes("[REDACTED_API_KEY]"), "sızıntı redakte edilmeli");
   });
 }

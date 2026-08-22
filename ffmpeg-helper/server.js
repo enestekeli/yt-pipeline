@@ -320,7 +320,7 @@ function srtZamaniAss(sn) {
 // ASS stil tablosu — üst seviye sabit; test doğrudan Object.keys() ile kontrol eder.
 // Renkler AABBGGRR (ASS): AA=alpha (00=opak, 80=yarı), BB=mavi, GG=yeşil, RR=kırmızı.
 const ALTYAZI_STILLERI = {
-  classic:      { fontName: "Arial", fontSize: 44, bold:  0, primaryColour: "&H00FFFFFF", outlineColour: "&H00000000", backColour: "&H80000000", borderStyle: 1, outline: 2, shadow: 0, alignment: 2, marginV: 55 },
+  classic:      { fontName: "Arial", fontSize: 16, bold: -1, primaryColour: "&H00FFFFFF", outlineColour: "&H00000000", backColour: "&H80000000", borderStyle: 1, outline: 2, shadow: 0, alignment: 2, marginV: 28 },
   youtube_bold: { fontName: "Arial", fontSize: 56, bold: -1, primaryColour: "&H00FFFFFF", outlineColour: "&H00000000", backColour: "&H80000000", borderStyle: 1, outline: 4, shadow: 0, alignment: 2, marginV: 55 },
   documentary:  { fontName: "Arial", fontSize: 32, bold:  0, primaryColour: "&H00FFFFFF", outlineColour: "&H00000000", backColour: "&H80000000", borderStyle: 1, outline: 1, shadow: 1, alignment: 2, marginV: 40 },
   impact:       { fontName: "Arial", fontSize: 68, bold: -1, primaryColour: "&H00FFFFFF", outlineColour: "&H00000000", backColour: "&H80000000", borderStyle: 1, outline: 3, shadow: 0, alignment: 2, marginV: 55 },
@@ -330,6 +330,23 @@ const ALTYAZI_STILLERI = {
 // Preset adından ASS stil parametrelerini döndürür. Bilinmeyen preset → classic.
 function altyaziPresetStili(preset) {
   return ALTYAZI_STILLERI[preset] || ALTYAZI_STILLERI.classic;
+}
+
+function altyaziStilDegerleri(preset) {
+  const st = altyaziPresetStili(preset);
+  return {
+    fontName: st.fontName,
+    fontSize: st.fontSize,
+    bold: st.bold,
+    primaryColour: st.primaryColour,
+    outlineColour: st.outlineColour,
+    backColour: st.backColour,
+    borderStyle: st.borderStyle,
+    outline: st.outline,
+    shadow: st.shadow,
+    alignment: st.alignment,
+    marginV: st.marginV
+  };
 }
 
 // Cue metninde N. oluşumunu (olusum=0 → ilk) bulur; ASS sarı+kalın etiketleriyle sarar.
@@ -524,6 +541,7 @@ function ayarlariSinirla(ham) {
     animation: ALTYAZI_ANIMASYONLARI.has(an) ? an : "fade",
     mode:      ALTYAZI_MODLARI.has(mo)       ? mo : "phrase",
   };
+  a.altyaziStilDegerleri = altyaziStilDegerleri(a.altyaziStili.preset);
   // kelime_zamanlari zaten ses.js kelimeDogrula'dan geçti; burada sadece tip denetimi.
   a.kelimeZamanlari = Array.isArray(a.kelimeZamanlari) ? a.kelimeZamanlari : null;
   const zh = Number(a.zoomHedef);
@@ -951,7 +969,7 @@ async function montajYap(isId, meta, geciciCikti) {
       f.push("[vcat]ass='" + altyaziYolKacis(assP) + "'[vout]");
     } else if (srtP) {
       // SRT fallback: classic preset sabit stiliyle
-      f.push("[vcat]subtitles='" + altyaziYolKacis(srtP) + "':force_style='FontName=Arial,FontSize=44,Bold=0,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=0,Alignment=2,MarginV=55'[vout]");
+      f.push("[vcat]subtitles='" + altyaziYolKacis(srtP) + "':force_style='FontName=Arial,FontSize=16,Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=2,Shadow=0,Alignment=2,MarginV=28'[vout]");
     } else {
       f.push("[vcat]null[vout]");
     }
@@ -1378,6 +1396,7 @@ if (require.main === module) {
 
 module.exports = {
   sayiSinirla, ayarlariSinirla, kararliJson, parmakIzi, presetSec, vtKalite,
+  altyaziStilDegerleri,
   izinliOrigin, tokenGecerli, hostGecerli,
   _test: {
     token: () => TOKEN,
