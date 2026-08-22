@@ -121,7 +121,7 @@ async function yenile() {
       montaj.title = "Montajı sıfırdan kur (görsel/ses korunur, kredi harcanmaz)";
       montaj.addEventListener("click", async (e) => {
         e.stopPropagation();
-        await chrome.runtime.sendMessage({ tip: "montajaDon", id: j.id });
+        await chrome.runtime.sendMessage({ tip: "adimaDon", id: j.id, hedef: "ONAY_BEKLIYOR_VIDEO" });
         yenile();
       });
       top.append(montaj);
