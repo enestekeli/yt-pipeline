@@ -290,4 +290,19 @@ export default async function calistir() {
     dogru(actions.includes('"ONAY_BEKLIYOR_VIDEO", "HATA", "TAMAM"'), "remount yalnız video onayı/hata/tamam durumlarında aktif olmalı");
     dogru(!actions.includes("MONTAJ_DURUMLARI"), "render sürerken remount aktif kalmamalı");
   });
+
+  await test("FFMPEG_MONTAJ: reload izinsiz render başlatmaz", () => {
+    const markerBas = 'case "FFMPEG_MONTAJ"';
+    const markerSon = 'case "GORSEL_DEGISTIRME"';
+    const blok = BACKGROUND.slice(BACKGROUND.indexOf(markerBas), BACKGROUND.indexOf(markerSon));
+    dogru(blok.includes("!job.render_izni"), "render izni guard'ı olmalı");
+    dogru(blok.includes('job.durum = "ONAY_BEKLIYOR_VIDEO"'), "izinsiz render video onayına dönmeli");
+    dogru(blok.includes("render izni yok"), "log izinsiz render sebebini yazmalı");
+
+    const onayBlok = BACKGROUND.slice(
+      BACKGROUND.indexOf('case "ONAY_BEKLIYOR_VIDEO"'),
+      BACKGROUND.indexOf('case "FFMPEG_MONTAJ"')
+    );
+    dogru(onayBlok.includes("job.render_izni = true"), "video onayı render izni üretmeli");
+  });
 }

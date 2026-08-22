@@ -126,12 +126,14 @@ export const REWIND_POLITIKASI = {
     hazirla(job) {
       job.elleOnay = false;
       job.final_video = null;
+      delete job.render_izni;
     }
   },
 
   FFMPEG_MONTAJ: {
     maliyet: "yok",
     hazirla(job) {
+      job.render_izni = true;
       job.final_video = null;
       job.montaj_revizyon = Number(job.montaj_revizyon || 0) + 1;
       delete job.gorsel_degistir_bekleyen;
@@ -203,6 +205,7 @@ function runtimeTemizle(job) {
   job.oturumBildirildi = false;
   delete job.sonrakiKontrol;
   delete job.elleOnay;
+  delete job.render_izni;
   delete job.gorsel_degistir_idx;
   delete job.gorsel_degistir_sonra;
   delete job.gorsel_degistir_bekleyen;

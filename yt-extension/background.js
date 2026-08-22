@@ -213,6 +213,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           };
         }
         j.durum = "FFMPEG_MONTAJ";
+        j.render_izni = true;
         j.final_video = null;
         j.montaj_revizyon = Number(j.montaj_revizyon || 0) + 1;
         j.deneme = 0; j.buyukDeneme = 0; j.hata = null; j.hata_durum = null; j.oturumBildirildi = false;
@@ -1328,11 +1329,22 @@ async function adimIlerlet(job) {
     }
 
     case "ONAY_BEKLIYOR_VIDEO":
-      if (await onayKapisi(job)) job.durum = "FFMPEG_MONTAJ";
+      if (await onayKapisi(job)) {
+        job.render_izni = true;
+        job.durum = "FFMPEG_MONTAJ";
+      }
       break;
 
     case "FFMPEG_MONTAJ": {
       // Yerel ffmpeg yardımcısı: görseller + zoom + altyazı + ses → MP4 (tek adım, arka planda, sağlam).
+      if (!job.render_izni) {
+        job.durum = "ONAY_BEKLIYOR_VIDEO";
+        job.elleOnay = false;
+        job.final_video = null;
+        await log.uyari("FFMPEG_MONTAJ", "render izni yok — altyazı stili/onay ekranına dönüldü", { jobId: job.id });
+        await state.kaydet(job);
+        break;
+      }
       // altyazi_srt boşsa GenAIPro'dan tekrar dene (ses yeniden indirilmez, sadece subtitle endpoint).
       // altyaziGetir tek sorgu yapar (bloke etmez); hazır değilse süre bütçeli retry (altyazi_kurtarma_sonu).
       if ((!job.altyazi_srt || !job.altyazi_srt.trim()) && job.ses_task_id) {
@@ -1441,6 +1453,7 @@ async function adimIlerlet(job) {
       const toplamSureF = job.olusturuldu ? Date.now() - new Date(job.olusturuldu).getTime() : 0;
       await log.basari("FFMPEG_MONTAJ", "video hazır: " + r.dosya + " (" + Math.round((r.sure_ms || 0) / 1000) + " sn render)", { jobId: job.id, sure: toplamSureF });
       artifact.uretildi(job, "mp4", { audioRev: job.artifacts?.ses?.rev || 0, renderRev: FFMPEG_FILTRE_REV });
+      delete job.render_izni;
       job.durum = "TAMAM";
       await state.kaydet(job);
       await ffmpeg.ilerlemeTemizle();

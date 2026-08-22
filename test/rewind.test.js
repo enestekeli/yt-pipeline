@@ -263,14 +263,16 @@ export default async function calistir() {
     adimaDon(job, "FFMPEG_MONTAJ", stubArtifact());
     esit(job.final_video, null);
     esit(job.montaj_revizyon, 3, "revizyon arttı");
+    esit(job.render_izni, true, "yeniden render açık izinle başlar");
     dogru(!("gorsel_degistir_idx" in job), "gorsel_degistir_idx silindi");
   });
 
-  await test("ONAY_BEKLIYOR_VIDEO: elleOnay false, final_video null", () => {
-    const job = baseJob({ elleOnay: true, final_video: "v.mp4" });
+  await test("ONAY_BEKLIYOR_VIDEO: elleOnay false, final_video null, render izni temiz", () => {
+    const job = baseJob({ elleOnay: true, final_video: "v.mp4", render_izni: true });
     // runtimeTemizle zaten elleOnay'ı siliyor; politika ayrıca final_video'yu da null yapar
     adimaDon(job, "ONAY_BEKLIYOR_VIDEO", stubArtifact());
     esit(job.final_video, null);
+    dogru(!("render_izni" in job), "render_izni silindi");
   });
 
   grup("rewind — REWIND_POLITIKASI kapsam kontrolü");
