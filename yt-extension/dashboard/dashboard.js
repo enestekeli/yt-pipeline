@@ -1,6 +1,6 @@
 import * as gorseldb from "../lib/gorseldb.js";
 import * as promptlar from "../lib/promptlar.js";
-import { BASLIK_SECIM_ADEDI, BITMIS_DURUMLARI, MONTAJ_DURUMLARI, ARTIFACT_YENILE_DURUM, ALTYAZI_PRESETLERI, ALTYAZI_ANIMASYONLARI, ALTYAZI_MODLARI } from "../lib/sozlesme.js";
+import { BASLIK_SECIM_ADEDI, BITMIS_DURUMLARI, MONTAJ_DURUMLARI, ARTIFACT_YENILE_DURUM, ALTYAZI_PRESETLERI, ALTYAZI_ANIMASYONLARI, ALTYAZI_MODLARI, MEDYA_MODLARI } from "../lib/sozlesme.js";
 import { REWIND_POLITIKASI } from "../lib/rewind.js";
 import { staleDurumu } from "../lib/artifact.js";
 import * as saglayici from "../lib/saglayici.js";
@@ -10,7 +10,7 @@ const STEPS = [
   { key: "senaryo", label: "Senaryo", states: ["SENARYO_YAZILIYOR"] },
   { key: "kalite", label: "Kalite", states: ["GEMINI_KONTROL", "GEMINI_ONAY_BEKLIYOR", "SENARYO_DUZELTILIYOR"] },
   { key: "paket", label: "Yayın paketi", states: ["BASLIK_VE_PAKET", "ONAY_BEKLIYOR_BASLIK"] },
-  { key: "gorsel", label: "Görseller", states: ["GORSEL_PROMPT", "ONAY_BEKLIYOR_PROMPT", "FLOW_URETIM", "ONAY_BEKLIYOR_GORSEL", "GORSEL_DEGISTIRME", "EK_GORSEL_YAZILIYOR"] },
+  { key: "gorsel", label: "Görseller", states: ["GORSEL_PROMPT", "ONAY_BEKLIYOR_PROMPT", "MEDYA_PLAN", "FLOW_URETIM", "ONAY_BEKLIYOR_GORSEL", "GORSEL_DEGISTIRME", "EK_GORSEL_YAZILIYOR"] },
   { key: "ses", label: "Ses", states: ["SESLENDIRME", "ACIKLAMA_YAZILIYOR", "ONAY_BEKLIYOR_VIDEO"] },
   { key: "montaj", label: "Montaj", states: ["FFMPEG_MONTAJ", "TAMAM"] }
 ];
@@ -45,6 +45,7 @@ const STATUS = {
   BASLIK_VE_PAKET: ["Başlık önerileri", "Claude 20 başlık + kapak yazısı hazırlıyor"],
   ACIKLAMA_YAZILIYOR: ["Açıklama yazılıyor", "Altyazıdan bölümlendirme çıkarılıyor"],
   GORSEL_PROMPT: ["Sahneler yazılıyor", "Storyboard promptları hazırlanıyor"], ONAY_BEKLIYOR_PROMPT: ["Prompt onayı", "Flow üretimi için onay bekliyor"],
+  MEDYA_PLAN: ["Medya planı", "Sahne başına kaynak kararlaştırılıyor"],
   FLOW_URETIM: ["Görseller üretiliyor", "Flow kareleri sırayla hazırlıyor"], ONAY_BEKLIYOR_GORSEL: ["Görsel onayı", "Storyboard revizyonu bekliyor"], SESLENDIRME: ["Seslendiriliyor", "Anlatım ve altyazı hazırlanıyor"],
   ONAY_BEKLIYOR_VIDEO: ["Montaj onayı", "Storyboard son kontrolü bekliyor"], FFMPEG_MONTAJ: ["Render alınıyor", "FFmpeg videoyu kuruyor"],
   GORSEL_DEGISTIRME: ["Görsel yenileniyor", "Flow tek kare üretiyor (kredi harcar)"],
@@ -504,6 +505,13 @@ function renderDetails(job, montajDurum) {
         : "Altyazı stilini seç; onaydan sonra MP4 render başlayacak.";
     $("approveButton").textContent = promptOnayi ? "Promptları onayla ve üretime geç" : gorselOnayi ? "Görselleri onayla ve sese geç" : "Onayla ve render al";
 
+    // Medya stratejisi paneli: yalnızca prompt onayında göster
+    const medyaPanel = $("medyaStratejisiPanel");
+    if (medyaPanel) {
+      medyaPanel.classList.toggle("aktif", promptOnayi);
+      if (promptOnayi) renderMedyaSec(job);
+    }
+
     // Altyazı preset kartları: video onayında veya yeniden render mümkünken göster
     const remountEligible = [...MONTAJ_DURUMLARI, "ONAY_BEKLIYOR_VIDEO", "HATA", "TAMAM"].includes(job.durum);
     const presetDiv = $("altyaziPresetler");
@@ -527,6 +535,7 @@ const PRESET_BILGI = ALTYAZI_PRESETLERI.map((key) => ({ key, ...(PRESET_META[key
 // Taslak: storage'a dokunmaz, sadece "Onayla" anında gönderilir.
 // Yarış koşulunu önler: preset, animation ve mode seçimleri birbirini ezmez.
 let altyaziTaslak = { preset: "classic", animation: "fade", mode: "phrase" };
+let medyaTaslak = { mod: "full_flow" };
 
 function renderPresetKartlari(job) {
   // İlk açılışta mevcut job stilini taslağa yükle
@@ -592,6 +601,33 @@ function renderPresetKartlari(job) {
       });
       modGrid.appendChild(btn);
     }
+  }
+}
+
+function renderMedyaSec(job) {
+  if (!medyaTaslak._jobId || medyaTaslak._jobId !== job.id) {
+    medyaTaslak = {
+      _jobId: job.id,
+      mod:    job.medya_stratejisi?.mod || "full_flow",
+    };
+  }
+  const grid = $("medyaGrid");
+  if (!grid) return;
+  grid.innerHTML = "";
+  const MOD_ETIKET = { full_flow: "Full Flow", flow_foto: "Flow + Fotoğraf" };
+  for (const mod of MEDYA_MODLARI) {
+    const btn = document.createElement("button");
+    const aktif = mod === "full_flow"; // flow_foto adapter henüz hazır değil
+    btn.className = "preset-anim-btn" + (mod === medyaTaslak.mod ? " secili" : "") + (!aktif ? " disabled" : "");
+    btn.dataset.mod = mod;
+    btn.textContent = MOD_ETIKET[mod] ?? mod;
+    if (!aktif) { btn.disabled = true; btn.title = "Yakında"; }
+    btn.addEventListener("click", () => {
+      if (!aktif) return;
+      medyaTaslak.mod = mod;
+      renderMedyaSec(job);
+    });
+    grid.appendChild(btn);
   }
 }
 
@@ -832,6 +868,7 @@ $("approveButton").addEventListener("click", async (e) => {
     const job = jobs.find((j) => j.id === selectedId);
     // Video onayında altyazı taslağı atomik olarak gönder; diğer onay adımlarında taslak yoktur.
     const msg = { tip: "onayVer", id: selectedId };
+    if (job && job.durum === "ONAY_BEKLIYOR_PROMPT") msg.medyaStratejisi = { mod: medyaTaslak.mod };
     if (job && job.durum === "ONAY_BEKLIYOR_VIDEO") msg.altyaziStili = { preset: altyaziTaslak.preset, animation: altyaziTaslak.animation, mode: altyaziTaslak.mode };
     await action(msg, "Onay verildi; akış devam ediyor.");
   } finally {

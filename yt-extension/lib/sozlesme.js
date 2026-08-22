@@ -25,6 +25,7 @@ export const AKIS_DURUMLARI = [
   "ONAY_BEKLIYOR_BASLIK",
   "GORSEL_PROMPT",
   "ONAY_BEKLIYOR_PROMPT",
+  "MEDYA_PLAN",
   "FLOW_URETIM",
   "ONAY_BEKLIYOR_GORSEL",
   "SESLENDIRME",
@@ -129,6 +130,12 @@ export const ALTYAZI_ANIMASYONLARI = ["fade", "none"];
 //   phrase      → tüm cue tek seferde görünür (mevcut davranış)
 //   active_word → konuşulan kelime vurgulanır (kelime_zamanlari gerektirir)
 export const ALTYAZI_MODLARI = ["phrase", "active_word"];
+
+// Medya üretim stratejisi — TEK KAYNAK.
+//   full_flow  → tüm sahneler Flow'dan üretilir (mevcut davranış)
+//   flow_foto  → LLM sahne başına Wikimedia/Pexels/Flow kararı verir (adapter bekleniyor)
+export const MEDYA_MODLARI = ["full_flow", "flow_foto"];
+export const MEDYA_KAYNAK_TURLERI = ["flow", "real_photo"];
 
 // --- Artifact bağımlılık sistemi — v0.23 -------------------------------------
 

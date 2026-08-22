@@ -7,7 +7,7 @@ const DURUM_ROZET = {
   GEMINI_ONAY_BEKLIYOR: ["Rapor onayı", "sari"], SENARYO_DUZELTILIYOR: ["Düzeltiliyor", "mavi"],
   BASLIK_VE_PAKET: ["Başlık", "mavi"], ONAY_BEKLIYOR_BASLIK: ["Başlık seç", "sari"],
   GORSEL_PROMPT: ["Prompt", "mavi"],
-  ONAY_BEKLIYOR_PROMPT: ["Onay", "sari"], FLOW_URETIM: ["Üretim", "mavi"], ONAY_BEKLIYOR_GORSEL: ["Görsel onayı", "sari"],
+  ONAY_BEKLIYOR_PROMPT: ["Onay", "sari"], MEDYA_PLAN: ["Medya planı", "mavi"], FLOW_URETIM: ["Üretim", "mavi"], ONAY_BEKLIYOR_GORSEL: ["Görsel onayı", "sari"],
   SESLENDIRME: ["Ses", "mavi"], ACIKLAMA_YAZILIYOR: ["Açıklama", "mavi"], ONAY_BEKLIYOR_VIDEO: ["Onay", "sari"],
   FFMPEG_MONTAJ: ["Montaj (ffmpeg)", "mavi"],
   GORSEL_DEGISTIRME: ["Görsel yenileniyor", "mavi"],

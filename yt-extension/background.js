@@ -19,7 +19,7 @@ import * as telemetri from "./lib/telemetri.js";
 import * as promptlar from "./lib/promptlar.js";
 import * as orkestra from "./lib/orkestra.js";
 import * as bildirim from "./lib/bildirim.js";
-import { ONAY_DURUMLARI, BITMIS_DURUMLARI, SONLANDIRILMIS_DURUMLARI, MONTAJ_DURUMLARI, BASLIK_SECIM_ADEDI, JOB_PATCH_ALANLARI, ARTIFACT_YENILE_DURUM, ALTYAZI_PRESETLERI, ALTYAZI_ANIMASYONLARI, ALTYAZI_MODLARI } from "./lib/sozlesme.js";
+import { ONAY_DURUMLARI, BITMIS_DURUMLARI, SONLANDIRILMIS_DURUMLARI, MONTAJ_DURUMLARI, BASLIK_SECIM_ADEDI, JOB_PATCH_ALANLARI, ARTIFACT_YENILE_DURUM, ALTYAZI_PRESETLERI, ALTYAZI_ANIMASYONLARI, ALTYAZI_MODLARI, MEDYA_MODLARI } from "./lib/sozlesme.js";
 import * as artifact from "./lib/artifact.js";
 import { adimaDon, gorselRuntimeTemizle } from "./lib/rewind.js";
 
@@ -225,6 +225,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       // Popup/dashboard'dan onay: prompt onayı ya da video onayı adımını geçir (Telegram gerekmez).
       const j = await state.bul(msg.id);
       if (j && (j.durum === "ONAY_BEKLIYOR_PROMPT" || j.durum === "ONAY_BEKLIYOR_GORSEL" || j.durum === "ONAY_BEKLIYOR_VIDEO")) {
+        // Prompt onayında medya stratejisi atomik gönderilir.
+        if (j.durum === "ONAY_BEKLIYOR_PROMPT" && msg.medyaStratejisi) {
+          const mod = String(msg.medyaStratejisi.mod || "");
+          j.medya_stratejisi = { mod: MEDYA_MODLARI.includes(mod) ? mod : "full_flow" };
+        }
         // Video onayında dashboard altyazı taslağını atomik gönderir — preset+animation yarış yok.
         if (j.durum === "ONAY_BEKLIYOR_VIDEO" && msg.altyaziStili) {
           const p  = String((msg.altyaziStili.preset)    || "");
@@ -1070,8 +1075,22 @@ async function adimIlerlet(job) {
       if (flowX2Uygula(job)) {
         await log.bilgi("ONAY_BEKLIYOR_PROMPT", `x${FLOW_PROMPT_CARPAN} aktif: görsel kuyruğu ${job.gorsel_promptlar.length} kareye çıkarıldı`, { jobId: job.id });
       }
-      if (await onayKapisi(job)) job.durum = "FLOW_URETIM";
+      if (await onayKapisi(job)) job.durum = "MEDYA_PLAN";
       break;
+
+    case "MEDYA_PLAN": {
+      const mod = job.medya_stratejisi?.mod || "full_flow";
+      if (mod === "flow_foto") throw new Error("medya araştırma adapteri henüz hazır değil (flow_foto)");
+      job.medya_plan = (job.gorsel_promptlar || []).map((p, i) => ({
+        sahneNo: i + 1,
+        kaynakTipi: "flow",
+        flowPrompt: p,
+        secimNedeni: "full_flow — tüm sahneler Flow'dan üretilir",
+      }));
+      await log.basari("MEDYA_PLAN", `${job.medya_plan.length} sahne planlandı (full_flow)`, { jobId: job.id });
+      job.durum = "FLOW_URETIM";
+      break;
+    }
 
     case "FLOW_URETIM": {
       if (flowX2Uygula(job)) {
