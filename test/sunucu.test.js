@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test, grup, esit, dogru } from "./yardimci.js";
+import { ALTYAZI_PRESETLERI, ALTYAZI_ANIMASYONLARI } from "../yt-extension/lib/sozlesme.js";
 
 const buDosya = path.dirname(fileURLToPath(import.meta.url));
 const SUNUCU = path.join(buDosya, "..", "ffmpeg-helper", "server.js");
@@ -200,5 +201,22 @@ export default async function calistir() {
   await test("box preset BorderStyle=3 kullanır (kutu efekti)", () => {
     const stil = A.altyaziPresetStili("box");
     esit(stil.borderStyle, 3, "box için BorderStyle=3 şart (ASS opaque box)");
+  });
+
+  await test("sozlesme.js preset listesi helper ile senkron — yeni preset her iki yere de eklenmeli", () => {
+    // Helper'daki ALTYAZI_PRESETLERI Set'ini kaynaktan çıkar
+    const helperPresetSatiri = kaynak.match(/^const ALTYAZI_PRESETLERI = new Set\(\[([^\]]*)\]\);$/m);
+    dogru(!!helperPresetSatiri, "helper'da ALTYAZI_PRESETLERI sabiti bulunamadı");
+    const helperPresetler = (helperPresetSatiri[1].match(/"([^"]+)"/g) || []).map((s) => s.replace(/"/g, ""));
+    const sozlesmePresetler = ALTYAZI_PRESETLERI;
+    esit(JSON.stringify([...sozlesmePresetler].sort()), JSON.stringify([...helperPresetler].sort()),
+      "sozlesme.js ve helper preset listeleri farklı — yeni preset her iki yere eklenmeli");
+
+    const helperAnimSatiri = kaynak.match(/^const ALTYAZI_ANIMASYONLARI = new Set\(\[([^\]]*)\]\);$/m);
+    dogru(!!helperAnimSatiri, "helper'da ALTYAZI_ANIMASYONLARI sabiti bulunamadı");
+    const helperAnimler = (helperAnimSatiri[1].match(/"([^"]+)"/g) || []).map((s) => s.replace(/"/g, ""));
+    const sozlesmeAnimler = ALTYAZI_ANIMASYONLARI;
+    esit(JSON.stringify([...sozlesmeAnimler].sort()), JSON.stringify([...helperAnimler].sort()),
+      "sozlesme.js ve helper animasyon listeleri farklı");
   });
 }

@@ -115,7 +115,16 @@ export const MESAJ_TIPLERI = [
 
 // jobPatch ile ekranlardan yazılabilen alanlar. Buraya eklenmeyen bir alan sessizce
 // yok sayılır — ekranda "kaydedildi" görünüp hiçbir şey yazılmaması bu yüzden oluyordu.
-export const JOB_PATCH_ALANLARI = ["senaryo", "baslik", "gemini_notu", "gorsel_promptlar", "baslik_paketleri", "aciklama", "bolumler", "altyazi_stili"];
+// altyazi_stili BURADA YOK: onayVer mesajıyla atomik yönetiliyor (background.js).
+// montaj_revizyon ve final_video da yok: sistem invariant'ı, UI doğrudan yazamaz.
+export const JOB_PATCH_ALANLARI = ["senaryo", "baslik", "gemini_notu", "gorsel_promptlar", "baslik_paketleri", "aciklama", "bolumler"];
+
+// Altyazı preset ve animasyon listesi — TEK KAYNAK.
+// background.js (onayVer validasyonu) ve dashboard.js (kart UI) buradan okur.
+// ffmpeg-helper/server.js kendi ALTYAZI_PRESETLERI/ANIMASYONLARI sabitlerini tutar;
+// test/sunucu.test.js her iki listenin aynı olduğunu doğrular.
+export const ALTYAZI_PRESETLERI   = ["classic", "youtube_bold", "documentary", "impact", "box"];
+export const ALTYAZI_ANIMASYONLARI = ["fade", "none"];
 
 // --- Artifact bağımlılık sistemi — v0.23 -------------------------------------
 

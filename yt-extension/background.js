@@ -19,7 +19,7 @@ import * as telemetri from "./lib/telemetri.js";
 import * as promptlar from "./lib/promptlar.js";
 import * as orkestra from "./lib/orkestra.js";
 import * as bildirim from "./lib/bildirim.js";
-import { ONAY_DURUMLARI, BITMIS_DURUMLARI, SONLANDIRILMIS_DURUMLARI, MONTAJ_DURUMLARI, BASLIK_SECIM_ADEDI, JOB_PATCH_ALANLARI, ARTIFACT_YENILE_DURUM } from "./lib/sozlesme.js";
+import { ONAY_DURUMLARI, BITMIS_DURUMLARI, SONLANDIRILMIS_DURUMLARI, MONTAJ_DURUMLARI, BASLIK_SECIM_ADEDI, JOB_PATCH_ALANLARI, ARTIFACT_YENILE_DURUM, ALTYAZI_PRESETLERI, ALTYAZI_ANIMASYONLARI } from "./lib/sozlesme.js";
 import * as artifact from "./lib/artifact.js";
 import { adimaDon, gorselRuntimeTemizle } from "./lib/rewind.js";
 
@@ -214,11 +214,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         if (j.durum === "ONAY_BEKLIYOR_VIDEO" && msg.altyaziStili) {
           const p  = String((msg.altyaziStili.preset)    || "");
           const an = String((msg.altyaziStili.animation) || "");
-          const PRESETLER  = new Set(["classic", "youtube_bold", "documentary", "impact", "box"]);
-          const ANIMASYONLAR = new Set(["fade", "none"]);
           j.altyazi_stili = {
-            preset:    PRESETLER.has(p)    ? p  : "classic",
-            animation: ANIMASYONLAR.has(an) ? an : "fade",
+            preset:    ALTYAZI_PRESETLERI.includes(p)    ? p  : "classic",
+            animation: ALTYAZI_ANIMASYONLARI.includes(an) ? an : "fade",
           };
         }
         j.elleOnay = true;

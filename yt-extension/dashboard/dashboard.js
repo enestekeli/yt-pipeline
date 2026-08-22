@@ -1,6 +1,6 @@
 import * as gorseldb from "../lib/gorseldb.js";
 import * as promptlar from "../lib/promptlar.js";
-import { BASLIK_SECIM_ADEDI, BITMIS_DURUMLARI, MONTAJ_DURUMLARI, ARTIFACT_YENILE_DURUM } from "../lib/sozlesme.js";
+import { BASLIK_SECIM_ADEDI, BITMIS_DURUMLARI, MONTAJ_DURUMLARI, ARTIFACT_YENILE_DURUM, ALTYAZI_PRESETLERI, ALTYAZI_ANIMASYONLARI } from "../lib/sozlesme.js";
 import { REWIND_POLITIKASI } from "../lib/rewind.js";
 import { staleDurumu } from "../lib/artifact.js";
 import * as saglayici from "../lib/saglayici.js";
@@ -513,13 +513,15 @@ function renderDetails(job, montajDurum) {
   }
 }
 
-const PRESET_BILGI = [
-  { key: "classic",      isim: "Classic",      aciklama: "İnce dış hat, evrensel" },
-  { key: "youtube_bold", isim: "Bold",          aciklama: "Kalın hat, yüksek kontrast" },
-  { key: "documentary",  isim: "Documentary",   aciklama: "Küçük, sinematik" },
-  { key: "impact",       isim: "Impact",        aciklama: "Büyük, dramatik" },
-  { key: "box",          isim: "Box",           aciklama: "Opak arka plan kutusu" },
-];
+// Preset listesi sozlesme.js'den — helper listesiyle tutarlılık test tarafından doğrulanır.
+const PRESET_META = {
+  classic:      { isim: "Classic",    aciklama: "İnce dış hat, evrensel" },
+  youtube_bold: { isim: "Bold",       aciklama: "Kalın hat, yüksek kontrast" },
+  documentary:  { isim: "Documentary",aciklama: "Küçük, sinematik" },
+  impact:       { isim: "Impact",     aciklama: "Büyük, dramatik" },
+  box:          { isim: "Box",        aciklama: "Opak arka plan kutusu" },
+};
+const PRESET_BILGI = ALTYAZI_PRESETLERI.map((key) => ({ key, ...(PRESET_META[key] || { isim: key, aciklama: "" }) }));
 
 // Taslak: storage'a dokunmaz, sadece "Onayla" anında gönderilir.
 // Yarış koşulunu önler: preset ve animation seçimleri birbirini ezmez.
@@ -554,8 +556,8 @@ function renderPresetKartlari(job) {
     grid.appendChild(btn);
   }
 
-  // Animasyon butonları
-  for (const anim of ["fade", "none"]) {
+  // Animasyon butonları — sozlesme.js ALTYAZI_ANIMASYONLARI listesinden
+  for (const anim of ALTYAZI_ANIMASYONLARI) {
     const b = $("anim" + (anim === "fade" ? "Fade" : "None"));
     if (b) {
       b.classList.toggle("secili", anim === altyaziTaslak.animation);
@@ -800,13 +802,19 @@ $("baslikOnayla").addEventListener("click", async () => {
   if (r) baslikSecim = { jobId: null, indeksler: [] };
   else baslikOnayDurumu();
 });
-$("approveButton").addEventListener("click", () => {
+$("approveButton").addEventListener("click", async (e) => {
   if (!selectedId) return;
-  const job = jobs.find((j) => j.id === selectedId);
-  // Video onayında altyazı taslağı atomik olarak gönder; diğer onay adımlarında taslak yoktur.
-  const msg = { tip: "onayVer", id: selectedId };
-  if (job && job.durum === "ONAY_BEKLIYOR_VIDEO") msg.altyaziStili = { preset: altyaziTaslak.preset, animation: altyaziTaslak.animation };
-  action(msg, "Onay verildi; akış devam ediyor.");
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  try {
+    const job = jobs.find((j) => j.id === selectedId);
+    // Video onayında altyazı taslağı atomik olarak gönder; diğer onay adımlarında taslak yoktur.
+    const msg = { tip: "onayVer", id: selectedId };
+    if (job && job.durum === "ONAY_BEKLIYOR_VIDEO") msg.altyaziStili = { preset: altyaziTaslak.preset, animation: altyaziTaslak.animation };
+    await action(msg, "Onay verildi; akış devam ediyor.");
+  } finally {
+    btn.disabled = false;
+  }
 });
 $("geminiRaporToggle").addEventListener("click", () => {
   geminiRaporAcik = !geminiRaporAcik;
