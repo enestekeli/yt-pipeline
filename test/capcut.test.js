@@ -1,0 +1,226 @@
+// CapCut draft üreticisi testleri.
+//
+// Üretici gerçek dosya yazıyor ama CapCut'ın klasörüne DEĞİL: testler geçici bir köke yazıp
+// çıktıyı okuyor. Böylece testler operatörün proje listesini kirletmiyor.
+//
+// Sınanan şey "JSON şu alanı içeriyor mu" değil, üreticinin bozulduğunda SESSİZ kalan
+// özellikleri: kimlik tekilliği (CapCut kopya id'de segmentleri birleştiriyor), referans
+// bütünlüğü (kırık ref = boş timeline), geçişin son segmentte olmaması, zaman çizelgesinin
+// boşluksuz olması, çok-çizelge yapısının yazılması (eksikse proje AÇILMIYOR — canlı yaşandı).
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { test, grup, esit, dogru, patlar } from "./yardimci.js";
+
+const require = createRequire(import.meta.url);
+const KOK = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+const taslak = require(path.join(KOK, "ffmpeg-helper", "capcut", "taslak.js"));
+
+const gecici = () => fs.mkdtempSync(path.join(os.tmpdir(), "ytp-capcut-"));
+
+function ornekMedya(dizin) {
+  const gorsel = path.join(dizin, "g.jpg");
+  const ses = path.join(dizin, "s.mp3");
+  fs.writeFileSync(gorsel, Buffer.from([0xff, 0xd8, 0xff]));
+  fs.writeFileSync(ses, Buffer.from([0x49, 0x44, 0x33]));
+  return { gorsel, ses };
+}
+
+function ornekPlan(dizin, { sahne = 3, altyazi = 2, sure = 4 } = {}) {
+  const { gorsel, ses } = ornekMedya(dizin);
+  return {
+    canvas: { genislik: 1920, yukseklik: 1080, fps: 30 },
+    sahneler: Array.from({ length: sahne }, (_, i) => ({
+      gorsel, sure, gecis: { tur: "mix", sure: 0.7 },
+      zoom: i % 2 === 0 ? { bas: 1.0, son: 1.2 } : null,
+    })),
+    ses: { yol: ses, sure: sahne * sure },
+    altyazilar: Array.from({ length: altyazi }, (_, i) => ({ bas: i * 2, son: i * 2 + 2, metin: "satir " + i })),
+  };
+}
+
+const draftOku = (r) => JSON.parse(fs.readFileSync(path.join(r.klasor, "draft_content.json"), "utf8"));
+
+export default async function calistir() {
+  grup("capcut — plan doğrulama");
+
+  await test("bozuk plan üretimden ÖNCE reddedilir", async () => {
+    const d = gecici();
+    const plan = ornekPlan(d);
+    plan.sahneler[1].sure = 0;
+    await patlar(() => taslak.projeUret({ ad: "t1", plan, capcutKok: d }), /süre pozitif/);
+  });
+
+  await test("var olmayan medya reddedilir", async () => {
+    const d = gecici();
+    const plan = ornekPlan(d);
+    plan.sahneler[0].gorsel = path.join(d, "yok.jpg");
+    await patlar(() => taslak.projeUret({ ad: "t2", plan, capcutKok: d }), /görsel bulunamadı/);
+  });
+
+  await test("vurgu aralığı metnin dışındaysa reddedilir", () => {
+    const d = gecici();
+    const plan = ornekPlan(d);
+    plan.altyazilar[0].vurgu = [0, 999];
+    esit(taslak.planDogrula(plan).length, 1, "tek hata bekleniyor");
+  });
+
+  await test("proje adı beyaz listeden geçmeli (klasör + dosya adı oluyor)", async () => {
+    const d = gecici();
+    await patlar(() => taslak.projeUret({ ad: "../kacis", plan: ornekPlan(d), capcutKok: d }), /proje adı/);
+    await patlar(() => taslak.projeUret({ ad: "a b", plan: ornekPlan(d), capcutKok: d }), /proje adı/);
+  });
+
+  grup("capcut — draft bütünlüğü");
+
+  await test("her materyal kimliği TEKİL", () => {
+    const d = gecici();
+    const r = taslak.projeUret({ ad: "tekil", plan: ornekPlan(d, { sahne: 6, altyazi: 5 }), capcutKok: d });
+    const draft = draftOku(r);
+    const idler = [];
+    for (const liste of Object.values(draft.materials)) {
+      if (Array.isArray(liste)) for (const o of liste) if (o && o.id) idler.push(o.id);
+    }
+    for (const t of draft.tracks) for (const s of t.segments) idler.push(s.id);
+    esit(new Set(idler).size, idler.length, "kopya kimlik segmentleri birbirine bağlar");
+  });
+
+  await test("her referans çözülüyor (kırık ref = boş timeline)", () => {
+    const d = gecici();
+    const r = taslak.projeUret({ ad: "ref", plan: ornekPlan(d, { sahne: 5, altyazi: 4 }), capcutKok: d });
+    const draft = draftOku(r);
+    const mevcut = new Set();
+    for (const liste of Object.values(draft.materials)) {
+      if (Array.isArray(liste)) for (const o of liste) if (o && o.id) mevcut.add(o.id);
+    }
+    const eksik = [];
+    for (const t of draft.tracks) {
+      for (const s of t.segments) {
+        if (s.material_id && !mevcut.has(s.material_id)) eksik.push(s.material_id);
+        for (const ref of s.extra_material_refs || []) if (!mevcut.has(ref)) eksik.push(ref);
+      }
+    }
+    esit(eksik.length, 0, "çözülemeyen referans: " + eksik.slice(0, 3).join(", "));
+  });
+
+  await test("zaman çizelgesi boşluksuz ve toplam süre tutuyor", () => {
+    const d = gecici();
+    const r = taslak.projeUret({ ad: "sure", plan: ornekPlan(d, { sahne: 4, sure: 3 }), capcutKok: d });
+    const draft = draftOku(r);
+    const video = draft.tracks.find((t) => t.type === "video");
+    let imlec = 0;
+    for (const s of video.segments) {
+      esit(s.target_timerange.start, imlec, "segmentler ardışık olmalı");
+      imlec += s.target_timerange.duration;
+    }
+    esit(draft.duration, imlec, "draft süresi segment toplamı olmalı");
+    esit(imlec, 12_000_000, "4 sahne x 3 sn = 12 sn");
+    esit(r.toplamSn, 12);
+  });
+
+  await test("geçiş SON segmentte olmaz (yoksa CapCut sonda takılıyor)", () => {
+    const d = gecici();
+    const r = taslak.projeUret({ ad: "gecis", plan: ornekPlan(d, { sahne: 4 }), capcutKok: d });
+    const draft = draftOku(r);
+    const gecisIdleri = new Set((draft.materials.transitions || []).map((t) => t.id));
+    const video = draft.tracks.find((t) => t.type === "video");
+    const gecisli = video.segments.map((s) => (s.extra_material_refs || []).some((r2) => gecisIdleri.has(r2)));
+    esit(gecisli, [true, true, true, false], "geçiş yalnızca son olmayan segmentlerde");
+    esit((draft.materials.transitions || []).length, 3, "n-1 geçiş materyali");
+  });
+
+  await test("zoom keyframe'leri sahne süresine ve değerlerine oturuyor", () => {
+    const d = gecici();
+    const plan = ornekPlan(d, { sahne: 2, sure: 5 });
+    plan.sahneler[0].zoom = { bas: 1.0, son: 1.35 };
+    plan.sahneler[1].zoom = null;
+    const r = taslak.projeUret({ ad: "zoom", plan, capcutKok: d });
+    const video = draftOku(r).tracks.find((t) => t.type === "video");
+    const kf = video.segments[0].common_keyframes.find((k) => k.property_type === "KFTypeScaleX");
+    esit(kf.keyframe_list.length, 2, "iki uç keyframe");
+    esit(kf.keyframe_list[0].time_offset, 0);
+    esit(kf.keyframe_list[0].values, [1.0]);
+    esit(kf.keyframe_list[1].time_offset, 5_000_000, "son keyframe klip sonunda");
+    esit(kf.keyframe_list[1].values, [1.35]);
+    esit((video.segments[1].common_keyframes || []).length, 0, "zoomsuz sahnede keyframe olmamalı");
+  });
+
+  await test("active_word vurgusu metnin doğru aralığını sarıya çeviriyor", () => {
+    const d = gecici();
+    const plan = ornekPlan(d, { altyazi: 0 });
+    plan.altyazilar = [{ bas: 0, son: 1, metin: "bir iki uc", vurgu: [4, 7] }];
+    const r = taslak.projeUret({ ad: "vurgu", plan, capcutKok: d });
+    const metin = draftOku(r).materials.texts[0];
+    const icerik = JSON.parse(metin.content);
+    esit(icerik.text, "bir iki uc");
+    esit(icerik.styles.length, 3, "önce/vurgulu/sonra");
+    esit(icerik.styles.map((s) => s.range), [[0, 4], [4, 7], [7, 10]]);
+    esit(icerik.styles[1].fill.content.solid.color, [1, 1, 0], "vurgu sarı");
+    dogru(icerik.styles[0].fill.content.solid.color[2] !== 0 || icerik.styles[0].fill.content.solid.color[1] !== 1,
+      "vurgusuz parçalar sarı OLMAMALI");
+  });
+
+  await test("vurgusuz altyazıda tek stil, tüm metni kapsıyor", () => {
+    const d = gecici();
+    const plan = ornekPlan(d, { altyazi: 0 });
+    plan.altyazilar = [{ bas: 0, son: 2, metin: "duz cue" }];
+    const r = taslak.projeUret({ ad: "duz", plan, capcutKok: d });
+    const icerik = JSON.parse(draftOku(r).materials.texts[0].content);
+    esit(icerik.styles.length, 1);
+    esit(icerik.styles[0].range, [0, 7]);
+  });
+
+  grup("capcut — proje kabuğu");
+
+  await test("çok-çizelge yapısı yazılıyor (eksikse proje AÇILMIYOR)", () => {
+    const d = gecici();
+    const r = taslak.projeUret({ ad: "kabuk", plan: ornekPlan(d), capcutKok: d });
+    const tlYol = path.join(r.klasor, "Timelines", r.timelineId, "draft_content.json");
+    dogru(fs.existsSync(tlYol), "Timelines/<id>/draft_content.json yazılmalı");
+    const ust = fs.readFileSync(path.join(r.klasor, "draft_content.json"), "utf8");
+    esit(fs.readFileSync(tlYol, "utf8"), ust, "üst seviye ve çizelge kopyası aynı olmalı");
+    const proje = JSON.parse(fs.readFileSync(path.join(r.klasor, "Timelines", "project.json"), "utf8"));
+    esit(proje.main_timeline_id, r.timelineId, "ana çizelge kimliği draft.id olmalı");
+    esit(proje.timelines[0].id, r.timelineId);
+    const yerlesim = JSON.parse(fs.readFileSync(path.join(r.klasor, "timeline_layout.json"), "utf8"));
+    esit(yerlesim.dockItems[0].timelineIds, [r.timelineId]);
+  });
+
+  await test("proje CapCut'ın liste dosyasına kaydediliyor", () => {
+    const d = gecici();
+    const r = taslak.projeUret({ ad: "kayit", plan: ornekPlan(d), capcutKok: d });
+    const kok = JSON.parse(fs.readFileSync(path.join(d, "root_meta_info.json"), "utf8"));
+    const kayit = kok.all_draft_store.find((x) => x.draft_name === "kayit");
+    dogru(!!kayit, "proje listede olmalı");
+    esit(kayit.draft_fold_path, r.klasor);
+    esit(kayit.tm_duration, Math.round(r.toplamSn * 1e6));
+  });
+
+  await test("aynı ad yeniden üretilince listede TEK kayıt kalıyor", () => {
+    const d = gecici();
+    taslak.projeUret({ ad: "tekrar", plan: ornekPlan(d), capcutKok: d });
+    taslak.projeUret({ ad: "tekrar", plan: ornekPlan(d, { sahne: 5 }), capcutKok: d });
+    const kok = JSON.parse(fs.readFileSync(path.join(d, "root_meta_info.json"), "utf8"));
+    esit(kok.all_draft_store.filter((x) => x.draft_name === "tekrar").length, 1);
+  });
+
+  await test("şablonda makineye özgü kimlik/yol KALMAMIŞ olmalı", () => {
+    // Şablon sürüm kontrolüne giriyor; kullanıcı klasörü ve donanım kimlikleri sızmamalı.
+    const sablonDizin = path.join(KOK, "ffmpeg-helper", "capcut", "sablon");
+    const ham = fs.readFileSync(path.join(sablonDizin, "draft_content.json"), "utf8");
+    dogru(!ham.includes(os.homedir().replace(/\\/g, "/")), "kullanıcı klasörü belirtece çevrilmeli");
+    dogru(ham.includes("%KULLANICI_KOK%"), "işlevsel yollar belirteçle taşınmalı");
+    dogru(!/"device_id":\s*"(?!0{32})/.test(ham), "cihaz kimliği sıfırlanmalı");
+  });
+
+  await test("üretilen projede belirteç ÇÖZÜLMÜŞ olmalı (CapCut belirteci anlamaz)", () => {
+    const d = gecici();
+    const r = taslak.projeUret({ ad: "belirtec", plan: ornekPlan(d), capcutKok: d });
+    const ham = fs.readFileSync(path.join(r.klasor, "draft_content.json"), "utf8");
+    dogru(!ham.includes("%KULLANICI_KOK%"), "belirteç üretimde yerele çevrilmeli");
+    dogru(ham.includes("Cache/effect/"), "geçiş effect yolu korunmalı");
+  });
+}
