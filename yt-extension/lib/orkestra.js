@@ -101,3 +101,21 @@ export function opTamamlandiMi(job) {
   }
   return false;
 }
+
+// --- Sağlayıcı oran limiti: istekler arası asgari aralık ---------------------
+
+// Flow üretim istekleri arasında en az `aralikMs` bırakılır. Ölçü İSTEKTEN İSTEĞE'dir:
+// aradaki indirme/işleme süresi de beklemeden sayılır.
+//
+// Eskiden bekleme, grup indirildikten SONRA sabit 10 sn uygulanıyordu. İki ayrı zararı vardı:
+//   · indirmede geçen 3-8 sn beklemeden sayılmıyordu → grup başına o kadar boş bekleme
+//     (80 karelik bir işte ~27 grup, yani dakikalarca),
+//   · bekleme worker'ı bloke ediyordu; MV3 worker'ı o sırada ölürse bekleme boşa gidiyordu.
+// Kalan süreyi döndürmek ikisini de çözer: çağıran tarafta bekleme tik zincirine bırakılır.
+export function beklemeKalani(sonIstekTs, aralikMs, simdi = Date.now()) {
+  const son = Number(sonIstekTs || 0);
+  if (!son) return 0; // ilk istek: bekleme yok
+  const gecen = simdi - son;
+  if (!Number.isFinite(gecen) || gecen < 0) return 0; // saat geri gitti → bekletme
+  return gecen >= aralikMs ? 0 : aralikMs - gecen;
+}

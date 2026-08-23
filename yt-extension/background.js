@@ -1228,7 +1228,17 @@ async function adimIlerlet(job) {
       const grup = job.gorsel_promptlar.slice(idx, idx + FLOW_GRUP);
       let bekleyen = job.flow_bekleyen;
       if (!bekleyen || bekleyen.idx !== idx || !Array.isArray(bekleyen.urller) || !bekleyen.urller.length) {
+        // Oran limiti ÜRETİM İSTEKLERİ arasında ölçülür (bkz. orkestra.beklemeKalani).
+        // Bekleme burada uyuyarak değil, tik zincirine bırakılarak yapılır: worker bloke olmaz,
+        // worker ölürse sonraki tik aynı kuralı kaldığı yerden uygular.
+        const kalanBekleme = orkestra.beklemeKalani(job.flow_son_istek, FLOW_GRUP_ARALIK_MS);
+        if (kalanBekleme > 0) {
+          job.sonrakiKontrol = Date.now() + kalanBekleme;
+          await state.kaydet(job);
+          break;
+        }
         await log.bilgi("FLOW_URETIM", `görsel ${idx + 1}-${idx + grup.length} / ${job.gorsel_promptlar.length} üretiliyor`, { jobId: job.id });
+        job.flow_son_istek = Date.now(); // opBasla ile birlikte kalıcı olur
         await opBasla(job, "FLOW_URETIM"); // KREDİ harcanmak üzere — worker ölürse iz kalsın
         const urller = await flow.uretCoklu(grup);
         if (!urller.length) throw new Error("flow: üretim URL'si dönmedi");
@@ -1258,10 +1268,8 @@ async function adimIlerlet(job) {
       job.flow_index = idx + urller.length;
       delete job.flow_bekleyen;
       await log.basari("FLOW_URETIM", `${urller.length} görsel indirildi (toplam ${job.flow_index}/${job.gorsel_promptlar.length})`, { jobId: job.id });
-      // Kalan görsel varsa oran limitine takılmamak için bir sonraki grubu beklet.
-      if (job.flow_index < job.gorsel_promptlar.length) {
-        await new Promise((r) => setTimeout(r, FLOW_GRUP_ARALIK_MS));
-      }
+      // Sıradaki grubun beklemesi ADIM BAŞINDA hesaplanır: indirmede geçen süre de
+      // oran limiti penceresinden sayılır, worker burada bloke edilmez.
       break;
     }
 

@@ -8,7 +8,7 @@ import { test, grup, esit, dogru } from "./yardimci.js";
 import {
   SINIF, hataSinifla, sesMi, sesTaskiOlduMu, hataMetni,
   tekrarKarari, kotaKarari, opTamamlandiMi
-} from "../yt-extension/lib/orkestra.js";
+, beklemeKalani } from "../yt-extension/lib/orkestra.js";
 
 const MAX_DENEME = 3, MAX_BUYUK = 6;
 
@@ -168,5 +168,29 @@ export default async function calistir() {
   await test("tanınmayan adım kanıtsız sayılır (fail-closed)", () => {
     // Yeni bir kredi harcayan adım eklenip buraya kaydı unutulursa, güvenli taraf DURMAKTIR.
     esit(opTamamlandiMi({ op: { adim: "YENI_ADIM" }, ses_task_id: "t1" }), false);
+  });
+
+  grup("orkestra — sağlayıcı oran limiti (istekten isteğe)");
+
+  await test("ilk istekte bekleme yok", () => {
+    esit(beklemeKalani(0, 10000, 1_000_000), 0, "hiç istek atılmamışken beklenmez");
+    esit(beklemeKalani(null, 10000, 1_000_000), 0);
+  });
+
+  await test("aradaki iş süresi beklemeden SAYILIR", () => {
+    // Asıl kazanç bu: indirme 7 sn sürdüyse geriye 3 sn kalır, tekrar 10 sn beklenmez.
+    esit(beklemeKalani(1_000_000, 10000, 1_007_000), 3000, "geçen süre düşülmeli");
+    esit(beklemeKalani(1_000_000, 10000, 1_010_000), 0, "pencere dolduysa bekleme kalmaz");
+    esit(beklemeKalani(1_000_000, 10000, 1_060_000), 0, "üretim uzun sürdüyse hiç beklenmez");
+  });
+
+  await test("pencere dolmadıysa kalan süre kadar beklenir", () => {
+    esit(beklemeKalani(1_000_000, 10000, 1_000_000), 10000, "hemen ardından tam pencere");
+    esit(beklemeKalani(1_000_000, 10000, 1_002_500), 7500);
+  });
+
+  await test("saat geri giderse bekletmez (kilitlenme yok)", () => {
+    // Sistem saati geri alınırsa negatif geçen süre sonsuz beklemeye dönüşmemeli.
+    esit(beklemeKalani(2_000_000, 10000, 1_000_000), 0);
   });
 }

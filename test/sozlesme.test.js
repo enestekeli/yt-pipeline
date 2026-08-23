@@ -312,6 +312,17 @@ export default async function calistir() {
     dogru(h.includes("ffmpeg.iptalIsaretiniSil("), "geri alınan iptalde RAM işareti de silinmeli");
   });
 
+  await test("FLOW_URETIM: oran limiti worker'ı bloke ederek beklemez", () => {
+    // Bekleme `await setTimeout` ile yapıldığında iki zarar birden vardı: indirmede geçen süre
+    // beklemeden sayılmıyor (grup başına boşa 3-8 sn) ve MV3 worker'ı bekleme boyunca meşgul
+    // kalıyordu. Kural artık istekten isteğe ölçülüyor ve bekleme tik zincirine bırakılıyor.
+    const blok = BACKGROUND.slice(BACKGROUND.indexOf('case "FLOW_URETIM"'), BACKGROUND.indexOf('case "ONAY_BEKLIYOR_GORSEL"'));
+    dogru(!/setTimeout\(r, FLOW_GRUP_ARALIK_MS\)/.test(blok), "grup arası bekleme worker'ı bloke etmemeli");
+    dogru(blok.includes("orkestra.beklemeKalani("), "bekleme kuralı orkestra'dan gelmeli");
+    dogru(blok.includes("job.flow_son_istek = Date.now()"), "ölçü üretim isteğinin zamanından başlamalı");
+    dogru(blok.indexOf("job.flow_son_istek = Date.now()") < blok.indexOf("flow.uretCoklu("), "damga istekten ÖNCE yazılmalı");
+  });
+
   await test("FFMPEG_MONTAJ: reload izinsiz render başlatmaz", () => {
     const markerBas = 'case "FFMPEG_MONTAJ"';
     const markerSon = 'case "GORSEL_DEGISTIRME"';
