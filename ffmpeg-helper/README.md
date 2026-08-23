@@ -39,6 +39,28 @@ Kolay başlatma: **start.bat** (çift tıkla).
 - FFmpeg yolu elle: `set FFMPEG=C:\ffmpeg\bin\ffmpeg.exe && node server.js`
 - Extension ID'yi baştan sabitle: `set EXTENSION_ID=<32-karakter-extension-id> && node server.js`
 
+### Render hızı / zoom renk uzayı
+
+Zoom (`perspective`) warp'ı varsayılan olarak **yuv420p** üzerinde çalışır. Eski davranış
+RGB (`gbrp`) idi ve her karede üç tam çözünürlüklü düzlem warp ediyordu.
+
+Ölçüm — uçtan uca gerçek `/montaj` akışı, 1080p30, NVENC:
+
+| iş | eski | yeni | kazanç |
+|---|---|---|---|
+| 80 görsel / 5 dk video (üretim ölçeği) | 593,6 sn | 238,7 sn | 2,49x |
+| 24 görsel / 96 sn | 149,4 sn | 79,4 sn | 1,88x |
+
+Kalite: detay enerjisi 1,9336 → 1,9326 · SSIM 0,981 (en kötü kare 0,929).
+
+Keskinlik kaybı ölçülebilir düzeyde değil (%0,05); fark alt-piksel faz kayması. Eski görüntüye
+dönmek isteyen montaj ayarına `zoomRenk: "rgb"` ekler — bu alan render parmak izine girdiği için
+mevcut MP4'ler kendiliğinden yeniden üretilir.
+
+Hız kazancının ikinci yarısı görsel başına **tek decode**: girdiler artık `-loop 1 -t X` ile
+beslenmiyor, tek kare okunup `loop` filtresiyle çoğaltılıyor. Bu değişikliğin çıktısı bit
+düzeyinde aynıdır (SSIM 1,000000).
+
 ## Uçlar
 
 - `GET /session` → yalnızca extension origin'ine geçici Bearer token

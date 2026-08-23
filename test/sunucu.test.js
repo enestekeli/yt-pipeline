@@ -29,6 +29,7 @@ export default async function calistir() {
   const { createRequire } = await import("node:module");
   const req = createRequire(import.meta.url);
   const kaynak = fs.readFileSync(SUNUCU, "utf8");
+  const KAYNAK = kaynak;
 
   const isimler = ["sayiSinirla", "altyaziPresetStili", "altyaziStilDegerleri", "ayarlariSinirla", "kararliJson", "parmakIzi", "presetSec"];
   const parcalar = isimler.map((isim) => govdeCikar(kaynak, isim));
@@ -113,6 +114,30 @@ export default async function calistir() {
     const a = S.ayarlariSinirla({ zoomHedef: 99, gecisSuresi: 100 });
     esit(a.zoomHedef, 2);
     esit(a.gecisSuresi, 2);
+  });
+
+  await test("zoomRenk — geçersiz değer hızlı yola düşer, 'rgb' korunur", () => {
+    // Zoom warp'ının renk uzayı: "yuv" (varsayılan, hızlı) / "rgb" (eski gbrp yolu).
+    esit(S.ayarlariSinirla({}).zoomRenk, "yuv", "varsayılan hızlı yol olmalı");
+    esit(S.ayarlariSinirla({ zoomRenk: "rgb" }).zoomRenk, "rgb", "eski yola dönüş korunmalı");
+    esit(S.ayarlariSinirla({ zoomRenk: "; rm -rf /" }).zoomRenk, "yuv", "beyaz liste dışı değer düşmeli");
+  });
+
+  await test("zoomRenk parmak izine girer — değişince eski MP4 yeniden üretilir", () => {
+    // Çıktı gerçekten farklı (alt-piksel); iz aynı kalsaydı ayarı değiştiren operatör
+    // önbellekteki eski videoyu geri alır ve değişikliği hiç göremezdi.
+    const yuv = S.parmakIzi(3, "s", S.ayarlariSinirla({ zoomRenk: "yuv" }));
+    const rgb = S.parmakIzi(3, "s", S.ayarlariSinirla({ zoomRenk: "rgb" }));
+    dogru(yuv !== rgb, "renk uzayı değişimi izde görünmeli");
+  });
+
+  await test("render zinciri görseli KARE BAŞINA yeniden decode etmez", () => {
+    // Eskiden her girdi `-loop 1 -t X` ile besleniyordu: aynı JPEG her kare için yeniden
+    // decode ediliyor ve lanczos ölçek her kare tekrar çalışıyordu. Artık tek kare okunup
+    // `loop` filtresiyle çoğaltılıyor — çıktı bit düzeyinde aynı, render ~1.9x hızlı.
+    const govde = KAYNAK.slice(KAYNAK.indexOf("async function montajYap"), KAYNAK.indexOf("async function renderla"));
+    dogru(/loop=loop=/.test(govde), "kare çoğaltma loop filtresiyle yapılmalı");
+    dogru(!/"-loop", "1"/.test(govde), "girdi tarafında -loop 1 kalmamalı (kare başına decode)");
   });
 
   grup("helper — render parmak izi");
