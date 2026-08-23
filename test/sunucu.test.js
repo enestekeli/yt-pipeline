@@ -386,6 +386,49 @@ export default async function calistir() {
     dogru(diyaloglar.length >= 4, "gap döneminde ek düz satır oluşmalı");
   });
 
+  await test("active_word: vurgu ses zamanından ÖNCE başlar (gecikme telafisi)", () => {
+    // 30 fps'te bir olay ancak PTS'i başlangıcı GEÇEN karede görünür: sıfır öncelemede vurgu
+    // sistematik olarak 0-33 ms geriden gelir, üstüne algısal gecikme biner. Öndeki pencere
+    // bunu telafi eder; kelimeler arası süreklilik (birinin bitişi diğerinin başlangıcı) korunur.
+    const kz = [
+      { text: "CIA",        start: 5.50, end: 5.80 },
+      { text: "bu",         start: 5.80, end: 6.00 },
+    ];
+    const cueler = [{ start: 5.00, end: 6.50, metin: "CIA bu operasyonu gizledi." }];
+    const sifir = A.activeWordDiyaloglar(cueler, kz, "", 0);
+    const onceli = A.activeWordDiyaloglar(cueler, kz, "", 0.08);
+    const ilkVurgu = (liste) => liste.find((d) => d.includes("0000FFFF")).split(",")[1];
+    esit(ilkVurgu(sifir), "0:00:05.50", "öncelemesiz vurgu tam kelime zamanında başlar");
+    esit(ilkVurgu(onceli), "0:00:05.42", "önceleme kadar erken başlamalı");
+    // Süreklilik: ikinci vurgu birincinin bittiği anda başlar (arada boşluk/çakışma yok).
+    const vurgular = onceli.filter((d) => d.includes("0000FFFF"));
+    const bitis = vurgular[0].split(",")[2];
+    esit(vurgular[1].split(",")[1], bitis, "kelimeler arası süreklilik korunmalı");
+  });
+
+  await test("active_word: önceleme cue başlangıcının GERİSİNE taşmaz", () => {
+    // İlk kelime cue'nun hemen başındaysa vurgu, metin ekrana gelmeden başlayamaz.
+    const kz = [{ text: "CIA", start: 5.02, end: 5.40 }];
+    const cueler = [{ start: 5.00, end: 6.00, metin: "CIA bu operasyonu gizledi." }];
+    const d = A.activeWordDiyaloglar(cueler, kz, "", 0.30);
+    const vurgu = d.find((x) => x.includes("0000FFFF"));
+    esit(vurgu.split(",")[1], "0:00:05.00", "cue başlangıcına kırpılmalı");
+  });
+
+  await test("kelimeOnceleme ayarı: varsayılan 0,08 sn ve aralığa çekilir", () => {
+    esit(S.ayarlariSinirla({}).kelimeOnceleme, 0.08, "varsayılan telafi açık olmalı");
+    esit(S.ayarlariSinirla({ kelimeOnceleme: 0 }).kelimeOnceleme, 0, "sıfırlanabilmeli (eski davranış)");
+    esit(S.ayarlariSinirla({ kelimeOnceleme: 9 }).kelimeOnceleme, 0.5, "üst sınır");
+    esit(S.ayarlariSinirla({ kelimeOnceleme: -3 }).kelimeOnceleme, 0, "negatif değer vurguyu geciktirmemeli");
+    esit(S.ayarlariSinirla({ kelimeOnceleme: "abc" }).kelimeOnceleme, 0.08, "geçersiz değer varsayılana düşer");
+  });
+
+  await test("kelimeOnceleme parmak izine girer — değişince MP4 yeniden üretilir", () => {
+    const a = S.parmakIzi(3, "s", S.ayarlariSinirla({ kelimeOnceleme: 0.08 }));
+    const b = S.parmakIzi(3, "s", S.ayarlariSinirla({ kelimeOnceleme: 0.15 }));
+    dogru(a !== b, "telafi değişimi önbelleği geçersiz kılmalı");
+  });
+
   await test("kelimeVurgula: eşleşen kelime sarı+kalın tag'larıyla sarılır", () => {
     const sonuc = A.kelimeVurgula("CIA bu operasyonu gizledi.", "bu", 0);
     dogru(sonuc.includes("{\\1c&H0000FFFF&\\b1}bu{\\r}"), "aktif kelime vurgu etiketleriyle sarılmalı");

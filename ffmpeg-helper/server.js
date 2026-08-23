@@ -335,10 +335,14 @@ function assEscape(metin) {
 
 // Saniyeyi ASS zaman formatına çevirir: H:MM:SS.cs (centisaniye, 2 hane).
 function srtZamaniAss(sn) {
-  const h  = Math.floor(sn / 3600);
-  const m  = Math.floor((sn % 3600) / 60);
-  const s  = Math.floor(sn % 60);
-  const cs = Math.floor((sn % 1) * 100);
+  // Önce MİLİSANİYEYE yuvarla: 5.42 ikili tabanda 5.4199999... ve doğrudan santisaniye
+  // kırpması bunu 5.41 yapıyordu. Kayan nokta artığı kadar (10 ms) sapma, kelime vurgusu
+  // gibi ince zamanlamada gerçek bir hata; değer neyse ASS'e o yazılmalı.
+  const ms = Math.round(sn * 1000);
+  const h  = Math.floor(ms / 3600000);
+  const m  = Math.floor((ms % 3600000) / 60000);
+  const s  = Math.floor((ms % 60000) / 1000);
+  const cs = Math.floor((ms % 1000) / 10);
   return h + ":" + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0") + "." + String(cs).padStart(2, "0");
 }
 
@@ -397,7 +401,15 @@ function kelimeVurgula(metin, activeText, olusum) {
 // active_word modu: her kelime vurgu aralığı için sıralı (örtüşmeyen) Dialogue satırları üretir.
 // Cue metni ekranda sabit kalır; konuşulan kelime sarı+kalın olarak vurgulanır.
 // Tekrar eden kelimelerde olusum sayacı doğru token'ın seçilmesini sağlar.
-function activeWordDiyaloglar(cueler, kelimeZamanlari, fadeTag) {
+//
+// ONCELEME (saniye): vurgu, kelime zamanından bu kadar ÖNCE başlar. Sıfırken vurgu sesin
+// hep bir tık gerisinde kalıyor ve bunun iki birikimli sebebi var:
+//   1. KARE KUANTALAMA — bir olay t anında başlasa bile ekranda ancak PTS'i t'yi GEÇEN ilk
+//      karede görünür. 30 fps'te bu 0-33 ms arası, ortalama ~17 ms sistematik gecikme demek.
+//   2. ALGISAL ÖNCELİK — karaoke tarzı vurguda göz, sesi duymadan hemen önce vurguyu görmek
+//      ister; tam sıfır hizada "geriden geliyor" hissi verir (yayıncılıkta bilinen etki).
+// Varsayılan 0,08 sn ikisini birlikte karşılar. Ayarla değiştirilebilir (kelimeOnceleme).
+function activeWordDiyaloglar(cueler, kelimeZamanlari, fadeTag, onceleme = 0) {
   const norm = (s) => s.toLowerCase().replace(/[^a-z0-9ğüşıöçâêî]/g, "");
   const diyaloglar = [];
   for (const c of cueler) {
@@ -412,8 +424,13 @@ function activeWordDiyaloglar(cueler, kelimeZamanlari, fadeTag) {
     const olusumSayaci = new Map();
     let kursor = c.start;
     for (const kw of cueKw) {
-      const kBas = Math.max(c.start, kw.start);
-      const kSon = Math.min(c.end, kw.end);
+      // Vurgu penceresi bir bütün olarak öne çekilir: kelimeler arası süreklilik korunur
+      // (bir kelimenin bitişi sonrakinin başlangıcıdır), yalnızca hepsi birlikte kayar.
+      // ms'ye yuvarla: 5.50-0.08 kayan noktada 5.4199... çıkıyor ve santisaniye kırpması
+      // vurguyu bir 10 ms daha öne alıyordu — telafi miktarı ayarda ne yazıyorsa o olmalı.
+      const ms = (v) => Number(v.toFixed(3));
+      const kBas = Math.max(c.start, ms(kw.start - onceleme));
+      const kSon = Math.min(c.end, Math.max(ms(kw.end - onceleme), ms(kw.start - onceleme) + 0.02));
       if (kBas >= kSon) continue;
       if (kursor < kBas - 0.001) {
         diyaloglar.push(`Dialogue: 0,${srtZamaniAss(kursor)},${srtZamaniAss(kBas)},Default,,0,0,0,,${fadeTag}${tamMetin}`);
@@ -433,7 +450,7 @@ function activeWordDiyaloglar(cueler, kelimeZamanlari, fadeTag) {
 
 // SRT metnini + stil nesnesini alır, tam ASS dosyası içeriğini döndürür.
 // Render sırasında türetilir; job'daki SRT asıl kaynak olarak korunur.
-function srtToAss(srt, stili, genislik, yukseklik, kelimeZamanlari) {
+function srtToAss(srt, stili, genislik, yukseklik, kelimeZamanlari, kelimeOnceleme = 0) {
   const preset    = (stili && ALTYAZI_PRESETLERI.has(stili.preset)) ? stili.preset : "classic";
   const animation = (stili && stili.animation === "fade") ? "fade" : "none";
   const mode      = (stili && ALTYAZI_MODLARI.has(stili.mode)) ? stili.mode : "phrase";
@@ -471,7 +488,7 @@ function srtToAss(srt, stili, genislik, yukseklik, kelimeZamanlari) {
   ];
   const kz = Array.isArray(kelimeZamanlari) && kelimeZamanlari.length ? kelimeZamanlari : null;
   const diyaloglar = (mode === "active_word" && kz)
-    ? activeWordDiyaloglar(cueler, kz, fadeTag)
+    ? activeWordDiyaloglar(cueler, kz, fadeTag, Number(kelimeOnceleme) || 0)
     : cueler.map((c) => "Dialogue: 0," + srtZamaniAss(c.start) + "," + srtZamaniAss(c.end) + ",Default,,0,0,0,," + fadeTag + assEscape(c.metin));
   return satirlar.concat(diyaloglar).join("\n");
 }
@@ -575,6 +592,10 @@ function ayarlariSinirla(ham) {
   a.altyaziStilDegerleri = altyaziStilDegerleri(a.altyaziStili.preset);
   // kelime_zamanlari zaten ses.js kelimeDogrula'dan geçti; burada sadece tip denetimi.
   a.kelimeZamanlari = Array.isArray(a.kelimeZamanlari) ? a.kelimeZamanlari : null;
+  // Aktif kelime vurgusunun öne çekilmesi (sn). Üst sınır 0,5: daha fazlası vurguyu sesten
+  // gözle görülür şekilde ÖNE geçirir ki bu da en az gecikme kadar rahatsız eder.
+  const ko = Number(a.kelimeOnceleme);
+  a.kelimeOnceleme = Number.isFinite(ko) ? Math.min(0.5, Math.max(0, ko)) : 0.08;
   // Zoom warp'ının çalıştığı renk uzayı. "rgb" eski davranış (gbrp), "yuv" hızlı yol.
   // Parmak izine giriyor: değiştirilince eski MP4'ler kendiliğinden yeniden üretilir.
   a.zoomRenk = a.zoomRenk === "rgb" ? "rgb" : "yuv";
@@ -987,7 +1008,7 @@ async function montajYap(isId, meta, geciciCikti) {
       fs.writeFileSync(srtP, meta.srt, "utf8");
     } else {
       try {
-        const assMetni = srtToAss(meta.srt, ayar.altyaziStili, ayar.genislik, ayar.yukseklik, ayar.kelimeZamanlari);
+        const assMetni = srtToAss(meta.srt, ayar.altyaziStili, ayar.genislik, ayar.yukseklik, ayar.kelimeZamanlari, ayar.kelimeOnceleme);
         assP = path.join(workdir, "altyazi.ass");
         fs.writeFileSync(assP, assMetni, "utf8");
       } catch (e) {
