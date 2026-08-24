@@ -758,7 +758,11 @@ async function tik() {
       // "devam ediyor" spam yapmasın — operatör tıklayana kadar sessiz kalır.
       const sure = Date.now() - t0;
       if (job.durum !== oncekiDurum) await log.basari(oncekiDurum, `→ ${job.durum}`, { jobId: job.id, sure });
-      else if (!ONAY_DURUMLARI.has(oncekiDurum)) await log.bilgi(oncekiDurum, "devam ediyor", { jobId: job.id, sure });
+      // export_bekliyor da fiilen bir ONAY durumu: iş montajda görünüyor ama akış operatörün
+      // CapCut'ta Export'a basmasını bekliyor. Durum adı FFMPEG_MONTAJ olduğu için
+      // ONAY_DURUMLARI'na takılmıyordu ve tik başına satır yazıyordu.
+      else if (!ONAY_DURUMLARI.has(oncekiDurum) && job.render_asama !== "export_bekliyor")
+        await log.bilgi(oncekiDurum, "devam ediyor", { jobId: job.id, sure });
     } catch (e) {
       const mesaj = String(e);
       // Buraya düşmek genelde isteğin istemci tarafında BAŞARISIZ olduğunu bilmek demek; o
@@ -909,15 +913,21 @@ async function tik() {
 // Hiçbir dalda "TAMAM" denmiyor — yalnızca doğrulanmış MP4 yakalandığında. Bu ayrım
 // kaybolursa operatör hiç export etmeden video hazır görünür.
 async function capcutAdimi(job, scenePlan) {
-  const ayarlar = await state.ayarlar();
-  const plan = renderPlan.planKur({ ...job, scene_plan: scenePlan ? { plan: scenePlan } : job.scene_plan }, ayarlar);
-  if (plan.hatalar.length) throw new Error("capcut: plan eksik — " + plan.hatalar.join(" · "));
+  // Plan YALNIZCA proje kurulurken gerekiyor. Export beklenirken kurmak boşa iş; dahası
+  // plan eksikse (ör. bir görsel sonradan stale oldu) sırf yoklama yapmak isterken hata
+  // fırlatıp operatörün beklediği işi düşürüyordu.
+  const planiKur = async () => {
+    const ayarlar = await state.ayarlar();
+    const plan = renderPlan.planKur({ ...job, scene_plan: scenePlan ? { plan: scenePlan } : job.scene_plan }, ayarlar);
+    if (plan.hatalar.length) throw new Error("capcut: plan eksik — " + plan.hatalar.join(" · "));
+    return plan;
+  };
 
   // Proje kurulu değilse kur. projeKur idempotent: hazır projeye DOKUNMUYOR (operatörün
   // düzenlemeleri ve mevcut export korunur).
   if (job.render_asama !== "export_bekliyor" || !job.capcut_is_id) {
     await asamaYaz(job, "medya_yukleniyor");
-    const r = await capcut.projeKur(job, plan);
+    const r = await capcut.projeKur(job, await planiKur());
     job.capcut_is_id = r.isId;
     job.capcut_proje = r.proje;
     job.render_asama = "export_bekliyor";
@@ -1552,6 +1562,13 @@ async function adimIlerlet(job) {
         job.final_video = null;
         await log.uyari("FFMPEG_MONTAJ", "render izni yok — altyazı stili/onay ekranına dönüldü", { jobId: job.id });
         await state.kaydet(job);
+        break;
+      }
+      // CapCut projesi kurulu ve top OPERATÖRDE: burada yapılacak tek iş export'u yoklamak.
+      // Bu dal olmadan her tik (15 sn) altyazı tazeliği + scene plan + render planı yeniden
+      // kuruluyordu; operatör saatlerce beklerken bu hem boşa iş hem log çöplüğü demek.
+      if (job.render_asama === "export_bekliyor" && job.capcut_is_id && (await montajMotoru(job)) === "capcut") {
+        await capcutAdimi(job, null);
         break;
       }
       // altyazi_srt boşsa GenAIPro'dan tekrar dene (ses yeniden indirilmez, sadece subtitle endpoint).
