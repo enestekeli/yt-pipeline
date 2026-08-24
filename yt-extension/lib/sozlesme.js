@@ -55,6 +55,33 @@ export const TUM_DURUMLAR = [...AKIS_DURUMLARI, ...BITMIS_DURUMLARI, ...YAN_DURU
 // Montaj sürerken storyboard dondurulur: render'a giren medya altından değişmemeli.
 export const MONTAJ_DURUMLARI = ["FFMPEG_MONTAJ"];
 
+// --- Render motorları -------------------------------------------------------
+//
+// İki motor, iki farklı çalışma modu:
+//   ffmpeg → tamamen otomatik, deterministik, iptal edilebilir, worker ölümüne dayanıklı.
+//            Gece kuyruğu ve toplu üretim bu yolda.
+//   capcut → aynı iş ~8 kat hızlı (5 dk video: 238,7 sn → 30 sn, ölçüldü) ve zengin kurgu
+//            dili açıyor; karşılığında operatör Export'a basmak zorunda, yani UNATTENDED
+//            DEĞİL. Çıktı da deterministik değil: operatör timeline'a dokunabilir.
+//
+// Durum adı (FFMPEG_MONTAJ) BİLEREK değişmiyor: şema göçü riski almadan motor ayrımı job
+// alanlarıyla yapılıyor. İleride büyük durum temizliğinde VIDEO_MONTAJ'a geçilir.
+export const MONTAJ_MOTORLARI = ["ffmpeg", "capcut"];
+export const VARSAYILAN_MONTAJ_MOTORU = "ffmpeg";
+
+// render_asama: UI etiketi DEĞİL, restart sonrası karar veren gerçek lifecycle durumu.
+// Worker ölüp iş yeniden ele alındığında "neredeydik" sorusunu bu alan cevaplıyor.
+export const RENDER_ASAMALARI = {
+  ffmpeg: ["hazirlik", "render", "dogrulaniyor", "tamam"],
+  // capcut: proje kurulduktan sonra top operatörde — export_bekliyor uzun sürebilir.
+  capcut: ["hazirlik", "medya_yukleniyor", "proje_hazir", "export_bekliyor", "cikti_yaziliyor", "dogrulaniyor", "tamam"],
+};
+
+export function renderAsamasiGecerliMi(motor, asama) {
+  const liste = RENDER_ASAMALARI[motor];
+  return Array.isArray(liste) && liste.includes(asama);
+}
+
 // --- Onay kapıları ----------------------------------------------------------
 
 // A/B testi için seçilecek başlık sayısı. Hem background doğrulaması hem dashboard UI'ı

@@ -280,5 +280,102 @@ export default async function calistir() {
     await kosulBekle("video hazır", async () => (await e.durum("job_iptal_sonra_onay")) === "TAMAM", 6000);
   });
 
+  grup("CapCut motoru — durum makinesi");
+
+  // CapCut yolu FFmpeg'den TEMELDEN farklı bitiyor: proje kuruluyor, sonra iş operatörün
+  // Export'una bakıyor. Sınanan şey bu ayrımın korunması — hiçbir dalda erken TAMAM yok.
+  const capcutKur = async (ek = {}) => {
+    const job = montajJobu("job_capcut", 2);
+    job.elleOnay = true;
+    Object.assign(job, ek);
+    await e.sifirla({ duraksatildi: false, jobs: [job], ayarlar: { montajMotoru: "capcut", ffmpeg: { port: 8765 } } });
+    await medyaYaz("job_capcut", 2);
+    const IS_ID = "d".repeat(32);
+    const say = { olustur: 0 };
+    // ok:true ŞART: yardımcı istemcisi ok olmayan cevabı hata sayıyor. Unutulursa istek
+    // patlar, iş de haliyle TAMAM olmaz — testler YANLIŞ SEBEPTEN yeşil görünür.
+    let durum = { ok: true, durum: "bekleniyor" };
+    e.ag.yolla(/\/session$/, { ok: true, token: "tk" });
+    e.ag.yolla(/\/health$/, { ok: true, ffmpeg: true });
+    e.ag.yolla(/\/capcut\/hazirla$/, () => ({ ok: true, isId: IS_ID, projeAdi: "ytp_" + IS_ID, gorseller: [true, true], ses: true, devam: say.olustur > 0, projeHazir: say.olustur > 0 }));
+    e.ag.yolla(/\/olustur$/, () => { say.olustur++; return { ok: true, proje: "ytp_" + IS_ID, klasor: "C:/x", sahne: 2, altyazi: 1, sure: 24 }; });
+    e.ag.yolla(/\/durum$/, () => durum);
+    return { job, IS_ID, say, ayarla: (d) => { durum = { ok: true, ...d }; } };
+  };
+
+  await test("proje kuruluyor ama iş TAMAM olmuyor — operatör Export'a basmalı", async () => {
+    const k = await capcutKur();
+    await e.mesaj({ tip: "tik" });
+    await kosulBekle("proje kuruldu", async () => (await e.job("job_capcut"))?.render_asama === "export_bekliyor");
+    const j = await e.job("job_capcut");
+    esit(j.durum, "FFMPEG_MONTAJ", "export beklenirken iş montajda kalmalı");
+    esit(j.capcut_proje, "ytp_" + k.IS_ID);
+    esit(j.final_video, null, "export alınmadan video hazır sayılmamalı");
+    esit(k.say.olustur, 1);
+  });
+
+  await test("worker ölüp adım tekrarlanınca hazır projeye DOKUNULMAZ", async () => {
+    const k = await capcutKur();
+    await e.mesaj({ tip: "tik" });
+    await kosulBekle("proje kuruldu", async () => (await e.job("job_capcut"))?.capcut_is_id);
+    await e.alarmAtes();               // worker öldü, alarm devraldı
+    await bekle(150);
+    await e.alarmAtes();
+    await bekle(150);
+    esit(k.say.olustur, 1, "draft yeniden yazılırsa operatör düzenlemeleri silinir");
+  });
+
+  await test("geçersiz export (720p) işi TAMAM'a çekmez", async () => {
+    const k = await capcutKur();
+    await e.mesaj({ tip: "tik" });
+    await kosulBekle("proje kuruldu", async () => (await e.job("job_capcut"))?.capcut_is_id);
+    k.ayarla({ durum: "gecersiz", hatalar: ["çözünürlük 1280x720, beklenen 1920x1080"] });
+    await e.alarmAtes();
+    await bekle(200);
+    const j = await e.job("job_capcut");
+    esit(j.durum, "FFMPEG_MONTAJ", "doğrulamayı geçmeyen çıktı kabul edilmemeli");
+    esit(j.final_video, null);
+  });
+
+  await test("doğrulanmış export işi TAMAM'a çeker ve kaynağı damgalar", async () => {
+    const k = await capcutKur();
+    await e.mesaj({ tip: "tik" });
+    await kosulBekle("proje kuruldu", async () => (await e.job("job_capcut"))?.capcut_is_id);
+    k.ayarla({ durum: "hazir", dosya: "C:/Users/x/Desktop/ytp_" + k.IS_ID + ".mp4" });
+    await e.alarmAtes();
+    await kosulBekle("iş tamamlandı", async () => (await e.durum("job_capcut")) === "TAMAM");
+    const j = await e.job("job_capcut");
+    dogru(String(j.final_video).includes(".mp4"), "çıktı yolu yazılmalı");
+    esit(j.render_asama, "tamam");
+    dogru(!j.render_izni, "render izni tüketilmeli");
+    // CapCut'ta "aynı girdi → aynı çıktı" garantisi YOK: operatör timeline'a dokunmuş
+    // olabilir. Sonradan "neden yeniden render aldı/almadı" karmaşası çıkmasın diye damga.
+    esit(j.artifacts.mp4.source.motor, "capcut");
+    esit(j.artifacts.mp4.source.operatorDuzenleyebilir, true);
+  });
+
+  await test("proje geçersizleşirse yeniden kurulur", async () => {
+    const k = await capcutKur();
+    await e.mesaj({ tip: "tik" });
+    await kosulBekle("proje kuruldu", async () => (await e.job("job_capcut"))?.capcut_is_id);
+    k.ayarla({ durum: "proje_yok" });
+    await e.alarmAtes();
+    await kosulBekle("proje bilgisi düştü", async () => !(await e.job("job_capcut"))?.capcut_is_id);
+    esit((await e.job("job_capcut")).render_asama, "hazirlik");
+  });
+
+  await test("motor iş üzerinde SABİTLENİR — ayar sonradan değişse bile", async () => {
+    // Süren iş motor değiştirirse medya yardımcıya başka kimlikle yüklenmiş olur ve
+    // üretilmiş proje/çıktı sahipsiz kalır.
+    const k = await capcutKur();
+    await e.mesaj({ tip: "tik" });
+    await kosulBekle("motor sabitlendi", async () => (await e.job("job_capcut"))?.render_motoru === "capcut");
+    await chrome.storage.local.set({ ayarlar: { montajMotoru: "ffmpeg", ffmpeg: { port: 8765 } } });
+    await e.alarmAtes();
+    await bekle(200);
+    esit((await e.job("job_capcut")).render_motoru, "capcut", "süren iş motor değiştirmemeli");
+    esit(e.ag.sayi(/\/montaj\/hazirla$/), 0, "FFmpeg yoluna hiç girilmemeli");
+  });
+
   await e.sifirla();
 }

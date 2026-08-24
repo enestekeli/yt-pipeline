@@ -189,10 +189,12 @@ async function main() {
     const bozuk = await jpost("/capcut/hazirla", { jobId: "x", gorselSayisi: 0, srt: "", ayar });
     kontrol("geçersiz görsel sayısı reddedilir", bozuk.ok === false);
   } finally {
-    srv.kill();
     // Sunucu ölürken uçuşta bir istek kalmış olabilir; klasörü hemen silmek o isteğin
-    // "dosya okunamadı" hatasını stderr'e düşürüyordu. Kısa bir soluk gürültüyü kaldırıyor.
-    await bekle(300);
+    // "dosya okunamadı" hatasını stderr'e düşürüyordu. Sabit uyku yerine ÇIKIŞ OLAYI
+    // bekleniyor — yavaş makinede sabit süre yetmeyip test yine gürültü üretirdi.
+    const oldu = new Promise((r) => srv.once("exit", r));
+    srv.kill();
+    await Promise.race([oldu, bekle(2000)]);
     try { fs.rmSync(IZOLE, { recursive: true, force: true }); } catch (e) {}
   }
 

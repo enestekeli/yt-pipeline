@@ -1,0 +1,67 @@
+// VideoRenderPlan — motordan BAĞIMSIZ render planı.
+//
+// Plan "NE istendiğini" taşır, "nasıl render edileceğini" değil: kaç aktif sahne var, hangi
+// altyazı, hangi sahne planı, hangi çıktı ayarı. Süreler, zoom değerleri, kare sayıları ve
+// altyazı segmentleri PLANIN İÇİNDE YOKTUR — onları yardımcı, iki motor için de aynı
+// zamanlama kaynağından (timingPlani + scene plan) türetiyor.
+//
+// Neden bu ayrım: extension kendi zamanlamasını hesaplasaydı iki motor aynı iş için farklı
+// sahne süreleri üretir ve scene plan'ın kurgu zekâsı yalnızca bir motorda çalışırdı.
+// Ortak olan şey VERİ SÖZLEŞMESİ, renderer kabiliyeti değil — CapCut ileride bir geçişi
+// destekleyip FFmpeg desteklemeyebilir; plan yine ikisine de aynı şeyi söyler.
+
+import { ALTYAZI_PRESETLERI, ALTYAZI_ANIMASYONLARI, ALTYAZI_MODLARI } from "./sozlesme.js";
+
+// Aktif (kullanım dışı bırakılmamış) görsel indeksleri. Render'a giren kare sayısı budur;
+// gorsel_promptlar.length DEĞİL — haric edilenler montaja hiç girmiyor.
+export function aktifIndeksler(job) {
+  const haric = new Set((job.gorsel_haric || []).map(Number).filter(Number.isInteger));
+  return (job.gorsel_promptlar || []).map((_, i) => i).filter((i) => !haric.has(i));
+}
+
+// Çıktı ayarı: yardımcının beklediği alanlar + altyazı stili ve kelime zamanları.
+// Motor seçimi burada YOK — plan motora bağlı değil.
+function ciktiAyari(job, ayarlar) {
+  const ff = (ayarlar && ayarlar.ffmpeg && ayarlar.ffmpeg.ayar) || {};
+  const stil = job.altyazi_stili || {};
+  const preset = ALTYAZI_PRESETLERI.includes(stil.preset) ? stil.preset : "classic";
+  return {
+    ...ff,
+    altyaziStili: {
+      preset,
+      animation: ALTYAZI_ANIMASYONLARI.includes(stil.animation) ? stil.animation : (preset === "classic" ? "none" : "fade"),
+      mode: ALTYAZI_MODLARI.includes(stil.mode) ? stil.mode : "phrase",
+      ...(stil.fontSize != null ? { fontSize: stil.fontSize } : {}),
+      ...(stil.primaryColour ? { primaryColour: stil.primaryColour } : {}),
+    },
+    // active_word yalnızca kelime zamanları varsa anlamlı; yoksa yardımcı phrase'e düşüyor.
+    kelimeZamanlari: Array.isArray(job.kelime_zamanlari) && job.kelime_zamanlari.length ? job.kelime_zamanlari : null,
+  };
+}
+
+// job + ayarlar → plan. scenePlan job'daki ÖNBELLEKTEN gelir (background.js doldurur);
+// burada üretilmez, çünkü Claude çağrısı gerektirir ve plan üretimi saf kalmalı.
+export function planKur(job, ayarlar) {
+  const indeksler = aktifIndeksler(job);
+  const srt = String(job.altyazi_srt || "");
+  const hatalar = [];
+  if (!indeksler.length) hatalar.push("render'a girecek görsel yok");
+  if (!srt.trim()) hatalar.push("altyazı (SRT) yok");
+  return {
+    gorselSayisi: indeksler.length,
+    indeksler,                                   // hangi kareler — medya seti bununla süzülüyor
+    srt,
+    scenePlan: (job.scene_plan && job.scene_plan.plan) || null,
+    ayar: ciktiAyari(job, ayarlar),
+    hatalar,
+  };
+}
+
+// Render anahtarı: aynı işin farklı montaj turları AYRI iş sayılmalı. Aksi halde önceki
+// turun çıktısı/projesi yeni turun sonucu sanılır.
+export function renderAnahtari(job, motor, filtreRev) {
+  const rev = Number(job.montaj_revizyon || 0);
+  return motor === "capcut"
+    ? `${job.id}_rev${rev}`
+    : `${job.id}_rev${rev}_flt${filtreRev}`;
+}

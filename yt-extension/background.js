@@ -8,6 +8,7 @@ import * as gemini from "./adapters/gemini.js";
 import * as flow from "./adapters/flow.js";
 import * as ses from "./adapters/ses.js";
 import * as ffmpeg from "./adapters/ffmpeg.js";
+import * as capcut from "./adapters/capcut.js";
 import * as youtube from "./adapters/youtube.js";
 import * as gorseldb from "./lib/gorseldb.js";
 import * as parsers from "./lib/parsers.js";
@@ -20,6 +21,8 @@ import * as promptlar from "./lib/promptlar.js";
 import * as orkestra from "./lib/orkestra.js";
 import * as bildirim from "./lib/bildirim.js";
 import * as yasam from "./lib/yasam.js";
+import { MONTAJ_MOTORLARI, VARSAYILAN_MONTAJ_MOTORU } from "./lib/sozlesme.js";
+import * as renderPlan from "./lib/render-plan.js";
 import { ONAY_DURUMLARI, BITMIS_DURUMLARI, SONLANDIRILMIS_DURUMLARI, MONTAJ_DURUMLARI, ILERLETEN_MESAJLAR, BASLIK_SECIM_ADEDI, JOB_PATCH_ALANLARI, ARTIFACT_YENILE_DURUM, ALTYAZI_PRESETLERI, ALTYAZI_ANIMASYONLARI, ALTYAZI_MODLARI, MEDYA_MODLARI } from "./lib/sozlesme.js";
 import * as artifact from "./lib/artifact.js";
 import { adimaDon, gorselRuntimeTemizle } from "./lib/rewind.js";
@@ -881,6 +884,72 @@ async function tik() {
   }
 }
 
+// CapCut motoru adımı. FFmpeg'den TEMELDEN farklı bitiyor: proje kuruluyor, sonra iş
+// operatörün Export'una bakıyor. Tik her uyandığında buradan geçip export'u yokluyor.
+//
+// Hiçbir dalda "TAMAM" denmiyor — yalnızca doğrulanmış MP4 yakalandığında. Bu ayrım
+// kaybolursa operatör hiç export etmeden video hazır görünür.
+async function capcutAdimi(job, scenePlan) {
+  const ayarlar = await state.ayarlar();
+  const plan = renderPlan.planKur({ ...job, scene_plan: scenePlan ? { plan: scenePlan } : job.scene_plan }, ayarlar);
+  if (plan.hatalar.length) throw new Error("capcut: plan eksik — " + plan.hatalar.join(" · "));
+
+  // Proje kurulu değilse kur. projeKur idempotent: hazır projeye DOKUNMUYOR (operatörün
+  // düzenlemeleri ve mevcut export korunur).
+  if (job.render_asama !== "export_bekliyor" || !job.capcut_is_id) {
+    await asamaYaz(job, "medya_yukleniyor");
+    const r = await capcut.projeKur(job, plan);
+    job.capcut_is_id = r.isId;
+    job.capcut_proje = r.proje;
+    job.render_asama = "export_bekliyor";
+    await state.kaydet(job);
+    if (r.yenidenKuruldu) {
+      await log.basari("FFMPEG_MONTAJ", `CapCut projesi hazır: ${r.proje} — CapCut'ta açıp Export'a bas (1080p/30fps)`, { jobId: job.id });
+      await bildirim.kapiBildir(job);
+    }
+  }
+
+  // Export'u yokla. Uzun sürebilir (operatöre bağlı) — tik zincirini meşgul etmemek için
+  // yoklama aralığı ses yoklamasıyla aynı bütçeden.
+  const durum = await capcut.durum(job);
+  job.sonrakiKontrol = Date.now() + SES_POLL_ARALIK_MS;
+
+  if (durum.durum === "proje_yok") {
+    // Girdiler değişmiş ya da proje silinmiş: bir sonraki tikte yeniden kurulacak.
+    delete job.capcut_is_id;
+    job.render_asama = "hazirlik";
+    await log.uyari("FFMPEG_MONTAJ", "CapCut projesi geçersizleşti — yeniden kurulacak", { jobId: job.id });
+    await state.kaydet(job);
+    return;
+  }
+  if (durum.durum === "gecersiz") {
+    // En sık sebep: operatör 720p export etti ya da kuyrukta YANLIŞ projeyi export etti.
+    // İş TAMAM'a çekilmiyor; operatör doğru ayarla yeniden export edince yakalanacak.
+    await log.uyari("FFMPEG_MONTAJ", "export doğrulamayı geçmedi: " + (durum.hatalar || []).join(" · ")
+      + " — CapCut'ta 1080p/30fps ile yeniden export et", { jobId: job.id });
+    await state.kaydet(job);
+    return;
+  }
+  if (durum.durum !== "hazir") {
+    if (durum.durum === "cikti_yaziliyor" || durum.durum === "yaziliyor") job.render_asama = "cikti_yaziliyor";
+    await state.kaydet(job);
+    return;
+  }
+
+  job.final_video = "capcut. Çıktı: " + durum.dosya;
+  job.montaj_ozet = "capcut montaj (" + job.capcut_proje + ")";
+  // KAYNAK DAMGASI: CapCut yolunda "aynı girdi → aynı çıktı" garantisi YOK, operatör
+  // timeline'a dokunmuş olabilir. İleride "neden yeniden render aldı/almadı" karmaşası
+  // çıkmasın diye artifact'a yazılıyor.
+  artifact.uretildi(job, "mp4", { motor: "capcut", proje: job.capcut_proje, operatorDuzenleyebilir: true });
+  delete job.render_izni;
+  job.render_asama = "tamam";
+  job.durum = "TAMAM";
+  const toplamSure = job.olusturuldu ? Date.now() - new Date(job.olusturuldu).getTime() : 0;
+  await log.basari("FFMPEG_MONTAJ", "CapCut çıktısı doğrulandı: " + durum.dosya, { jobId: job.id, sure: toplamSure });
+  await state.kaydet(job);
+}
+
 // Senaryo uzunluk bekçisi. Yarım kalan bir Claude cevabı (akış kesintisi, token limiti) tam
 // metinden ayırt edilemeden ilerlerse seslendirmeye kadar gidip KREDİ harcıyordu. Hem ilk yazım
 // hem de Gemini düzeltmesi sonrası aynı eşikten geçer — düzeltme yolu eskiden kontrolsüzdü.
@@ -961,6 +1030,25 @@ async function adimiCalistir(adim, jobId, promptAnahtari, calistir, ciktiCikar, 
 // zaten var (bkz. claudeIcinGuncelSenaryo).
 
 // Onay kapısı: dashboard'dan elle onay bekler. true dönerse akış devam eder.
+// Montaj motorunu işe SABİTLE. Ayar sonradan değişse bile süren iş motor değiştirmemeli:
+// medya yardımcıya motorun kendi kimliğiyle yüklendi, proje/çıktı ona göre üretiliyor.
+// Motor ancak montaj yeniden kurulduğunda (↺ / montaj_revizyon artınca) yeniden seçilir.
+async function montajMotoru(job) {
+  if (MONTAJ_MOTORLARI.includes(job.render_motoru)) return job.render_motoru;
+  const a = await state.ayarlar();
+  const secilen = MONTAJ_MOTORLARI.includes(a.montajMotoru) ? a.montajMotoru : VARSAYILAN_MONTAJ_MOTORU;
+  job.render_motoru = secilen;
+  return secilen;
+}
+
+// render_asama UI etiketi değil: worker ölüp iş yeniden ele alındığında "neredeydik"
+// sorusunu bu alan cevaplıyor.
+async function asamaYaz(job, asama) {
+  if (job.render_asama === asama) return;
+  job.render_asama = asama;
+  await state.kaydet(job);
+}
+
 async function onayKapisi(job) {
   if (job.elleOnay) { job.elleOnay = false; return true; }
   return false;
@@ -1544,8 +1632,17 @@ async function adimIlerlet(job) {
           }
         }
       }
+      // --- MOTOR AYRIMI --------------------------------------------------
+      // Durum adı FFMPEG_MONTAJ kalıyor (şema göçü riski almıyoruz); ayrım job alanlarında.
+      const motor = await montajMotoru(job);
+      if (motor === "capcut") {
+        await capcutAdimi(job, scenePlan);
+        break;
+      }
+
       await log.bilgi("FFMPEG_MONTAJ", "yerel ffmpeg ile montaj başladı (görseller yardımcıya gönderiliyor)", { jobId: job.id });
-      const renderAnahtari = `${job.id}_rev${Number(job.montaj_revizyon || 0)}_flt${FFMPEG_FILTRE_REV}`;
+      await asamaYaz(job, "render");
+      const renderAnahtari = renderPlan.renderAnahtari(job, "ffmpeg", FFMPEG_FILTRE_REV);
       const ekAyar = {
         altyaziStili:    job.altyazi_stili || { preset: "classic", animation: "none", mode: "phrase" },
         kelimeZamanlari: job.kelime_zamanlari || null,
@@ -1556,8 +1653,9 @@ async function adimIlerlet(job) {
       job.montaj_ozet = "ffmpeg montaj";
       const toplamSureF = job.olusturuldu ? Date.now() - new Date(job.olusturuldu).getTime() : 0;
       await log.basari("FFMPEG_MONTAJ", "video hazır: " + r.dosya + " (" + Math.round((r.sure_ms || 0) / 1000) + " sn render)", { jobId: job.id, sure: toplamSureF });
-      artifact.uretildi(job, "mp4", { audioRev: job.artifacts?.ses?.rev || 0, renderRev: FFMPEG_FILTRE_REV });
+      artifact.uretildi(job, "mp4", { motor: "ffmpeg", audioRev: job.artifacts?.ses?.rev || 0, renderRev: FFMPEG_FILTRE_REV });
       delete job.render_izni;
+      job.render_asama = "tamam";
       job.durum = "TAMAM";
       await state.kaydet(job);
       await ffmpeg.ilerlemeTemizle();
