@@ -514,8 +514,17 @@ const capcutProjeAdi = (isId) => "ytp_" + isId;
 const capcutIsIdUret = (jobId) => crypto.createHash("sha256").update("capcut:" + String(jobId)).digest("hex").slice(0, 32);
 // Hazırlık isteğinin parmak izi: girdiler aynıysa devam edilir (medya ve üretilmiş proje
 // korunur), değiştiyse üretilmiş proje bilgisi geçersizleşir.
+//
+// İze YALNIZCA draft'ı gerçekten etkileyen alanlar giriyor. Tüm `ayar` nesnesini hashlemek
+// cazipti ama içinde CapCut draft'ına hiç girmeyen alanlar var (exportKlasorleri, FFmpeg'e
+// özgü preset/crf/zoomRenk...). Onlar değişince proje gereksiz yere geçersizleşir ve
+// operatör CapCut'ta hazır duran projeyi yeniden üretilmiş bulur.
+const capcutIzeGirenAyar = (ayar) => ({
+  genislik: (ayar || {}).genislik, yukseklik: (ayar || {}).yukseklik, fps: (ayar || {}).fps,
+});
 const capcutHazirlikIzi = (veri) => crypto.createHash("sha256").update(kararliJson({
-  sahneler: veri.sahneler, altyazilar: veri.altyazilar, sesSure: veri.sesSure, ayar: veri.ayar,
+  sahneler: veri.sahneler, altyazilar: veri.altyazilar, sesSure: veri.sesSure,
+  ayar: capcutIzeGirenAyar(veri.ayar),
 })).digest("hex").slice(0, 16);
 // Export yoklamasının "dosya hâlâ yazılıyor" karşılaştırması için son gözlem (isId → {dosya,boyut}).
 const capcutExportIzi = new Map();
@@ -1508,7 +1517,12 @@ const sunucu = http.createServer(async (req, res) => {
       // Beklenen çıktı imzası: export doğrulaması bunun üstünden yapılıyor.
       meta.beklenen = { genislik: meta.ayar.genislik, yukseklik: meta.ayar.yukseklik, fps: meta.ayar.fps, sure: r.toplamSn };
       meta.projeKlasor = r.klasor;
-      meta.projeUretildi = Date.now();
+      // Tazelik karşılaştırması dosya sistemi damgalarıyla yapılsın diye referans da bir
+      // DOSYANIN mtime'ı: Date.now() ile mtime'ı karşılaştırmak farklı kaynakları kıyaslamak
+      // olurdu ve toleransı gereğinden cömert tutmayı zorunlu kılardı.
+      const damga = path.join(isKlasoru(isId), "proje.damga");
+      fs.writeFileSync(damga, new Date().toISOString(), "utf8");
+      meta.projeUretildi = fs.statSync(damga).mtimeMs;
       metaYaz(isId, meta);
       capcutExportIzi.delete(isId);
       console.log("[capcut] proje hazır: " + meta.projeAdi + " · " + r.sahne + " sahne · " + r.altyazi + " altyazı · " + r.toplamSn.toFixed(1) + " sn"

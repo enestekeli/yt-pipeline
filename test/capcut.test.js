@@ -356,6 +356,16 @@ export default async function calistir() {
     esit(r2.durum, "hazir", "yeni export kabul edilmeli");
   });
 
+  await test("CapCut'ı ilgilendirmeyen ayar değişimi projeyi geçersizleştirmemeli", () => {
+    // Hazırlık izi tüm `ayar` nesnesini kapsasaydı exportKlasorleri ya da FFmpeg'e özgü
+    // preset/crf değişince operatör CapCut'ta hazır duran projeyi yeniden üretilmiş bulurdu.
+    const kaynak = fs.readFileSync(path.join(KOK, "ffmpeg-helper", "server.js"), "utf8");
+    const blok = kaynak.slice(kaynak.indexOf("const capcutIzeGirenAyar"), kaynak.indexOf("const capcutExportIzi"));
+    dogru(/genislik[\s\S]*yukseklik[\s\S]*fps/.test(blok), "ize çözünürlük ve fps girmeli");
+    dogru(!blok.includes("exportKlasorleri"), "export klasörü ize girmemeli");
+    dogru(blok.includes("capcutIzeGirenAyar(veri.ayar)"), "iz yalnızca süzülmüş ayarı kullanmalı");
+  });
+
   await test("tazelik payı dosya sistemi kaymasını tolere eder", () => {
     const d = gecici();
     const dosya = path.join(d, "ytp_pay.mp4");
