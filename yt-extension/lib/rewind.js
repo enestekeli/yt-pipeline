@@ -158,6 +158,10 @@ export function renderRuntimeTemizle(job) {
   delete job.capcut_is_id;
   delete job.capcut_proje;
   job.final_video = null;
+  // invalid != deleted: eski mp4 duruyor ama artık ÖNCEKİ turun çıktısı. İşaretlenmezse
+  // dashboard yeni tur bitene kadar eski damgayı (ör. motor: capcut) güncel sanır —
+  // motor değiştirerek ↺ diyen operatör için doğrudan yanlış bilgi.
+  if (job.artifacts?.mp4) job.artifacts.mp4.stale = true;
 }
 
 // montaj_revizyon'u artırmanın TEK yolu. Doğrudan artırma yapılırsa temizlik unutulur.

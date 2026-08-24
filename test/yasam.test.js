@@ -386,10 +386,10 @@ export default async function calistir() {
     // ↺ sonrası capcut_is_id ve render_asama duruyordu, yeni tur "export_bekliyor" görüp
     // projeyi hiç kurmadan ESKİ revizyonun projesini yokluyordu. O eski proje export
     // edilirse iş TAMAM'a çekiliyordu — yani önceki turun videosu yeni turun sonucu olurdu.
-    const k = await capcutKur();
+    // Önceki turdan kalmış bir çıktı damgası: ↺ sonrası bunun GÜNCEL sanılmaması lazım.
+    const k = await capcutKur({ artifacts: { mp4: { source: { motor: "capcut" } } } });
     await e.mesaj({ tip: "tik" });
     await kosulBekle("proje kuruldu", async () => (await e.job("job_capcut"))?.capcut_is_id);
-    const eskiId = (await e.job("job_capcut")).capcut_is_id;
     const oncekiHazirlik = e.ag.sayi(/\/capcut\/hazirla$/);
 
     const cevap = await e.mesaj({ tip: "montajaDon", id: "job_capcut" });
@@ -399,6 +399,7 @@ export default async function calistir() {
     dogru(!yeni.capcut_is_id, "eski proje kimliği DÜŞMELİ");
     dogru(!yeni.render_asama, "aşama sıfırlanmalı");
     dogru(!yeni.render_motoru, "motor yeniden seçilebilmeli");
+    dogru(yeni.artifacts?.mp4?.stale, "eski mp4 damgası GÜNCEL sayılmamalı");
 
     await kosulBekle("yeni proje kuruldu", async () => (await e.job("job_capcut"))?.capcut_is_id, 3000);
     dogru(e.ag.sayi(/\/capcut\/hazirla$/) > oncekiHazirlik, "yeni tur için hazırlık isteği gitmeli");
