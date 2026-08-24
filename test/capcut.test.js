@@ -382,6 +382,31 @@ export default async function calistir() {
     esit(kimlik.hazirlikIzi(temel), iz, "aynı girdi aynı iz");
   });
 
+  await test("hazırlık kararı: MEDYA değişimi de projeyi geçersizleştirir", () => {
+    // Gerçek hata buydu: kurgu izi medyayı KAPSAMIYOR. Operatör dört görseli değiştirdiğinde
+    // süreler/altyazılar aynı kaldığı için "devam" deniyor, üretilmiş proje bilgisi korunuyor
+    // ve önceki turun export'u tazelik filtresinden geçip yeni işin çıktısı sanılabiliyordu.
+    const eski = { motor: "capcut", iz: "abc", medyaIzi: "gen0" };
+    const ayni = { iz: "abc", medyaIzi: "gen0" };
+
+    const devamKarari = kimlik.hazirlikKarari(eski, ayni);
+    esit(devamKarari.devam, true, "kurgu ve medya aynıysa devam");
+    esit(devamKarari.medyaBayat, false);
+
+    const medyaDegisti = kimlik.hazirlikKarari(eski, { iz: "abc", medyaIzi: "gen1" });
+    esit(medyaDegisti.ayniKurgu, true, "kurgu değişmedi");
+    esit(medyaDegisti.devam, false, "MEDYA değiştiyse proje geçersiz — asıl düzeltme bu");
+    esit(medyaDegisti.medyaBayat, true, "diskteki görseller silinmeli");
+
+    const kurguDegisti = kimlik.hazirlikKarari(eski, { iz: "xyz", medyaIzi: "gen0" });
+    esit(kurguDegisti.devam, false);
+    esit(kurguDegisti.medyaBayat, false, "medya aynıysa yeniden yüklenmesin");
+
+    esit(kimlik.hazirlikKarari(null, ayni).devam, false, "önceki hazırlık yoksa devam yok");
+    esit(kimlik.hazirlikKarari({ motor: "ffmpeg", iz: "abc", medyaIzi: "gen0" }, ayni).devam, false,
+      "başka motorun metası devam sayılmamalı");
+  });
+
   await test("hazırlık izi: draft'ı ETKİLEYEN her değişiklik izi değiştirir", () => {
     const temel = {
       sahneler: [{ sure: 4, zoom: { bas: 1, son: 1.2 }, gecis: { sure: 0.7 } }],

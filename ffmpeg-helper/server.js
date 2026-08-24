@@ -1429,18 +1429,22 @@ const sunucu = http.createServer(async (req, res) => {
 
       fs.mkdirSync(isKlasoru(isId), { recursive: true });
       const eski = metaOku(isId);
-      const ayniIs = !!eski && eski.motor === "capcut" && eski.iz === yeni.iz;
-      const meta = ayniIs
+      const karar = capcutKimlik.hazirlikKarari(eski, yeni);
+      const meta = karar.devam
         // Devam: üretilmiş proje bilgisi KORUNUR. Aksi halde worker ölüp hazırlık tekrarlanınca
         // beklenen çözünürlük/fps/süre kaybolur ve /durum doğrulaması "video var mı" seviyesine
         // düşerdi — 720p export'u kabul etmenin tam yolu.
         ? Object.assign({}, eski, yeni)
+        // Sıfırdan: projeUretildi/beklenen/projeKlasor DÜŞER. Böylece /durum "proje_yok" der ve
+        // önceki turun export'u tazelik filtresinden geçip kabul edilemez.
         : yeni;
-      if (!ayniIs && eski) {
-        console.log("[capcut] hazırlık girdileri değişti → üretilmiş proje bilgisi geçersizleşti");
+      if (!karar.devam && eski) {
+        console.log("[capcut] " + (!karar.ayniKurgu ? "hazırlık girdileri" : "medya kimliği")
+          + " değişti → üretilmiş proje bilgisi geçersizleşti");
+        capcutExportIzi.delete(isId);
       }
       // Medya kimliği değiştiyse diskteki görseller/ses silinir; yeniden yüklenecekler.
-      const medyaBayat = !!eski && eski.medyaIzi !== yeni.medyaIzi;
+      const medyaBayat = karar.medyaBayat;
       if (medyaBayat) {
         for (let i = 0; i < Math.max(Number(eski.gorselSayisi) || 0, sahneler.length); i++) {
           try { fs.rmSync(capcutGorselYolu(isId, i), { force: true }); } catch (e) {}
@@ -1457,7 +1461,7 @@ const sunucu = http.createServer(async (req, res) => {
       // Yüklenmiş medya listesi: yarıda kalan yükleme yeniden gönderilsin, tamamı gönderilmesin.
       const gorseller = meta.sahneler.map((_, i) => dosyaVar(capcutGorselYolu(isId, i)));
       cevap(res, 200, { ok: true, isId, projeAdi: meta.projeAdi, gorseller, ses: dosyaVar(capcutSesYolu(isId)),
-        devam: ayniIs, projeHazir: !!meta.projeUretildi });
+        devam: karar.devam, projeHazir: !!meta.projeUretildi });
       return;
     }
 

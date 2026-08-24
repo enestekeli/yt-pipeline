@@ -51,4 +51,25 @@ function hazirlikIzi(veri) {
   return sha(JSON.stringify(govde)).slice(0, 16);
 }
 
-module.exports = { isIdUret, projeAdi, izeGirenAyar, hazirlikIzi };
+// Hazırlık isteği geldiğinde: devam mı, sıfırdan mı?
+//
+// Draft'ın geçerliliği İKİ şeye birden bağlı: kurgu (süreler, zoom, geçiş, altyazı, ayar) ve
+// MEDYA. Yalnızca kurguya bakmak gerçek bir hataydı: operatör dört görseli değiştirdiğinde
+// kurgu izi aynı kalıyor, "devam" deniyor ve üretilmiş proje bilgisi (projeUretildi/beklenen)
+// korunuyordu. Sonuç: bayat medya diskten siliniyor ama proje "hazır" görünüyor ve önceki turun
+// export'u tazelik filtresinden geçip yeni işin çıktısı sanılabiliyordu.
+//
+// Medya değişince draft'ın kendisi de yeniden üretilmeli: dosya yolları aynı kalsa bile
+// CapCut'ın küçük resim/medya analizi önbelleğinin eski dosyayı tutmadığını garanti edemeyiz.
+function hazirlikKarari(eski, yeni) {
+  const ayniKurgu = !!eski && eski.motor === "capcut" && eski.iz === yeni.iz;
+  const ayniMedya = !!eski && eski.medyaIzi === yeni.medyaIzi;
+  return {
+    devam: ayniKurgu && ayniMedya,
+    ayniKurgu,
+    ayniMedya,
+    medyaBayat: !!eski && !ayniMedya,   // diskteki görseller/ses silinmeli
+  };
+}
+
+module.exports = { isIdUret, projeAdi, izeGirenAyar, hazirlikIzi, hazirlikKarari };
