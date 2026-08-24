@@ -1,0 +1,135 @@
+// CapCut Desktop render motoru — extension tarafı.
+//
+// SÖZLEŞME FFMPEG'DEN FARKLI, taklit edilmemeli:
+//   FFmpeg:  hazırla → yükle → render → MP4 hazır
+//   CapCut:  hazırla → yükle → PROJE hazır → operatör Export'a basar → MP4 yakalanır
+// Yani `projeKur` dönünce iş BİTMİŞ DEĞİL. Adaptör hiçbir yerde MP4 döndürmüyor; yalnızca
+// projeyi hazırlıyor ve sonra `durum()` ile export'u bekliyor. Bu ayrım korunmazsa orkestratör
+// işi TAMAM'a çeker ve operatör hiç export etmeden video "hazır" görünür.
+//
+// Neden bu motor: aynı iş (80 görsel / 5 dk / 1080p30) FFmpeg'de 238,7 sn, CapCut'ta 30 sn
+// render ediliyor. Karşılığında unattended çalışma kayboluyor — seçim ayardan yapılıyor.
+
+import * as gorseldb from "../lib/gorseldb.js";
+import * as log from "../lib/log.js";
+import * as paralel from "../lib/paralel.js";
+import * as artifact from "../lib/artifact.js";
+import { cfg, api as istemciApi, blobYukle as istemciBlobYukle, saglik } from "./helper-istemci.js";
+
+const YUKLEME_ESZAMANLI = 4;
+
+const api = (c, yol, secenekler, timeoutMs) => istemciApi(c, yol, secenekler, timeoutMs, "capcut");
+const blobYukle = (c, yol, blob) => istemciBlobYukle(c, yol, blob, 120000, "capcut");
+
+export { saglik };
+
+// --- Medya kimliği ----------------------------------------------------------
+// Helper "bu medya değişti mi?" sorusunu bu değerle cevaplıyor: değişmişse diskteki bayat
+// dosyaları siliyor ve üretilmiş projeyi geçersiz kılıyor. Gönderilmezse koruma çalışmaz
+// (helper o durumda güvenli tarafa geçip her hazırlıkta tam yükleme yaptırır, yani maliyet
+// artar) — dolayısıyla burada ZORUNLU sayılıyor.
+//
+// İçine YALNIZCA medyanın kendisini belirleyen şeyler girer; render ayarları GİRMEZ. Ayar
+// değişimi medyayı bayatlatmaz, sadece draft'ı etkiler ve onu helper kendi izinde zaten
+// izliyor.
+export function medyaIzi(job) {
+  const haric = new Set((job.gorsel_haric || []).map(Number));
+  const gorseller = (job.gorsel_promptlar || []).map((p, i) => {
+    if (haric.has(i)) return null;                       // render'a girmiyor
+    const kayit = job.artifacts && job.artifacts.images && job.artifacts.images[String(i)];
+    // Öncelik üretilmiş karenin kaynak hash'i; yoksa promptun kendisi. İkisi de aynı soruyu
+    // cevaplıyor: bu indekste HANGİ görsel var?
+    return (kayit && kayit.source && kayit.source.promptHash) || artifact.hash(p);
+  });
+  return artifact.hash({
+    gen: job.image_generation ?? null,     // regen sayacı: tüm kareler değişti demek
+    gorseller,
+    // Ses kimliği: yeniden seslendirmede task değişiyor, artifact rev'i de artıyor.
+    sesTask: job.ses_task_id || null,
+    sesRev: (job.artifacts && job.artifacts.ses && job.artifacts.ses.rev) || 0,
+  });
+}
+
+// --- Proje kurulumu ---------------------------------------------------------
+// plan: lib/render-plan.js'in ürettiği motordan bağımsız sahne/altyazı planı.
+// Dönen: { proje, klasor, sahne, altyazi, sure } — MP4 DEĞİL.
+export async function projeKur(job, plan) {
+  const c = await cfg();
+  const s = await saglik();
+  if (!s || !s.ok) throw new Error("oturum: yardımcı çalışmıyor — ffmpeg-helper/start.bat dosyasını çalıştır");
+
+  const kayitlar = await gorseldb.jobGorselleri(job.id, job.image_generation ?? null);
+  const { gorseller, sesler } = gorseldb.montajMedyaSeti(
+    kayitlar, (job.gorsel_promptlar || []).length, "capcut", job.gorsel_haric || []);
+  if (!gorseller.length) throw new Error("capcut: dizecek görsel yok (IndexedDB boş)");
+  if (!sesler.length) throw new Error("capcut: ses dosyası yok");
+  if (gorseller.length !== plan.sahneler.length) {
+    // Plan ile medya seti ayrışırsa sahneler yanlış görsellere bağlanır; sessiz kalmamalı.
+    throw new Error(`capcut: plan ${plan.sahneler.length} sahne diyor ama ${gorseller.length} görsel var`);
+  }
+
+  const hazirlik = await api(c, "/capcut/hazirla", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      jobId: capcutIsAnahtari(job),
+      sahneler: plan.sahneler.map((x) => ({ sure: x.sure, zoom: x.zoom, gecis: x.gecis })),
+      altyazilar: plan.altyazilar,
+      sesSure: plan.ses.sure,
+      ayar: plan.ayar,
+      medyaIzi: medyaIzi(job),
+    }),
+  }, 30000);
+
+  const isId = hazirlik.isId;
+  if (!/^[a-f0-9]{32}$/.test(String(isId || ""))) throw new Error("capcut: geçersiz iş kimliği");
+
+  // Yalnızca EKSİK olanlar yükleniyor. Helper medya kimliğine güvenemediğinde hepsini eksik
+  // bildiriyor; o durumda tam yükleme yapılması doğru davranış.
+  const eksikler = gorseller.map((_, i) => i).filter((i) => !hazirlik.gorseller[i]);
+  if (eksikler.length) {
+    await log.bilgi("CAPCUT_PROJE", `${eksikler.length}/${gorseller.length} görsel yardımcıya gönderiliyor`, { jobId: job.id });
+    await paralel.havuz(eksikler, YUKLEME_ESZAMANLI, async (i) => {
+      await blobYukle(c, `/capcut/${isId}/gorsel/${i}`, gorseller[i].blob);
+    });
+  }
+  if (!hazirlik.ses) await blobYukle(c, `/capcut/${isId}/ses`, sesler[0].blob);
+
+  const sonuc = await api(c, `/capcut/${isId}/olustur`, { method: "POST" }, 120000);
+  return {
+    isId,
+    proje: sonuc.proje,
+    klasor: sonuc.klasor,
+    sahne: sonuc.sahne,
+    altyazi: sonuc.altyazi,
+    sure: sonuc.sure,
+    animasyonDusen: sonuc.animasyonDusen || 0,
+    devam: hazirlik.devam === true,
+  };
+}
+
+// Export durumu. Dönen durum:
+//   proje_yok   → proje üretilmemiş/geçersizleşmiş, yeniden kurulmalı
+//   bekleniyor  → operatör henüz Export'a basmadı
+//   yaziliyor   → dosya görüldü ama hâlâ yazılıyor
+//   gecersiz    → dosya var ama doğrulamayı geçmedi (hatalar[] sebebi söyler)
+//   hazir       → doğrulanmış MP4 (dosya)
+export async function durum(job) {
+  const c = await cfg();
+  const isId = await isIdCoz(c, job);
+  return api(c, `/capcut/${isId}/durum`, {}, 15000);
+}
+
+// Helper isId'yi jobId'den türetiyor; extension aynı anahtarı üretebilmeli.
+// Anahtara montaj revizyonu giriyor: ↺ ile yeniden kurulan montaj AYRI bir iş olmalı, yoksa
+// önceki turun projesi ve export'u yeni iş sanılır.
+export function capcutIsAnahtari(job) {
+  return `${job.id}_rev${Number(job.montaj_revizyon || 0)}`;
+}
+
+async function isIdCoz(c, job) {
+  // isId hesabı helper'da (sha256("capcut:"+jobId)); burada tekrarlamak yerine hazırlık
+  // sonucundan gelen değeri job üzerinde taşıyoruz.
+  if (job.capcut_is_id && /^[a-f0-9]{32}$/.test(job.capcut_is_id)) return job.capcut_is_id;
+  throw new Error("capcut: iş kimliği yok — proje henüz kurulmamış");
+}

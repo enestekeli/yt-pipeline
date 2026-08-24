@@ -6,12 +6,15 @@ import * as gorseldb from "../lib/gorseldb.js";
 import * as state from "../lib/state.js";
 import * as log from "../lib/log.js";
 import * as paralel from "../lib/paralel.js";
+// Sunucuya bağlanma (port, token, 401 yenileme, zaman aşımı) iki motorda ortak.
+import { cfg, api as istemciApi, blobYukle as istemciBlobYukle, saglik as istemciSaglik } from "./helper-istemci.js";
+
+// Hatalar "ffmpeg:" etiketiyle gelsin: akış kaydında hangi motorun patladığı görünmeli.
+const api = (c, yol, secenekler, timeoutMs) => istemciApi(c, yol, secenekler, timeoutMs, "ffmpeg");
 
 // Yardımcıya eşzamanlı yükleme sayısı. Hedef localhost; sınır ağ nezaketi için değil,
 // bellekte aynı anda tutulan Blob sayısını (her biri ~1 MB) makul tutmak için.
 const YUKLEME_ESZAMANLI = 4;
-
-let yetkiToken = null;
 
 // Canlı montaj ilerlemesi — popup bunu okuyup iş kartında gösterir (montaj yapılıyor mu belli olsun).
 async function ilerleme(jobId, obj) {
@@ -72,69 +75,9 @@ export async function iptal(jobId) {
   return await api(c, "/montaj/" + isId + "/iptal", { method: "POST" }, 10000);
 }
 
-async function cfg() {
-  const a = await state.ayarlar();
-  return (a.ffmpeg) || {};
-}
+export const saglik = istemciSaglik;
 
-function taban(c) {
-  return "http://127.0.0.1:" + ((c && c.port) || 8765);
-}
-
-async function zamanliFetch(url, secenekler, timeoutMs) {
-  const controller = new AbortController();
-  const t = setTimeout(() => controller.abort(), timeoutMs);
-  try { return await fetch(url, { ...(secenekler || {}), signal: controller.signal }); }
-  finally { clearTimeout(t); }
-}
-
-async function tokenAl(c) {
-  let r;
-  try { r = await zamanliFetch(taban(c) + "/session", { method: "GET", cache: "no-store" }, 8000); }
-  catch (e) { throw new Error("oturum: ffmpeg yardımcısına bağlanılamadı (server.js açık mı?)"); }
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok || !j.token) throw new Error("ffmpeg yardımcı yetkilendirmesi başarısız: " + (j.hata || ("HTTP " + r.status)));
-  yetkiToken = j.token;
-  return yetkiToken;
-}
-
-async function api(c, yol, secenekler = {}, timeoutMs = 60000) {
-  for (let deneme = 0; deneme < 2; deneme++) {
-    const token = yetkiToken || await tokenAl(c);
-    const headers = new Headers(secenekler.headers || {});
-    headers.set("Authorization", "Bearer " + token);
-    let r;
-    try { r = await zamanliFetch(taban(c) + yol, { ...secenekler, headers }, timeoutMs); }
-    catch (e) {
-      if (e && e.name === "AbortError") throw new Error("ffmpeg: yardımcı isteği zaman aşımı (iş idempotent olarak tekrar kontrol edilecek)");
-      throw new Error("oturum: ffmpeg yardımcısına bağlantı koptu — " + String((e && e.message) || e));
-    }
-    if (r.status === 401 && deneme === 0) { yetkiToken = null; continue; }
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j.ok) throw new Error("ffmpeg: " + (j.hata || ("HTTP " + r.status)));
-    return j;
-  }
-  throw new Error("ffmpeg: yardımcı yetkilendirmesi yenilenemedi");
-}
-
-export async function saglik() {
-  const c = await cfg();
-  try {
-    const r = await zamanliFetch(taban(c) + "/health", { method: "GET", cache: "no-store" }, 5000);
-    if (!r.ok) return { ok: false, hata: "HTTP " + r.status };
-    return await r.json();
-  } catch (e) {
-    return { ok: false, hata: "yardımcı kapalı (server.js açık mı?)" };
-  }
-}
-
-async function blobYukle(c, isId, yol, blob) {
-  return api(c, "/montaj/" + isId + "/" + yol, {
-    method: "POST",
-    headers: { "Content-Type": blob.type || "application/octet-stream" },
-    body: blob
-  }, 120000);
-}
+const blobYukle = (c, isId, yol, blob) => istemciBlobYukle(c, "/montaj/" + isId + "/" + yol, blob, 120000, "ffmpeg");
 
 // jobId'nin görsellerini + sesini + altyazısını yardımcıya aktar → doğrulanmış MP4 dosya yolu.
 // gen: job.image_generation (null=legacy, 0+=generation-based). Sadece aktif gen okunur.

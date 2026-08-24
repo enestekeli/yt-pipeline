@@ -13,6 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { pathToFileURL } from "node:url";
 import { test, grup, esit, dogru, patlar } from "./yardimci.js";
 
 const require = createRequire(import.meta.url);
@@ -47,6 +48,55 @@ function ornekPlan(dizin, { sahne = 3, altyazi = 2, sure = 4 } = {}) {
 const draftOku = (r) => JSON.parse(fs.readFileSync(path.join(r.klasor, "draft_content.json"), "utf8"));
 
 export default async function calistir() {
+  // Extension adaptörü ESM; chrome API'lerine yalnızca ÇAĞRI anında dokunuyor, bu yüzden
+  // saf fonksiyonları (medyaIzi, capcutIsAnahtari) doğrudan içe aktarılabiliyor.
+  const adapter = await import(pathToFileURL(path.join(KOK, "yt-extension", "adapters", "capcut.js")).href);
+
+  grup("capcut — medya kimliği (adapter)");
+
+  const ornekJob = {
+    id: "job_1", montaj_revizyon: 0, image_generation: 0,
+    gorsel_promptlar: ["a", "b", "c"], gorsel_haric: [],
+    ses_task_id: "t1",
+    artifacts: {
+      images: { "0": { source: { promptHash: "h0" } }, "1": { source: { promptHash: "h1" } } },
+      ses: { rev: 2 },
+    },
+  };
+  const iz = (yama) => adapter.medyaIzi({ ...ornekJob, ...yama });
+
+  await test("aynı medya → aynı kimlik (kararlı)", () => {
+    esit(iz({}), iz({}), "kimlik her çağrıda aynı olmalı; yoksa her hazırlıkta tam yükleme");
+  });
+
+  await test("medyayı DEĞİŞTİREN her şey kimliği değiştirir", () => {
+    const t = iz({});
+    dogru(t !== iz({ image_generation: 1 }), "generation (tüm kareler yeniden üretildi)");
+    dogru(t !== iz({ gorsel_promptlar: ["a", "b", "Z"] }), "prompt metni");
+    dogru(t !== iz({ gorsel_haric: [1] }), "kare kullanım dışı bırakıldı");
+    dogru(t !== iz({ ses_task_id: "t2" }), "yeni seslendirme task'ı");
+    dogru(t !== iz({ artifacts: { ...ornekJob.artifacts, ses: { rev: 3 } } }), "ses revizyonu");
+    dogru(t !== iz({
+      artifacts: { ...ornekJob.artifacts, images: { "0": { source: { promptHash: "X" } }, "1": { source: { promptHash: "h1" } } } },
+    }), "tek karenin kaynak hash'i (operatör o kareyi değiştirdi)");
+  });
+
+  await test("medyayı DEĞİŞTİRMEYEN şeyler kimliği değiştirmez", () => {
+    // Render ayarları ve montaj revizyonu draft'ı etkiler, medyayı değil. Kimliğe girerlerse
+    // her ayar denemesinde 80 görsel yeniden yüklenirdi.
+    const t = iz({});
+    esit(iz({ montaj_revizyon: 5 }), t, "montaj revizyonu medyayı bayatlatmaz");
+    esit(iz({ altyazi_stili: { preset: "neon" } }), t, "altyazı stili medyayı bayatlatmaz");
+    esit(iz({ durum: "FFMPEG_MONTAJ" }), t, "durum medyayı bayatlatmaz");
+  });
+
+  await test("iş anahtarı montaj revizyonunu TAŞIR", () => {
+    // ↺ ile yeniden kurulan montaj ayrı bir iş olmalı: aynı anahtar kullanılsa önceki turun
+    // projesi ve export'u yeni iş sanılırdı (helper tazeliği proje üretim damgasına bakıyor).
+    dogru(adapter.capcutIsAnahtari(ornekJob) !== adapter.capcutIsAnahtari({ ...ornekJob, montaj_revizyon: 1 }));
+    esit(adapter.capcutIsAnahtari(ornekJob), adapter.capcutIsAnahtari({ ...ornekJob }), "aynı iş aynı anahtar");
+  });
+
   grup("capcut — plan doğrulama");
 
   await test("bozuk plan üretimden ÖNCE reddedilir", async () => {
