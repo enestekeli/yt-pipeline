@@ -506,26 +506,12 @@ const capcutExport = require("./capcut/export-izle.js");
 // FFmpeg yolu .bin ile devam ediyor, iki motor aynı klasörü paylaşmıyor (isId farklı).
 const capcutGorselYolu = (isId, i) => path.join(isKlasoru(isId), "img_" + String(i).padStart(4, "0") + ".jpg");
 const capcutSesYolu = (isId) => path.join(isKlasoru(isId), "ses.mp3");
-const capcutProjeAdi = (isId) => "ytp_" + isId;
-// KENDİ AD ALANI. isIdUret(jobId) iki motorda da aynı kimliği üretiyor; aynı jobId için
-// FFmpeg ve CapCut aynı iş klasörünü ve meta.json'u paylaşırdı. Motor değiştirilen bir işte
-// (ya da CapCut → FFmpeg geri dönüşünde) metadata birbirinin üstüne yazar. FFmpeg'in kimlik
-// üretimine DOKUNULMUYOR (mevcut önbellek bozulmasın), CapCut kendi ad alanını alıyor.
-const capcutIsIdUret = (jobId) => crypto.createHash("sha256").update("capcut:" + String(jobId)).digest("hex").slice(0, 32);
-// Hazırlık isteğinin parmak izi: girdiler aynıysa devam edilir (medya ve üretilmiş proje
-// korunur), değiştiyse üretilmiş proje bilgisi geçersizleşir.
-//
-// İze YALNIZCA draft'ı gerçekten etkileyen alanlar giriyor. Tüm `ayar` nesnesini hashlemek
-// cazipti ama içinde CapCut draft'ına hiç girmeyen alanlar var (exportKlasorleri, FFmpeg'e
-// özgü preset/crf/zoomRenk...). Onlar değişince proje gereksiz yere geçersizleşir ve
-// operatör CapCut'ta hazır duran projeyi yeniden üretilmiş bulur.
-const capcutIzeGirenAyar = (ayar) => ({
-  genislik: (ayar || {}).genislik, yukseklik: (ayar || {}).yukseklik, fps: (ayar || {}).fps,
-});
-const capcutHazirlikIzi = (veri) => crypto.createHash("sha256").update(kararliJson({
-  sahneler: veri.sahneler, altyazilar: veri.altyazilar, sesSure: veri.sesSure,
-  ayar: capcutIzeGirenAyar(veri.ayar),
-})).digest("hex").slice(0, 16);
+// Kimlik ve hazırlık izi hesapları HTTP katmanının dışında (capcut/kimlik.js): saf
+// fonksiyonlar oldukları için doğrudan test edilebiliyorlar.
+const capcutKimlik = require("./capcut/kimlik.js");
+const capcutIsIdUret = capcutKimlik.isIdUret;
+const capcutProjeAdi = capcutKimlik.projeAdi;
+const capcutHazirlikIzi = capcutKimlik.hazirlikIzi;
 // Export yoklamasının "dosya hâlâ yazılıyor" karşılaştırması için son gözlem (isId → {dosya,boyut}).
 const capcutExportIzi = new Map();
 

@@ -21,13 +21,16 @@ const path = require("path");
 
 const SURE_TOLERANS_SN = 0.5;   // export edilen video planla bu kadar oynayabilir
 const FPS_TOLERANS = 0.5;
-// Tazelik payı. Referans artık dosya sistemi damgası (proje klasöründeki proje.damga
-// dosyasının mtime'ı), yani aynı türden iki değeri karşılaştırıyoruz ve pay küçük olabilir.
-// SIFIR yapılmıyor: bazı dosya sistemleri (FAT/exFAT — harici diske export edilebilir)
-// mtime'ı 2 saniyelik adımlarla tutuyor ve taze bir export "eski" görünüp iş sonsuza kadar
-// beklemede kalırdı. Fazla cömert davranmanın zararı ise proje üretiminden saniyeler önce
-// yapılmış bir export'un kabul edilmesi — operatörün o pencerede export etmiş olması gerekir.
-const TAZELIK_PAYI_MS = 1000;
+// Tazelik payı. Referans dosya sistemi damgası (proje klasöründeki proje.damga dosyasının
+// mtime'ı), yani aynı türden iki değer karşılaştırılıyor.
+//
+// PAY 2 SANİYE ve bu keyfi değil: FAT/exFAT (harici diske export edilebilir) mtime'ı 2 sn
+// adımlarla tutuyor, yani TAZE bir export damgadan 2 sn'ye kadar eski görünebilir. Daha
+// küçük pay o dosya sistemlerinde taze export'u bayat sayar ve iş sonsuza kadar beklemede
+// kalır. Ters yöndeki risk — proje üretiminden saniyeler ÖNCE yapılmış bir export'un kabul
+// edilmesi — operatörün tam o pencerede aynı adla export etmiş olmasını gerektirir.
+// Takılı kalan iş, iki saniyelik pencereden daha kötü bir hatadır.
+const TAZELIK_PAYI_MS = 2000;
 // Boyut sabit görünse bile dosya "az önce" yazıldıysa henüz bitmemiş olabilir; çağıranın
 // yoklama sıklığına güvenmemek için asgari durgunluk şartı.
 const ASGARI_DURGUNLUK_MS = 1000;

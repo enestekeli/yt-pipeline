@@ -19,6 +19,7 @@ const require = createRequire(import.meta.url);
 const KOK = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const taslak = require(path.join(KOK, "ffmpeg-helper", "capcut", "taslak.js"));
 const exportIzle = require(path.join(KOK, "ffmpeg-helper", "capcut", "export-izle.js"));
+const kimlik = require(path.join(KOK, "ffmpeg-helper", "capcut", "kimlik.js"));
 
 const gecici = () => fs.mkdtempSync(path.join(os.tmpdir(), "ytp-capcut-"));
 
@@ -356,14 +357,50 @@ export default async function calistir() {
     esit(r2.durum, "hazir", "yeni export kabul edilmeli");
   });
 
-  await test("CapCut'ı ilgilendirmeyen ayar değişimi projeyi geçersizleştirmemeli", () => {
-    // Hazırlık izi tüm `ayar` nesnesini kapsasaydı exportKlasorleri ya da FFmpeg'e özgü
-    // preset/crf değişince operatör CapCut'ta hazır duran projeyi yeniden üretilmiş bulurdu.
-    const kaynak = fs.readFileSync(path.join(KOK, "ffmpeg-helper", "server.js"), "utf8");
-    const blok = kaynak.slice(kaynak.indexOf("const capcutIzeGirenAyar"), kaynak.indexOf("const capcutExportIzi"));
-    dogru(/genislik[\s\S]*yukseklik[\s\S]*fps/.test(blok), "ize çözünürlük ve fps girmeli");
-    dogru(!blok.includes("exportKlasorleri"), "export klasörü ize girmemeli");
-    dogru(blok.includes("capcutIzeGirenAyar(veri.ayar)"), "iz yalnızca süzülmüş ayarı kullanmalı");
+  await test("iki motor aynı jobId için AYRI kimlik üretir", () => {
+    // Aynı kimlik iki motorun aynı iş klasörünü ve meta.json'unu paylaşması demekti.
+    const ffmpegIsId = require("node:crypto").createHash("sha256").update("job_1").digest("hex").slice(0, 32);
+    dogru(kimlik.isIdUret("job_1") !== ffmpegIsId, "CapCut kendi ad alanında olmalı");
+    esit(kimlik.isIdUret("job_1"), kimlik.isIdUret("job_1"), "aynı iş aynı kimliği vermeli");
+    dogru(kimlik.isIdUret("job_1") !== kimlik.isIdUret("job_2"));
+    esit(kimlik.projeAdi(kimlik.isIdUret("job_1")).startsWith("ytp_"), true);
+  });
+
+  await test("hazırlık izi: CapCut'ı ilgilendirmeyen ayar değişimi izi DEĞİŞTİRMEZ", () => {
+    // İz tüm `ayar` nesnesini kapsasaydı exportKlasorleri ya da FFmpeg'e özgü preset/crf
+    // değişince operatör CapCut'ta hazır duran projeyi yeniden üretilmiş bulurdu.
+    const temel = {
+      sahneler: [{ sure: 4, zoom: { bas: 1, son: 1.2 }, gecis: { sure: 0.7 } }],
+      altyazilar: [{ bas: 0, son: 2, metin: "bir" }],
+      sesSure: 4,
+      ayar: { genislik: 1920, yukseklik: 1080, fps: 30 },
+    };
+    const iz = kimlik.hazirlikIzi(temel);
+    const ayniAma = (ek) => kimlik.hazirlikIzi({ ...temel, ayar: { ...temel.ayar, ...ek } });
+    esit(ayniAma({ exportKlasorleri: ["C:/bir"] }), iz, "export klasörü izi değiştirmemeli");
+    esit(ayniAma({ preset: "veryfast", crf: 18, zoomRenk: "rgb" }), iz, "FFmpeg ayarları izi değiştirmemeli");
+    esit(kimlik.hazirlikIzi(temel), iz, "aynı girdi aynı iz");
+  });
+
+  await test("hazırlık izi: draft'ı ETKİLEYEN her değişiklik izi değiştirir", () => {
+    const temel = {
+      sahneler: [{ sure: 4, zoom: { bas: 1, son: 1.2 }, gecis: { sure: 0.7 } }],
+      altyazilar: [{ bas: 0, son: 2, metin: "bir" }],
+      sesSure: 4,
+      ayar: { genislik: 1920, yukseklik: 1080, fps: 30 },
+    };
+    const iz = kimlik.hazirlikIzi(temel);
+    const farkli = (yama) => kimlik.hazirlikIzi({ ...temel, ...yama });
+    dogru(farkli({ ayar: { ...temel.ayar, fps: 25 } }) !== iz, "fps");
+    dogru(farkli({ ayar: { ...temel.ayar, genislik: 1280, yukseklik: 720 } }) !== iz, "çözünürlük");
+    dogru(farkli({ sahneler: [{ ...temel.sahneler[0], sure: 5 }] }) !== iz, "sahne süresi");
+    dogru(farkli({ sahneler: [{ ...temel.sahneler[0], zoom: { bas: 1, son: 1.4 } }] }) !== iz, "zoom");
+    dogru(farkli({ sahneler: [{ ...temel.sahneler[0], gecis: { sure: 1.2 } }] }) !== iz, "geçiş süresi");
+    dogru(farkli({ sahneler: [...temel.sahneler, temel.sahneler[0]] }) !== iz, "sahne sayısı");
+    dogru(farkli({ altyazilar: [{ bas: 0, son: 2, metin: "iki" }] }) !== iz, "altyazı metni");
+    dogru(farkli({ altyazilar: [{ bas: 0, son: 3, metin: "bir" }] }) !== iz, "altyazı zamanı");
+    dogru(farkli({ altyazilar: [{ bas: 0, son: 2, metin: "bir", vurgu: [0, 3] }] }) !== iz, "active_word vurgusu");
+    dogru(farkli({ sesSure: 5 }) !== iz, "ses süresi");
   });
 
   await test("tazelik payı dosya sistemi kaymasını tolere eder", () => {
