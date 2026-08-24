@@ -1081,6 +1081,7 @@ async function ayarlariYukle() {
   const y = ayarlar.youtube || {};
   $("kanalUrl").value = y.kanalUrl || "";
   const fm = ayarlar.format || {};
+  $("montajMotoru").value = ayarlar.montajMotoru === "capcut" ? "capcut" : "ffmpeg";
   $("gorselAdet").value = fm.gorselAdet || "";
   $("kelimeMin").value = fm.kelimeMin || "";
   gemModelModGuncelle();
@@ -1156,6 +1157,9 @@ $("saveSettings").addEventListener("click", async () => {
   // dokunulmayan her şeyi (özellikle ayarlar.promptlar) korur. Nesneyi burada sıfırdan kurmak
   // Prompt Merkezi'ndeki tüm şablonları siliyordu.
   const yama = {
+    // Motor SÜREN işe uygulanmaz: iş üzerinde sabitlenmiş durumda. Değişiklik ancak
+    // yeni bir montaj turunda (↺) geçerli olur — montajTuruYenile() motoru düşürüyor.
+    montajMotoru: $("montajMotoru").value === "capcut" ? "capcut" : "ffmpeg",
 gemini: { modelHeader: modelOzel ? $("gemModelHeader").value.trim() : "", gemUrl: $("gemProjeUrl").value.trim() },
     claude: { projectUrl: $("claudeProjeUrl").value.trim(), projectUuid: projeUuidCikar($("claudeProjeUrl").value.trim()), model: $("claudeModel").value.trim() || "claude-sonnet-5" },
     flow: { projectUrl: $("flowProjeUrl").value.trim(), projectId: projeUuidCikar($("flowProjeUrl").value.trim()), referansMediaId: $("flowReferansId").value.trim() },
