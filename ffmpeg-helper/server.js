@@ -1430,6 +1430,11 @@ const sunucu = http.createServer(async (req, res) => {
       fs.mkdirSync(isKlasoru(isId), { recursive: true });
       const eski = metaOku(isId);
       const karar = capcutKimlik.hazirlikKarari(eski, yeni);
+      if (yeni.medyaIzi == null) {
+        // Sözleşme gereği çağıran göndermeli; gönderilmezse bayat medya koruması çalışamaz
+        // (proje her hazırlıkta yeniden üretilir, en azından yanlış sonuç üretmez).
+        console.log("[capcut] UYARI: medyaIzi gönderilmedi — bayat medya koruması devre dışı");
+      }
       const meta = karar.devam
         // Devam: üretilmiş proje bilgisi KORUNUR. Aksi halde worker ölüp hazırlık tekrarlanınca
         // beklenen çözünürlük/fps/süre kaybolur ve /durum doğrulaması "video var mı" seviyesine
@@ -1439,8 +1444,9 @@ const sunucu = http.createServer(async (req, res) => {
         // önceki turun export'u tazelik filtresinden geçip kabul edilemez.
         : yeni;
       if (!karar.devam && eski) {
-        console.log("[capcut] " + (!karar.ayniKurgu ? "hazırlık girdileri" : "medya kimliği")
-          + " değişti → üretilmiş proje bilgisi geçersizleşti");
+        console.log("[capcut] " + (!karar.ayniKurgu ? "hazırlık girdileri değişti"
+          : karar.medyaBilinmiyor ? "medya kimliği bilinmiyor" : "medya kimliği değişti")
+          + " → üretilmiş proje bilgisi geçersizleşti");
         capcutExportIzi.delete(isId);
       }
       // Medya kimliği değiştiyse diskteki görseller/ses silinir; yeniden yüklenecekler.

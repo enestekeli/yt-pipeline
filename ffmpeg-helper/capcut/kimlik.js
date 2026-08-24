@@ -61,14 +61,26 @@ function hazirlikIzi(veri) {
 //
 // Medya değişince draft'ın kendisi de yeniden üretilmeli: dosya yolları aynı kalsa bile
 // CapCut'ın küçük resim/medya analizi önbelleğinin eski dosyayı tutmadığını garanti edemeyiz.
+// BİLİNMEYEN MEDYA KİMLİĞİ "aynı" SAYILMAZ. Çağıran medyaIzi göndermezse iki taraf da null
+// olur ve `null === null` sessizce "medya değişmedi" derdi — korumanın tamamı, tam da onu
+// gerektiren durumda (adapter alanı göndermeyi unutmuş) devre dışı kalırdı.
+//
+// Belirsizlikte iki eylemin maliyeti farklı, o yüzden farklı davranıyorlar:
+//   · draft'ı yeniden üretmek UCUZ (saniyeler) → kanıt yoksa yeniden üret
+//   · yüklü medyayı silmek PAHALI (80 görselin yeniden yüklenmesi) → yalnızca iki BİLİNEN
+//     değer farklıysa sil
 function hazirlikKarari(eski, yeni) {
   const ayniKurgu = !!eski && eski.motor === "capcut" && eski.iz === yeni.iz;
-  const ayniMedya = !!eski && eski.medyaIzi === yeni.medyaIzi;
+  const eskiIz = eski ? eski.medyaIzi : null;
+  const yeniIz = yeni ? yeni.medyaIzi : null;
+  const medyaBilinmiyor = eskiIz == null || yeniIz == null;
+  const ayniMedya = !!eski && !medyaBilinmiyor && eskiIz === yeniIz;
   return {
     devam: ayniKurgu && ayniMedya,
     ayniKurgu,
     ayniMedya,
-    medyaBayat: !!eski && !ayniMedya,   // diskteki görseller/ses silinmeli
+    medyaBilinmiyor,
+    medyaBayat: !medyaBilinmiyor && eskiIz !== yeniIz,   // diskteki görseller/ses silinmeli
   };
 }
 

@@ -407,6 +407,25 @@ export default async function calistir() {
       "başka motorun metası devam sayılmamalı");
   });
 
+  await test("medya kimliği BİLİNMİYORSA 'aynı' sayılmaz (null === null tuzağı)", () => {
+    // Çağıran alanı göndermezse iki taraf da null olur; düz eşitlik "medya değişmedi" derdi
+    // ve koruma tam da onu gerektiren durumda (adapter göndermeyi unutmuş) kapanırdı.
+    const eski = { motor: "capcut", iz: "abc", medyaIzi: null };
+    const k = kimlik.hazirlikKarari(eski, { iz: "abc", medyaIzi: null });
+    esit(k.medyaBilinmiyor, true);
+    esit(k.devam, false, "kanıt yoksa devam edilmemeli — draft yeniden üretilir");
+    esit(k.medyaBayat, false, "kanıt yokken 80 görseli sildirme");
+
+    // Tek taraf biliniyorsa da kanıt yok.
+    esit(kimlik.hazirlikKarari({ motor: "capcut", iz: "abc", medyaIzi: "gen0" }, { iz: "abc", medyaIzi: null }).devam, false);
+    esit(kimlik.hazirlikKarari({ motor: "capcut", iz: "abc", medyaIzi: null }, { iz: "abc", medyaIzi: "gen0" }).medyaBayat, false);
+
+    // İki taraf da biliniyor ve farklıysa: hem devam yok hem medya bayat.
+    const bilinen = kimlik.hazirlikKarari({ motor: "capcut", iz: "abc", medyaIzi: "gen0" }, { iz: "abc", medyaIzi: "gen1" });
+    esit(bilinen.devam, false);
+    esit(bilinen.medyaBayat, true);
+  });
+
   await test("hazırlık izi: draft'ı ETKİLEYEN her değişiklik izi değiştirir", () => {
     const temel = {
       sahneler: [{ sure: 4, zoom: { bas: 1, son: 1.2 }, gecis: { sure: 0.7 } }],
