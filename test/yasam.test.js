@@ -297,8 +297,25 @@ export default async function calistir() {
     let durum = { ok: true, durum: "bekleniyor" };
     e.ag.yolla(/\/session$/, { ok: true, token: "tk" });
     e.ag.yolla(/\/health$/, { ok: true, ffmpeg: true });
-    e.ag.yolla(/\/capcut\/hazirla$/, () => ({ ok: true, isId: IS_ID, projeAdi: "ytp_" + IS_ID, gorseller: [true, true], ses: true, devam: say.olustur > 0, projeHazir: say.olustur > 0 }));
-    e.ag.yolla(/\/olustur$/, () => { say.olustur++; return { ok: true, proje: "ytp_" + IS_ID, klasor: "C:/x", sahne: 2, altyazi: 1, sure: 24 }; });
+    // Sahte yardımcı GERÇEĞİNİ modelliyor: kimlik jobId'den türüyor ve her montaj turu ayrı
+    // jobId demek (job_rev0, job_rev1...). Tek sabit kimlik dönen bir stub, ↺ sonrası yeni
+    // turun eski projeyi kullandığı hatayı GİZLERDİ.
+    const projeler = new Map();   // jobId → { isId, kuruldu }
+    const kayit = (jobId) => {
+      if (!projeler.has(jobId)) projeler.set(jobId, { isId: IS_ID.slice(0, 30) + String(projeler.size).padStart(2, "0"), kuruldu: false });
+      return projeler.get(jobId);
+    };
+    e.ag.yolla(/\/capcut\/hazirla$/, (u, secenekler) => {
+      const govde = JSON.parse(String(secenekler.body));
+      const k2 = kayit(govde.jobId);
+      return { ok: true, isId: k2.isId, projeAdi: "ytp_" + k2.isId, gorseller: [true, true], ses: true, devam: k2.kuruldu, projeHazir: k2.kuruldu };
+    });
+    e.ag.yolla(/\/olustur$/, (u) => {
+      const isId = u.split("/").slice(-2)[0];
+      for (const k2 of projeler.values()) if (k2.isId === isId) k2.kuruldu = true;
+      say.olustur++;
+      return { ok: true, proje: "ytp_" + isId, klasor: "C:/x", sahne: 2, altyazi: 1, sure: 24 };
+    });
     e.ag.yolla(/\/durum$/, () => durum);
     return { job, IS_ID, say, ayarla: (d) => { durum = { ok: true, ...d }; } };
   };
@@ -309,7 +326,7 @@ export default async function calistir() {
     await kosulBekle("proje kuruldu", async () => (await e.job("job_capcut"))?.render_asama === "export_bekliyor");
     const j = await e.job("job_capcut");
     esit(j.durum, "FFMPEG_MONTAJ", "export beklenirken iş montajda kalmalı");
-    esit(j.capcut_proje, "ytp_" + k.IS_ID);
+    dogru(String(j.capcut_proje).startsWith("ytp_"), "proje adı yazılmalı: " + j.capcut_proje);
     esit(j.final_video, null, "export alınmadan video hazır sayılmamalı");
     esit(k.say.olustur, 1);
   });
@@ -362,6 +379,58 @@ export default async function calistir() {
     await e.alarmAtes();
     await kosulBekle("proje bilgisi düştü", async () => !(await e.job("job_capcut"))?.capcut_is_id);
     esit((await e.job("job_capcut")).render_asama, "hazirlik");
+  });
+
+  await test("↺ yeni tur: ESKİ CapCut projesi kullanılmaz", async () => {
+    // montaj_revizyon ad alanı koruması sağlıyor ama extension tarafında baypas ediliyordu:
+    // ↺ sonrası capcut_is_id ve render_asama duruyordu, yeni tur "export_bekliyor" görüp
+    // projeyi hiç kurmadan ESKİ revizyonun projesini yokluyordu. O eski proje export
+    // edilirse iş TAMAM'a çekiliyordu — yani önceki turun videosu yeni turun sonucu olurdu.
+    const k = await capcutKur();
+    await e.mesaj({ tip: "tik" });
+    await kosulBekle("proje kuruldu", async () => (await e.job("job_capcut"))?.capcut_is_id);
+    const eskiId = (await e.job("job_capcut")).capcut_is_id;
+    const oncekiHazirlik = e.ag.sayi(/\/capcut\/hazirla$/);
+
+    const cevap = await e.mesaj({ tip: "montajaDon", id: "job_capcut" });
+    dogru(cevap.ok, "↺ kabul edilmeli: " + JSON.stringify(cevap));
+    const yeni = await e.job("job_capcut");
+    esit(yeni.montaj_revizyon, 1, "yeni tur");
+    dogru(!yeni.capcut_is_id, "eski proje kimliği DÜŞMELİ");
+    dogru(!yeni.render_asama, "aşama sıfırlanmalı");
+    dogru(!yeni.render_motoru, "motor yeniden seçilebilmeli");
+
+    await kosulBekle("yeni proje kuruldu", async () => (await e.job("job_capcut"))?.capcut_is_id, 3000);
+    dogru(e.ag.sayi(/\/capcut\/hazirla$/) > oncekiHazirlik, "yeni tur için hazırlık isteği gitmeli");
+    esit(k.say.olustur, 2, "yeni tur için proje yeniden kurulmalı");
+  });
+
+  await test("↺ sonrası motor ayardan YENİDEN seçilir", async () => {
+    // Süren iş motor değiştirmemeli, ama ↺ diyen operatör ayarı değiştirdiyse onu görmeli.
+    // render_motoru düşmezse commit'in kendi sözleşmesi ("motor ancak yeni turda seçilir")
+    // koda uymuyordu: seçim fiilen uygulanmıyordu.
+    const k = await capcutKur();
+    helperYollari(e.ag);                       // FFmpeg yolu da cevaplasın
+    await e.mesaj({ tip: "tik" });
+    await kosulBekle("capcut sabitlendi", async () => (await e.job("job_capcut"))?.render_motoru === "capcut");
+    await chrome.storage.local.set({ ayarlar: { montajMotoru: "ffmpeg", ffmpeg: { port: 8765 } } });
+    // Alan depoda görünür görünmez tik BİTMİŞ olmuyor; süren tik varken ↺ bilerek reddediliyor
+    // (yoksa tik kendi kopyasını kaydedip yeni turu ezerdi). Operatörün "biraz sonra tekrar
+    // dene" davranışını taklit et.
+    let cevap = null;
+    await kosulBekle("↺ kabul edildi", async () => {
+      cevap = await e.mesaj({ tip: "montajaDon", id: "job_capcut" });
+      return cevap.ok;
+    }, 4000);
+    // Sayaç ↺ KABUL EDİLDİKTEN sonra alınıyor: reddedilen denemeler sırasında süren tik
+    // eski projeyi yoklamaya devam ediyor olabilir — sınanan şey yeni turun ne yaptığı.
+    const oncekiDurumSorgu = e.ag.sayi(/\/capcut\/.*\/durum$/);
+    await kosulBekle("ffmpeg ile tamamlandı", async () => (await e.durum("job_capcut")) === "TAMAM", 6000);
+
+    const j = await e.job("job_capcut");
+    esit(j.render_motoru, "ffmpeg", "yeni tur ayardaki motoru kullanmalı");
+    dogru(String(j.final_video).includes("video.mp4"), "FFmpeg çıktısı yazılmalı");
+    esit(e.ag.sayi(/\/capcut\/.*\/durum$/), oncekiDurumSorgu, "yeni turda CapCut yoklanmamalı");
   });
 
   await test("motor iş üzerinde SABİTLENİR — ayar sonradan değişse bile", async () => {

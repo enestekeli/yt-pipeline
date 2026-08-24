@@ -71,10 +71,13 @@ export const VARSAYILAN_MONTAJ_MOTORU = "ffmpeg";
 
 // render_asama: UI etiketi DEĞİL, restart sonrası karar veren gerçek lifecycle durumu.
 // Worker ölüp iş yeniden ele alındığında "neredeydik" sorusunu bu alan cevaplıyor.
+// Yalnızca GERÇEKTEN kalıcılaşan aşamalar listede. "proje_hazir" ve "dogrulaniyor" gibi
+// ara adımlar tek tik içinde geçiliyor ve hiç yazılmıyor — listede durmaları, restart
+// sonrası karşılaşılabilecek bir durum varmış izlenimi verirdi.
 export const RENDER_ASAMALARI = {
-  ffmpeg: ["hazirlik", "render", "dogrulaniyor", "tamam"],
+  ffmpeg: ["render", "tamam"],
   // capcut: proje kurulduktan sonra top operatörde — export_bekliyor uzun sürebilir.
-  capcut: ["hazirlik", "medya_yukleniyor", "proje_hazir", "export_bekliyor", "cikti_yaziliyor", "dogrulaniyor", "tamam"],
+  capcut: ["hazirlik", "medya_yukleniyor", "export_bekliyor", "cikti_yaziliyor", "tamam"],
 };
 
 export function renderAsamasiGecerliMi(motor, asama) {

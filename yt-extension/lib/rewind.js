@@ -134,14 +134,37 @@ export const REWIND_POLITIKASI = {
     maliyet: "yok",
     hazirla(job) {
       job.render_izni = true;
-      job.final_video = null;
-      job.montaj_revizyon = Number(job.montaj_revizyon || 0) + 1;
+      montajTuruYenile(job);
       delete job.gorsel_degistir_bekleyen;
       delete job.gorsel_degistir_idx;
       delete job.gorsel_degistir_sonra;
     }
   }
 };
+
+// YENİ MONTAJ TURU. Revizyonu artırmakla render çalışma zamanını temizlemek AYRILAMAZ:
+// ikisi ayrı yazıldığında biri unutuluyor ve sonuç sessiz bir yanlış oluyor.
+//
+// Somut zarar (yaşandı): CapCut yolunda ↺ sonrası montaj_revizyon artıyor ama capcut_is_id
+// ve render_asama duruyordu. Yeni tur "export_bekliyor" görüp projeyi HİÇ kurmadan eski
+// revizyonun projesini yokluyordu; o eski proje export edilirse iş TAMAM'a çekiliyordu.
+// Yani montaj_revizyon'un sağladığı ad alanı koruması extension tarafında baypas ediliyordu.
+//
+// Motor da burada düşüyor: motor seçimi ancak yeni turda yeniden yapılabilsin (süren iş
+// motor değiştirmemeli, ama ↺ diyen operatör ayarı değiştirdiyse onu görmeli).
+export function renderRuntimeTemizle(job) {
+  delete job.render_motoru;
+  delete job.render_asama;
+  delete job.capcut_is_id;
+  delete job.capcut_proje;
+  job.final_video = null;
+}
+
+// montaj_revizyon'u artırmanın TEK yolu. Doğrudan artırma yapılırsa temizlik unutulur.
+export function montajTuruYenile(job) {
+  job.montaj_revizyon = Number(job.montaj_revizyon || 0) + 1;
+  renderRuntimeTemizle(job);
+}
 
 function baslikRuntimeTemizle(job) {
   job.baslik_onerileri = null;
@@ -161,8 +184,7 @@ export function gorselRuntimeTemizle(job, secenekler = {}) {
   job.image_generation = (Number(job.image_generation) || 0) + 1;
   job.gorsel_haric = [];
   job.gorsel_revizyonlar = {};
-  job.montaj_revizyon = Number(job.montaj_revizyon || 0) + 1;
-  job.final_video = null;
+  montajTuruYenile(job);
   if (secenekler.flowX2Koru && flowX2) {
     job.flow_x2 = true;
     job.flow_prompt_carpan = flowPromptCarpan || 2;
@@ -184,16 +206,17 @@ export function sesRuntimeTemizle(job) {
   delete job.altyazi_istendi;
   delete job.altyazi_son_istek;
   delete job.anlatim;
-  job.montaj_revizyon = Number(job.montaj_revizyon || 0) + 1;
-  job.final_video = null;
+  montajTuruYenile(job);
 }
 
 function downstreamRuntimeTemizle(job) {
+  // İki temizleyici de turu artırıyor; tur SAYISI değil yeniliği önemli olduğu için
+  // başlangıç değerinden tek artışa sabitleniyor.
   const montajRevizyon = Number(job.montaj_revizyon || 0);
   gorselRuntimeTemizle(job);
   sesRuntimeTemizle(job);
-  job.montaj_revizyon = montajRevizyon + 1;
-  job.final_video = null;
+  job.montaj_revizyon = montajRevizyon;
+  montajTuruYenile(job);
 }
 
 function runtimeTemizle(job) {

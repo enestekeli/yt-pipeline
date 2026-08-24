@@ -25,7 +25,7 @@ import { MONTAJ_MOTORLARI, VARSAYILAN_MONTAJ_MOTORU } from "./lib/sozlesme.js";
 import * as renderPlan from "./lib/render-plan.js";
 import { ONAY_DURUMLARI, BITMIS_DURUMLARI, SONLANDIRILMIS_DURUMLARI, MONTAJ_DURUMLARI, ILERLETEN_MESAJLAR, BASLIK_SECIM_ADEDI, JOB_PATCH_ALANLARI, ARTIFACT_YENILE_DURUM, ALTYAZI_PRESETLERI, ALTYAZI_ANIMASYONLARI, ALTYAZI_MODLARI, MEDYA_MODLARI } from "./lib/sozlesme.js";
 import * as artifact from "./lib/artifact.js";
-import { adimaDon, gorselRuntimeTemizle } from "./lib/rewind.js";
+import { adimaDon, gorselRuntimeTemizle, montajTuruYenile } from "./lib/rewind.js";
 
 const MAX_DENEME = 3;   // aynı adımda hızlı deneme sayısı
 const MAX_BUYUK = 6;    // soğuma süreli tur sayısı (her tur MAX_DENEME hızlı deneme + ~1 dk bekleme)
@@ -250,13 +250,18 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       // Montajı sıfırdan kur — görseller ve ses IndexedDB'de saklı olduğundan KREDİ HARCAMAZ,
       // yalnızca render yeniden alınır (ör. storyboard değiştikten sonra).
       const j = await state.bul(msg.id);
-      if (j) {
+      if (j && montajMesgul(j)) {
+        // Süren tik bu işi elinde tutuyor; şimdi değiştirirsek tik kendi kopyasını kaydedip
+        // yeni turu ezer (CapCut'ta eski proje kimliği geri gelir ve önceki turun export'u
+        // yeni turun sonucu sayılabilir).
+        cevapla({ ok: false, hata: "akış şu an meşgul; bitince tekrar dene" });
+      } else if (j) {
         // Dashboard'dan altyazı stili gönderilebilir; gönderilmezse mevcut stil korunur.
         if (msg.altyaziStili) j.altyazi_stili = altyaziStiliDogrula(msg.altyaziStili);
         j.durum = "FFMPEG_MONTAJ";
         j.render_izni = true;
         j.final_video = null;
-        j.montaj_revizyon = Number(j.montaj_revizyon || 0) + 1;
+        montajTuruYenile(j);
         j.deneme = 0; j.buyukDeneme = 0; j.hata = null; j.hata_durum = null; j.oturumBildirildi = false;
         // Terk edilmiş replacement state'ini temizle — farklı indekse ait eski pending kalmamalı.
         delete j.gorsel_degistir_bekleyen; delete j.gorsel_degistir_idx; delete j.gorsel_degistir_sonra;
@@ -285,7 +290,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
             delete j.altyazi_istendi; delete j.altyazi_son_istek;
             delete j.kelime_zamanlari; delete j.altyazi_kaynak_mod;
             j.final_video = null;
-            j.montaj_revizyon = Number(j.montaj_revizyon || 0) + 1;
+            montajTuruYenile(j);
             j.durum = "SESLENDIRME";
             j.elleOnay = false;
             await state.kaydet(j);
@@ -371,7 +376,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         } else {
           j.gorsel_haric = [...haric].sort((a, b) => a - b);
           j.medya_degisti = true;
-          j.montaj_revizyon = Number(j.montaj_revizyon || 0) + 1;
+          montajTuruYenile(j);
           if (j.durum === "TAMAM") { j.durum = "ONAY_BEKLIYOR_VIDEO"; j.final_video = null; }
           await state.kaydet(j);
           await log.bilgi("STORYBOARD", `gorsel ${idx + 1} ${msg.kullan === false ? "kullanim disi" : "yeniden aktif"}`, { jobId: j.id });
@@ -531,7 +536,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         delete j.altyazi_kaynak_mod;
         delete j.anlatim;
         // Ses değişecek → render önbelleği geçersiz.
-        j.montaj_revizyon = Number(j.montaj_revizyon || 0) + 1;
+        montajTuruYenile(j);
         j.final_video = null;
       } else if (dan === "mp4") {
         j.final_video = null;
@@ -552,7 +557,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         j.gorsel_haric = [];
         j.gorsel_revizyonlar = {};
         // Yeni görseller üretilecek → render önbelleği geçersiz.
-        j.montaj_revizyon = Number(j.montaj_revizyon || 0) + 1;
+        montajTuruYenile(j);
         j.final_video = null;
       } else if (dan === "gemini") {
         j.gemini_notu = null; j.gemini_karar = null;
@@ -604,7 +609,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       if (!j) { cevapla({ ok: false, hata: "iş bulunamadı" }); return; }
       const hedef = String(msg.hedef || "");
       if (!hedef) { cevapla({ ok: false, hata: "adimaDon: hedef gerekli" }); return; }
-      if (calisiyor.has(j.id) || MONTAJ_DURUMLARI.includes(j.durum)) {
+      if (montajMesgul(j)) {
         cevapla({ ok: false, hata: "akış şu an meşgul; bitince tekrar dene" });
         return;
       }
@@ -632,6 +637,20 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   });
   return true;
 });
+
+// Akış bu iş üzerinde ŞU AN çalışıyor mu? Geri sarma/yeniden kurma aksiyonları bunu
+// sormalı: süren bir tik varken job'u değiştirmek, tik'in elindeki eski nesnenin sonunda
+// kaydedilip değişikliği EZMESİNE yol açıyor (state.kaydet yalnızca çağıranın tabanına göre
+// diff yazdığı için, tik'in o tur içinde SET ettiği alanlar geri yazılıyor).
+//
+// MONTAJ_DURUMLARI tek başına yetmiyor: CapCut yolunda iş export_bekliyor'da SAATLERCE
+// durabilir — orada akış meşgul değil, top operatörde. Aksi halde operatör kendi beklediği
+// işi hiç geri saramazdı.
+function montajMesgul(job) {
+  if (!job) return false;
+  if (calisiyor.has(job.id)) return true;
+  return MONTAJ_DURUMLARI.includes(job.durum) && job.render_asama !== "export_bekliyor";
+}
 
 // tikKilidi: tik() kendi kendini yeniden çağırmasın. RAM-only; worker ölünce sıfırlanır.
 let tikKilidi = false;
@@ -1698,7 +1717,7 @@ async function adimIlerlet(job) {
       job.video_urller[idx] = bekleyen.url; // provenance: hangi URL'den üretildi
       job.gorsel_revizyonlar = Object.assign({}, job.gorsel_revizyonlar, { [idx]: Number((job.gorsel_revizyonlar || {})[idx] || 0) + 1 });
       job.medya_degisti = true;
-      job.montaj_revizyon = Number(job.montaj_revizyon || 0) + 1;
+      montajTuruYenile(job);
       const donDurum = job.gorsel_degistir_sonra || "ONAY_BEKLIYOR_GORSEL";
       if (donDurum === "ONAY_BEKLIYOR_VIDEO") job.final_video = null;
       delete job.gorsel_degistir_idx;
@@ -1724,7 +1743,7 @@ async function adimIlerlet(job) {
       job.flow_index = Math.min(Number(job.flow_index || 0), oncekiAdet);
       job.flow_bekleyen = null;
       job.medya_degisti = true;
-      job.montaj_revizyon = Number(job.montaj_revizyon || 0) + 1;
+      montajTuruYenile(job);
       job.final_video = null;
       delete job.ek_gorsel_adet;
       job.durum = "FLOW_URETIM";
