@@ -144,6 +144,11 @@ export default async function calistir() {
     const ikinci = await capcut.projeKur(job, plan);
     esit(ikinci.yenidenKuruldu, false, "hazır projeye DOKUNULMAMALI");
     esit(ikinci.projeHazir, true);
+
+    // İki dal AYNI ŞEKLİ döndürmeli: biri zengin biri eksik olsaydı çağıran yalnızca
+    // resume senaryosunda undefined görürdü — en zor fark edilen yol.
+    esit(Object.keys(ilk).sort(), Object.keys(ikinci).sort(), "kurulum ve devam aynı sözleşmeyi döndürmeli");
+    esit(Object.keys(ilk).sort(), ["isId", "proje", "projeHazir", "yenidenKuruldu"]);
     esit(e.ag.sayi(/\/olustur$/), 1, "draft yeniden yazılırsa operatör düzenlemeleri silinir ve "
       + "proje damgası tazelenip gerçek export bayat sayılır");
     esit(ikinci.proje, "ytp_" + IS_ID, "proje adı hazırlık cevabından gelmeli");

@@ -52,7 +52,15 @@ export function medyaIzi(job) {
 
 // --- Proje kurulumu ---------------------------------------------------------
 // plan: lib/render-plan.js'in ürettiği motordan bağımsız sahne/altyazı planı.
-// Dönen: { proje, klasor, sahne, altyazi, sure } — MP4 DEĞİL.
+//
+// DÖNÜŞ SÖZLEŞMESİ — HER DALDA AYNI ŞEKİL:
+//   { isId, proje, projeHazir, yenidenKuruldu }
+// MP4 YOK: proje kuruldu demek iş bitti demek değil (bkz. dosya başı).
+//
+// Şeklin sabit olması şart: fonksiyonun bir dalı zengin, diğeri eksik obje döndürseydi
+// çağıran taraf yalnızca RESUME senaryosunda undefined görürdü — yani en zor fark edilen
+// yolda. Sahne/altyazı sayısı ve süre zaten çağıranın elindeki planda:
+//   plan.sahneler.length · plan.altyazilar.length · plan.ses.sure
 export async function projeKur(job, plan) {
   const c = await cfg();
   const s = await saglik();
@@ -108,28 +116,17 @@ export async function projeKur(job, plan) {
   //     henüz yakalamamışsa, GERÇEK export yeni damgadan eski kalır ve bayat sayılır.
   // Worker ölüp adım tekrarlandığında (MV3'te olağan) tam olarak bu yola giriliyordu.
   if (hazirlik.devam === true && hazirlik.projeHazir === true) {
-    return {
-      isId,
-      proje: hazirlik.projeAdi,
-      devam: true,
-      projeHazir: true,
-      yenidenKuruldu: false,
-    };
+    return { isId, proje: hazirlik.projeAdi, projeHazir: true, yenidenKuruldu: false };
   }
 
   const sonuc = await api(c, `/capcut/${isId}/olustur`, { method: "POST" }, 120000);
-  return {
-    isId,
-    proje: sonuc.proje,
-    klasor: sonuc.klasor,
-    sahne: sonuc.sahne,
-    altyazi: sonuc.altyazi,
-    sure: sonuc.sure,
-    animasyonDusen: sonuc.animasyonDusen || 0,
-    devam: hazirlik.devam === true,
-    projeHazir: true,
-    yenidenKuruldu: true,
-  };
+  // Tanısal bilgi sözleşmeye değil akış kaydına gidiyor: yalnızca bu dalda anlamlı olduğu
+  // için dönüş şeklini dallara göre farklılaştırırdı.
+  await log.basari("CAPCUT_PROJE", `proje hazır: ${sonuc.sahne} sahne · ${sonuc.altyazi} altyazı · `
+    + `${Number(sonuc.sure || 0).toFixed(1)} sn`
+    + (sonuc.animasyonDusen ? ` · ${sonuc.animasyonDusen} altyazıda animasyon düşürüldü (segmentten uzun)` : ""),
+    { jobId: job.id });
+  return { isId, proje: sonuc.proje, projeHazir: true, yenidenKuruldu: true };
 }
 
 // Export durumu. Dönen durum:
