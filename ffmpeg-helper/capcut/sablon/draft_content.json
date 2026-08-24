@@ -101,8 +101,8 @@
       "8A8309F8-8922-4a14-998E-0D0C1DEA3C67",
       "D147510C-874D-459d-A4A5-1E1EBFB1870F",
       "86C3CFC5-AEA1-4c06-89EB-8DEA9D0AE1E7",
-      "3388C82F-DCFA-4a72-AC90-FFCAD097544B",
-      "C42E6626-20DA-4a28-8C60-F6D6C50A77CB"
+      "812A0DE7-B424-4531-BEB4-4CD298B12838",
+      "7438D973-2CD9-4690-9655-9DE1C58FADAD"
      ],
      "render_index": 0,
      "keyframe_refs": [],
@@ -245,8 +245,8 @@
       "AD84C606-68C5-4111-BDF8-3B3793413D61",
       "4ACE611F-8E2B-4e35-814D-B7123AC7F86C",
       "B09A27CD-5B56-4e90-8425-AD95C629DDE1",
-      "ABA0887B-F6F6-487d-8072-62B30412F624",
-      "0D11CC68-FA81-4818-8CC1-4A0D42537313"
+      "38689B05-3461-4bec-9F40-DE608A2260E6",
+      "91FC29EF-0322-4988-AFFC-626E7C79D516"
      ],
      "render_index": 0,
      "keyframe_refs": [],
@@ -388,8 +388,8 @@
       "A16929FF-839A-4684-909C-C2A94975D35C",
       "37E3D37D-4758-4b12-84A3-84B8D1E0E287",
       "C11EBFDF-BF2E-410d-B0AB-1FD3F7B46F41",
-      "C373E196-C745-4516-BCDC-1E647AF9E094",
-      "4FA8518B-10E6-4420-83DA-D7DC262897A4"
+      "C2B1FE0D-5B21-4c87-9EBB-25EBFEAFCC8E",
+      "2033E49F-EE45-4ba2-AED2-724892248CD0"
      ],
      "render_index": 0,
      "keyframe_refs": [],
@@ -1944,28 +1944,28 @@
     "type": "sticker_animation",
     "animations": [
      {
-      "id": "7648935899866172692",
+      "id": "6724916044072227332",
       "type": "in",
       "start": 0,
-      "duration": 500000,
-      "path": "%KULLANICI_KOK%/AppData/Local/CapCut/User Data/Cache/effect/7648935899866172692/bb473cd8dcf335903c1972711ac6fc73",
+      "duration": 100000,
+      "path": "%KULLANICI_KOK%/AppData/Local/CapCut/User Data/Cache/effect/6724916044072227332/3ed092e2c06abae5644f5f12014e3020",
       "platform": "all",
-      "resource_id": "7648935899866172692",
-      "third_resource_id": "0",
+      "resource_id": "6724916044072227332",
+      "third_resource_id": "6724916044072227332",
       "source_platform": 1,
-      "name": "Düz Yavaşça Belirme",
+      "name": "Aydınlatma",
       "category_id": "ruchang",
       "category_name": "text",
       "panel": "",
       "material_type": "sticker",
       "anim_adjust_params": null,
-      "request_id": "202608231922191720180110354147F15"
+      "request_id": "202608242044101720180002476661594"
      },
      {
       "id": "7646373935700856085",
       "type": "out",
       "start": 0,
-      "duration": 500000,
+      "duration": 66666,
       "path": "%KULLANICI_KOK%/AppData/Local/CapCut/User Data/Cache/effect/7646373935700856085/ffbad95ae89763cda7e18e5430c594fc",
       "platform": "all",
       "resource_id": "7646373935700856085",
@@ -1987,40 +1987,43 @@
     "type": "sticker_animation",
     "animations": [
      {
-      "id": "7648935899866172692",
+      "id": "6724916044072227332",
       "type": "in",
       "start": 0,
-      "duration": 500000,
-      "path": "%KULLANICI_KOK%/AppData/Local/CapCut/User Data/Cache/effect/7648935899866172692/bb473cd8dcf335903c1972711ac6fc73",
+      "duration": 100000,
+      "path": "%KULLANICI_KOK%/AppData/Local/CapCut/User Data/Cache/effect/6724916044072227332/3ed092e2c06abae5644f5f12014e3020",
       "platform": "all",
-      "resource_id": "7648935899866172692",
-      "third_resource_id": "0",
+      "resource_id": "6724916044072227332",
+      "third_resource_id": "6724916044072227332",
       "source_platform": 1,
-      "name": "Düz Yavaşça Belirme",
+      "name": "Aydınlatma",
       "category_id": "ruchang",
       "category_name": "text",
       "panel": "",
       "material_type": "sticker",
       "anim_adjust_params": null,
-      "request_id": "202608231922191720180110354147F15"
+      "request_id": "202608242044101720180002476661594"
      },
      {
-      "id": "7646373935700856085",
+      "id": "6724919382104871427",
       "type": "out",
       "start": 0,
-      "duration": 500000,
-      "path": "%KULLANICI_KOK%/AppData/Local/CapCut/User Data/Cache/effect/7646373935700856085/ffbad95ae89763cda7e18e5430c594fc",
+      "duration": 166666,
+      "path": "%KULLANICI_KOK%/AppData/Local/CapCut/User Data/Cache/effect/6724919382104871427/6ecc8fa1d956c3e14c84cdc0679982a9",
       "platform": "all",
-      "resource_id": "7646373935700856085",
-      "third_resource_id": "0",
+      "resource_id": "6724919382104871427",
+      "third_resource_id": "6724919382104871427",
       "source_platform": 1,
-      "name": "Yavaşça Belir",
+      "name": "Karartma",
       "category_id": "chuchang",
       "category_name": "text",
       "panel": "",
       "material_type": "sticker",
-      "anim_adjust_params": null,
-      "request_id": "202608231922551720180000895806BF6"
+      "anim_adjust_params": {
+       "direction": "",
+       "anim_mode": "all"
+      },
+      "request_id": "20260825044239E37E571DA197B92C2C4C"
      }
     ],
     "multi_language_current": "none"
@@ -2030,40 +2033,43 @@
     "type": "sticker_animation",
     "animations": [
      {
-      "id": "7648935899866172692",
+      "id": "6724916044072227332",
       "type": "in",
       "start": 0,
-      "duration": 500000,
-      "path": "%KULLANICI_KOK%/AppData/Local/CapCut/User Data/Cache/effect/7648935899866172692/bb473cd8dcf335903c1972711ac6fc73",
+      "duration": 200000,
+      "path": "%KULLANICI_KOK%/AppData/Local/CapCut/User Data/Cache/effect/6724916044072227332/3ed092e2c06abae5644f5f12014e3020",
       "platform": "all",
-      "resource_id": "7648935899866172692",
-      "third_resource_id": "0",
+      "resource_id": "6724916044072227332",
+      "third_resource_id": "6724916044072227332",
       "source_platform": 1,
-      "name": "Düz Yavaşça Belirme",
+      "name": "Aydınlatma",
       "category_id": "ruchang",
       "category_name": "text",
       "panel": "",
       "material_type": "sticker",
       "anim_adjust_params": null,
-      "request_id": "202608231922191720180110354147F15"
+      "request_id": "202608242044101720180002476661594"
      },
      {
-      "id": "7646373935700856085",
+      "id": "6724919382104871427",
       "type": "out",
       "start": 0,
-      "duration": 500000,
-      "path": "%KULLANICI_KOK%/AppData/Local/CapCut/User Data/Cache/effect/7646373935700856085/ffbad95ae89763cda7e18e5430c594fc",
+      "duration": 166666,
+      "path": "%KULLANICI_KOK%/AppData/Local/CapCut/User Data/Cache/effect/6724919382104871427/6ecc8fa1d956c3e14c84cdc0679982a9",
       "platform": "all",
-      "resource_id": "7646373935700856085",
-      "third_resource_id": "0",
+      "resource_id": "6724919382104871427",
+      "third_resource_id": "6724919382104871427",
       "source_platform": 1,
-      "name": "Yavaşça Belir",
+      "name": "Karartma",
       "category_id": "chuchang",
       "category_name": "text",
       "panel": "",
       "material_type": "sticker",
-      "anim_adjust_params": null,
-      "request_id": "202608231922551720180000895806BF6"
+      "anim_adjust_params": {
+       "direction": "",
+       "anim_mode": "all"
+      },
+      "request_id": "20260825044239E37E571DA197B92C2C4C"
      }
     ],
     "multi_language_current": "none"
@@ -2228,7 +2234,7 @@
   "audio_track_indexes": [],
   "loudnesses": [
    {
-    "id": "3388C82F-DCFA-4a72-AC90-FFCAD097544B",
+    "id": "812A0DE7-B424-4531-BEB4-4CD298B12838",
     "enable": false,
     "time_range": null,
     "file_id": "",
@@ -2236,7 +2242,7 @@
     "loudness_param": null
    },
    {
-    "id": "ABA0887B-F6F6-487d-8072-62B30412F624",
+    "id": "38689B05-3461-4bec-9F40-DE608A2260E6",
     "enable": false,
     "time_range": null,
     "file_id": "",
@@ -2244,7 +2250,7 @@
     "loudness_param": null
    },
    {
-    "id": "C373E196-C745-4516-BCDC-1E647AF9E094",
+    "id": "C2B1FE0D-5B21-4c87-9EBB-25EBFEAFCC8E",
     "enable": false,
     "time_range": null,
     "file_id": "",
@@ -2255,7 +2261,7 @@
   "vocal_beautifys": [],
   "vocal_separations": [
    {
-    "id": "C42E6626-20DA-4a28-8C60-F6D6C50A77CB",
+    "id": "7438D973-2CD9-4690-9655-9DE1C58FADAD",
     "type": "vocal_separation",
     "choice": 0,
     "removed_sounds": [],
@@ -2265,7 +2271,7 @@
     "enter_from": ""
    },
    {
-    "id": "0D11CC68-FA81-4818-8CC1-4A0D42537313",
+    "id": "91FC29EF-0322-4988-AFFC-626E7C79D516",
     "type": "vocal_separation",
     "choice": 0,
     "removed_sounds": [],
@@ -2275,7 +2281,7 @@
     "enter_from": ""
    },
    {
-    "id": "4FA8518B-10E6-4420-83DA-D7DC262897A4",
+    "id": "2033E49F-EE45-4ba2-AED2-724892248CD0",
     "type": "vocal_separation",
     "choice": 0,
     "removed_sounds": [],

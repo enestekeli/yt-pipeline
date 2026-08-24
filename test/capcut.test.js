@@ -380,12 +380,13 @@ export default async function calistir() {
   await test("KISA cue animasyonu DÜŞÜRÜR (animasyon segmentten uzunsa)", () => {
     const d = gecici();
     const plan = ornekPlan(d, { altyazi: 0 });
-    // Eşik ŞABLONDAN türetiliyor: operatör animasyon süresini değiştirdiğinde (sablon-cikar
-    // ile yeniden çıkarınca) bu test kırılmasın — sınanan şey "animasyon segmentten uzunsa
-    // düşer" kuralı, belirli bir milisaniye değeri değil.
+    // 10 ms: makul HER animasyon süresinden kısa. Eşiği şablondan hesaplamaya çalışmak
+    // kırılgandı (şablondaki her metnin animasyonu farklı olabiliyor, klonlanan hangisiyse
+    // eşik o). Sınanan kural "animasyon segmentten uzunsa düşer" — bu cue onu her şablonda
+    // tetikler.
+    plan.altyazilar = [{ bas: 0, son: 0.01, metin: "kisa cue", vurgu: [0, 4] }];
     const animUs = (taslak.sablonOku().draft.materials.material_animations || [])
-      .reduce((t, m) => Math.max(t, (m.animations || []).reduce((x, a) => x + (Number(a.duration) || 0), 0)), 0);
-    plan.altyazilar = [{ bas: 0, son: (animUs / 1e6) * 0.8, metin: "kisa cue", vurgu: [0, 4] }];
+      .reduce((t, m) => t + (m.animations || []).length, 0);
     const r = taslak.projeUret({ ad: "anim_kisa", plan, capcutKok: d });
     if (!animUs) return;                       // şablonda animasyon yoksa sınanacak şey yok
     esit(r.animasyonDusen, 1, "kısa cue'da animasyon düşürülmeli");
