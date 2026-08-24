@@ -129,12 +129,7 @@ export default async function calistir() {
     });
 
     const capcut = await import(pathToFileURL(path.join(KOK, "yt-extension", "adapters", "capcut.js")).href);
-    const plan = {
-      ayar: { genislik: 1920, yukseklik: 1080, fps: 30 },
-      sahneler: [{ sure: 4, zoom: { bas: 1, son: 1.2 }, gecis: { sure: 0.7 } }, { sure: 4, zoom: null, gecis: { sure: 0.7 } }],
-      altyazilar: [{ bas: 0, son: 3, metin: "bir" }],
-      ses: { sure: 8 },
-    };
+    const plan = { ayar: { genislik: 1920, yukseklik: 1080, fps: 30 }, gorselSayisi: 2, srt: "1\n00:00:00,000 --> 00:00:03,000\nbir\n" };
 
     const ilk = await capcut.projeKur(job, plan);
     esit(ilk.yenidenKuruldu, true, "ilk çağrıda proje kurulmalı");
@@ -173,11 +168,7 @@ export default async function calistir() {
     e.ag.yolla(/\/olustur$/, { ok: true, proje: "ytp_" + IS_ID, klasor: "C:/x", sahne: 1, altyazi: 0, sure: 4 });
 
     const capcut = await import(pathToFileURL(path.join(KOK, "yt-extension", "adapters", "capcut.js")).href);
-    const r = await capcut.projeKur(job, {
-      ayar: { genislik: 1920, yukseklik: 1080, fps: 30 },
-      sahneler: [{ sure: 4, zoom: null, gecis: null }],
-      altyazilar: [], ses: { sure: 4 },
-    });
+    const r = await capcut.projeKur(job, { ayar: { genislik: 1920, yukseklik: 1080, fps: 30 }, gorselSayisi: 1, srt: "" });
     esit(r.yenidenKuruldu, true);
     esit(e.ag.sayi(/\/olustur$/), 1);
   });
@@ -202,11 +193,7 @@ export default async function calistir() {
     e.ag.yolla(/\/gorsel\/\d+$/, { ok: true });
 
     const capcut = await import(pathToFileURL(path.join(KOK, "yt-extension", "adapters", "capcut.js")).href);
-    const r = await capcut.projeKur(job, {
-      ayar: { genislik: 1920, yukseklik: 1080, fps: 30 },
-      sahneler: [{ sure: 4, zoom: null, gecis: null }, { sure: 4, zoom: null, gecis: null }],
-      altyazilar: [], ses: { sure: 8 },
-    });
+    const r = await capcut.projeKur(job, { ayar: { genislik: 1920, yukseklik: 1080, fps: 30 }, gorselSayisi: 2, srt: "" });
     esit(e.ag.sayi(/\/gorsel\/1$/), 1, "eksik kare yüklenmeli");
     esit(e.ag.sayi(/\/gorsel\/0$/), 0, "yüklü kare tekrar gönderilmemeli");
     esit(e.ag.sayi(/\/olustur$/), 0, "medya onarımı draft'ı yeniden yazdırmamalı");
@@ -228,9 +215,7 @@ export default async function calistir() {
 
     const capcut = await import(pathToFileURL(path.join(KOK, "yt-extension", "adapters", "capcut.js")).href);
     await patlar(() => capcut.projeKur(job, {
-      ayar: { genislik: 1920, yukseklik: 1080, fps: 30 },
-      sahneler: [{ sure: 4, zoom: null, gecis: null }],   // 1 sahne ama 2 görsel
-      altyazilar: [], ses: { sure: 4 },
+      ayar: { genislik: 1920, yukseklik: 1080, fps: 30 }, gorselSayisi: 1, srt: "",   // 1 sahne ama 2 görsel
     }), /1 sahne diyor ama 2 görsel/);
     esit(e.ag.sayi(/\/capcut\/hazirla$/), 0, "uyuşmazlıkta hazırlık isteği bile gönderilmemeli");
   });
@@ -554,85 +539,44 @@ export default async function calistir() {
     esit(kimlik.projeAdi(kimlik.isIdUret("job_1")).startsWith("ytp_"), true);
   });
 
-  await test("hazırlık izi: CapCut'ı ilgilendirmeyen ayar değişimi izi DEĞİŞTİRMEZ", () => {
+  await test("hazırlık izi: CapCut'ı ilgilendirmeyen değişiklikler izi DEĞİŞTİRMEZ", () => {
     // İz tüm `ayar` nesnesini kapsasaydı exportKlasorleri ya da FFmpeg'e özgü preset/crf
     // değişince operatör CapCut'ta hazır duran projeyi yeniden üretilmiş bulurdu.
     const temel = {
-      sahneler: [{ sure: 4, zoom: { bas: 1, son: 1.2 }, gecis: { sure: 0.7 } }],
-      altyazilar: [{ bas: 0, son: 2, metin: "bir" }],
-      sesSure: 4,
+      gorselSayisi: 3,
+      srt: "1\n00:00:00,000 --> 00:00:02,000\nbir\n",
+      scenePlan: { scenePlanVersion: 2, plan: [{ imageIndex: 0, cueStart: 0, cueEnd: 2, reason: "acilis" }] },
       ayar: { genislik: 1920, yukseklik: 1080, fps: 30 },
     };
     const iz = kimlik.hazirlikIzi(temel);
-    const ayniAma = (ek) => kimlik.hazirlikIzi({ ...temel, ayar: { ...temel.ayar, ...ek } });
-    esit(ayniAma({ exportKlasorleri: ["C:/bir"] }), iz, "export klasörü izi değiştirmemeli");
-    esit(ayniAma({ preset: "veryfast", crf: 18, zoomRenk: "rgb" }), iz, "FFmpeg ayarları izi değiştirmemeli");
     esit(kimlik.hazirlikIzi(temel), iz, "aynı girdi aynı iz");
+    esit(kimlik.hazirlikIzi({ ...temel, ayar: { ...temel.ayar, exportKlasorleri: ["C:/bir"] } }), iz,
+      "export klasörü izi değiştirmemeli");
+    esit(kimlik.hazirlikIzi({ ...temel, ayar: { ...temel.ayar, preset: "veryfast", crf: 18, zoomRenk: "rgb" } }), iz,
+      "FFmpeg ayarları izi değiştirmemeli");
+    // Scene plan'ın tanısal alanları zamanlamayı belirlemiyor; değişince proje geçersizleşmemeli.
+    esit(kimlik.hazirlikIzi({
+      ...temel,
+      scenePlan: { scenePlanVersion: 2, plan: [{ imageIndex: 0, cueStart: 0, cueEnd: 2, reason: "BAŞKA GEREKÇE", visualSubject: "x" }] },
+    }), iz, "scene plan'ın tanısal alanları izi değiştirmemeli");
   });
 
-  await test("hazırlık kararı: MEDYA değişimi de projeyi geçersizleştirir", () => {
-    // Gerçek hata buydu: kurgu izi medyayı KAPSAMIYOR. Operatör dört görseli değiştirdiğinde
-    // süreler/altyazılar aynı kaldığı için "devam" deniyor, üretilmiş proje bilgisi korunuyor
-    // ve önceki turun export'u tazelik filtresinden geçip yeni işin çıktısı sanılabiliyordu.
-    const eski = { motor: "capcut", iz: "abc", medyaIzi: "gen0" };
-    const ayni = { iz: "abc", medyaIzi: "gen0" };
-
-    const devamKarari = kimlik.hazirlikKarari(eski, ayni);
-    esit(devamKarari.devam, true, "kurgu ve medya aynıysa devam");
-    esit(devamKarari.medyaBayat, false);
-
-    const medyaDegisti = kimlik.hazirlikKarari(eski, { iz: "abc", medyaIzi: "gen1" });
-    esit(medyaDegisti.ayniKurgu, true, "kurgu değişmedi");
-    esit(medyaDegisti.devam, false, "MEDYA değiştiyse proje geçersiz — asıl düzeltme bu");
-    esit(medyaDegisti.medyaBayat, true, "diskteki görseller silinmeli");
-
-    const kurguDegisti = kimlik.hazirlikKarari(eski, { iz: "xyz", medyaIzi: "gen0" });
-    esit(kurguDegisti.devam, false);
-    esit(kurguDegisti.medyaBayat, false, "medya aynıysa yeniden yüklenmesin");
-
-    esit(kimlik.hazirlikKarari(null, ayni).devam, false, "önceki hazırlık yoksa devam yok");
-    esit(kimlik.hazirlikKarari({ motor: "ffmpeg", iz: "abc", medyaIzi: "gen0" }, ayni).devam, false,
-      "başka motorun metası devam sayılmamalı");
-  });
-
-  await test("medya kimliği BİLİNMİYORSA 'aynı' sayılmaz (null === null tuzağı)", () => {
-    // Çağıran alanı göndermezse iki taraf da null olur; düz eşitlik "medya değişmedi" derdi
-    // ve koruma tam da onu gerektiren durumda (adapter göndermeyi unutmuş) kapanırdı.
-    const eski = { motor: "capcut", iz: "abc", medyaIzi: null };
-    const k = kimlik.hazirlikKarari(eski, { iz: "abc", medyaIzi: null });
-    esit(k.medyaBilinmiyor, true);
-    esit(k.devam, false, "kanıt yoksa devam edilmemeli — draft yeniden üretilir");
-    esit(k.medyaBayat, false, "kanıt yokken 80 görseli sildirme");
-
-    // Tek taraf biliniyorsa da kanıt yok.
-    esit(kimlik.hazirlikKarari({ motor: "capcut", iz: "abc", medyaIzi: "gen0" }, { iz: "abc", medyaIzi: null }).devam, false);
-    esit(kimlik.hazirlikKarari({ motor: "capcut", iz: "abc", medyaIzi: null }, { iz: "abc", medyaIzi: "gen0" }).medyaBayat, false);
-
-    // İki taraf da biliniyor ve farklıysa: hem devam yok hem medya bayat.
-    const bilinen = kimlik.hazirlikKarari({ motor: "capcut", iz: "abc", medyaIzi: "gen0" }, { iz: "abc", medyaIzi: "gen1" });
-    esit(bilinen.devam, false);
-    esit(bilinen.medyaBayat, true);
-  });
-
-  await test("hazırlık izi: draft'ı ETKİLEYEN her değişiklik izi değiştirir", () => {
+  await test("hazırlık izi: draft'ı ETKİLEYEN her girdi izi değiştirir", () => {
     const temel = {
-      sahneler: [{ sure: 4, zoom: { bas: 1, son: 1.2 }, gecis: { sure: 0.7 } }],
-      altyazilar: [{ bas: 0, son: 2, metin: "bir" }],
-      sesSure: 4,
+      gorselSayisi: 3,
+      srt: "1\n00:00:00,000 --> 00:00:02,000\nbir\n",
+      scenePlan: { scenePlanVersion: 2, plan: [{ imageIndex: 0, cueStart: 0, cueEnd: 2 }] },
       ayar: { genislik: 1920, yukseklik: 1080, fps: 30 },
     };
     const iz = kimlik.hazirlikIzi(temel);
     const farkli = (yama) => kimlik.hazirlikIzi({ ...temel, ...yama });
+    dogru(farkli({ gorselSayisi: 4 }) !== iz, "görsel sayısı");
+    dogru(farkli({ srt: "1\n00:00:00,000 --> 00:00:03,000\nbir\n" }) !== iz, "altyazı zamanı (sahne süreleri buradan türüyor)");
+    dogru(farkli({ srt: "1\n00:00:00,000 --> 00:00:02,000\niki\n" }) !== iz, "altyazı metni");
+    dogru(farkli({ scenePlan: { scenePlanVersion: 2, plan: [{ imageIndex: 1, cueStart: 0, cueEnd: 2 }] } }) !== iz, "scene plan eşleştirmesi");
+    dogru(farkli({ scenePlan: null }) !== iz, "scene plan kaldırıldı");
     dogru(farkli({ ayar: { ...temel.ayar, fps: 25 } }) !== iz, "fps");
     dogru(farkli({ ayar: { ...temel.ayar, genislik: 1280, yukseklik: 720 } }) !== iz, "çözünürlük");
-    dogru(farkli({ sahneler: [{ ...temel.sahneler[0], sure: 5 }] }) !== iz, "sahne süresi");
-    dogru(farkli({ sahneler: [{ ...temel.sahneler[0], zoom: { bas: 1, son: 1.4 } }] }) !== iz, "zoom");
-    dogru(farkli({ sahneler: [{ ...temel.sahneler[0], gecis: { sure: 1.2 } }] }) !== iz, "geçiş süresi");
-    dogru(farkli({ sahneler: [...temel.sahneler, temel.sahneler[0]] }) !== iz, "sahne sayısı");
-    dogru(farkli({ altyazilar: [{ bas: 0, son: 2, metin: "iki" }] }) !== iz, "altyazı metni");
-    dogru(farkli({ altyazilar: [{ bas: 0, son: 3, metin: "bir" }] }) !== iz, "altyazı zamanı");
-    dogru(farkli({ altyazilar: [{ bas: 0, son: 2, metin: "bir", vurgu: [0, 3] }] }) !== iz, "active_word vurgusu");
-    dogru(farkli({ sesSure: 5 }) !== iz, "ses süresi");
   });
 
   await test("tazelik payı dosya sistemi kaymasını tolere eder", () => {

@@ -35,18 +35,32 @@ const kontrol = (ad, kosul, ek = "") => {
 };
 const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// Sahte medya: helper yalnızca dosyanın varlığına bakıyor, içerik CapCut'ı ilgilendirir.
+// Görselin içeriğine bakılmıyor (yalnızca varlığı + CapCut açarken kullanır), ama SES GERÇEK
+// olmalı: helper sahne sürelerini sesin ffprobe ile ölçülen uzunluğundan türetiyor —
+// çağıranın bildirdiği süreye güvenmiyor.
 const GORSEL = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
-const SES = Buffer.from([0x49, 0x44, 0x33, 0x03, 0x00, 0x00]);
+const SES_YOL = path.join(IZOLE, "ses.mp3");
+if (ffmpegVar) {
+  spawnSync(FFMPEG, ["-y", "-v", "error", "-f", "lavfi", "-i", "sine=frequency=440:duration=16",
+    "-c:a", "libmp3lame", SES_YOL], { stdio: "ignore" });
+}
+const SES = ffmpegVar ? fs.readFileSync(SES_YOL) : Buffer.alloc(0);
 
-const N = 4, SES_SN = 16, per = SES_SN / N;
-const sahne = (sure = per) => Array.from({ length: N }, (_, i) => ({
-  sure, gecis: { sure: 0.7 }, zoom: i % 2 ? null : { bas: 1, son: 1.2 },
-}));
-const altyazi = [{ bas: 0, son: 3, metin: "Bir altyazi" }, { bas: 4, son: 7, metin: "Iki altyazi" }];
+const N = 4, SES_SN = 16;
+// Sahne süreleri ve altyazı segmentleri artık YARDIMCIDA türetiliyor (FFmpeg ile aynı
+// zamanlama kaynağı); istek yalnızca girdileri taşıyor.
+const zaman = (sn) => "00:00:" + String(Math.floor(sn)).padStart(2, "0") + ",000";
+const srtUret = (adet) => Array.from({ length: adet }, (_, i) =>
+  (i + 1) + "\n" + zaman(i * 4) + " --> " + zaman(i * 4 + 3) + "\nAltyazi satiri " + (i + 1) + "\n").join("\n");
 const ayar = { genislik: 1920, yukseklik: 1080, fps: 30, exportKlasorleri: [EXPORT_DIR] };
 
 async function main() {
+  if (!ffmpegVar) {
+    // Sahne süreleri sesin gerçek uzunluğundan türetildiği için ffmpeg olmadan anlamlı bir
+    // koşu yapılamaz. Sessizce yanlış sonuç vermektense açıkça atlanıyor.
+    console.log("ffmpeg bulunamadı — CapCut e2e atlandı (npm test etkilenmez)");
+    process.exit(0);
+  }
   const srv = spawn(process.execPath, [path.join(KOK, "ffmpeg-helper", "server.js")], {
     env: { ...process.env, PORT: String(PORT), YUKLEME_DIR: YUKLEME, CIKTI_DIR: path.join(IZOLE, "cikti"), CAPCUT_KOK },
     stdio: ["ignore", "pipe", "pipe"],
@@ -69,7 +83,7 @@ async function main() {
       body: g ? JSON.stringify(g) : undefined,
     })).json();
     const hazirla = (jobId, ek = {}) => jpost("/capcut/hazirla", {
-      jobId, sahneler: sahne(ek.sure), altyazilar: altyazi, sesSure: SES_SN, ayar,
+      jobId, gorselSayisi: N, srt: srtUret(ek.cue || 4), ayar,
       ...(ek.medyaIzi !== undefined ? { medyaIzi: ek.medyaIzi } : {}),
     });
     const medyaYukle = async (isId) => {
@@ -97,9 +111,7 @@ async function main() {
       r.devam === true && r.projeHazir === true && r.gorseller.every(Boolean) && r.ses);
 
     // --- export yakalama ---------------------------------------------------
-    if (!ffmpegVar) {
-      console.log("  atla ffmpeg yok → export doğrulaması sınanmadı");
-    } else {
+    {
       const uretim = Date.now();
       const dosya = path.join(EXPORT_DIR, o.proje + ".mp4");
       const mp4 = (genislik, yukseklik, sure) => spawnSync(FFMPEG, ["-y", "-v", "error",
@@ -148,7 +160,7 @@ async function main() {
     // --- kurgu değişimi ----------------------------------------------------
     await medyaYukle(isId);
     await jpost(`/capcut/${isId}/olustur`);
-    r = await hazirla(JOB, { sure: per + 1, medyaIzi: "gen1" });
+    r = await hazirla(JOB, { cue: 3, medyaIzi: "gen1" });
     kontrol("kurgu değişti → proje geçersiz ama medya korunur",
       r.devam === false && r.projeHazir === false && r.gorseller.every(Boolean) && r.ses);
 
@@ -174,8 +186,8 @@ async function main() {
       g.devam === false && g.gorseller.every((x) => !x) && !g.ses);
 
     // --- girdi doğrulama ---------------------------------------------------
-    const bozuk = await jpost("/capcut/hazirla", { jobId: "x", sahneler: [], sesSure: 1, ayar });
-    kontrol("boş sahne listesi reddedilir", bozuk.ok === false);
+    const bozuk = await jpost("/capcut/hazirla", { jobId: "x", gorselSayisi: 0, srt: "", ayar });
+    kontrol("geçersiz görsel sayısı reddedilir", bozuk.ok === false);
   } finally {
     srv.kill();
     try { fs.rmSync(IZOLE, { recursive: true, force: true }); } catch (e) {}

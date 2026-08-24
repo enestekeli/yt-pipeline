@@ -33,22 +33,23 @@ const izeGirenAyar = (ayar) => {
 // sabit, ayrı bir "kararlı JSON" yardımcısına gerek kalmıyor.
 function hazirlikIzi(veri) {
   const v = veri || {};
+  // Sahne süreleri ve altyazı segmentleri artık helper'da türetiliyor (ortak zamanlama
+  // kaynağı), dolayısıyla ize GİRDİLER giriyor: kaç görsel, hangi SRT, hangi scene plan,
+  // hangi çıktı ayarı. Türetilmiş değerleri hashlemek aynı bilgiyi ikinci kez saymak olurdu.
   const govde = [
-    (v.sahneler || []).map((s) => [
-      Number((s || {}).sure) || 0,
-      (s || {}).zoom ? [Number(s.zoom.bas), Number(s.zoom.son)] : null,
-      (s || {}).gecis ? Number(s.gecis.sure) || 0 : null,
-    ]),
-    (v.altyazilar || []).map((c) => [
-      Number((c || {}).bas) || 0,
-      Number((c || {}).son) || 0,
-      String((c || {}).metin || ""),
-      (c || {}).vurgu ? [Number(c.vurgu[0]), Number(c.vurgu[1])] : null,
-    ]),
-    Number(v.sesSure) || 0,
+    Number(v.gorselSayisi) || 0,
+    String(v.srt || ""),
+    scenePlanOzeti(v.scenePlan),
     izeGirenAyar(v.ayar),
   ];
   return sha(JSON.stringify(govde)).slice(0, 16);
+}
+
+// Scene plan'dan yalnızca zamanlamayı belirleyen alanlar; reason/visualSubject gibi tanısal
+// alanlar değişince proje gereksiz yere geçersizleşmesin (parmakIzi ile aynı yaklaşım).
+function scenePlanOzeti(sp) {
+  if (!sp || !Array.isArray(sp.plan)) return null;
+  return [sp.scenePlanVersion || 1, sp.plan.map((x) => [x.imageIndex, x.cueStart, x.cueEnd])];
 }
 
 // Hazırlık isteği geldiğinde: devam mı, sıfırdan mı?

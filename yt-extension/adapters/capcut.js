@@ -51,7 +51,11 @@ export function medyaIzi(job) {
 }
 
 // --- Proje kurulumu ---------------------------------------------------------
-// plan: lib/render-plan.js'in ürettiği motordan bağımsız sahne/altyazı planı.
+// plan: motordan bağımsız render planı (bkz. lib/render-plan.js) — SAHNE SÜRELERİ İÇERMEZ.
+// Süreler ve altyazı segmentleri yardımcıda, FFmpeg yolunun kullandığı aynı zamanlama
+// kaynağından (timingPlani + scene plan) türetiliyor. Extension'ın kendi zamanlamasını
+// hesaplaması iki ayrı uygulama demekti: aynı iş iki motorda farklı sahne süreleriyle çıkar
+// ve scene plan'ın kurgu zekâsı yalnızca bir motorda çalışırdı.
 //
 // DÖNÜŞ SÖZLEŞMESİ — HER DALDA AYNI ŞEKİL:
 //   { isId, proje, projeHazir, yenidenKuruldu }
@@ -71,9 +75,9 @@ export async function projeKur(job, plan) {
     kayitlar, (job.gorsel_promptlar || []).length, "capcut", job.gorsel_haric || []);
   if (!gorseller.length) throw new Error("capcut: dizecek görsel yok (IndexedDB boş)");
   if (!sesler.length) throw new Error("capcut: ses dosyası yok");
-  if (gorseller.length !== plan.sahneler.length) {
+  if (gorseller.length !== plan.gorselSayisi) {
     // Plan ile medya seti ayrışırsa sahneler yanlış görsellere bağlanır; sessiz kalmamalı.
-    throw new Error(`capcut: plan ${plan.sahneler.length} sahne diyor ama ${gorseller.length} görsel var`);
+    throw new Error(`capcut: plan ${plan.gorselSayisi} sahne diyor ama ${gorseller.length} görsel var`);
   }
 
   const hazirlik = await api(c, "/capcut/hazirla", {
@@ -81,10 +85,10 @@ export async function projeKur(job, plan) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       jobId: capcutIsAnahtari(job),
-      sahneler: plan.sahneler.map((x) => ({ sure: x.sure, zoom: x.zoom, gecis: x.gecis })),
-      altyazilar: plan.altyazilar,
-      sesSure: plan.ses.sure,
+      gorselSayisi: plan.gorselSayisi,
+      srt: plan.srt,
       ayar: plan.ayar,
+      ...(plan.scenePlan ? { scenePlan: plan.scenePlan } : {}),
       medyaIzi: medyaIzi(job),
     }),
   }, 30000);

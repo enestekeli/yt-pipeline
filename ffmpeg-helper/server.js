@@ -515,6 +515,85 @@ const capcutHazirlikIzi = capcutKimlik.hazirlikIzi;
 // Export yoklamasının "dosya hâlâ yazılıyor" karşılaştırması için son gözlem (isId → {dosya,boyut}).
 const capcutExportIzi = new Map();
 
+// CapCut sahne zamanlaması. KRİTİK: süreleri extension'dan ALMIYORUZ, FFmpeg yolunun
+// kullandığı timingPlani'den türetiyoruz. İki motorun ayrı zamanlama uygulaması olsaydı
+// aynı iş iki motorda farklı sahne süreleriyle çıkardı ve scene plan'ın (kurgu zekâsı)
+// yalnızca bir motorda çalışması riski doğardı. Motorlar "ne yapılacağını" ortak kaynaktan
+// alıyor, yalnızca "nasıl render edileceği" farklı.
+//
+// FFmpeg tarafı ayrıca kare hassasiyetine yuvarlıyor (filtre grafiği kare sayısıyla
+// çalışıyor); CapCut segment sınırlarını mikrosaniyeyle tuttuğu için buna gerek yok.
+function capcutSahneleri(srt, gorselSayisi, sesSn, ayar, scenePlan) {
+  const a = ayar || {};
+  const gecisHedef = Math.min(2, Math.max(0.1, Number(a.gecisSuresi) || 0.7));
+  const gecisAcik = a.gecis !== false && gorselSayisi > 1;
+  const plan = (gecisAcik && srt && srt.trim())
+    ? timingPlani(srt, gorselSayisi, sesSn, gecisHedef, scenePlan || null)
+    : { gecerli: false };
+  const zoomHedef = a.zoom === false ? 1 : (Number(a.zoomHedef) || 1.4);
+  const esitSure = sesSn / gorselSayisi;
+
+  return Array.from({ length: gorselSayisi }, (_, i) => {
+    const sure = plan.gecerli ? plan.targetOutputSureler[i] : esitSure;
+    const sonGecis = plan.gecerli ? plan.gecisler[i + 1] : gecisHedef;
+    return {
+      sure,
+      // Zoom hedefi FFmpeg'dekiyle aynı kural: saniye başına sabit artış, tavanla sınırlı.
+      zoom: a.zoom === false ? null : { bas: 1, son: Math.min(zoomHedef, 1 + sure * ZOOM_HIZI) },
+      gecis: (gecisAcik && i < gorselSayisi - 1) ? { sure: Number(sonGecis) || gecisHedef } : null,
+    };
+  });
+}
+
+// Altyazı cue'ları. phrase: SRT cue'ları olduğu gibi. active_word: her kelime için ayrı
+// segment, metin sabit, vurgu aralığı kayıyor (ASS yolundaki activeWordDiyaloglar ile aynı
+// mantık; oradaki gecikme telafisi burada da uygulanıyor).
+function capcutAltyazilari(srt, ayar) {
+  const cueler = srtParse(srt || "");
+  if (!cueler.length) return [];
+  const a = ayar || {};
+  const mod = (a.altyaziStili && a.altyaziStili.mode) || "phrase";
+  const kz = Array.isArray(a.kelimeZamanlari) && a.kelimeZamanlari.length ? a.kelimeZamanlari : null;
+  if (mod !== "active_word" || !kz) {
+    return cueler.map((c) => ({ bas: c.start, son: c.end, metin: c.metin }));
+  }
+
+  const onceleme = Number.isFinite(Number(a.kelimeOnceleme)) ? Number(a.kelimeOnceleme) : 0.08;
+  const ms = (v) => Number(v.toFixed(3));
+  const norm = (x) => String(x).toLowerCase().replace(/[^a-z0-9ğüşıöçâêî]/g, "");
+  const cikti = [];
+  for (const c of cueler) {
+    const metin = c.metin;
+    const cueKw = kz.filter((w) => w.end > c.start && w.start < c.end);
+    if (!cueKw.length) { cikti.push({ bas: c.start, son: c.end, metin }); continue; }
+    let imlec = c.start;
+    for (const kw of cueKw) {
+      const kBas = Math.max(c.start, ms(kw.start - onceleme));
+      const kSon = Math.min(c.end, Math.max(ms(kw.end - onceleme), ms(kw.start - onceleme) + 0.02));
+      if (kBas >= kSon) continue;
+      if (imlec < kBas - 0.001) cikti.push({ bas: imlec, son: kBas, metin });   // vurgusuz ara
+      const aralik = kelimeAraligi(metin, kw.text, norm);
+      cikti.push(aralik ? { bas: kBas, son: kSon, metin, vurgu: aralik } : { bas: kBas, son: kSon, metin });
+      imlec = kSon;
+    }
+    if (imlec < c.end - 0.001) cikti.push({ bas: imlec, son: c.end, metin });
+  }
+  return cikti;
+}
+
+// Vurgulanacak kelimenin metindeki karakter aralığı. Bulunamazsa null → o segment vurgusuz
+// gösterilir; yanlış kelimeyi boyamaktansa hiç boyamamak doğru.
+function kelimeAraligi(metin, kelime, norm) {
+  const hedef = norm(kelime);
+  if (!hedef) return null;
+  let ofset = 0;
+  for (const parca of String(metin).split(/(\s+)/)) {
+    if (!/^\s+$/.test(parca) && norm(parca) === hedef) return [ofset, ofset + parca.length];
+    ofset += parca.length;
+  }
+  return null;
+}
+
 const metaYolu = (isId) => path.join(YUKLEME_DIR, isId, "meta.json");
 const isKlasoru = (isId) => path.join(YUKLEME_DIR, isId);
 const gorselYolu = (isId, i) => path.join(isKlasoru(isId), "img_" + String(i).padStart(4, "0") + ".bin");
@@ -1405,20 +1484,19 @@ const sunucu = http.createServer(async (req, res) => {
     if (req.method === "POST" && url === "/capcut/hazirla") {
       const veri = await jsonOku(req);
       const jobId = String(veri.jobId || "").trim();
-      const sahneler = Array.isArray(veri.sahneler) ? veri.sahneler : [];
-      if (!jobId || !sahneler.length || sahneler.length > 400) throw new Error("jobId/sahne listesi geçersiz");
+      const gorselSayisi = Number(veri.gorselSayisi);
+      if (!jobId || !Number.isInteger(gorselSayisi) || gorselSayisi < 1 || gorselSayisi > 400) {
+        throw new Error("jobId/görsel sayısı geçersiz");
+      }
       const isId = capcutIsIdUret(jobId);
       const ayar = ayarlariSinirla(veri.ayar);
+      // Girdiler FFmpeg yolundakiyle AYNI: sahne süreleri ve altyazı segmentleri burada,
+      // ortak zamanlama kaynağından türetiliyor (bkz. capcutSahneleri/capcutAltyazilari).
       const yeni = {
-        motor: "capcut", jobId, gorselSayisi: sahneler.length,
+        motor: "capcut", jobId, gorselSayisi,
         projeAdi: capcutProjeAdi(isId),
-        sahneler: sahneler.map((x) => ({
-          sure: Number(x.sure) || 0,
-          zoom: x.zoom ? { bas: Number(x.zoom.bas), son: Number(x.zoom.son) } : null,
-          gecis: x.gecis ? { sure: Number(x.gecis.sure) || 0.7 } : null,
-        })),
-        altyazilar: Array.isArray(veri.altyazilar) ? veri.altyazilar : [],
-        sesSure: Number(veri.sesSure) || 0,
+        srt: String(veri.srt || ""),
+        scenePlan: veri.scenePlan || null,
         ayar,
       };
       yeni.iz = capcutHazirlikIzi(yeni);
@@ -1452,14 +1530,14 @@ const sunucu = http.createServer(async (req, res) => {
       // Medya kimliği değiştiyse diskteki görseller/ses silinir; yeniden yüklenecekler.
       const medyaBayat = karar.medyaBayat;
       if (medyaBayat) {
-        for (let i = 0; i < Math.max(Number(eski.gorselSayisi) || 0, sahneler.length); i++) {
+        for (let i = 0; i < Math.max(Number(eski.gorselSayisi) || 0, gorselSayisi); i++) {
           try { fs.rmSync(capcutGorselYolu(isId, i), { force: true }); } catch (e) {}
         }
         try { fs.rmSync(capcutSesYolu(isId), { force: true }); } catch (e) {}
         console.log("[capcut] medya kimliği değişti → yüklü medya temizlendi");
       }
       // Sahne sayısı azaldıysa fazla dosyalar kalmasın (indeksler kayar, yanlış kare render'a girer).
-      for (let i = sahneler.length; i < Math.max(Number(eski && eski.gorselSayisi) || 0, sahneler.length); i++) {
+      for (let i = gorselSayisi; i < Math.max(Number(eski && eski.gorselSayisi) || 0, gorselSayisi); i++) {
         try { fs.rmSync(capcutGorselYolu(isId, i), { force: true }); } catch (e) {}
       }
       meta.guncellendi = Date.now();
@@ -1472,7 +1550,7 @@ const sunucu = http.createServer(async (req, res) => {
       // varsa (alan sonradan eklendi) tam olarak bu olur. Yüklü saymayınca dosyalar yeni
       // medyayla üzerine yazılıyor.
       const medyaGuvenilir = !karar.medyaBilinmiyor;
-      const gorseller = meta.sahneler.map((_, i) => medyaGuvenilir && dosyaVar(capcutGorselYolu(isId, i)));
+      const gorseller = Array.from({ length: gorselSayisi }, (_, i) => medyaGuvenilir && dosyaVar(capcutGorselYolu(isId, i)));
       cevap(res, 200, { ok: true, isId, projeAdi: meta.projeAdi, gorseller, ses: medyaGuvenilir && dosyaVar(capcutSesYolu(isId)),
         devam: karar.devam, projeHazir: !!meta.projeUretildi });
       return;
@@ -1506,14 +1584,23 @@ const sunucu = http.createServer(async (req, res) => {
     if (req.method === "POST" && cc) {
       const isId = cc[1], meta = metaOku(isId);
       if (!meta || meta.motor !== "capcut") throw new Error("capcut işi bulunamadı");
-      const eksik = meta.sahneler.map((_, i) => i).filter((i) => !dosyaVar(capcutGorselYolu(isId, i)));
+      const eksik = Array.from({ length: meta.gorselSayisi }, (_, i) => i).filter((i) => !dosyaVar(capcutGorselYolu(isId, i)));
       if (eksik.length) throw new Error("eksik görsel: " + eksik.slice(0, 8).join(", "));
-      if (!dosyaVar(capcutSesYolu(isId))) throw new Error("ses yüklenmemiş");
+      const sesYol = capcutSesYolu(isId);
+      if (!dosyaVar(sesYol)) throw new Error("ses yüklenmemiş");
+
+      // Süre SESTEN ölçülüyor (FFmpeg yolunda da öyle): extension'ın bildirdiği değere
+      // güvenmek, ses dosyası değiştiğinde sessizce yanlış zamanlama demek.
+      const sesSn = await sesSuresiOlc(sesYol);
+      if (!sesSn) throw new Error("ses süresi ölçülemedi");
+      const sahneler = capcutSahneleri(meta.srt, meta.gorselSayisi, sesSn, meta.ayar, meta.scenePlan);
+      const altyazilar = capcutAltyazilari(meta.srt, meta.ayar);
+
       const plan = {
         canvas: { genislik: meta.ayar.genislik, yukseklik: meta.ayar.yukseklik, fps: meta.ayar.fps },
-        sahneler: meta.sahneler.map((x, i) => ({ gorsel: capcutGorselYolu(isId, i), sure: x.sure, zoom: x.zoom, gecis: x.gecis })),
-        ses: { yol: capcutSesYolu(isId), sure: meta.sesSure },
-        altyazilar: meta.altyazilar,
+        sahneler: sahneler.map((x, i) => ({ gorsel: capcutGorselYolu(isId, i), sure: x.sure, zoom: x.zoom, gecis: x.gecis })),
+        ses: { yol: sesYol, sure: sesSn },
+        altyazilar,
       };
       // CAPCUT_KOK: testlerin operatörün gerçek proje listesine yazmaması için.
       const r = capcutTaslak.projeUret({ ad: meta.projeAdi, plan, capcutKok: process.env.CAPCUT_KOK || undefined });
