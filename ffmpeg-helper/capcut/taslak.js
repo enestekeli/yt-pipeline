@@ -213,13 +213,35 @@ function draftKur(plan, sablon) {
   // Altyazılar. vurgu verilirse (active_word) metnin o aralığı sarıya döner: CapCut text
   // material'ı aralık bazlı stil listesi kabul ediyor — ASS'teki {\1c&H0000FFFF&} karşılığı.
   const textSegs = [];
+  let animasyonDusen = 0;
   for (const cue of (plan.altyazilar || [])) {
     const demet = demetKlonla(sablon.metin, indeks);
+    const sureUs = Math.max(1, us(cue.son - cue.bas));
+
+    // GİRİŞ/ÇIKIŞ ANİMASYONU. Şablondaki altyazıda sticker_animation olabilir (operatör
+    // stil verirken CapCut ekliyor: 500 ms belirme + 500 ms sönme). Demet klonlama onu da
+    // taşıyor — phrase modunda (4-5 sn'lik cue) istenen şey, ama active_word'de bir kelime
+    // segmenti ~380 ms sürüyor ve 1000 ms'lik animasyon segmentten UZUN kalıyor.
+    //
+    // Kural moda değil FİZİĞE bağlanıyor: animasyon segmentten uzunsa düşürülür. Böylece
+    // operatör şablonda animasyon süresini kısaltırsa kısa cue'lar da animasyonlu kalabilir,
+    // uzun cue'lar hiç etkilenmez. `altyaziAnimasyonu: false` ile tümden kapatılabilir.
+    const animasyonlar = demet.materyaller.filter((m) => m.kategori === "material_animations");
+    const animasyonUs = animasyonlar.reduce((t, m) =>
+      t + ((m.nesne.animations || []).reduce((x, a) => x + (Number(a.duration) || 0), 0)), 0);
+    const kapali = plan.altyaziAnimasyonu === false || (animasyonUs > 0 && animasyonUs > sureUs);
+    const atilan = new Set(kapali ? animasyonlar.map((m) => m.nesne.id) : []);
+    if (atilan.size) animasyonDusen++;
+
     for (const { kategori, nesne } of demet.materyaller) {
+      if (atilan.has(nesne.id)) continue;
       if (kategori === "texts") metinIcerigiYaz(nesne, cue);
       materyalEkle(kategori, nesne);
     }
-    demet.segment.target_timerange = { start: us(cue.bas), duration: Math.max(1, us(cue.son - cue.bas)) };
+    if (atilan.size) {
+      demet.segment.extra_material_refs = (demet.segment.extra_material_refs || []).filter((r) => !atilan.has(r));
+    }
+    demet.segment.target_timerange = { start: us(cue.bas), duration: sureUs };
     textSegs.push(demet.segment);
   }
 
@@ -243,7 +265,7 @@ function draftKur(plan, sablon) {
   if (textSegs.length) draft.tracks.push(izKur(sablon.izler.metin, textSegs));
   draft.tracks.push(izKur(sablon.izler.ses, [sesDemet.segment]));
 
-  return { draft, toplamUs, videoSegs, textSegs };
+  return { draft, toplamUs, videoSegs, textSegs, animasyonDusen };
 }
 
 function metinIcerigiYaz(nesne, cue) {
@@ -371,7 +393,7 @@ function projeUret({ ad, plan, capcutKok }) {
   fs.mkdirSync(kok, { recursive: true });
 
   const sablon = sablonOku();
-  const { draft, toplamUs, videoSegs, textSegs } = draftKur(plan, sablon);
+  const { draft, toplamUs, videoSegs, textSegs, animasyonDusen } = draftKur(plan, sablon);
   const bilgi = projeYaz(ad, draft, toplamUs, kok);
   projeyiKaydet(ad, bilgi, toplamUs, kok);
 
@@ -382,6 +404,7 @@ function projeUret({ ad, plan, capcutKok }) {
     toplamSn: toplamUs / 1e6,
     sahne: videoSegs.length,
     altyazi: textSegs.length,
+    animasyonDusen,   // segmentten uzun olduğu için giriş/çıkış animasyonu düşürülen altyazı sayısı
     draftBoyut: fs.statSync(path.join(bilgi.klasor, "draft_content.json")).size,
     sablonSurum: sablonSurumu(),
   };

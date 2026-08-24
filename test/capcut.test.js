@@ -173,6 +173,74 @@ export default async function calistir() {
     esit(icerik.styles[0].range, [0, 7]);
   });
 
+  grup("capcut — altyazı giriş/çıkış animasyonu");
+
+  // Şablondaki altyazıda sticker_animation olabilir (CapCut stil verirken ekliyor: 500 ms
+  // belirme + 500 ms sönme). Demet klonlama onu da taşır. 4 sn'lik phrase cue'sunda istenen
+  // şey; ~0,4 sn'lik active_word kelime segmentinde ise animasyon segmentten UZUN kalıyor.
+  const animasyonRefleri = (draft, segIndeks) => {
+    const anim = new Set((draft.materials.material_animations || []).map((m) => m.id));
+    const seg = draft.tracks.find((t) => t.type === "text").segments[segIndeks];
+    return (seg.extra_material_refs || []).filter((r) => anim.has(r));
+  };
+  const sablonAnimasyonluMu = () => {
+    const sab = taslak.sablonOku();
+    const anim = new Set((sab.draft.materials.material_animations || []).map((m) => m.id));
+    return (sablon.metin.extra_material_refs || []).some((r) => anim.has(r));
+  };
+  const sablon = taslak.sablonOku();
+
+  await test("uzun cue animasyonu KORUR (şablonda varsa)", () => {
+    const d = gecici();
+    const plan = ornekPlan(d, { altyazi: 0 });
+    plan.altyazilar = [{ bas: 0, son: 5, metin: "uzun cue" }];   // 5 sn > 1 sn animasyon
+    const r = taslak.projeUret({ ad: "anim_uzun", plan, capcutKok: d });
+    const anim = (taslak.sablonOku().draft.materials.material_animations || []).length;
+    if (!anim) return; // şablonda animasyon yoksa bu testin sınayacağı şey yok
+    esit(r.animasyonDusen, 0, "uzun cue'da animasyon düşürülmemeli");
+    dogru(animasyonRefleri(draftOku(r), 0).length > 0, "animasyon referansı korunmalı");
+  });
+
+  await test("KISA cue animasyonu DÜŞÜRÜR (animasyon segmentten uzunsa)", () => {
+    const d = gecici();
+    const plan = ornekPlan(d, { altyazi: 0 });
+    // active_word kelime segmenti ölçeği: 0,38 sn < 1 sn animasyon
+    plan.altyazilar = [{ bas: 0, son: 0.38, metin: "kisa cue", vurgu: [0, 4] }];
+    const r = taslak.projeUret({ ad: "anim_kisa", plan, capcutKok: d });
+    const anim = (taslak.sablonOku().draft.materials.material_animations || []).length;
+    if (!anim) return;
+    esit(r.animasyonDusen, 1, "kısa cue'da animasyon düşürülmeli");
+    esit(animasyonRefleri(draftOku(r), 0).length, 0, "animasyon referansı kalmamalı");
+  });
+
+  await test("altyaziAnimasyonu:false tümünü kapatır", () => {
+    const d = gecici();
+    const plan = ornekPlan(d, { altyazi: 0 });
+    plan.altyaziAnimasyonu = false;
+    plan.altyazilar = [{ bas: 0, son: 5, metin: "uzun ama animasyonsuz" }];
+    const r = taslak.projeUret({ ad: "anim_kapali", plan, capcutKok: d });
+    const anim = (taslak.sablonOku().draft.materials.material_animations || []).length;
+    if (!anim) return;
+    esit(animasyonRefleri(draftOku(r), 0).length, 0, "açıkça kapatılınca animasyon olmamalı");
+  });
+
+  await test("düşürülen animasyon materyali de yazılmıyor (yetim materyal kalmasın)", () => {
+    const d = gecici();
+    const plan = ornekPlan(d, { altyazi: 0 });
+    plan.altyazilar = [{ bas: 0, son: 0.3, metin: "kisa" }];
+    const r = taslak.projeUret({ ad: "anim_yetim", plan, capcutKok: d });
+    const draft = draftOku(r);
+    const mevcut = new Set();
+    for (const liste of Object.values(draft.materials)) {
+      if (Array.isArray(liste)) for (const o of liste) if (o && o.id) mevcut.add(o.id);
+    }
+    const eksik = [];
+    for (const t of draft.tracks) for (const seg of t.segments) {
+      for (const ref of seg.extra_material_refs || []) if (!mevcut.has(ref)) eksik.push(ref);
+    }
+    esit(eksik.length, 0, "referans bütünlüğü korunmalı");
+  });
+
   grup("capcut — proje kabuğu");
 
   await test("çok-çizelge yapısı yazılıyor (eksikse proje AÇILMIYOR)", () => {
