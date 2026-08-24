@@ -190,6 +190,9 @@ async function main() {
     kontrol("geçersiz görsel sayısı reddedilir", bozuk.ok === false);
   } finally {
     srv.kill();
+    // Sunucu ölürken uçuşta bir istek kalmış olabilir; klasörü hemen silmek o isteğin
+    // "dosya okunamadı" hatasını stderr'e düşürüyordu. Kısa bir soluk gürültüyü kaldırıyor.
+    await bekle(300);
     try { fs.rmSync(IZOLE, { recursive: true, force: true }); } catch (e) {}
   }
 
