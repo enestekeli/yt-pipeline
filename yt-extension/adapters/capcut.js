@@ -86,6 +86,10 @@ export async function projeKur(job, plan) {
 
   // Yalnızca EKSİK olanlar yükleniyor. Helper medya kimliğine güvenemediğinde hepsini eksik
   // bildiriyor; o durumda tam yükleme yapılması doğru davranış.
+  //
+  // Bu adım aşağıdaki "draft'a dokunma" erken dönüşünden ÖNCE: proje hazır olsa bile diskteki
+  // bir medya dosyası kaybolmuş olabilir (draft mutlak yolla bağlı). Dosyayı geri koymak
+  // draft'ı bozmuyor — yolları değişmiyor — ama eksik bırakmak CapCut'ta kırık medya demek.
   const eksikler = gorseller.map((_, i) => i).filter((i) => !hazirlik.gorseller[i]);
   if (eksikler.length) {
     await log.bilgi("CAPCUT_PROJE", `${eksikler.length}/${gorseller.length} görsel yardımcıya gönderiliyor`, { jobId: job.id });
@@ -94,6 +98,24 @@ export async function projeKur(job, plan) {
     });
   }
   if (!hazirlik.ses) await blobYukle(c, `/capcut/${isId}/ses`, sesler[0].blob);
+
+  // PROJE ZATEN KURULU VE GİRDİLER DEĞİŞMEMİŞSE DRAFT'A DOKUNMA.
+  //
+  // Koşulsuz /olustur çağırmak CapCut yolunda iki gerçek zarar veriyor:
+  //   · Operatör draft'ı açıp elle düzenlemiş olabilir (bu motoru seçmenin yarısı bu) —
+  //     yeniden yazmak o düzenlemeleri siler.
+  //   · /olustur proje damgasını tazeliyor. Operatör export'u çoktan almış ama extension
+  //     henüz yakalamamışsa, GERÇEK export yeni damgadan eski kalır ve bayat sayılır.
+  // Worker ölüp adım tekrarlandığında (MV3'te olağan) tam olarak bu yola giriliyordu.
+  if (hazirlik.devam === true && hazirlik.projeHazir === true) {
+    return {
+      isId,
+      proje: hazirlik.projeAdi,
+      devam: true,
+      projeHazir: true,
+      yenidenKuruldu: false,
+    };
+  }
 
   const sonuc = await api(c, `/capcut/${isId}/olustur`, { method: "POST" }, 120000);
   return {
@@ -105,6 +127,8 @@ export async function projeKur(job, plan) {
     sure: sonuc.sure,
     animasyonDusen: sonuc.animasyonDusen || 0,
     devam: hazirlik.devam === true,
+    projeHazir: true,
+    yenidenKuruldu: true,
   };
 }
 

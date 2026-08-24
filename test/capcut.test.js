@@ -15,6 +15,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { pathToFileURL } from "node:url";
 import { test, grup, esit, dogru, patlar } from "./yardimci.js";
+import { eklenti } from "./eklenti.js";
 
 const require = createRequire(import.meta.url);
 const KOK = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -95,6 +96,138 @@ export default async function calistir() {
     // projesi ve export'u yeni iş sanılırdı (helper tazeliği proje üretim damgasına bakıyor).
     dogru(adapter.capcutIsAnahtari(ornekJob) !== adapter.capcutIsAnahtari({ ...ornekJob, montaj_revizyon: 1 }));
     esit(adapter.capcutIsAnahtari(ornekJob), adapter.capcutIsAnahtari({ ...ornekJob }), "aynı iş aynı anahtar");
+  });
+
+  grup("capcut — adaptör: hazır projeye dokunmama");
+
+  // Gerçek adaptör, sahte yardımcı üzerinden koşturuluyor (chrome/fetch/IndexedDB stub'ları
+  // test/eklenti.js'ten). Sınanan şey CapCut yolunun en pahalı hatası: hazır bir draft'ı
+  // yeniden yazmak.
+  await test("proje hazır ve girdiler aynıysa /olustur TEKRAR çağrılmaz", async () => {
+    const e = await eklenti();
+    await e.sifirla({ ayarlar: { ffmpeg: { port: 8765 } } });
+
+    const gorseldb = await import(pathToFileURL(path.join(KOK, "yt-extension", "lib", "gorseldb.js")).href);
+    const job = {
+      id: "job_capcut_1", montaj_revizyon: 0, image_generation: 0,
+      gorsel_promptlar: ["a", "b"], gorsel_haric: [], ses_task_id: "t1", artifacts: {},
+    };
+    for (let i = 0; i < 2; i++) await gorseldb.ekle(job.id, 0, i, new Blob([new Uint8Array([i])], { type: "image/jpeg" }));
+    await gorseldb.sesEkle(job.id, new Blob([new Uint8Array([9])], { type: "audio/mpeg" }));
+
+    const IS_ID = "a".repeat(32);
+    let projeHazir = false;         // ilk hazırlıkta proje yok, /olustur sonrası var
+    e.ag.yolla(/\/session$/, { ok: true, token: "tk" });
+    e.ag.yolla(/\/health$/, { ok: true, ffmpeg: true });
+    e.ag.yolla(/\/capcut\/hazirla$/, () => ({
+      ok: true, isId: IS_ID, projeAdi: "ytp_" + IS_ID,
+      gorseller: [true, true], ses: true, devam: true, projeHazir,
+    }));
+    e.ag.yolla(/\/olustur$/, () => {
+      projeHazir = true;
+      return { ok: true, proje: "ytp_" + IS_ID, klasor: "C:/x", sahne: 2, altyazi: 1, sure: 8 };
+    });
+
+    const capcut = await import(pathToFileURL(path.join(KOK, "yt-extension", "adapters", "capcut.js")).href);
+    const plan = {
+      ayar: { genislik: 1920, yukseklik: 1080, fps: 30 },
+      sahneler: [{ sure: 4, zoom: { bas: 1, son: 1.2 }, gecis: { sure: 0.7 } }, { sure: 4, zoom: null, gecis: { sure: 0.7 } }],
+      altyazilar: [{ bas: 0, son: 3, metin: "bir" }],
+      ses: { sure: 8 },
+    };
+
+    const ilk = await capcut.projeKur(job, plan);
+    esit(ilk.yenidenKuruldu, true, "ilk çağrıda proje kurulmalı");
+    esit(e.ag.sayi(/\/olustur$/), 1);
+
+    // Worker ölüp adım tekrarlandı: proje hazır, girdiler aynı.
+    const ikinci = await capcut.projeKur(job, plan);
+    esit(ikinci.yenidenKuruldu, false, "hazır projeye DOKUNULMAMALI");
+    esit(ikinci.projeHazir, true);
+    esit(e.ag.sayi(/\/olustur$/), 1, "draft yeniden yazılırsa operatör düzenlemeleri silinir ve "
+      + "proje damgası tazelenip gerçek export bayat sayılır");
+    esit(ikinci.proje, "ytp_" + IS_ID, "proje adı hazırlık cevabından gelmeli");
+  });
+
+  await test("girdiler değiştiyse proje YENİDEN kurulur", async () => {
+    const e = await eklenti();
+    await e.sifirla({ ayarlar: { ffmpeg: { port: 8765 } } });
+    const gorseldb = await import(pathToFileURL(path.join(KOK, "yt-extension", "lib", "gorseldb.js")).href);
+    const job = {
+      id: "job_capcut_2", montaj_revizyon: 0, image_generation: 0,
+      gorsel_promptlar: ["a"], gorsel_haric: [], ses_task_id: "t1", artifacts: {},
+    };
+    await gorseldb.ekle(job.id, 0, 0, new Blob([new Uint8Array([1])], { type: "image/jpeg" }));
+    await gorseldb.sesEkle(job.id, new Blob([new Uint8Array([9])], { type: "audio/mpeg" }));
+
+    const IS_ID = "b".repeat(32);
+    e.ag.yolla(/\/session$/, { ok: true, token: "tk" });
+    e.ag.yolla(/\/health$/, { ok: true, ffmpeg: true });
+    // devam:false → helper girdilerin değiştiğini söylüyor
+    e.ag.yolla(/\/capcut\/hazirla$/, { ok: true, isId: IS_ID, projeAdi: "ytp_" + IS_ID, gorseller: [true], ses: true, devam: false, projeHazir: false });
+    e.ag.yolla(/\/olustur$/, { ok: true, proje: "ytp_" + IS_ID, klasor: "C:/x", sahne: 1, altyazi: 0, sure: 4 });
+
+    const capcut = await import(pathToFileURL(path.join(KOK, "yt-extension", "adapters", "capcut.js")).href);
+    const r = await capcut.projeKur(job, {
+      ayar: { genislik: 1920, yukseklik: 1080, fps: 30 },
+      sahneler: [{ sure: 4, zoom: null, gecis: null }],
+      altyazilar: [], ses: { sure: 4 },
+    });
+    esit(r.yenidenKuruldu, true);
+    esit(e.ag.sayi(/\/olustur$/), 1);
+  });
+
+  await test("proje hazır olsa da EKSİK medya yine yüklenir", async () => {
+    // Draft mutlak yolla bağlı: diskteki dosya kaybolduysa geri konmalı. Dosyayı yerine
+    // koymak draft'ı bozmuyor (yollar değişmiyor), eksik bırakmak CapCut'ta kırık medya demek.
+    const e = await eklenti();
+    await e.sifirla({ ayarlar: { ffmpeg: { port: 8765 } } });
+    const gorseldb = await import(pathToFileURL(path.join(KOK, "yt-extension", "lib", "gorseldb.js")).href);
+    const job = {
+      id: "job_capcut_3", montaj_revizyon: 0, image_generation: 0,
+      gorsel_promptlar: ["a", "b"], gorsel_haric: [], ses_task_id: "t1", artifacts: {},
+    };
+    for (let i = 0; i < 2; i++) await gorseldb.ekle(job.id, 0, i, new Blob([new Uint8Array([i])], { type: "image/jpeg" }));
+    await gorseldb.sesEkle(job.id, new Blob([new Uint8Array([9])], { type: "audio/mpeg" }));
+
+    const IS_ID = "c".repeat(32);
+    e.ag.yolla(/\/session$/, { ok: true, token: "tk" });
+    e.ag.yolla(/\/health$/, { ok: true, ffmpeg: true });
+    e.ag.yolla(/\/capcut\/hazirla$/, { ok: true, isId: IS_ID, projeAdi: "ytp_" + IS_ID, gorseller: [true, false], ses: true, devam: true, projeHazir: true });
+    e.ag.yolla(/\/gorsel\/\d+$/, { ok: true });
+
+    const capcut = await import(pathToFileURL(path.join(KOK, "yt-extension", "adapters", "capcut.js")).href);
+    const r = await capcut.projeKur(job, {
+      ayar: { genislik: 1920, yukseklik: 1080, fps: 30 },
+      sahneler: [{ sure: 4, zoom: null, gecis: null }, { sure: 4, zoom: null, gecis: null }],
+      altyazilar: [], ses: { sure: 8 },
+    });
+    esit(e.ag.sayi(/\/gorsel\/1$/), 1, "eksik kare yüklenmeli");
+    esit(e.ag.sayi(/\/gorsel\/0$/), 0, "yüklü kare tekrar gönderilmemeli");
+    esit(e.ag.sayi(/\/olustur$/), 0, "medya onarımı draft'ı yeniden yazdırmamalı");
+    esit(r.yenidenKuruldu, false);
+  });
+
+  await test("plan ile medya seti ayrışırsa üretim durur", async () => {
+    const e = await eklenti();
+    await e.sifirla({ ayarlar: { ffmpeg: { port: 8765 } } });
+    const gorseldb = await import(pathToFileURL(path.join(KOK, "yt-extension", "lib", "gorseldb.js")).href);
+    const job = {
+      id: "job_capcut_4", montaj_revizyon: 0, image_generation: 0,
+      gorsel_promptlar: ["a", "b"], gorsel_haric: [], ses_task_id: "t1", artifacts: {},
+    };
+    for (let i = 0; i < 2; i++) await gorseldb.ekle(job.id, 0, i, new Blob([new Uint8Array([i])], { type: "image/jpeg" }));
+    await gorseldb.sesEkle(job.id, new Blob([new Uint8Array([9])], { type: "audio/mpeg" }));
+    e.ag.yolla(/\/session$/, { ok: true, token: "tk" });
+    e.ag.yolla(/\/health$/, { ok: true, ffmpeg: true });
+
+    const capcut = await import(pathToFileURL(path.join(KOK, "yt-extension", "adapters", "capcut.js")).href);
+    await patlar(() => capcut.projeKur(job, {
+      ayar: { genislik: 1920, yukseklik: 1080, fps: 30 },
+      sahneler: [{ sure: 4, zoom: null, gecis: null }],   // 1 sahne ama 2 görsel
+      altyazilar: [], ses: { sure: 4 },
+    }), /1 sahne diyor ama 2 görsel/);
+    esit(e.ag.sayi(/\/capcut\/hazirla$/), 0, "uyuşmazlıkta hazırlık isteği bile gönderilmemeli");
   });
 
   grup("capcut — plan doğrulama");
