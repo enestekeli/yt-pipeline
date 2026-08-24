@@ -1465,8 +1465,15 @@ const sunucu = http.createServer(async (req, res) => {
       meta.guncellendi = Date.now();
       metaYaz(isId, meta);
       // Yüklenmiş medya listesi: yarıda kalan yükleme yeniden gönderilsin, tamamı gönderilmesin.
-      const gorseller = meta.sahneler.map((_, i) => dosyaVar(capcutGorselYolu(isId, i)));
-      cevap(res, 200, { ok: true, isId, projeAdi: meta.projeAdi, gorseller, ses: dosyaVar(capcutSesYolu(isId)),
+      //
+      // MEDYA KİMLİĞİ BİLİNMİYORSA diskteki dosyalar "yüklü" SAYILMAZ. Dosyalar silinmiyor
+      // (kanıt yokken 80 görseli sildirmek pahalı), ama yüklü bildirilirse çağıran yüklemeyi
+      // atlar ve yeni draft ESKİ medyayla kurulur — eski meta'da kimlik yokken yeni istekte
+      // varsa (alan sonradan eklendi) tam olarak bu olur. Yüklü saymayınca dosyalar yeni
+      // medyayla üzerine yazılıyor.
+      const medyaGuvenilir = !karar.medyaBilinmiyor;
+      const gorseller = meta.sahneler.map((_, i) => medyaGuvenilir && dosyaVar(capcutGorselYolu(isId, i)));
+      cevap(res, 200, { ok: true, isId, projeAdi: meta.projeAdi, gorseller, ses: medyaGuvenilir && dosyaVar(capcutSesYolu(isId)),
         devam: karar.devam, projeHazir: !!meta.projeUretildi });
       return;
     }
