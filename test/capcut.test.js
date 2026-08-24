@@ -380,11 +380,14 @@ export default async function calistir() {
   await test("KISA cue animasyonu DÜŞÜRÜR (animasyon segmentten uzunsa)", () => {
     const d = gecici();
     const plan = ornekPlan(d, { altyazi: 0 });
-    // active_word kelime segmenti ölçeği: 0,38 sn < 1 sn animasyon
-    plan.altyazilar = [{ bas: 0, son: 0.38, metin: "kisa cue", vurgu: [0, 4] }];
+    // Eşik ŞABLONDAN türetiliyor: operatör animasyon süresini değiştirdiğinde (sablon-cikar
+    // ile yeniden çıkarınca) bu test kırılmasın — sınanan şey "animasyon segmentten uzunsa
+    // düşer" kuralı, belirli bir milisaniye değeri değil.
+    const animUs = (taslak.sablonOku().draft.materials.material_animations || [])
+      .reduce((t, m) => Math.max(t, (m.animations || []).reduce((x, a) => x + (Number(a.duration) || 0), 0)), 0);
+    plan.altyazilar = [{ bas: 0, son: (animUs / 1e6) * 0.8, metin: "kisa cue", vurgu: [0, 4] }];
     const r = taslak.projeUret({ ad: "anim_kisa", plan, capcutKok: d });
-    const anim = (taslak.sablonOku().draft.materials.material_animations || []).length;
-    if (!anim) return;
+    if (!animUs) return;                       // şablonda animasyon yoksa sınanacak şey yok
     esit(r.animasyonDusen, 1, "kısa cue'da animasyon düşürülmeli");
     esit(animasyonRefleri(draftOku(r), 0).length, 0, "animasyon referansı kalmamalı");
   });
