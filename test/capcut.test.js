@@ -306,13 +306,63 @@ export default async function calistir() {
     const dosya = path.join(d, "ytp_yaz.mp4");
     fs.writeFileSync(dosya, Buffer.alloc(100));
     const probe = async () => sahteVideo({});
-    const ilk = await exportIzle.durumSorgula({ projeAdi: "ytp_yaz", beklenen, ekKlasorler: [d], ffprobeJson: probe, onceki: null });
+    const sonra = Date.now() + 5000;   // dosya durağanlaşmış say
+    const sor = (onceki) => exportIzle.durumSorgula({ projeAdi: "ytp_yaz", beklenen, ekKlasorler: [d], ffprobeJson: probe, onceki, simdi: sonra });
+    const ilk = await sor(null);
     esit(ilk.durum, "yaziliyor", "ilk görüşte doğrulama yapılmamalı");
     fs.writeFileSync(dosya, Buffer.alloc(200));   // hâlâ yazılıyor
-    const ikinci = await exportIzle.durumSorgula({ projeAdi: "ytp_yaz", beklenen, ekKlasorler: [d], ffprobeJson: probe, onceki: ilk.iz });
+    const ikinci = await sor(ilk.iz);
     esit(ikinci.durum, "yaziliyor", "boyut değiştiyse hâlâ yazılıyor");
-    const ucuncu = await exportIzle.durumSorgula({ projeAdi: "ytp_yaz", beklenen, ekKlasorler: [d], ffprobeJson: probe, onceki: ikinci.iz });
+    const ucuncu = await sor(ikinci.iz);
     esit(ucuncu.durum, "hazir", "boyut sabitlenince doğrulanır");
+  });
+
+  await test("boyut aynı ama dosya AZ ÖNCE yazılmışsa hâlâ 'yazılıyor'", async () => {
+    // Çağıran hızlı yoklarsa iki ölçüm arasında dosya büyümemiş görünebilir; yine de bitmemiş
+    // olabilir. Endpoint çağıranın yoklama sıklığına güvenmemeli.
+    const d = gecici();
+    const dosya = path.join(d, "ytp_taze.mp4");
+    fs.writeFileSync(dosya, Buffer.alloc(100));
+    const iz = { dosya, boyut: 100 };
+    const r = await exportIzle.durumSorgula({ projeAdi: "ytp_taze", beklenen, ekKlasorler: [d], ffprobeJson: async () => sahteVideo({}), onceki: iz });
+    esit(r.durum, "yaziliyor", "durağanlık şartı sağlanmadan hazır denmemeli");
+  });
+
+  await test("ESKİ export yeni işin çıktısı sanılmaz (tazelik kontrolü)", async () => {
+    // Aynı iş ikinci kez CapCut'a gönderildiğinde önceki turun dosyası hâlâ diskte: adı,
+    // çözünürlüğü, fps'i ve süresi birebir tutar. Tazelik kontrolü olmasa watcher operatör
+    // Export'a hiç basmadan "hazır" derdi.
+    const d = gecici();
+    const dosya = path.join(d, "ytp_eski.mp4");
+    fs.writeFileSync(dosya, Buffer.alloc(100));
+    const gecmis = new Date(Date.now() - 24 * 60 * 60 * 1000);   // dünkü export
+    fs.utimesSync(dosya, gecmis, gecmis);
+    const projeUretildi = Date.now();
+
+    esit(exportIzle.ciktiBul("ytp_eski", [d], projeUretildi), null, "eski dosya aday sayılmamalı");
+    const r = await exportIzle.durumSorgula({
+      projeAdi: "ytp_eski", beklenen, ekKlasorler: [d],
+      ffprobeJson: async () => sahteVideo({}), onceki: null, enErkenMtime: projeUretildi,
+    });
+    esit(r.durum, "bekleniyor", "proje yeniden üretildiyse eski çıktı yok sayılmalı");
+
+    // Aynı dosya YENİ tarihle yazılırsa kabul edilir.
+    fs.writeFileSync(dosya, Buffer.alloc(100));
+    const iz = { dosya, boyut: 100 };
+    const r2 = await exportIzle.durumSorgula({
+      projeAdi: "ytp_eski", beklenen, ekKlasorler: [d], ffprobeJson: async () => sahteVideo({}),
+      onceki: iz, enErkenMtime: projeUretildi, simdi: Date.now() + 5000,
+    });
+    esit(r2.durum, "hazir", "yeni export kabul edilmeli");
+  });
+
+  await test("tazelik payı dosya sistemi kaymasını tolere eder", () => {
+    const d = gecici();
+    const dosya = path.join(d, "ytp_pay.mp4");
+    fs.writeFileSync(dosya, Buffer.alloc(100));
+    // Dosya, proje üretiminden 1 sn ÖNCE damgalanmış görünüyor (saat kayması) → yine de kabul.
+    const projeUretildi = Date.now() + 1000;
+    dogru(!!exportIzle.ciktiBul("ytp_pay", [d], projeUretildi), "küçük kayma çıktıyı düşürmemeli");
   });
 
   await test("dosya yoksa bekleniyor", async () => {

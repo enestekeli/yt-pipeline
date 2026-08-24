@@ -21,6 +21,11 @@ const path = require("path");
 
 const SURE_TOLERANS_SN = 0.5;   // export edilen video planla bu kadar oynayabilir
 const FPS_TOLERANS = 0.5;
+// Proje üretim anı ile dosya sisteminin damgası arasındaki küçük kaymalara pay.
+const TAZELIK_PAYI_MS = 2000;
+// Boyut sabit görünse bile dosya "az önce" yazıldıysa henüz bitmemiş olabilir; çağıranın
+// yoklama sıklığına güvenmemek için asgari durgunluk şartı.
+const ASGARI_DURGUNLUK_MS = 1000;
 
 // CapCut'ın varsayılan olarak kaydettiği yerler + operatörün ayarla ekleyebildikleri.
 function adayKlasorler(ekKlasorler = []) {
@@ -37,7 +42,13 @@ function adayKlasorler(ekKlasorler = []) {
 }
 
 // Aynı adda dosya varsa CapCut " (1)" ekliyor → en YENİ eşleşme alınır.
-function ciktiBul(projeAdi, ekKlasorler = []) {
+//
+// enErkenMtime: bu andan ESKİ dosyalar aday sayılmaz. Şart, çünkü aynı iş ikinci kez CapCut'a
+// gönderildiğinde ÖNCEKİ export dosyası hâlâ diskte duruyor; adı, çözünürlüğü, fps'i ve süresi
+// birebir tutar. Tazelik kontrolü olmadan watcher operatör Export'a hiç basmadan "hazır" der
+// ve eski videoyu yeni işin çıktısı sanardı. CapCut yolunda "aynı girdi → aynı çıktı" garantisi
+// OLMADIĞI için (operatör timeline'a dokunabiliyor) bu sessiz bir yanlış sonuçtur.
+function ciktiBul(projeAdi, ekKlasorler = [], enErkenMtime = 0) {
   const desen = new RegExp("^" + projeAdi.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?: \\(\\d+\\))?\\.mp4$", "i");
   let enYeni = null;
   for (const dizin of adayKlasorler(ekKlasorler)) {
@@ -49,6 +60,7 @@ function ciktiBul(projeAdi, ekKlasorler = []) {
       let st;
       try { st = fs.statSync(tam); } catch (e) { continue; }
       if (!st.isFile() || st.size === 0) continue;
+      if (enErkenMtime && st.mtimeMs < enErkenMtime - TAZELIK_PAYI_MS) continue;   // önceki turun çıktısı
       if (!enYeni || st.mtimeMs > enYeni.mtimeMs) enYeni = { dosya: tam, boyut: st.size, mtimeMs: st.mtimeMs };
     }
   }
@@ -84,13 +96,15 @@ function ciktiyiDenetle(bilgi, beklenen) {
 
 // Tek yoklama. `onceki` bir önceki yoklamanın {dosya, boyut} kaydı (çağıran saklar).
 // Dönen durum: bekleniyor | yaziliyor | gecersiz | hazir
-async function durumSorgula({ projeAdi, beklenen, ekKlasorler, ffprobeJson, onceki }) {
-  const bulunan = ciktiBul(projeAdi, ekKlasorler);
+async function durumSorgula({ projeAdi, beklenen, ekKlasorler, ffprobeJson, onceki, enErkenMtime = 0, simdi = Date.now() }) {
+  const bulunan = ciktiBul(projeAdi, ekKlasorler, enErkenMtime);
   if (!bulunan) return { durum: "bekleniyor", iz: null };
 
-  // Dosya hâlâ yazılıyor olabilir: boyut sabitlenene kadar doğrulama yapma.
+  // Dosya hâlâ yazılıyor olabilir: boyut sabitlenene VE dosya bir süre durağan kalana kadar
+  // doğrulama yapma. İkinci şart çağıranın yoklama sıklığına bağımlılığı kaldırıyor.
   const iz = { dosya: bulunan.dosya, boyut: bulunan.boyut };
-  if (!onceki || onceki.dosya !== bulunan.dosya || onceki.boyut !== bulunan.boyut) {
+  const durgun = simdi - bulunan.mtimeMs >= ASGARI_DURGUNLUK_MS;
+  if (!onceki || onceki.dosya !== bulunan.dosya || onceki.boyut !== bulunan.boyut || !durgun) {
     return { durum: "yaziliyor", iz, dosya: bulunan.dosya, boyut: bulunan.boyut };
   }
 
@@ -103,4 +117,4 @@ async function durumSorgula({ projeAdi, beklenen, ekKlasorler, ffprobeJson, once
   return { durum: "hazir", iz, dosya: bulunan.dosya, boyut: bulunan.boyut };
 }
 
-module.exports = { adayKlasorler, ciktiBul, ciktiyiDenetle, durumSorgula, SURE_TOLERANS_SN, FPS_TOLERANS };
+module.exports = { adayKlasorler, ciktiBul, ciktiyiDenetle, durumSorgula, SURE_TOLERANS_SN, FPS_TOLERANS, TAZELIK_PAYI_MS, ASGARI_DURGUNLUK_MS };

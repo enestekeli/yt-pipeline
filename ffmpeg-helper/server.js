@@ -507,6 +507,16 @@ const capcutExport = require("./capcut/export-izle.js");
 const capcutGorselYolu = (isId, i) => path.join(isKlasoru(isId), "img_" + String(i).padStart(4, "0") + ".jpg");
 const capcutSesYolu = (isId) => path.join(isKlasoru(isId), "ses.mp3");
 const capcutProjeAdi = (isId) => "ytp_" + isId;
+// KENDİ AD ALANI. isIdUret(jobId) iki motorda da aynı kimliği üretiyor; aynı jobId için
+// FFmpeg ve CapCut aynı iş klasörünü ve meta.json'u paylaşırdı. Motor değiştirilen bir işte
+// (ya da CapCut → FFmpeg geri dönüşünde) metadata birbirinin üstüne yazar. FFmpeg'in kimlik
+// üretimine DOKUNULMUYOR (mevcut önbellek bozulmasın), CapCut kendi ad alanını alıyor.
+const capcutIsIdUret = (jobId) => crypto.createHash("sha256").update("capcut:" + String(jobId)).digest("hex").slice(0, 32);
+// Hazırlık isteğinin parmak izi: girdiler aynıysa devam edilir (medya ve üretilmiş proje
+// korunur), değiştiyse üretilmiş proje bilgisi geçersizleşir.
+const capcutHazirlikIzi = (veri) => crypto.createHash("sha256").update(kararliJson({
+  sahneler: veri.sahneler, altyazilar: veri.altyazilar, sesSure: veri.sesSure, ayar: veri.ayar,
+})).digest("hex").slice(0, 16);
 // Export yoklamasının "dosya hâlâ yazılıyor" karşılaştırması için son gözlem (isId → {dosya,boyut}).
 const capcutExportIzi = new Map();
 
@@ -1402,9 +1412,9 @@ const sunucu = http.createServer(async (req, res) => {
       const jobId = String(veri.jobId || "").trim();
       const sahneler = Array.isArray(veri.sahneler) ? veri.sahneler : [];
       if (!jobId || !sahneler.length || sahneler.length > 400) throw new Error("jobId/sahne listesi geçersiz");
-      const isId = isIdUret(jobId);
+      const isId = capcutIsIdUret(jobId);
       const ayar = ayarlariSinirla(veri.ayar);
-      const meta = {
+      const yeni = {
         motor: "capcut", jobId, gorselSayisi: sahneler.length,
         projeAdi: capcutProjeAdi(isId),
         sahneler: sahneler.map((x) => ({
@@ -1414,13 +1424,45 @@ const sunucu = http.createServer(async (req, res) => {
         })),
         altyazilar: Array.isArray(veri.altyazilar) ? veri.altyazilar : [],
         sesSure: Number(veri.sesSure) || 0,
-        ayar, guncellendi: Date.now(),
+        ayar,
       };
+      yeni.iz = capcutHazirlikIzi(yeni);
+      // medyaIzi çağırandan gelir (görsel generation + prompt hash'leri). Kimlik değiştiyse
+      // diskteki dosyalar BAYAT: adı aynı olduğu için "yüklenmiş" görünürler ve operatörün
+      // değiştirdiği kare eski hâliyle render'a girerdi.
+      yeni.medyaIzi = veri.medyaIzi != null ? String(veri.medyaIzi) : null;
+
       fs.mkdirSync(isKlasoru(isId), { recursive: true });
+      const eski = metaOku(isId);
+      const ayniIs = !!eski && eski.motor === "capcut" && eski.iz === yeni.iz;
+      const meta = ayniIs
+        // Devam: üretilmiş proje bilgisi KORUNUR. Aksi halde worker ölüp hazırlık tekrarlanınca
+        // beklenen çözünürlük/fps/süre kaybolur ve /durum doğrulaması "video var mı" seviyesine
+        // düşerdi — 720p export'u kabul etmenin tam yolu.
+        ? Object.assign({}, eski, yeni)
+        : yeni;
+      if (!ayniIs && eski) {
+        console.log("[capcut] hazırlık girdileri değişti → üretilmiş proje bilgisi geçersizleşti");
+      }
+      // Medya kimliği değiştiyse diskteki görseller/ses silinir; yeniden yüklenecekler.
+      const medyaBayat = !!eski && eski.medyaIzi !== yeni.medyaIzi;
+      if (medyaBayat) {
+        for (let i = 0; i < Math.max(Number(eski.gorselSayisi) || 0, sahneler.length); i++) {
+          try { fs.rmSync(capcutGorselYolu(isId, i), { force: true }); } catch (e) {}
+        }
+        try { fs.rmSync(capcutSesYolu(isId), { force: true }); } catch (e) {}
+        console.log("[capcut] medya kimliği değişti → yüklü medya temizlendi");
+      }
+      // Sahne sayısı azaldıysa fazla dosyalar kalmasın (indeksler kayar, yanlış kare render'a girer).
+      for (let i = sahneler.length; i < Math.max(Number(eski && eski.gorselSayisi) || 0, sahneler.length); i++) {
+        try { fs.rmSync(capcutGorselYolu(isId, i), { force: true }); } catch (e) {}
+      }
+      meta.guncellendi = Date.now();
       metaYaz(isId, meta);
       // Yüklenmiş medya listesi: yarıda kalan yükleme yeniden gönderilsin, tamamı gönderilmesin.
       const gorseller = meta.sahneler.map((_, i) => dosyaVar(capcutGorselYolu(isId, i)));
-      cevap(res, 200, { ok: true, isId, projeAdi: meta.projeAdi, gorseller, ses: dosyaVar(capcutSesYolu(isId)) });
+      cevap(res, 200, { ok: true, isId, projeAdi: meta.projeAdi, gorseller, ses: dosyaVar(capcutSesYolu(isId)),
+        devam: ayniIs, projeHazir: !!meta.projeUretildi });
       return;
     }
 
@@ -1479,6 +1521,14 @@ const sunucu = http.createServer(async (req, res) => {
     if (req.method === "GET" && cc) {
       const isId = cc[1], meta = metaOku(isId);
       if (!meta || meta.motor !== "capcut") throw new Error("capcut işi bulunamadı");
+      // Bu girdiler için PROJE ÜRETİLMEMİŞ (hiç üretilmedi ya da girdiler değişip geçersizleşti):
+      // beklenecek bir çıktı yok. Bu dalı atlamak, tazelik filtresini de (projeUretildi'ye
+      // dayanıyor) devre dışı bırakır ve önceki turun export'u yeni işin çıktısı sanılırdı.
+      if (!meta.projeUretildi) {
+        capcutExportIzi.delete(isId);
+        cevap(res, 200, { ok: true, proje: meta.projeAdi, durum: "proje_yok" });
+        return;
+      }
       // Ek export klasörleri uzaktan geliyor: yalnızca MUTLAK yol, en fazla 5 tane.
       // (Yalnızca dizin listeleniyor, yine de sınırsız kabul edilmemeli.)
       const ekKlasorler = (Array.isArray(meta.ayar && meta.ayar.exportKlasorleri) ? meta.ayar.exportKlasorleri : [])
@@ -1489,6 +1539,9 @@ const sunucu = http.createServer(async (req, res) => {
         ekKlasorler,
         ffprobeJson,
         onceki: capcutExportIzi.get(isId) || null,
+        // TAZELİK: yalnızca bu proje üretildikten SONRA yazılmış dosyalar aday. Önceki turun
+        // export'u adı/çözünürlüğü/süresi birebir tuttuğu için aksi halde kabul edilirdi.
+        enErkenMtime: Number(meta.projeUretildi) || 0,
       });
       if (sonuc.iz) capcutExportIzi.set(isId, sonuc.iz); else capcutExportIzi.delete(isId);
       cevap(res, 200, { ok: true, proje: meta.projeAdi, ...sonuc, iz: undefined });
