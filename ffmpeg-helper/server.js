@@ -502,6 +502,7 @@ function srtToAss(srt, stili, genislik, yukseklik, kelimeZamanlari, kelimeOncele
 // ediliyor, karşılığında unattended çalışma kaybediliyor — seçim ayardan yapılıyor.
 const capcutTaslak = require("./capcut/taslak.js");
 const capcutExport = require("./capcut/export-izle.js");
+const capcutAltyaziModulu = require("./capcut/altyazi.js");
 // CapCut medyayı MUTLAK YOLLA referans veriyor ve uzantıya bakıyor: .bin yazarsak açmıyor.
 // FFmpeg yolu .bin ile devam ediyor, iki motor aynı klasörü paylaşmıyor (isId farklı).
 const capcutGorselYolu = (isId, i) => path.join(isKlasoru(isId), "img_" + String(i).padStart(4, "0") + ".jpg");
@@ -545,53 +546,15 @@ function capcutSahneleri(srt, gorselSayisi, sesSn, ayar, scenePlan) {
   });
 }
 
-// Altyazı cue'ları. phrase: SRT cue'ları olduğu gibi. active_word: her kelime için ayrı
-// segment, metin sabit, vurgu aralığı kayıyor (ASS yolundaki activeWordDiyaloglar ile aynı
-// mantık; oradaki gecikme telafisi burada da uygulanıyor).
+// Altyazı segmentleri capcut/altyazi.js'te (saf, doğrudan test edilebilir). Burada yalnızca
+// SRT ayrıştırılıp modüle veriliyor.
 function capcutAltyazilari(srt, ayar) {
-  const cueler = srtParse(srt || "");
-  if (!cueler.length) return [];
   const a = ayar || {};
-  const mod = (a.altyaziStili && a.altyaziStili.mode) || "phrase";
-  const kz = Array.isArray(a.kelimeZamanlari) && a.kelimeZamanlari.length ? a.kelimeZamanlari : null;
-  if (mod !== "active_word" || !kz) {
-    return cueler.map((c) => ({ bas: c.start, son: c.end, metin: c.metin }));
-  }
-
-  const onceleme = Number.isFinite(Number(a.kelimeOnceleme)) ? Number(a.kelimeOnceleme) : 0.08;
-  const ms = (v) => Number(v.toFixed(3));
-  const norm = (x) => String(x).toLowerCase().replace(/[^a-z0-9ğüşıöçâêî]/g, "");
-  const cikti = [];
-  for (const c of cueler) {
-    const metin = c.metin;
-    const cueKw = kz.filter((w) => w.end > c.start && w.start < c.end);
-    if (!cueKw.length) { cikti.push({ bas: c.start, son: c.end, metin }); continue; }
-    let imlec = c.start;
-    for (const kw of cueKw) {
-      const kBas = Math.max(c.start, ms(kw.start - onceleme));
-      const kSon = Math.min(c.end, Math.max(ms(kw.end - onceleme), ms(kw.start - onceleme) + 0.02));
-      if (kBas >= kSon) continue;
-      if (imlec < kBas - 0.001) cikti.push({ bas: imlec, son: kBas, metin });   // vurgusuz ara
-      const aralik = kelimeAraligi(metin, kw.text, norm);
-      cikti.push(aralik ? { bas: kBas, son: kSon, metin, vurgu: aralik } : { bas: kBas, son: kSon, metin });
-      imlec = kSon;
-    }
-    if (imlec < c.end - 0.001) cikti.push({ bas: imlec, son: c.end, metin });
-  }
-  return cikti;
-}
-
-// Vurgulanacak kelimenin metindeki karakter aralığı. Bulunamazsa null → o segment vurgusuz
-// gösterilir; yanlış kelimeyi boyamaktansa hiç boyamamak doğru.
-function kelimeAraligi(metin, kelime, norm) {
-  const hedef = norm(kelime);
-  if (!hedef) return null;
-  let ofset = 0;
-  for (const parca of String(metin).split(/(\s+)/)) {
-    if (!/^\s+$/.test(parca) && norm(parca) === hedef) return [ofset, ofset + parca.length];
-    ofset += parca.length;
-  }
-  return null;
+  return capcutAltyaziModulu.altyaziSegmentleri(srtParse(srt || ""), {
+    mod: (a.altyaziStili && a.altyaziStili.mode) || "phrase",
+    kelimeZamanlari: a.kelimeZamanlari,
+    kelimeOnceleme: a.kelimeOnceleme,
+  });
 }
 
 const metaYolu = (isId) => path.join(YUKLEME_DIR, isId, "meta.json");

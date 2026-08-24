@@ -22,6 +22,7 @@ const KOK = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const taslak = require(path.join(KOK, "ffmpeg-helper", "capcut", "taslak.js"));
 const exportIzle = require(path.join(KOK, "ffmpeg-helper", "capcut", "export-izle.js"));
 const kimlik = require(path.join(KOK, "ffmpeg-helper", "capcut", "kimlik.js"));
+const altyaziModulu = require(path.join(KOK, "ffmpeg-helper", "capcut", "altyazi.js"));
 
 const gecici = () => fs.mkdtempSync(path.join(os.tmpdir(), "ytp-capcut-"));
 
@@ -592,6 +593,70 @@ export default async function calistir() {
     const d = gecici();
     const r = await exportIzle.durumSorgula({ projeAdi: "ytp_yok", beklenen, ekKlasorler: [d], ffprobeJson: async () => null, onceki: null });
     esit(r.durum, "bekleniyor");
+  });
+
+  grup("capcut — active_word segmentleri");
+
+  const cue = (start, end, metin) => ({ start, end, metin });
+  const kw = (text, start, end) => ({ text, start, end });
+  const segmentle = (cueler, kelimeler, ek = {}) =>
+    altyaziModulu.altyaziSegmentleri(cueler, { mod: "active_word", kelimeZamanlari: kelimeler, kelimeOnceleme: 0, ...ek });
+
+  await test("TEKRARLANAN kelimede doğru olanı vurgular", () => {
+    // Baştan ilk eşleşmeyi almak, ikinci "bu" konuşulurken BİRİNCİ "bu"yu boyar: videoda
+    // vurgu geri sıçramış gibi görünür. ASS yolu bu sayacı zaten tutuyor.
+    const metin = "bu sistem bu sistemi gelistirir";
+    const s2 = segmentle([cue(0, 2, metin)], [
+      kw("bu", 0, 0.3), kw("sistem", 0.3, 0.6), kw("bu", 0.6, 0.9), kw("sistemi", 0.9, 1.4), kw("gelistirir", 1.4, 2),
+    ]);
+    const vurgular = s2.filter((x) => x.vurgu).map((x) => x.vurgu);
+    esit(vurgular[0], [0, 2], "ilk 'bu'");
+    esit(vurgular[1], [3, 9], "ilk 'sistem'");
+    esit(vurgular[2], [10, 12], "İKİNCİ 'bu' — ilkine geri dönmemeli");
+    esit(vurgular[3], [13, 20], "'sistemi' (sistem'in devamı değil, ayrı kelime)");
+    esit(metin.slice(10, 12), "bu");
+    esit(metin.slice(13, 20), "sistemi");
+  });
+
+  await test("metinde bulunmayan kelime vurgusuz geçer", () => {
+    // Yanlış kelimeyi boyamaktansa hiç boyamamak doğru.
+    const s2 = segmentle([cue(0, 1, "bir iki")], [kw("uc", 0, 0.5)]);
+    dogru(s2.every((x) => !x.vurgu), "eşleşmeyen kelime vurgu üretmemeli");
+    esit(s2[0].metin, "bir iki", "metin yine de gösterilmeli");
+  });
+
+  await test("vurgu penceresi cue sınırına kırpılır ve süreklilik korunur", () => {
+    const s2 = segmentle([cue(5, 7, "bir iki")], [kw("bir", 4.5, 5.4), kw("iki", 5.4, 7.5)], { kelimeOnceleme: 0.08 });
+    const v = s2.filter((x) => x.vurgu);
+    esit(v[0].bas, 5, "cue başlangıcının gerisine taşmamalı");
+    esit(v[v.length - 1].son, 7, "cue bitişini aşmamalı");
+    esit(v[1].bas, v[0].son, "kelimeler arası süreklilik");
+  });
+
+  await test("kelimeler arası boşlukta vurgusuz segment üretilir", () => {
+    const s2 = segmentle([cue(0, 3, "bir iki")], [kw("bir", 0, 0.5), kw("iki", 2, 2.5)]);
+    const bosluk = s2.find((x) => !x.vurgu && x.bas >= 0.5 && x.son <= 2);
+    dogru(!!bosluk, "sessiz aralıkta düz metin gösterilmeli");
+  });
+
+  await test("phrase modunda cue'lar olduğu gibi geçer", () => {
+    const cueler = [cue(0, 2, "bir"), cue(2, 4, "iki")];
+    const s2 = altyaziModulu.altyaziSegmentleri(cueler, { mod: "phrase", kelimeZamanlari: [kw("bir", 0, 1)] });
+    esit(s2.length, 2);
+    dogru(s2.every((x) => !x.vurgu), "phrase modunda vurgu olmamalı");
+    esit(s2[0], { bas: 0, son: 2, metin: "bir" });
+  });
+
+  await test("active_word istense de kelime zamanı yoksa phrase'e düşer", () => {
+    const s2 = altyaziModulu.altyaziSegmentleri([cue(0, 2, "bir")], { mod: "active_word", kelimeZamanlari: [] });
+    esit(s2.length, 1);
+    dogru(!s2[0].vurgu);
+  });
+
+  await test("kelimeAraligi büyük/küçük harf ve noktalamayı yok sayar", () => {
+    esit(altyaziModulu.kelimeAraligi("Bu, sistem!", "bu"), [0, 3], "noktalama aralığa dahil (metindeki hâli)");
+    esit(altyaziModulu.kelimeAraligi("Bu SİSTEM", "sistem"), [3, 9]);
+    esit(altyaziModulu.kelimeAraligi("bir iki", "uc"), null);
   });
 
   grup("capcut — proje kabuğu");
