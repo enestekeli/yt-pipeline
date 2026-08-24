@@ -18,6 +18,7 @@ import { test, grup, esit, dogru, patlar } from "./yardimci.js";
 const require = createRequire(import.meta.url);
 const KOK = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const taslak = require(path.join(KOK, "ffmpeg-helper", "capcut", "taslak.js"));
+const exportIzle = require(path.join(KOK, "ffmpeg-helper", "capcut", "export-izle.js"));
 
 const gecici = () => fs.mkdtempSync(path.join(os.tmpdir(), "ytp-capcut-"));
 
@@ -239,6 +240,85 @@ export default async function calistir() {
       for (const ref of seg.extra_material_refs || []) if (!mevcut.has(ref)) eksik.push(ref);
     }
     esit(eksik.length, 0, "referans bütünlüğü korunmalı");
+  });
+
+  grup("capcut — export yakalama ve doğrulama");
+
+  // CapCut'ın headless render API'si yok: operatör Export'a basıyor, biz çıktıyı proje adından
+  // yakalıyoruz. İki tehlike var — yanlış dosyayı almak ve yarım yazılmış dosyayı almak.
+  const sahteVideo = (bilgi) => ({
+    streams: [
+      { codec_type: "video", width: bilgi.w ?? 1920, height: bilgi.h ?? 1080, r_frame_rate: (bilgi.fps ?? 30) + "/1" },
+      ...(bilgi.sessiz ? [] : [{ codec_type: "audio" }]),
+    ],
+    format: { duration: String(bilgi.sure ?? 300) },
+  });
+  const beklenen = { genislik: 1920, yukseklik: 1080, fps: 30, sure: 300 };
+
+  await test("doğru çıktı kabul edilir", () => {
+    esit(exportIzle.ciktiyiDenetle(sahteVideo({}), beklenen), []);
+  });
+
+  await test("720p export REDDEDİLİR (CapCut varsayılanı 720p'ye düşürüyor)", () => {
+    const h = exportIzle.ciktiyiDenetle(sahteVideo({ w: 1280, h: 720 }), beklenen);
+    esit(h.length, 1);
+    dogru(h[0].includes("1280x720"), "hata çözünürlüğü söylemeli: " + h[0]);
+  });
+
+  await test("yanlış fps reddedilir", () => {
+    dogru(exportIzle.ciktiyiDenetle(sahteVideo({ fps: 25 }), beklenen).length === 1);
+    esit(exportIzle.ciktiyiDenetle(sahteVideo({ fps: 30.2 }), beklenen), [], "küçük sapma tolere edilmeli");
+  });
+
+  await test("süre tutmuyorsa reddedilir — kuyrukta YANLIŞ projeyi export etmenin tek belirtisi", () => {
+    // Ad, çözünürlük ve fps tutar ama süre tutmaz: operatör başka işin projesini export etmiştir.
+    const h = exportIzle.ciktiyiDenetle(sahteVideo({ sure: 412 }), beklenen);
+    esit(h.length, 1);
+    dogru(h[0].includes("süre"), h[0]);
+    esit(exportIzle.ciktiyiDenetle(sahteVideo({ sure: 300.4 }), beklenen), [], "±0,5 sn tolere edilmeli");
+  });
+
+  await test("ses akışı yoksa reddedilir", () => {
+    const h = exportIzle.ciktiyiDenetle(sahteVideo({ sessiz: true }), beklenen);
+    esit(h, ["ses akışı yok"]);
+  });
+
+  await test("çıktı adı: ' (1)' ekli kopya da bulunur, EN YENİSİ kazanır", () => {
+    const d = gecici();
+    const eski = path.join(d, "ytp_abc.mp4");
+    const yeni = path.join(d, "ytp_abc (1).mp4");
+    fs.writeFileSync(eski, Buffer.alloc(10));
+    fs.writeFileSync(yeni, Buffer.alloc(20));
+    const gecmis = new Date(Date.now() - 60_000);
+    fs.utimesSync(eski, gecmis, gecmis);
+    const bulunan = exportIzle.ciktiBul("ytp_abc", [d]);
+    esit(path.basename(bulunan.dosya), "ytp_abc (1).mp4", "CapCut aynı adda dosya varsa (1) ekliyor");
+  });
+
+  await test("başka projenin dosyası yakalanmaz", () => {
+    const d = gecici();
+    fs.writeFileSync(path.join(d, "ytp_baskasi.mp4"), Buffer.alloc(10));
+    esit(exportIzle.ciktiBul("ytp_abc", [d]), null);
+  });
+
+  await test("boyut sabitlenmeden doğrulamaya geçilmez (yarım yazılmış dosya)", async () => {
+    const d = gecici();
+    const dosya = path.join(d, "ytp_yaz.mp4");
+    fs.writeFileSync(dosya, Buffer.alloc(100));
+    const probe = async () => sahteVideo({});
+    const ilk = await exportIzle.durumSorgula({ projeAdi: "ytp_yaz", beklenen, ekKlasorler: [d], ffprobeJson: probe, onceki: null });
+    esit(ilk.durum, "yaziliyor", "ilk görüşte doğrulama yapılmamalı");
+    fs.writeFileSync(dosya, Buffer.alloc(200));   // hâlâ yazılıyor
+    const ikinci = await exportIzle.durumSorgula({ projeAdi: "ytp_yaz", beklenen, ekKlasorler: [d], ffprobeJson: probe, onceki: ilk.iz });
+    esit(ikinci.durum, "yaziliyor", "boyut değiştiyse hâlâ yazılıyor");
+    const ucuncu = await exportIzle.durumSorgula({ projeAdi: "ytp_yaz", beklenen, ekKlasorler: [d], ffprobeJson: probe, onceki: ikinci.iz });
+    esit(ucuncu.durum, "hazir", "boyut sabitlenince doğrulanır");
+  });
+
+  await test("dosya yoksa bekleniyor", async () => {
+    const d = gecici();
+    const r = await exportIzle.durumSorgula({ projeAdi: "ytp_yok", beklenen, ekKlasorler: [d], ffprobeJson: async () => null, onceki: null });
+    esit(r.durum, "bekleniyor");
   });
 
   grup("capcut — proje kabuğu");

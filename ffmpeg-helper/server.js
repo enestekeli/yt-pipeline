@@ -206,7 +206,10 @@ function ffmpegCalistir(args, workdir, onIlerleme, isId) {
 function ffprobeJson(dosya) {
   return new Promise((resolve) => {
     try {
-      const p = spawn(FFPROBE, ["-v", "error", "-show_entries", "stream=codec_type:format=duration", "-of", "json", dosya]);
+      // codec_type + süre FFmpeg çıktı doğrulaması için yetiyordu; CapCut export doğrulaması
+      // ayrıca çözünürlük ve fps istiyor (operatör export ayarını yanlış seçebiliyor).
+      const p = spawn(FFPROBE, ["-v", "error", "-show_entries",
+        "stream=codec_type,width,height,r_frame_rate:format=duration", "-of", "json", dosya]);
       let out = "";
       p.stdout.on("data", (d) => (out += d));
       p.on("error", () => resolve(null));
@@ -492,6 +495,20 @@ function srtToAss(srt, stili, genislik, yukseklik, kelimeZamanlari, kelimeOncele
     : cueler.map((c) => "Dialogue: 0," + srtZamaniAss(c.start) + "," + srtZamaniAss(c.end) + ",Default,,0,0,0,," + fadeTag + assEscape(c.metin));
   return satirlar.concat(diyaloglar).join("\n");
 }
+
+// --- CapCut motoru ------------------------------------------------------------
+// İkinci render motoru. FFmpeg yolu aynen duruyor; CapCut yolu projeyi hazırlayıp operatörün
+// Export'una bırakıyor (ayrıntı: capcut/taslak.js). Aynı iş 238,7 sn yerine 30 sn render
+// ediliyor, karşılığında unattended çalışma kaybediliyor — seçim ayardan yapılıyor.
+const capcutTaslak = require("./capcut/taslak.js");
+const capcutExport = require("./capcut/export-izle.js");
+// CapCut medyayı MUTLAK YOLLA referans veriyor ve uzantıya bakıyor: .bin yazarsak açmıyor.
+// FFmpeg yolu .bin ile devam ediyor, iki motor aynı klasörü paylaşmıyor (isId farklı).
+const capcutGorselYolu = (isId, i) => path.join(isKlasoru(isId), "img_" + String(i).padStart(4, "0") + ".jpg");
+const capcutSesYolu = (isId) => path.join(isKlasoru(isId), "ses.mp3");
+const capcutProjeAdi = (isId) => "ytp_" + isId;
+// Export yoklamasının "dosya hâlâ yazılıyor" karşılaştırması için son gözlem (isId → {dosya,boyut}).
+const capcutExportIzi = new Map();
 
 const metaYolu = (isId) => path.join(YUKLEME_DIR, isId, "meta.json");
 const isKlasoru = (isId) => path.join(YUKLEME_DIR, isId);
@@ -1374,9 +1391,108 @@ const sunucu = http.createServer(async (req, res) => {
       cevap(res, 200, { ok: true, token: TOKEN });
       return;
     }
-    if (url.startsWith("/montaj/")) {
+    if (url.startsWith("/montaj/") || url.startsWith("/capcut/")) {
       if (req.headers.origin && !origin) { cevap(res, 403, { ok: false, hata: "origin reddedildi" }); return; }
       if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
+    }
+
+    // --- CapCut uçları ---------------------------------------------------
+    if (req.method === "POST" && url === "/capcut/hazirla") {
+      const veri = await jsonOku(req);
+      const jobId = String(veri.jobId || "").trim();
+      const sahneler = Array.isArray(veri.sahneler) ? veri.sahneler : [];
+      if (!jobId || !sahneler.length || sahneler.length > 400) throw new Error("jobId/sahne listesi geçersiz");
+      const isId = isIdUret(jobId);
+      const ayar = ayarlariSinirla(veri.ayar);
+      const meta = {
+        motor: "capcut", jobId, gorselSayisi: sahneler.length,
+        projeAdi: capcutProjeAdi(isId),
+        sahneler: sahneler.map((x) => ({
+          sure: Number(x.sure) || 0,
+          zoom: x.zoom ? { bas: Number(x.zoom.bas), son: Number(x.zoom.son) } : null,
+          gecis: x.gecis ? { sure: Number(x.gecis.sure) || 0.7 } : null,
+        })),
+        altyazilar: Array.isArray(veri.altyazilar) ? veri.altyazilar : [],
+        sesSure: Number(veri.sesSure) || 0,
+        ayar, guncellendi: Date.now(),
+      };
+      fs.mkdirSync(isKlasoru(isId), { recursive: true });
+      metaYaz(isId, meta);
+      // Yüklenmiş medya listesi: yarıda kalan yükleme yeniden gönderilsin, tamamı gönderilmesin.
+      const gorseller = meta.sahneler.map((_, i) => dosyaVar(capcutGorselYolu(isId, i)));
+      cevap(res, 200, { ok: true, isId, projeAdi: meta.projeAdi, gorseller, ses: dosyaVar(capcutSesYolu(isId)) });
+      return;
+    }
+
+    let cc = url.match(/^\/capcut\/([a-f0-9]{32})\/gorsel\/(\d{1,3})$/);
+    if (req.method === "POST" && cc) {
+      const isId = cc[1], indeks = Number(cc[2]), meta = metaOku(isId);
+      if (!meta || meta.motor !== "capcut" || indeks < 0 || indeks >= meta.gorselSayisi) throw new Error("capcut işi/görsel indeksi geçersiz");
+      const hedef = capcutGorselYolu(isId, indeks);
+      if (aktifYuklemeler.has(hedef)) { cevap(res, 409, { ok: false, hata: "yükleme zaten sürüyor" }); return; }
+      aktifYuklemeler.add(hedef);
+      try { const boyut = await akisiDosyayaYaz(req, hedef); cevap(res, 200, { ok: true, boyut }); }
+      finally { aktifYuklemeler.delete(hedef); }
+      return;
+    }
+
+    cc = url.match(/^\/capcut\/([a-f0-9]{32})\/ses$/);
+    if (req.method === "POST" && cc) {
+      const isId = cc[1], meta = metaOku(isId);
+      if (!meta || meta.motor !== "capcut") throw new Error("capcut işi bulunamadı");
+      const hedef = capcutSesYolu(isId);
+      if (aktifYuklemeler.has(hedef)) { cevap(res, 409, { ok: false, hata: "yükleme zaten sürüyor" }); return; }
+      aktifYuklemeler.add(hedef);
+      try { const boyut = await akisiDosyayaYaz(req, hedef); cevap(res, 200, { ok: true, boyut }); }
+      finally { aktifYuklemeler.delete(hedef); }
+      return;
+    }
+
+    cc = url.match(/^\/capcut\/([a-f0-9]{32})\/olustur$/);
+    if (req.method === "POST" && cc) {
+      const isId = cc[1], meta = metaOku(isId);
+      if (!meta || meta.motor !== "capcut") throw new Error("capcut işi bulunamadı");
+      const eksik = meta.sahneler.map((_, i) => i).filter((i) => !dosyaVar(capcutGorselYolu(isId, i)));
+      if (eksik.length) throw new Error("eksik görsel: " + eksik.slice(0, 8).join(", "));
+      if (!dosyaVar(capcutSesYolu(isId))) throw new Error("ses yüklenmemiş");
+      const plan = {
+        canvas: { genislik: meta.ayar.genislik, yukseklik: meta.ayar.yukseklik, fps: meta.ayar.fps },
+        sahneler: meta.sahneler.map((x, i) => ({ gorsel: capcutGorselYolu(isId, i), sure: x.sure, zoom: x.zoom, gecis: x.gecis })),
+        ses: { yol: capcutSesYolu(isId), sure: meta.sesSure },
+        altyazilar: meta.altyazilar,
+      };
+      // CAPCUT_KOK: testlerin operatörün gerçek proje listesine yazmaması için.
+      const r = capcutTaslak.projeUret({ ad: meta.projeAdi, plan, capcutKok: process.env.CAPCUT_KOK || undefined });
+      // Beklenen çıktı imzası: export doğrulaması bunun üstünden yapılıyor.
+      meta.beklenen = { genislik: meta.ayar.genislik, yukseklik: meta.ayar.yukseklik, fps: meta.ayar.fps, sure: r.toplamSn };
+      meta.projeKlasor = r.klasor;
+      meta.projeUretildi = Date.now();
+      metaYaz(isId, meta);
+      capcutExportIzi.delete(isId);
+      console.log("[capcut] proje hazır: " + meta.projeAdi + " · " + r.sahne + " sahne · " + r.altyazi + " altyazı · " + r.toplamSn.toFixed(1) + " sn"
+        + (r.animasyonDusen ? " · " + r.animasyonDusen + " altyazıda animasyon düşürüldü (segmentten uzun)" : ""));
+      cevap(res, 200, { ok: true, proje: meta.projeAdi, klasor: r.klasor, sahne: r.sahne, altyazi: r.altyazi, sure: r.toplamSn, animasyonDusen: r.animasyonDusen });
+      return;
+    }
+
+    cc = url.match(/^\/capcut\/([a-f0-9]{32})\/durum$/);
+    if (req.method === "GET" && cc) {
+      const isId = cc[1], meta = metaOku(isId);
+      if (!meta || meta.motor !== "capcut") throw new Error("capcut işi bulunamadı");
+      // Ek export klasörleri uzaktan geliyor: yalnızca MUTLAK yol, en fazla 5 tane.
+      // (Yalnızca dizin listeleniyor, yine de sınırsız kabul edilmemeli.)
+      const ekKlasorler = (Array.isArray(meta.ayar && meta.ayar.exportKlasorleri) ? meta.ayar.exportKlasorleri : [])
+        .filter((x) => typeof x === "string" && path.isAbsolute(x)).slice(0, 5);
+      const sonuc = await capcutExport.durumSorgula({
+        projeAdi: meta.projeAdi,
+        beklenen: meta.beklenen || {},
+        ekKlasorler,
+        ffprobeJson,
+        onceki: capcutExportIzi.get(isId) || null,
+      });
+      if (sonuc.iz) capcutExportIzi.set(isId, sonuc.iz); else capcutExportIzi.delete(isId);
+      cevap(res, 200, { ok: true, proje: meta.projeAdi, ...sonuc, iz: undefined });
+      return;
     }
 
     if (req.method === "POST" && url === "/montaj/hazirla") {
