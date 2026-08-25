@@ -65,13 +65,19 @@ function adayKlasorler(ekKlasorler = []) {
 // ASGARI_ONEK karakter tutmalı. Üstelik eşleşen dosya ayrıca tazelik (mtime), çözünürlük,
 // fps ve SÜRE denetiminden geçiyor — yanlış dosyanın hepsini birden tutturması gerekir.
 const ASGARI_ONEK = 20;
+// CapCut export dosya adını bu uzunlukta kesiyor (ölçüldü).
+const CAPCUT_AD_SINIRI = 45;
 
 function adEsleseniAyikla(ad, projeAdi) {
   const m = /^(.*?)(?: \((\d+)\))?\.mp4$/i.exec(ad);
   if (!m) return false;
   const govde = m[1];
   if (govde.toLowerCase() === projeAdi.toLowerCase()) return true;
-  // Kesilmiş ad: proje adının öneki
+  // Önek eşleşmesi YALNIZCA eski uzun adlar için. Yeni adlar 40 karakter tavanıyla
+  // üretiliyor ve CapCut onları kesmiyor; orada önek kabul etmek, kazanılmış ad alanı
+  // korumasını sebepsiz gevşetirdi (40 karakterlik bir adın 21 karakterlik öneki de aday
+  // sayılırdı). Bu dal sadece kesilme İHTİMALİ olan adları kurtarıyor.
+  if (projeAdi.length <= CAPCUT_AD_SINIRI) return false;
   return govde.length >= ASGARI_ONEK
     && govde.length < projeAdi.length
     && projeAdi.toLowerCase().startsWith(govde.toLowerCase());

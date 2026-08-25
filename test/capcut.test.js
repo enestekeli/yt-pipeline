@@ -550,6 +550,21 @@ export default async function calistir() {
     esit(st.strokes[0].content.solid.color[1], 1, "renk de yazılmalı");
   });
 
+  await test("parıltı düşürmek ANİMASYON sayacını kirletmez", () => {
+    // Aynı `atilan` setini paylaştırınca "X altyazıda animasyon düşürüldü (segmentten uzun)"
+    // telemetrisi yalan söylüyordu: classic gibi parıltı istemeyen her preset'te sayaç
+    // artıyordu, oysa animasyon hiç düşmemişti.
+    const sablon = taslak.sablonOku();
+    if (!(sablon.draft.materials.effects || []).some((e) => String(e.type) === "bloom")) return;
+    const d = gecici();
+    const plan = ornekPlan(d, { altyazi: 0 });
+    plan.altyaziStili = { preset: "classic", animation: "fade", mode: "phrase", parlama: false };
+    plan.altyazilar = [{ bas: 0, son: 5, metin: "uzun cue, animasyon sığar" }];
+    const r = taslak.projeUret({ ad: "sayac_ayrimi", plan, capcutKok: d });
+    esit(r.animasyonDusen, 0, "animasyon düşmedi, sayaç sıfır kalmalı");
+    dogru(r.parlamaDusen > 0, "parıltı düşürme AYRI sayılmalı");
+  });
+
   await test("parıltı: yalnızca istendiğinde taşınır (neon)", () => {
     // Parıltı ayrı bir materyal (type "bloom"), animasyon gibi. Şablonda AÇIK tutuluyor ki
     // klonlanacak nesne var olsun; istenmediğinde düşürülüyor. Düşürülmezse HER preset
@@ -804,6 +819,14 @@ export default async function calistir() {
     // Yanlış eşleşme riski: önek çok kısaysa reddedilir. Ayrıca eşleşen dosya tazelik,
     // çözünürlük, fps ve SÜRE denetiminden de geçmek zorunda.
     dogru(!izle.adEsleseniAyikla("was_.mp4", proje), "çok kısa önek kabul edilmemeli");
+    // Önek eşleşmesi YALNIZCA eski uzun adlar için. Yeni adlar 40 karakter tavanıyla
+    // üretiliyor ve CapCut onları kesmiyor; orada önek kabul etmek kazanılmış ad alanı
+    // korumasını sebepsiz gevşetirdi.
+    const kisa = "was_erdbeben_retter_unter_den_t_6f5390b1";      // 40 karakter, yeni biçim
+    dogru(kisa.length <= 45, "yeni ad zaten sınırın altında");
+    dogru(izle.adEsleseniAyikla(kisa + ".mp4", kisa), "tam ad yine eşleşmeli");
+    dogru(!izle.adEsleseniAyikla("was_erdbeben_retter_u.mp4", kisa),
+      "kesilmesi mümkün olmayan adda önek KABUL EDİLMEMELİ");
     dogru(!izle.adEsleseniAyikla("baska_bir_video.mp4", proje), "alakasız dosya");
     dogru(!izle.adEsleseniAyikla(proje + "_ekstra.mp4", proje), "proje adından UZUN ad önek değildir");
   });

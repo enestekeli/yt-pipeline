@@ -243,14 +243,17 @@ function draftKur(plan, sablon) {
   // material'ı aralık bazlı stil listesi kabul ediyor — ASS'teki {\1c&H0000FFFF&} karşılığı.
   const textSegs = [];
   let animasyonDusen = 0;
+  let parlamaDusen = 0;
   // Preset bankada varsa onun kalıbı, yoksa şablonun ilk altyazısı. Fallback SESSİZ değil:
   // dönen `altyaziPreset` ile çağıran hangi kalıbın kullanıldığını bildiriyor — istenen
   // preset şablona henüz eklenmemişse operatör "neden başka göründü" diye aramasın.
   let stilUygulananlar = [];
   // Sözleşme YOKSA şablona dokunulmuyor (eski çağıranlar/testler için); varsa o karar verir.
-  // Parıltı yalnızca AÇIKÇA istendiğinde kalır: şablonda açık olması onu her preset'e
-  // taşımamalı. Sözleşme yoksa şablona dokunulmuyor (eski çağıranlar için).
-  const parlamaIstenir = !plan.altyaziStili || !!plan.altyaziStili.parlama;
+  // Parıltı yalnızca AÇIKÇA istendiğinde kalır. Sözleşme yoksa da KALMAZ: animasyonda
+  // "sözleşme yoksa şablona dokunma" davranışı mantıklıydı çünkü şablon nötrdü, ama artık
+  // şablonda parıltı AÇIK (klonlanacak nesne var olsun diye). Aynı varsayılanı burada
+  // kullanmak, sözleşme göndermeyen her çağırana neon vermek olurdu.
+  const parlamaIstenir = !!(plan.altyaziStili && plan.altyaziStili.parlama);
   const animasyonIstenir = !plan.altyaziStili
     || (plan.altyaziStili.animation === "fade" && plan.altyaziStili.mode !== "active_word");
   const istenenPreset = String((plan.altyaziStili && plan.altyaziStili.preset) || "classic");
@@ -284,17 +287,22 @@ function draftKur(plan, sablon) {
       t + ((m.nesne.animations || []).reduce((x, a) => x + (Number(a.duration) || 0), 0)), 0);
     const kapali = !animasyonIstenir || (animasyonUs > 0 && animasyonUs > sureUs);
     const atilan = new Set(kapali ? animasyonlar.map((m) => m.nesne.id) : []);
+    if (atilan.size) animasyonDusen++;
 
     // PARILTI (bloom). Animasyon gibi AYRI MATERYAL: şablonda açık tutuluyor ki klonlanacak
     // nesne var olsun, istenmediğinde DÜŞÜRÜLÜYOR. Şemayı biz yazmıyoruz — CapCut'ın kendi
     // ürettiği effect materyali taşınıyor (type "bloom", resource_id + Cache/effect yolu).
+    //
+    // AYRI SAYILIYOR: aynı sayaca eklenirse "X altyazıda animasyon düşürüldü (segmentten
+    // uzun)" telemetrisi yalan söyler — classic gibi parıltı istemeyen her preset'te sayaç
+    // artardı, oysa animasyon hiç düşmemiş olur.
     if (!parlamaIstenir) {
+      let bloomVar = false;
       for (const m of demet.materyaller) {
-        if (m.kategori === "effects" && String(m.nesne.type) === "bloom") atilan.add(m.nesne.id);
+        if (m.kategori === "effects" && String(m.nesne.type) === "bloom") { atilan.add(m.nesne.id); bloomVar = true; }
       }
+      if (bloomVar) parlamaDusen++;
     }
-    if (atilan.size) animasyonDusen++;
-
     for (const { kategori, nesne } of demet.materyaller) {
       if (atilan.has(nesne.id)) continue;
       if (kategori === "texts") {
@@ -340,7 +348,7 @@ function draftKur(plan, sablon) {
   if (textSegs.length) draft.tracks.push(izKur(sablon.izler.metin, textSegs));
   draft.tracks.push(izKur(sablon.izler.ses, [sesDemet.segment]));
 
-  return { draft, toplamUs, videoSegs, textSegs, animasyonDusen, istenenPreset, kullanilanPreset, stilUygulananlar };
+  return { draft, toplamUs, videoSegs, textSegs, animasyonDusen, parlamaDusen, istenenPreset, kullanilanPreset, stilUygulananlar };
 }
 
 function metinIcerigiYaz(nesne, cue) {
@@ -468,7 +476,7 @@ function projeUret({ ad, plan, capcutKok }) {
   fs.mkdirSync(kok, { recursive: true });
 
   const sablon = sablonOku();
-  const { draft, toplamUs, videoSegs, textSegs, animasyonDusen, istenenPreset, kullanilanPreset, stilUygulananlar } = draftKur(plan, sablon);
+  const { draft, toplamUs, videoSegs, textSegs, animasyonDusen, parlamaDusen, istenenPreset, kullanilanPreset, stilUygulananlar } = draftKur(plan, sablon);
   const bilgi = projeYaz(ad, draft, toplamUs, kok);
   projeyiKaydet(ad, bilgi, toplamUs, kok);
 
@@ -480,6 +488,7 @@ function projeUret({ ad, plan, capcutKok }) {
     sahne: videoSegs.length,
     altyazi: textSegs.length,
     animasyonDusen,   // segmentten uzun olduğu için giriş/çıkış animasyonu düşürülen altyazı sayısı
+    parlamaDusen,     // parıltı istenmediği için bloom materyali düşürülen altyazı sayısı (beklenen davranış)
     istenenPreset,    // dashboard'ın istediği altyazı preset'i
     kullanilanPreset, // bankada bulunan preset; null ise şablonun varsayılan altyazısına düşüldü
     stilUygulananlar, // native alanlara yazılan stil özeti (boyut/renk/kalınlık)
