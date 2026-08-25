@@ -550,6 +550,59 @@ export default async function calistir() {
     esit(st.strokes[0].content.solid.color[1], 1, "renk de yazılmalı");
   });
 
+  await test("katalog: efekt adından kimlik bulunur, DB'ye YAZILMAZ", () => {
+    // CapCut indirdiği efektleri kendi SQLite kataloğunda tutuyor. Bu sayede "Daktilo
+    // animasyonu" demek için kimliği elle yazmak gerekmiyor. Test sentetik bir veritabanıyla
+    // koşuyor: CI'da CapCut kurulu değil ve olsa bile ORAYA DOKUNMAK yasak.
+    const katalog = require(path.join(KOK, "ffmpeg-helper", "capcut", "katalog.js"));
+    let DatabaseSync;
+    try { ({ DatabaseSync } = require("node:sqlite")); } catch (e) { return; }   // eski Node
+
+    const kok = fs.mkdtempSync(path.join(os.tmpdir(), "katalog-"));
+    const dizin = path.join(kok, "0001");
+    fs.mkdirSync(dizin, { recursive: true });
+    const dbYol = path.join(dizin, "rp.db");
+    const db = new DatabaseSync(dbYol);
+    db.exec("create table effect (title text, effect_id text, resource_id text, md5 text, effect_type int)");
+    db.exec("insert into effect values ('Daktilo','111','111','abc',18)");
+    db.exec("insert into effect values ('Aydınlatma','222','222','def',18)");
+    db.exec("insert into effect values ('parlak neon','333','333','ghi',29)");
+    db.exec("insert into effect values (null,'444','444','x',18)");          // adsız kayıt
+    db.close();
+    const oncekiBoyut = fs.statSync(dbYol).size;
+
+    try {
+      const animasyonlar = katalog.tara(katalog.TURLER.metinAnimasyonu, { kok });
+      esit(animasyonlar.length, 2, "adsız kayıt listeye girmemeli");
+      // Türkçe duyarsız eşleşme: operatör "daktilo" yazınca "Daktilo" bulunmalı.
+      esit(katalog.bul(katalog.TURLER.metinAnimasyonu, "daktilo", { kok }).effectId, "111");
+      esit(katalog.bul(katalog.TURLER.metinAnimasyonu, "DAKTİLO", { kok }).effectId, "111");
+      esit(katalog.bul(katalog.TURLER.metinAnimasyonu, "yok böyle", { kok }), null);
+      // Tür ayrımı: parıltı animasyon listesine sızmamalı.
+      esit(katalog.bul(katalog.TURLER.metinAnimasyonu, "parlak neon", { kok }), null);
+      esit(katalog.bul(katalog.TURLER.metinParlamasi, "parlak neon", { kok }).effectId, "333");
+
+      // KIRMIZI ÇİZGİ: CapCut'ın veritabanı kullanıcının kendi durumu. Bozarsak kurulumunu
+      // bozarız — okuma işlemi dosyayı DEĞİŞTİRMEMELİ.
+      esit(fs.statSync(dbYol).size, oncekiBoyut, "veritabanı yazılmamalı");
+    } finally {
+      fs.rmSync(kok, { recursive: true, force: true });
+    }
+  });
+
+  await test("katalog: okunamayan veritabanı taramayı düşürmez", () => {
+    const katalog = require(path.join(KOK, "ffmpeg-helper", "capcut", "katalog.js"));
+    const kok = fs.mkdtempSync(path.join(os.tmpdir(), "katalog-bozuk-"));
+    fs.mkdirSync(path.join(kok, "0001"), { recursive: true });
+    fs.writeFileSync(path.join(kok, "0001", "rp.db"), "bu bir sqlite dosyası değil");
+    try {
+      // CapCut birden çok katalog tutuyor; birinin bozuk olması diğerlerini de kaybettirmemeli.
+      esit(katalog.tara(katalog.TURLER.metinAnimasyonu, { kok }).length, 0, "hata fırlatmamalı");
+    } finally {
+      fs.rmSync(kok, { recursive: true, force: true });
+    }
+  });
+
   await test("parıltı düşürmek ANİMASYON sayacını kirletmez", () => {
     // Aynı `atilan` setini paylaştırınca "X altyazıda animasyon düşürüldü (segmentten uzun)"
     // telemetrisi yalan söylüyordu: classic gibi parıltı istemeyen her preset'te sayaç
