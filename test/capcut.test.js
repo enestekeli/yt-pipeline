@@ -550,6 +550,51 @@ export default async function calistir() {
     esit(st.strokes[0].content.solid.color[1], 1, "renk de yazılmalı");
   });
 
+  await test("katalog animasyonu draft'a YAZILIR (kimlik + ad + yol)", () => {
+    // Katalog G/Ç'si üreticiye girmiyor: çağıran kaydı çözüp veriyor, taslak yalnızca yazıyor.
+    // Böylece bu test CapCut kurulumu olmadan da koşuyor.
+    if (!(taslak.sablonOku().draft.materials.material_animations || []).length) return;
+    const d = gecici();
+    const plan = ornekPlan(d, { altyazi: 0 });
+    plan.altyaziStili = { preset: "classic", animation: "fade", mode: "phrase" };
+    plan.altyazilar = [{ bas: 0, son: 5, metin: "animasyon degisimi" }];
+    plan.altyaziAnimasyonlari = {
+      giris: { ad: "Sahte Giriş", effectId: "111", yol: d },
+      cikis: { ad: "Sahte Çıkış", effectId: "222", yol: d },
+    };
+    const r = taslak.projeUret({ ad: "katalog_anim", plan, capcutKok: d });
+    const anims = (draftOku(r).materials.material_animations || []).flatMap((m) => m.animations || []);
+    const giris = anims.find((a) => a.type === "in");
+    const cikis = anims.find((a) => a.type === "out");
+    if (giris) {
+      esit(giris.name, "Sahte Giriş");
+      esit(giris.resource_id, "111");
+      esit(giris.id, "111", "id de yazılmalı — CapCut ikisine birden bakıyor");
+      esit(giris.third_resource_id, "111");
+      // Süre KORUNUR: katalogdan gelen şey kimlik, zamanlama değil.
+      dogru(Number(giris.duration) > 0, "süre şablondan kalmalı");
+    }
+    if (cikis) esit(cikis.resource_id, "222");
+    dogru((r.animasyonSecimi || []).length > 0, "seçim bildirilmeli");
+  });
+
+  await test("katalog animasyonu: yol YOKSA mevcut yol korunur", () => {
+    // Yanlış yol yazmak animasyonun sessizce boş geçmesi demek; kayıt yol taşımıyorsa
+    // şablonunki bırakılıyor.
+    if (!(taslak.sablonOku().draft.materials.material_animations || []).length) return;
+    const d = gecici();
+    const plan = ornekPlan(d, { altyazi: 0 });
+    plan.altyaziStili = { preset: "classic", animation: "fade", mode: "phrase" };
+    plan.altyazilar = [{ bas: 0, son: 5, metin: "yolsuz kayit" }];
+    plan.altyaziAnimasyonlari = { giris: { ad: "Yolsuz", effectId: "333" } };
+    const r = taslak.projeUret({ ad: "katalog_anim_yolsuz", plan, capcutKok: d });
+    const giris = (draftOku(r).materials.material_animations || []).flatMap((m) => m.animations || []).find((a) => a.type === "in");
+    if (giris) {
+      esit(giris.resource_id, "333", "kimlik yazılmalı");
+      dogru(String(giris.path || "").length > 0, "yol boş bırakılmamalı");
+    }
+  });
+
   await test("katalog: efekt adından kimlik bulunur, DB'ye YAZILMAZ", () => {
     // CapCut indirdiği efektleri kendi SQLite kataloğunda tutuyor. Bu sayede "Daktilo
     // animasyonu" demek için kimliği elle yazmak gerekmiyor. Test sentetik bir veritabanıyla

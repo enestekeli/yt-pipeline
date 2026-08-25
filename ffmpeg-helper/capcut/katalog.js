@@ -24,6 +24,22 @@ const path = require("path");
 const KOK = process.env.CAPCUT_RESSDK
   || path.join(os.homedir(), "AppData", "Local", "CapCut", "User Data", "Cache", "ressdk_db");
 
+// KATALOG ≠ KULLANILABİLİR. Ölçüldü: katalogda 597 metin animasyonu var ama diskte YALNIZCA
+// 8'i. CapCut katalogu sunucudan alıyor, paketi ise efekt ilk kez kullanıldığında indiriyor.
+// Draft'ta indirilmemiş bir efekte referans vermek, operatörün projeyi açtığında eksik/boş
+// efekt görmesi demek — üstelik bunu ancak CapCut'ı açınca fark eder.
+//
+// Paket yolu: Cache/effect/<resource_id>/<md5>. md5 katalogdan geliyor ve ölçümde klasör
+// adıyla birebir eşleşti.
+const EFEKT_CACHE = process.env.CAPCUT_EFEKT_CACHE
+  || path.join(os.homedir(), "AppData", "Local", "CapCut", "User Data", "Cache", "effect");
+
+function paketYolu(kayit, cacheDizin) {
+  if (!kayit || !kayit.resourceId || !kayit.md5) return null;
+  const yol = path.join(cacheDizin || EFEKT_CACHE, String(kayit.resourceId), String(kayit.md5));
+  try { return fs.statSync(yol).isDirectory() ? yol : null; } catch (e) { return null; }
+}
+
 // Şablondan çapalanmış türler. Anahtar = bizim sözleşmemizdeki ad.
 const TURLER = {
   metinAnimasyonu: 18,
@@ -65,7 +81,10 @@ function tara(tip, secenekler = {}) {
       for (const r of satirlar) {
         const ad = String(r.title || "").trim();
         if (!ad || bulunan.has(ad)) continue;
-        bulunan.set(ad, { ad, effectId: r.eid, resourceId: r.rid || r.eid, md5: r.md5 || "" });
+        const kayit = { ad, effectId: r.eid, resourceId: r.rid || r.eid, md5: r.md5 || "" };
+        kayit.yol = paketYolu(kayit, secenekler.cacheDizin);
+        kayit.diskte = !!kayit.yol;
+        bulunan.set(ad, kayit);
       }
     } catch (e) {
       // Tek bir veritabanının okunamaması tüm taramayı düşürmemeli.
@@ -86,10 +105,17 @@ function bul(tip, ad, secenekler = {}) {
   return tara(tip, secenekler).find((x) => norm(x.ad) === hedef) || null;
 }
 
+// Üretimde KULLANILABİLİR olanlar. Dashboard yalnızca bunları göstermeli: listede görünüp
+// seçilince çalışmayan bir efekt, hatayı operatörün üstüne yıkmak olur.
+function kullanilabilirler(tip, secenekler = {}) {
+  return tara(tip, secenekler).filter((x) => x.diskte);
+}
+
 function katalogUret(secenekler = {}) {
   const cikti = { uretildi: new Date().toISOString(), turler: {} };
   for (const [isim, tip] of Object.entries(TURLER)) {
-    cikti.turler[isim] = { tip, kayitlar: tara(tip, secenekler) };
+    const hepsi = tara(tip, secenekler);
+    cikti.turler[isim] = { tip, toplam: hepsi.length, kayitlar: hepsi.filter((x) => x.diskte) };
   }
   return cikti;
 }
@@ -97,11 +123,11 @@ function katalogUret(secenekler = {}) {
 if (require.main === module) {
   const k = katalogUret();
   for (const [isim, veri] of Object.entries(k.turler)) {
-    console.log(isim + " (tip " + veri.tip + "): " + veri.kayitlar.length + " kayıt");
+    console.log(isim + " (tip " + veri.tip + "): " + veri.kayitlar.length + " kullanılabilir / " + veri.toplam + " katalogda");
     console.log("  örnek: " + veri.kayitlar.slice(0, 6).map((x) => x.ad).join(" · "));
   }
   const hedef = process.argv[2];
   if (hedef) { fs.writeFileSync(hedef, JSON.stringify(k, null, 1)); console.log("\nyazıldı → " + hedef); }
 }
 
-module.exports = { TURLER, tara, bul, katalogUret, veritabanlari };
+module.exports = { TURLER, tara, bul, kullanilabilirler, katalogUret, veritabanlari, paketYolu, EFEKT_CACHE };

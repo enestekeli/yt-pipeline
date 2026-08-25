@@ -68,6 +68,37 @@ function sablonOku() {
   return sablonOnbellek;
 }
 
+// ANİMASYON DEĞİŞTİRME. Şablondaki giriş/çıkış animasyonu klonlanıyor; adı katalogdan gelen
+// başka bir efektle değiştirilebiliyor. Şema yazmıyoruz — CapCut'ın kendi ürettiği nesnenin
+// yalnızca KİMLİK alanları değişiyor, geri kalanı (type, start, duration) olduğu gibi kalıyor.
+//
+// Katalog G/Ç'si buraya girmiyor: çağıran kaydı çözüp veriyor. Böylece üretici saf kalıyor ve
+// testler CapCut kurulumu olmadan koşabiliyor.
+function animasyonKimligiYaz(nesne, kayit) {
+  if (!nesne || !kayit || !kayit.effectId) return false;
+  nesne.id = String(kayit.effectId);
+  nesne.resource_id = String(kayit.effectId);
+  nesne.third_resource_id = String(kayit.effectId);
+  nesne.name = String(kayit.ad || nesne.name || "");
+  // Yol paket klasörünü gösteriyor; kayıt yolu taşımıyorsa mevcut yol KORUNUR — yanlış yol
+  // yazmak, animasyonun sessizce boş geçmesi demek.
+  if (kayit.yol) nesne.path = String(kayit.yol).replace(/\\/g, "/");
+  return true;
+}
+
+function animasyonlariUygula(materyaller, secim) {
+  if (!secim) return [];
+  const yazilan = [];
+  for (const m of materyaller) {
+    if (m.kategori !== "material_animations") continue;
+    for (const a of (m.nesne.animations || [])) {
+      const kayit = a.type === "in" ? secim.giris : a.type === "out" ? secim.cikis : null;
+      if (kayit && animasyonKimligiYaz(a, kayit)) yazilan.push(a.type + ":" + kayit.ad);
+    }
+  }
+  return yazilan;
+}
+
 // ALTYAZI PRESET BANKASI.
 //
 // Preset'ler koddan ÜRETİLMİYOR: CapCut'ta elle tasarlanmış örnek altyazılar klonlanıyor.
@@ -244,6 +275,7 @@ function draftKur(plan, sablon) {
   const textSegs = [];
   let animasyonDusen = 0;
   let parlamaDusen = 0;
+  let animasyonSecimi = null;
   // Preset bankada varsa onun kalıbı, yoksa şablonun ilk altyazısı. Fallback SESSİZ değil:
   // dönen `altyaziPreset` ile çağıran hangi kalıbın kullanıldığını bildiriyor — istenen
   // preset şablona henüz eklenmemişse operatör "neden başka göründü" diye aramasın.
@@ -303,6 +335,12 @@ function draftKur(plan, sablon) {
       }
       if (bloomVar) parlamaDusen++;
     }
+    // Animasyon kimlikleri, materyaller draft'a eklenmeden ÖNCE yazılıyor.
+    if (!kapali) {
+      const y = animasyonlariUygula(demet.materyaller, plan.altyaziAnimasyonlari);
+      if (y.length) animasyonSecimi = y;
+    }
+
     for (const { kategori, nesne } of demet.materyaller) {
       if (atilan.has(nesne.id)) continue;
       if (kategori === "texts") {
@@ -348,7 +386,7 @@ function draftKur(plan, sablon) {
   if (textSegs.length) draft.tracks.push(izKur(sablon.izler.metin, textSegs));
   draft.tracks.push(izKur(sablon.izler.ses, [sesDemet.segment]));
 
-  return { draft, toplamUs, videoSegs, textSegs, animasyonDusen, parlamaDusen, istenenPreset, kullanilanPreset, stilUygulananlar };
+  return { draft, toplamUs, videoSegs, textSegs, animasyonDusen, parlamaDusen, animasyonSecimi, istenenPreset, kullanilanPreset, stilUygulananlar };
 }
 
 function metinIcerigiYaz(nesne, cue) {
@@ -476,7 +514,7 @@ function projeUret({ ad, plan, capcutKok }) {
   fs.mkdirSync(kok, { recursive: true });
 
   const sablon = sablonOku();
-  const { draft, toplamUs, videoSegs, textSegs, animasyonDusen, parlamaDusen, istenenPreset, kullanilanPreset, stilUygulananlar } = draftKur(plan, sablon);
+  const { draft, toplamUs, videoSegs, textSegs, animasyonDusen, parlamaDusen, animasyonSecimi, istenenPreset, kullanilanPreset, stilUygulananlar } = draftKur(plan, sablon);
   const bilgi = projeYaz(ad, draft, toplamUs, kok);
   projeyiKaydet(ad, bilgi, toplamUs, kok);
 
@@ -489,6 +527,7 @@ function projeUret({ ad, plan, capcutKok }) {
     altyazi: textSegs.length,
     animasyonDusen,   // segmentten uzun olduğu için giriş/çıkış animasyonu düşürülen altyazı sayısı
     parlamaDusen,     // parıltı istenmediği için bloom materyali düşürülen altyazı sayısı (beklenen davranış)
+    animasyonSecimi,  // katalogdan seçilip yazılan giriş/çıkış animasyonları (null = şablonunki)
     istenenPreset,    // dashboard'ın istediği altyazı preset'i
     kullanilanPreset, // bankada bulunan preset; null ise şablonun varsayılan altyazısına düşüldü
     stilUygulananlar, // native alanlara yazılan stil özeti (boyut/renk/kalınlık)

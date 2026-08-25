@@ -517,6 +517,7 @@ const capcutIsIdUret = capcutKimlik.isIdUret;
 const capcutProjeAdi = capcutKimlik.projeAdi;
 const capcutSurum = require("./capcut/surum.js");
 const capcutStil = require("./capcut/stil.js");
+const capcutKatalog = require("./capcut/katalog.js");
 const capcutHazirlikIzi = capcutKimlik.hazirlikIzi;
 // Export yoklamasının "dosya hâlâ yazılıyor" karşılaştırması için son gözlem (isId → {dosya,boyut}).
 const capcutExportIzi = new Map();
@@ -667,6 +668,13 @@ function sayiSinirla(deger, min, max, varsayilan) {
   return Math.min(max, Math.max(min, Math.round(n)));
 }
 
+// Efekt adı serbest metin: uzunluk sınırlı, kontrol karakteri yok. Katalogda ARANIYOR,
+// doğrudan dosya yoluna girmiyor — yine de sınırsız kabul edilmemeli.
+function animasyonAdi(ham) {
+  const s = String(ham || "").replace(/[\u0000-\u001f]/g, "").trim();
+  return s.length > 0 && s.length <= 64 ? s : "";
+}
+
 function ayarlariSinirla(ham) {
   const a = Object.assign({}, ham || {});
   a.genislik = sayiSinirla(a.genislik, 256, 3840, 1920);
@@ -690,6 +698,10 @@ function ayarlariSinirla(ham) {
     // Sınırlar dashboard'ınkiyle aynı; geçersiz değer preset varsayılanına bırakılır.
     ...(Number.isFinite(hamBoyut) && hamBoyut >= 8 && hamBoyut <= 120 ? { fontSize: Math.round(hamBoyut) } : {}),
     ...(/^&H[0-9A-Fa-f]{8}$/.test(hamRenk) ? { primaryColour: hamRenk } : {}),
+    // Katalogdan seçilen animasyon ADLARI. Kimlik değil ad taşınıyor: kimlikler makineye
+    // ve CapCut sürümüne göre değişebilir, ad operatörün arayüzde gördüğü şey.
+    ...(animasyonAdi(a.altyaziStili && a.altyaziStili.animasyonGiris) ? { animasyonGiris: animasyonAdi(a.altyaziStili.animasyonGiris) } : {}),
+    ...(animasyonAdi(a.altyaziStili && a.altyaziStili.animasyonCikis) ? { animasyonCikis: animasyonAdi(a.altyaziStili.animasyonCikis) } : {}),
   };
   a.altyaziStilDegerleri = altyaziStilDegerleri(a.altyaziStili.preset);
   // kelime_zamanlari zaten ses.js kelimeDogrula'dan geçti; burada sadece tip denetimi.
@@ -1648,6 +1660,20 @@ const sunucu = http.createServer(async (req, res) => {
             })
           : null,
       };
+      // Animasyon adları KAYDA çevriliyor. Yalnızca diskte PAKETİ OLAN efekt kabul ediliyor:
+      // katalogda 597 animasyon var ama indirilmiş olanı 8 (ölçüldü). İndirilmemiş bir efekte
+      // referans vermek, operatörün projeyi açtığında boş/eksik animasyon görmesi demek.
+      const animSec = {};
+      for (const [alan, hedef] of [["animasyonGiris", "giris"], ["animasyonCikis", "cikis"]]) {
+        const ad = (meta.ayar.altyaziStili || {})[alan];
+        if (!ad) continue;
+        const kayit = capcutKatalog.bul(capcutKatalog.TURLER.metinAnimasyonu, ad);
+        if (kayit && kayit.diskte) animSec[hedef] = kayit;
+        else console.log("[capcut] UYARI: '" + ad + "' animasyonu " + (kayit ? "indirilmemiş" : "katalogda yok")
+          + " → şablondaki animasyon kullanılıyor");
+      }
+      if (animSec.giris || animSec.cikis) plan.altyaziAnimasyonlari = animSec;
+
       // CAPCUT_KOK: testlerin operatörün gerçek proje listesine yazmaması için.
       const r = capcutTaslak.projeUret({ ad: meta.projeAdi, plan, capcutKok: process.env.CAPCUT_KOK || undefined });
       // Beklenen çıktı imzası: export doğrulaması bunun üstünden yapılıyor.
@@ -1671,6 +1697,14 @@ const sunucu = http.createServer(async (req, res) => {
       return;
     }
 
+    if (req.method === "GET" && url === "/capcut/katalog") {
+      // Dashboard yalnızca KULLANILABİLİR efektleri göstermeli: listede görünüp seçilince
+      // çalışmayan bir efekt, hatayı operatörün üstüne yıkmak olur.
+      const anim = capcutKatalog.kullanilabilirler(capcutKatalog.TURLER.metinAnimasyonu)
+        .map((x) => ({ ad: x.ad }));
+      cevap(res, 200, { ok: true, metinAnimasyonu: anim });
+      return;
+    }
     cc = url.match(/^\/capcut\/([a-f0-9]{32})\/durum$/);
     if (req.method === "GET" && cc) {
       const isId = cc[1], meta = metaOku(isId);
