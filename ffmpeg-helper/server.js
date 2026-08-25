@@ -564,6 +564,21 @@ const sesYolu = (isId) => path.join(isKlasoru(isId), "ses.bin");
 const isIdUret = (jobId) => crypto.createHash("sha256").update(String(jobId)).digest("hex").slice(0, 32);
 const dosyaVar = (p) => { try { return fs.statSync(p).size > 0; } catch (e) { return false; } };
 
+// MEDYA KİRASI. CapCut draft'ı görsellere/sese MUTLAK YOLLA bakıyor: yükleme klasörü
+// silinirse operatörün elindeki proje sessizce bozulur (CapCut "medya bulunamadı" der,
+// sebebi anlaşılmaz). FFmpeg yolunda böyle bir bağ yok — orada dosyalar render bitince
+// zaten siliniyor.
+//
+// Bu yüzden CapCut işleri 48 saatlik genel temizlikten MUAF ve kendi kirası var. Kira her
+// hazırlık ve her durum yoklamasında yenileniyor: akış işi hâlâ izliyorsa medya durur,
+// operatör işi bıraktıysa kira dolar ve klasör normal şekilde temizlenir.
+const CAPCUT_KIRA_MS = 7 * 24 * 60 * 60 * 1000;
+
+function kirayiYenile(meta) {
+  if (meta && meta.motor === "capcut") meta.kiraSonu = Date.now() + CAPCUT_KIRA_MS;
+  return meta;
+}
+
 function metaOku(isId) {
   try { return JSON.parse(fs.readFileSync(metaYolu(isId), "utf8")); } catch (e) { return null; }
 }
@@ -1390,7 +1405,18 @@ function eskiYuklemeleriTemizle() {
     for (const ad of fs.readdirSync(YUKLEME_DIR)) {
       if (aktifRenderlar.has(ad)) continue;
       const p = path.join(YUKLEME_DIR, ad);
-      try { if (fs.statSync(p).mtimeMs < sinir) fs.rmSync(p, { recursive: true, force: true }); } catch (e) {}
+      try {
+        if (fs.statSync(p).mtimeMs >= sinir) continue;
+        // Kirası süren CapCut işi: operatörün açık bir draft'ı bu dosyalara bakıyor olabilir.
+        const m = metaOku(ad);
+        if (m && m.motor === "capcut" && Number(m.kiraSonu || 0) > Date.now()) continue;
+        if (m && m.motor === "capcut") {
+          // Sessizce silmek, sonradan "CapCut medyayı bulamıyor" gizemine dönüşüyor.
+          console.log("[capcut] medya kirası doldu → " + (m.projeAdi || ad) + " medyası siliniyor;"
+            + " projeyi yeniden kurmak gerekecek");
+        }
+        fs.rmSync(p, { recursive: true, force: true });
+      } catch (e) {}
     }
   } catch (e) {}
 }
@@ -1507,7 +1533,7 @@ const sunucu = http.createServer(async (req, res) => {
         try { fs.rmSync(capcutGorselYolu(isId, i), { force: true }); } catch (e) {}
       }
       meta.guncellendi = Date.now();
-      metaYaz(isId, meta);
+      metaYaz(isId, kirayiYenile(meta));
       // Yüklenmiş medya listesi: yarıda kalan yükleme yeniden gönderilsin, tamamı gönderilmesin.
       //
       // MEDYA KİMLİĞİ BİLİNMİYORSA diskteki dosyalar "yüklü" SAYILMAZ. Dosyalar silinmiyor
@@ -1538,6 +1564,11 @@ const sunucu = http.createServer(async (req, res) => {
     if (req.method === "POST" && cc) {
       const isId = cc[1], meta = metaOku(isId);
       if (!meta || meta.motor !== "capcut") throw new Error("capcut işi bulunamadı");
+      // Kirayı yoklama da yeniler: akış işi hâlâ izliyorsa medya durmalı. Her yoklamada
+      // (15 sn) meta yazmamak için yalnızca kiranın son gününe girilince yenileniyor.
+      if (Number(meta.kiraSonu || 0) - Date.now() < CAPCUT_KIRA_MS - 24 * 60 * 60 * 1000) {
+        metaYaz(isId, kirayiYenile(meta));
+      }
       const hedef = capcutSesYolu(isId);
       if (aktifYuklemeler.has(hedef)) { cevap(res, 409, { ok: false, hata: "yükleme zaten sürüyor" }); return; }
       aktifYuklemeler.add(hedef);
@@ -1579,7 +1610,7 @@ const sunucu = http.createServer(async (req, res) => {
       const damga = path.join(isKlasoru(isId), "proje.damga");
       fs.writeFileSync(damga, new Date().toISOString(), "utf8");
       meta.projeUretildi = fs.statSync(damga).mtimeMs;
-      metaYaz(isId, meta);
+      metaYaz(isId, kirayiYenile(meta));
       capcutExportIzi.delete(isId);
       console.log("[capcut] proje hazır: " + meta.projeAdi + " · " + r.sahne + " sahne · " + r.altyazi + " altyazı · " + r.toplamSn.toFixed(1) + " sn"
         + (r.animasyonDusen ? " · " + r.animasyonDusen + " altyazıda animasyon düşürüldü (segmentten uzun)" : ""));
@@ -1656,7 +1687,7 @@ const sunucu = http.createServer(async (req, res) => {
         srt: String(veri.srt || ""), ayar: veri.ayar || {}, guncellendi: Date.now(),
         ...(veri.scenePlan ? { scenePlan: veri.scenePlan } : { scenePlan: null })
       });
-      metaYaz(isId, meta);
+      metaYaz(isId, kirayiYenile(meta));
       cevap(res, 200, { ok: true, tamam: false, isId, renderSuruyor: aktifRenderlar.has(isId), ...yuklemeDurumu(isId, meta) });
       return;
     }
@@ -1752,6 +1783,8 @@ module.exports = {
     bagliOriginKur: (v) => { bagliOrigin = v; },
     katiOrigin: () => KATI_ORIGIN,
     yuklemeDir: () => YUKLEME_DIR,
+    eskiYuklemeleriTemizle,
+    kiraMs: () => CAPCUT_KIRA_MS,
     hwEncoder: () => HW_ENCODER,
     srtParse,
     sesFiltresi,

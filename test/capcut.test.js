@@ -377,6 +377,39 @@ export default async function calistir() {
     dogru(animasyonRefleri(draftOku(r), 0).length > 0, "animasyon referansı korunmalı");
   });
 
+  await test("medya kirası: CapCut klasörü 48 saatlik temizlikte SİLİNMEZ", () => {
+    // CapCut draft'ı görsellere MUTLAK YOLLA bakıyor. Klasör silinirse operatörün elindeki
+    // proje sessizce bozulur ve sebebi anlaşılmaz. FFmpeg yolunda böyle bir bağ yok.
+    const kok = fs.mkdtempSync(path.join(os.tmpdir(), "kira-"));
+    const eski = Date.now() - 72 * 60 * 60 * 1000;   // 48 saatlik sınırın ötesinde
+    const kur = (ad, meta) => {
+      const d = path.join(kok, ad);
+      fs.mkdirSync(d, { recursive: true });
+      fs.writeFileSync(path.join(d, "meta.json"), JSON.stringify(meta));
+      fs.writeFileSync(path.join(d, "img_0000.jpg"), "x");
+      fs.utimesSync(d, eski / 1000, eski / 1000);
+      return d;
+    };
+    const kiraliCapcut = kur("a".repeat(32), { motor: "capcut", projeAdi: "p1", kiraSonu: Date.now() + 60000 });
+    const kirasiDolmus = kur("b".repeat(32), { motor: "capcut", projeAdi: "p2", kiraSonu: Date.now() - 60000 });
+    const ffmpegIsi = kur("c".repeat(32), { motor: "ffmpeg", jobId: "j" });
+
+    const eskiDir = process.env.YUKLEME_DIR;
+    process.env.YUKLEME_DIR = kok;
+    try {
+      delete require.cache[require.resolve(path.join(KOK, "ffmpeg-helper", "server.js"))];
+      const srv = require(path.join(KOK, "ffmpeg-helper", "server.js"));
+      srv._test.eskiYuklemeleriTemizle();
+      dogru(fs.existsSync(kiraliCapcut), "kirası SÜREN CapCut medyası korunmalı");
+      dogru(!fs.existsSync(kirasiDolmus), "kirası DOLAN CapCut medyası temizlenmeli");
+      dogru(!fs.existsSync(ffmpegIsi), "FFmpeg işinde kira yok: eski klasör temizlenmeli");
+    } finally {
+      if (eskiDir === undefined) delete process.env.YUKLEME_DIR; else process.env.YUKLEME_DIR = eskiDir;
+      delete require.cache[require.resolve(path.join(KOK, "ffmpeg-helper", "server.js"))];
+      fs.rmSync(kok, { recursive: true, force: true });
+    }
+  });
+
   await test("proje adı BAŞLIKTAN türer, sonda kimlik kalır", () => {
     const isId = "a".repeat(32);
     const ad = kimlik.projeAdi(isId, "Bir Şehrin Çöküşü: 1923'te Ne Oldu?");
