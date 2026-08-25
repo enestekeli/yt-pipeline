@@ -380,7 +380,7 @@ export default async function calistir() {
   await test("sürüm uyumu: MAJOR.MINOR.PATCH tutmuyorsa CapCut kullanılmaz", () => {
     const surum = require(path.join(KOK, "ffmpeg-helper", "capcut", "surum.js"));
     const sablon = { capcut_surum: "9.3.0" };
-    dogru(surum.uyumDurumu({ sablon, kurulu: "9.3.0.3970" }).ok, "aynı major.minor uyumlu");
+    dogru(surum.uyumDurumu({ sablon, kurulu: "9.3.0.3970" }).ok, "aynı major.minor.patch uyumlu");
     // Build numarası (9.3.0.3970'teki 3970) paketleme farkı, şemayı etkilemiyor.
     dogru(surum.uyumDurumu({ sablon, kurulu: "9.3.0.9999" }).ok, "build farkı alarm üretmemeli");
     // PATCH yok sayılmıyor: "patch şema değiştirmez" doğrulanmış bir CapCut sözleşmesi değil.
