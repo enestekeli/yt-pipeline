@@ -1617,6 +1617,7 @@ const sunucu = http.createServer(async (req, res) => {
         sahneler: sahneler.map((x, i) => ({ gorsel: capcutGorselYolu(isId, i), sure: x.sure, zoom: x.zoom, gecis: x.gecis })),
         ses: { yol: sesYol, sure: sesSn },
         altyazilar,
+        altyaziStili: meta.ayar.altyaziStili || null,
       };
       // CAPCUT_KOK: testlerin operatörün gerçek proje listesine yazmaması için.
       const r = capcutTaslak.projeUret({ ad: meta.projeAdi, plan, capcutKok: process.env.CAPCUT_KOK || undefined });
@@ -1631,6 +1632,10 @@ const sunucu = http.createServer(async (req, res) => {
       meta.projeUretildi = fs.statSync(damga).mtimeMs;
       metaYaz(isId, kirayiYenile(meta));
       capcutExportIzi.delete(isId);
+      if (r.kullanilanPreset === null && r.istenenPreset && r.istenenPreset !== "classic") {
+        console.log("[capcut] UYARI: '" + r.istenenPreset + "' preset'i şablonda yok → varsayılan altyazı kalıbı kullanıldı."
+          + " CapCut'ta şablona bu adla bir örnek altyazı ekleyip sablon-cikar.js çalıştır.");
+      }
       console.log("[capcut] proje hazır: " + meta.projeAdi + " · " + r.sahne + " sahne · " + r.altyazi + " altyazı · " + r.toplamSn.toFixed(1) + " sn"
         + (r.animasyonDusen ? " · " + r.animasyonDusen + " altyazıda animasyon düşürüldü (segmentten uzun)" : ""));
       cevap(res, 200, { ok: true, proje: meta.projeAdi, klasor: r.klasor, sahne: r.sahne, altyazi: r.altyazi, sure: r.toplamSn, animasyonDusen: r.animasyonDusen });

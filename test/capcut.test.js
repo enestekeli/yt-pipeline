@@ -377,6 +377,44 @@ export default async function calistir() {
     dogru(animasyonRefleri(draftOku(r), 0).length > 0, "animasyon referansı korunmalı");
   });
 
+  await test("altyazı preset bankası: metni preset adı olan kalıp seçilir", () => {
+    // Preset'ler koddan üretilmiyor: CapCut'ta elle tasarlanmış örnek altyazılar klonlanıyor.
+    // Şablondaki her örneğin METNİ preset anahtarının kendisi.
+    const sablon = taslak.sablonOku();
+    const banka = sablon.altyaziPresetleri;
+    dogru(banka && typeof banka === "object", "banka okunmalı");
+    for (const anahtar of Object.keys(banka)) {
+      dogru(["classic", "youtube_bold", "documentary", "impact", "box", "minimal", "neon"].includes(anahtar),
+        "yalnızca bilinen preset adları bankaya girmeli: " + anahtar);
+    }
+  });
+
+  await test("bankada olmayan preset SESSİZCE varsayılana düşmez", () => {
+    // Şablona henüz eklenmemiş bir preset istendiğinde iş durmuyor ama çağıran bunu
+    // bilmeli — yoksa operatör "neden başka göründü" diye boşuna arar.
+    const d = gecici();
+    const plan = ornekPlan(d);
+    plan.altyaziStili = { preset: "neon" };
+    const r = taslak.projeUret({ ad: "preset_yok", plan, capcutKok: d });
+    esit(r.istenenPreset, "neon");
+    if (!taslak.sablonOku().altyaziPresetleri.neon) {
+      esit(r.kullanilanPreset, null, "bulunamadı bilgisi taşınmalı");
+    }
+  });
+
+  await test("altyazı stili değişince CapCut projesi GEÇERSİZLEŞİR", () => {
+    // Stil draft'ı gerçekten değiştiriyor. İze girmezse operatör preset'i değiştirir,
+    // proje "aynı girdi" sayılır ve ESKİ stille kalırdı.
+    const taban = { gorselSayisi: 3, srt: "1\n00:00:00,000 --> 00:00:02,000\nmerhaba\n", scenePlan: null };
+    const iz = (stil) => kimlik.hazirlikIzi({ ...taban, ayar: { genislik: 1920, yukseklik: 1080, fps: 30, altyaziStili: stil } });
+    const a = iz({ preset: "classic", mode: "phrase" });
+    dogru(iz({ preset: "neon", mode: "phrase" }) !== a, "preset değişimi ize girmeli");
+    dogru(iz({ preset: "classic", mode: "active_word" }) !== a, "mod değişimi ize girmeli");
+    dogru(iz({ preset: "classic", mode: "phrase", fontSize: 70 }) !== a, "boyut değişimi ize girmeli");
+    dogru(iz({ preset: "classic", mode: "phrase", primaryColour: "&H000080FF" }) !== a, "renk değişimi ize girmeli");
+    esit(iz({ preset: "classic", mode: "phrase" }), a, "aynı stil aynı iz");
+  });
+
   await test("sürüm uyumu: MAJOR.MINOR.PATCH tutmuyorsa CapCut kullanılmaz", () => {
     const surum = require(path.join(KOK, "ffmpeg-helper", "capcut", "surum.js"));
     const sablon = { capcut_surum: "9.3.0" };

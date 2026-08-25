@@ -42,7 +42,19 @@ const projeAdi = (isId, baslik) => {
 // operatör CapCut'ta hazır duran projeyi yeniden üretilmiş bulur.
 const izeGirenAyar = (ayar) => {
   const a = ayar || {};
-  return [Number(a.genislik) || 0, Number(a.yukseklik) || 0, Number(a.fps) || 0];
+  // Altyazı stili draft'ı GERÇEKTEN değiştiriyor (preset hangi metin kalıbının klonlanacağını,
+  // mode cue'ların kelimelere bölünüp bölünmeyeceğini belirliyor). İze girmezse operatör
+  // dashboard'dan preset'i değiştirir, proje "aynı girdi" sayılır ve ESKİ stille kalırdı.
+  //
+  // Yalnızca draft'a giren alanlar: FFmpeg'e özgü olanlar (preset/crf/zoomRenk...) burada yok,
+  // yoksa proje sebepsiz geçersizleşir ve operatörün düzenlemeleri silinirdi.
+  const st = a.altyaziStili || {};
+  return [
+    Number(a.genislik) || 0, Number(a.yukseklik) || 0, Number(a.fps) || 0,
+    String(st.preset || ""), String(st.mode || ""), String(st.animation || ""),
+    st.fontSize == null ? "" : String(st.fontSize),
+    String(st.primaryColour || ""),
+  ];
 };
 
 // Hazırlık isteğinin parmak izi. Girdiler aynıysa devam edilir (yüklü medya ve üretilmiş
