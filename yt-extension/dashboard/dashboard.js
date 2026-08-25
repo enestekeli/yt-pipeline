@@ -53,6 +53,25 @@ const STATUS = {
   TAMAM: ["Yayın hazır", "MP4 başarıyla oluşturuldu"], HATA: ["Akış durdu", "Müdahale gerekiyor"], IPTAL: ["İptal", "İş durduruldu"]
 };
 
+// Durum adı iki motorda da FFMPEG_MONTAJ (şema göçü riski alınmadı) ama ekranda öyle
+// görünmesi yanlış bilgi: CapCut turunda operatör "ffmpeg'e attı" diye okudu. Etiket
+// motora ve aşamaya göre konuşur; durum adı depoda aynı kalır.
+//
+// export_bekliyor özellikle önemli: orada akış BEKLEMİYOR, İŞ OPERATÖRDE. "Render alınıyor"
+// yazmak, kullanıcıyı hiç gelmeyecek bir sonucu beklerken oturtuyordu.
+const CAPCUT_ASAMA_METNI = {
+  hazirlik: ["Proje hazırlanıyor", "CapCut draft'ı kuruluyor"],
+  medya_yukleniyor: ["Medya yükleniyor", "Görseller ve ses CapCut'a taşınıyor"],
+  export_bekliyor: ["CapCut'ta Export bekleniyor", "Projeyi aç ve 1080p/30fps export et — çıktı kendiliğinden yakalanır"],
+  cikti_yaziliyor: ["Export yazılıyor", "CapCut dosyayı diske yazıyor"],
+};
+function durumMetni(job) {
+  const temel = STATUS[job.durum] || [job.durum, "Akış devam ediyor"];
+  if (job.durum !== "FFMPEG_MONTAJ") return temel;
+  if (job.render_motoru === "capcut") return CAPCUT_ASAMA_METNI[job.render_asama] || ["CapCut montajı", "Proje hazırlanıyor"];
+  return ["Render alınıyor", "FFmpeg videoyu kuruyor"];
+}
+
 const $ = (id) => document.getElementById(id);
 let jobs = [];
 let selectedId = null;
@@ -134,7 +153,7 @@ function renderJobs() {
     const label = job.baslik || job.konu || (job.konu_onerileri ? "Konu seçimi bekliyor" : "Yeni yayın");
     return `<button class="job-item ${job.id === selectedId ? "active" : ""}" data-job="${escapeHtml(job.id)}">
       <span class="job-num">${String(i + 1).padStart(2, "0")}</span><span><span class="job-name">${escapeHtml(label)}</span>
-      <span class="job-meta"><i class="job-dot ${jobDot(job)}"></i>${escapeHtml(String((STATUS[job.durum] || [job.durum])[0]).replace("{saglayici}", "").trim())} · %${progress(job)}</span></span></button>`;
+      <span class="job-meta"><i class="job-dot ${jobDot(job)}"></i>${escapeHtml(String(durumMetni(job)[0]).replace("{saglayici}", "").trim())} · %${progress(job)}</span></span></button>`;
   }).join("");
   $("jobList").querySelectorAll("[data-job]").forEach((el) => el.addEventListener("click", () => { selectedId = el.dataset.job; render(); }));
 }
@@ -746,8 +765,7 @@ async function render() {
   // {saglayici} yer tutucusu çalışma anında doldurulur: durum adları GEMINI_* kalsa da
   // metin gerçek yönlendirmeyi söylemeli.
   const kaliteAdi = (await saglayici.saglayiciAl("kalite")) === "claude" ? "Claude" : "Gemini";
-  const status = (STATUS[job.durum] || [job.durum, "Akış devam ediyor"])
-    .map((x) => String(x).replace("{saglayici}", kaliteAdi));
+  const status = durumMetni(job).map((x) => String(x).replace("{saglayici}", kaliteAdi));
   $("jobIndex").textContent = `YAYIN ${String(index).padStart(2, "0")}`;
   $("jobId").textContent = job.id.slice(-10);
   $("jobTitle").textContent = job.baslik || job.konu || (job.konu_onerileri ? "Yeni konu masada" : "Başlık hazırlanıyor");
