@@ -105,6 +105,12 @@ export default async function calistir() {
     esit(a.altyaziStili.fontSize, 80, "boyut korunmalı");
     esit(a.altyaziStili.primaryColour, "&H000080FF", "renk korunmalı");
     // Geçersiz değerler preset varsayılanına BIRAKILIR (alan hiç yazılmaz), uydurulmaz.
+    // Sunucu sınırı dashboard kaydırıcısıyla AYNI olmalı (8-120). Sunucu 10-200 derken
+    // kullanıcı 8pt seçebiliyor ama helper onu atıp preset varsayılanına dönüyordu.
+    esit(S.ayarlariSinirla({ altyaziStili: { preset: "classic", fontSize: 8 } }).altyaziStili.fontSize, 8,
+      "kaydırıcının alt ucu kabul edilmeli");
+    esit(S.ayarlariSinirla({ altyaziStili: { preset: "classic", fontSize: 120 } }).altyaziStili.fontSize, 120,
+      "kaydırıcının üst ucu kabul edilmeli");
     const b = S.ayarlariSinirla({ altyaziStili: { preset: "classic", fontSize: 99999, primaryColour: "javascript:alert(1)" } });
     dogru(b.altyaziStili.fontSize === undefined, "sınır dışı boyut düşmeli");
     dogru(b.altyaziStili.primaryColour === undefined, "geçersiz renk düşmeli");

@@ -687,7 +687,7 @@ function ayarlariSinirla(ham) {
     animation: ALTYAZI_ANIMASYONLARI.has(an) ? an : (preset === "classic" ? "none" : "fade"),
     mode:      ALTYAZI_MODLARI.has(mo)       ? mo : "phrase",
     // Sınırlar dashboard'ınkiyle aynı; geçersiz değer preset varsayılanına bırakılır.
-    ...(Number.isFinite(hamBoyut) && hamBoyut >= 10 && hamBoyut <= 200 ? { fontSize: Math.round(hamBoyut) } : {}),
+    ...(Number.isFinite(hamBoyut) && hamBoyut >= 8 && hamBoyut <= 120 ? { fontSize: Math.round(hamBoyut) } : {}),
     ...(/^&H[0-9A-Fa-f]{8}$/.test(hamRenk) ? { primaryColour: hamRenk } : {}),
   };
   a.altyaziStilDegerleri = altyaziStilDegerleri(a.altyaziStili.preset);
@@ -1631,6 +1631,8 @@ const sunucu = http.createServer(async (req, res) => {
         altyaziStili: meta.ayar.altyaziStili
           ? Object.assign({}, meta.ayar.altyaziStili, {
               presetFontSize: (meta.ayar.altyaziStilDegerleri || {}).fontSize,
+              outline: (meta.ayar.altyaziStilDegerleri || {}).outline,
+              outlineColour: (meta.ayar.altyaziStilDegerleri || {}).outlineColour,
               bold: (meta.ayar.altyaziStilDegerleri || {}).bold ? true : false,
               primaryColour: meta.ayar.altyaziStili.primaryColour
                 || (meta.ayar.altyaziStilDegerleri || {}).primaryColour,

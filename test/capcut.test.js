@@ -457,17 +457,37 @@ export default async function calistir() {
     dogru(renkler.some((c) => c[2] === 1), "diğer kelimeler preset rengini almalı");
   });
 
+  await test("stil: kontur İKİ alana birden yazılır (ölçüldü)", () => {
+    const stil = require(path.join(KOK, "ffmpeg-helper", "capcut", "stil.js"));
+    // draft-diff ölçümü (CapCut 9.3): arayüzde kalınlık 50 → 0.1, 66 → 0.13184.
+    // İki alan BİRLİKTE değişti; yalnızca birini yazmak ekranla export'u ayırırdı.
+    esit(stil.konturGenisligi(2), 0.1, "classic'in outline 2'si şablon varsayılanı");
+    esit(stil.konturGenisligi(4), 0.2, "üst uç CapCut kaydırıcısının sonu");
+    esit(stil.konturGenisligi(0), 0, "box preset'inde kontur kapanmalı");
+    dogru(stil.konturGenisligi(100) <= 0.2, "tavan aşılmamalı");
+
+    const t = {
+      border_width: 0.1, border_color: "#000000",
+      content: JSON.stringify({ text: "x", styles: [{ strokes: [{ width: 0.1, content: { solid: { color: [0, 0, 0] } } }] }] }),
+    };
+    stil.stilUygula(t, { outline: 4, outlineColour: "&H0000FFFF" });
+    esit(t.border_width, 0.2, "üst alan");
+    esit(t.border_color, "#ffff00", "üst alan rengi");
+    const c = JSON.parse(t.content);
+    esit(c.styles[0].strokes[0].width, 0.2, "aralık stili de yazılmalı");
+    esit(c.styles[0].strokes[0].content.solid.color[2], 0, "aralık kontur rengi");
+  });
+
   await test("stil: ölçülmemiş alanlara DOKUNULMAZ", () => {
     const stil = require(path.join(KOK, "ffmpeg-helper", "capcut", "stil.js"));
     // Kontur kalınlığı, arka plan ve gölge için CapCut'ın sayısal ölçeği ölçülmedi.
     // Formül uydurmak tam da kaçındığımız şey; bu alanlar draft-diff ölçümünü bekliyor.
     const t = {
-      font_size: 12, text_color: "#ffffff", border_width: 0.1, background_alpha: 1,
+      font_size: 12, text_color: "#ffffff", background_alpha: 1,
       has_shadow: false, shadow_distance: 5,
       content: JSON.stringify({ text: "x", styles: [{ size: 12 }] }),
     };
     stil.stilUygula(t, { fontSize: 70, presetFontSize: 56, primaryColour: "&H00FFFFFF", bold: false });
-    esit(t.border_width, 0.1, "kontur ölçülene kadar şablondan gelmeli");
     esit(t.background_alpha, 1, "arka plan ölçülene kadar şablondan gelmeli");
     esit(t.has_shadow, false); esit(t.shadow_distance, 5);
   });

@@ -11,10 +11,9 @@
 //   · content.styles[]                → aralık bazlı stil; aktif kelime vurgusu buradan
 // İkisi birden yazılmazsa CapCut ekranda birini, export'ta diğerini kullanabiliyor.
 //
-// BU DOSYA YALNIZCA ZEMİNİ SAĞLAM ALANLARI YAZAR: boyut, renk, kalınlık. Kontur kalınlığı,
-// arka plan kutusu ve gölge için CapCut'ın sayısal ölçeği bilinmiyor (şablonda border_width
-// 0.1 — bunun ASS'teki "outline 2" ile ilişkisi ölçülmedi). Oraya formül uydurmak, tam da
-// kaçındığımız şey: draft-diff ile ölçülecek, sonra eklenecek.
+// BU DOSYA YALNIZCA ZEMİNİ SAĞLAM ALANLARI YAZAR: boyut, renk, kalınlık, kontur.
+// Arka plan kutusu ve gölge için CapCut'ın sayısal ölçeği HENÜZ ölçülmedi; oraya formül
+// uydurmak tam da kaçındığımız şey — draft-diff ile ölçülecek, sonra eklenecek.
 "use strict";
 
 // ASS rengi: &HAABBGGRR — alfa önde, kanallar TERS sırada. Bunu RGB sanmak sarıyı maviye
@@ -56,6 +55,22 @@ function boyutOrani(hedefPt, referansPt) {
   if (!(hedef > 0) || !(referans > 0)) return 1;
   // Alt sınır minimal'ı (26/66 = 0,39) kırpmayacak kadar düşük.
   return Math.max(0.3, Math.min(2.5, hedef / referans));
+}
+
+// KONTUR ÖLÇÜLDÜ (draft-diff, CapCut 9.3): arayüzdeki kalınlık kaydırıcısı 50 → 0.1,
+// 66 → 0.13184. Yani depolanan değer UI/500 ve iki alan BİRLİKTE hareket ediyor:
+//   materials.texts[].border_width
+//   materials.texts[].content.styles[].strokes[].width
+// Bu bir ölçüm; aşağıdaki ASS eşlemesi ise KALİBRASYON: classic'in "outline 2"si şablonun
+// varsayılanına (0.1 = UI 50) denk kabul edildi. Kalibrasyon videoya bakıp düzeltilebilir,
+// ölçüm düzeltilmez.
+const KONTUR_BIRIM = 0.05;        // ASS outline 1 birimi; outline 2 → 0.10 (şablon), 4 → 0.20 (UI 100)
+const KONTUR_TAVAN = 0.2;         // CapCut kaydırıcısının üst ucu
+
+function konturGenisligi(assOutline) {
+  const o = Number(assOutline);
+  if (!Number.isFinite(o) || o <= 0) return 0;
+  return Math.min(KONTUR_TAVAN, Number((o * KONTUR_BIRIM).toFixed(6)));
 }
 
 // stil: dashboard sözleşmesi (fontSize, primaryColour) + preset'in FFmpeg varsayılanları.
@@ -104,8 +119,32 @@ function stilUygula(metinMateryali, stil) {
     uygulanan.push(s.bold ? "kalın" : "ince");
   }
 
+  // --- kontur --------------------------------------------------------------
+  // outline 0 (box preset) konturu KAPATIR — 0 yazmak da bir karar, alanı atlamak değil.
+  if (s.outline != null) {
+    const genislik = konturGenisligi(s.outline);
+    metinMateryali.border_width = genislik;
+    for (const st of stiller) {
+      if (Array.isArray(st.strokes)) for (const kontur of st.strokes) kontur.width = genislik;
+    }
+    uygulanan.push("kontur " + genislik);
+  }
+  const konturHex = assRengiHex(s.outlineColour);
+  const konturRgb = assRengiNormal(s.outlineColour);
+  if (konturHex && konturRgb) {
+    metinMateryali.border_color = konturHex;
+    for (const st of stiller) {
+      if (Array.isArray(st.strokes)) {
+        for (const kontur of st.strokes) {
+          if (kontur.content && kontur.content.solid) kontur.content.solid.color = konturRgb.slice();
+        }
+      }
+    }
+    uygulanan.push("kontur rengi " + konturHex);
+  }
+
   if (icerik) metinMateryali.content = JSON.stringify(icerik);
   return uygulanan;
 }
 
-module.exports = { stilUygula, REFERANS_FFMPEG_PT, assRengiCoz, assRengiHex, assRengiNormal, boyutOrani };
+module.exports = { stilUygula, REFERANS_FFMPEG_PT, konturGenisligi, assRengiCoz, assRengiHex, assRengiNormal, boyutOrani };
