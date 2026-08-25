@@ -377,6 +377,34 @@ export default async function calistir() {
     dogru(animasyonRefleri(draftOku(r), 0).length > 0, "animasyon referansı korunmalı");
   });
 
+  await test("draft-diff: yalnızca DEĞİŞEN alanı bildirir, gürültüyü eler", () => {
+    // Belgelenmemiş şemada alan tahmin etmek sessizce yanlış draft üretmenin en kısa yolu.
+    // Bu araç ölçüm sağlıyor: CapCut'ta tek bir şey değiştir, aracı çalıştır, hangi alanın
+    // o özelliği taşıdığını GÖR. Aracın kendisi yanlış çalışırsa ölçüm de yanlış olur.
+    const diff = require(path.join(KOK, "ffmpeg-helper", "capcut", "draft-diff.js"));
+    const yap = (boyut, renk, id) => ({
+      materials: { texts: [{ id: id || "t1", content: JSON.stringify({ text: "merhaba", styles: [{ size: boyut, fill: { content: { solid: { color: renk } } } }] }) }] },
+      create_time: Math.random(),
+    });
+
+    const r = diff.fark(yap(12, [1, 1, 1]), yap(18, [1, 1, 1]));
+    esit(r.degisen.length, 1, "tek değişiklik tek satır olmalı");
+    dogru(r.degisen[0].yol.endsWith("styles[#0].size"), "yol alana kadar inmeli: " + r.degisen[0].yol);
+    esit(r.degisen[0].once, 12); esit(r.degisen[0].sonra, 18);
+    // CapCut her kayıtta zaman damgası/kimlik üretiyor; elenmeseydi gerçek fark gürültüde kaybolurdu.
+    dogru(r.gizlenen > 0, "gürültü elenmiş olmalı");
+
+    // İçerik JSON STRING olarak saklanıyor. Ayrıştırılmazsa fark "tüm content değişti"
+    // diye tek satır olur ve aradığımız alanı hiç göstermez.
+    const ham = diff.fark(yap(12, [1, 1, 1]), yap(12, [1, 0, 0]));
+    dogru(ham.degisen.every((d) => d.yol.includes("fill")), "renk farkı fill altında görünmeli");
+
+    // Dizi elemanları KİMLİĞE göre eşleşmeli: CapCut kayıtta sırayı değiştirebiliyor ve
+    // indeks eşlemesi o durumda her elemanı "değişmiş" gösterirdi.
+    const cok = (sira) => ({ materials: { texts: sira.map((id) => ({ id, content: JSON.stringify({ text: id }) })) } });
+    esit(diff.fark(cok(["a", "b"]), cok(["b", "a"])).degisen.length, 0, "sıra değişimi fark sayılmamalı");
+  });
+
   await test("altyazı preset bankası: metni preset adı olan kalıp seçilir", () => {
     // Preset'ler koddan üretilmiyor: CapCut'ta elle tasarlanmış örnek altyazılar klonlanıyor.
     // Şablondaki her örneğin METNİ preset anahtarının kendisi.
