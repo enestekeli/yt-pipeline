@@ -550,6 +550,31 @@ export default async function calistir() {
     esit(st.strokes[0].content.solid.color[1], 1, "renk de yazılmalı");
   });
 
+  await test("stil: gölge — has_shadow + shadows dizisi, check_flag'e DOKUNULMAZ", () => {
+    const stil = require(path.join(KOK, "ffmpeg-helper", "capcut", "stil.js"));
+    // ÖLÇÜLDÜ (CapCut 9.3): gölge açılınca has_shadow false→true ve content.styles[].shadows[]
+    // oluşuyor; diffuse 0.025 = 15/100/6 (pyCapCut ölçeği birebir doğrulandı).
+    // AMA check_flag DEĞİŞMEDİ (55 → 55): pyCapCut gölgeyi |32 ile işaretliyor, CapCut 9.3'te
+    // o bit gölgeyi izlemiyor. Belgeli diye yazsaydık kendi ölçümümüze aykırı davranırdık.
+    const yap = () => ({ has_shadow: false, shadow_color: "#000000", shadow_alpha: 0.9,
+      shadow_distance: 5, shadow_angle: -45, check_flag: 55,
+      content: JSON.stringify({ text: "x", styles: [{}] }) });
+
+    const t = yap();
+    stil.stilUygula(t, { golge: true });
+    esit(t.has_shadow, true);
+    esit(t.check_flag, 55, "gölge bayrağa dokunmamalı — ölçüm böyle diyor");
+    const g = JSON.parse(t.content).styles[0].shadows[0];
+    dogru(Math.abs(g.diffuse - 15 / 100 / 6) < 1e-9, "diffuse ölçeği: " + g.diffuse);
+    esit(g.distance, 5, "parametre ŞABLONDAN gelmeli");
+    esit(g.angle, -45);
+
+    // Kapatınca CapCut diziyi hiç tutmuyor (kapalıyken undefined ölçüldü).
+    stil.stilUygula(t, { golge: false });
+    esit(t.has_shadow, false);
+    dogru(JSON.parse(t.content).styles[0].shadows === undefined, "dizi silinmeli");
+  });
+
   await test("stil: ölçülmemiş alanlara DOKUNULMAZ", () => {
     const stil = require(path.join(KOK, "ffmpeg-helper", "capcut", "stil.js"));
     // Kontur kalınlığı, arka plan ve gölge için CapCut'ın sayısal ölçeği ölçülmedi.

@@ -1638,6 +1638,8 @@ const sunucu = http.createServer(async (req, res) => {
               arkaPlan: (meta.ayar.altyaziStilDegerleri || {}).borderStyle === 3,
               arkaPlanRengi: (meta.ayar.altyaziStilDegerleri || {}).backColour,
               arkaPlanSaydamlik: capcutStil.assSaydamlik((meta.ayar.altyaziStilDegerleri || {}).backColour),
+              // ASS'te shadow, gölge derinliği (0 = yok). documentary ve minimal 1 kullanıyor.
+              golge: Number((meta.ayar.altyaziStilDegerleri || {}).shadow) > 0,
               bold: (meta.ayar.altyaziStilDegerleri || {}).bold ? true : false,
               primaryColour: meta.ayar.altyaziStili.primaryColour
                 || (meta.ayar.altyaziStilDegerleri || {}).primaryColour,

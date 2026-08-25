@@ -90,7 +90,18 @@ const KONTUR_TAVAN = 0.2;         // CapCut kaydırıcısının üst ucu
 const BAYRAK_TABAN   = 7;
 const BAYRAK_KONTUR  = 8;
 const BAYRAK_ARKAPLAN = 16;
-const BAYRAK_GOLGE   = 32;
+const BAYRAK_GOLGE   = 32;   // pyCapCut'ta gölge biti; CapCut 9.3'te gölgeyi İZLEMİYOR (ölçüldü)
+
+// CapCut gölgeyi açtığında ürettiği değer: diffuse 0.025 = 15/100/6.
+const GOLGE_VARSAYILAN_DIFFUSE = 15;
+
+// "#rrggbb" → ASS biçimine çevirmeden doğrudan normalize etmek için küçük köprü.
+const sHex = (hex) => {
+  const m = /^#([0-9a-f]{6})$/i.exec(String(hex || ""));
+  if (!m) return null;
+  const r = m[1].slice(0, 2), g = m[1].slice(2, 4), b = m[1].slice(4, 6);
+  return "&H00" + b + g + r;   // ASS BGR sırası
+};
 
 function konturGenisligi(assOutline) {
   const o = Number(assOutline);
@@ -216,6 +227,38 @@ function stilUygula(metinMateryali, stil) {
       if (Number.isFinite(Number(s.arkaPlanYukseklik)))   metinMateryali.background_height = birim(s.arkaPlanYukseklik);
     }
     uygulanan.push(acik ? "arka plan açık" : "arka plan kapalı");
+  }
+
+  // --- gölge ---------------------------------------------------------------
+  // ÖLÇÜLDÜ (CapCut 9.3): gölge açılınca has_shadow false→true VE content.styles[].shadows[]
+  // dizisi oluşuyor (kapalıyken hiç yok). Diffuse değeri 0.025 çıktı — pyCapCut'ın
+  // diffuse/100/6 ölçeğiyle birebir (15/100/6 = 0.025), yani onların modeli burada doğru.
+  //
+  // AMA check_flag DEĞİŞMEDİ (55 → 55). pyCapCut'ta gölge |32 ile işaretleniyor; CapCut 9.3'te
+  // bu bit gölge anahtarını izlemiyor. Bu yüzden gölgede bayrağa DOKUNULMUYOR — belgeli diye
+  // yazsaydık kendi ölçümümüze aykırı davranmış olurduk.
+  //
+  // Gölgenin PARAMETRELERİ (renk, mesafe, açı, yayılma) şablondan alınıyor: preset yalnızca
+  // aç/kapa söylüyor. ASS'teki "shadow: 1" ile CapCut'ın distance 5'i arasında ölçülmüş bir
+  // eşleme yok; uydurmak yerine operatörün şablondaki ayarı geçerli.
+  if (s.golge != null) {
+    const acik = !!s.golge;
+    metinMateryali.has_shadow = acik;
+    for (const st of stiller) {
+      if (!acik) { delete st.shadows; continue; }
+      if (Array.isArray(st.shadows) && st.shadows.length) continue;   // şablonunki korunur
+      st.shadows = [{
+        content: { render_type: "solid", solid: { color: assRengiNormal(sHex(metinMateryali.shadow_color)) || [0, 0, 0] } },
+        alpha: Number(metinMateryali.shadow_alpha ?? 0.9),
+        distance: Number(metinMateryali.shadow_distance ?? 5),
+        angle: Number(metinMateryali.shadow_angle ?? -45),
+        diffuse: GOLGE_VARSAYILAN_DIFFUSE / 100 / 6,
+        thickness_projection_enable: false,
+        thickness_projection_angle: Number(metinMateryali.shadow_angle ?? -45),
+        thickness_projection_distance: 0,
+      }];
+    }
+    uygulanan.push(acik ? "gölge açık" : "gölge kapalı");
   }
 
   if (icerik) metinMateryali.content = JSON.stringify(icerik);
