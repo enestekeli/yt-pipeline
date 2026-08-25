@@ -478,6 +478,47 @@ export default async function calistir() {
     esit(c.styles[0].strokes[0].content.solid.color[2], 0, "aralık kontur rengi");
   });
 
+  await test("stil: arka plan kutusu + check_flag biti (ölçüldü)", () => {
+    const stil = require(path.join(KOK, "ffmpeg-helper", "capcut", "stil.js"));
+    // ÖLÇÜM (CapCut 9.3): arka plan açılınca background_style 0→1 VE check_flag 47→63.
+    // Aynı dosyadaki üç altyazı da bunu doğruluyor: açık olan 63, kapalı ikisi 47.
+    // check_flag yazılmazsa CapCut kutuyu yok sayabilir — kullanıcı "box" seçer, kutu çıkmaz.
+    // capcut-cli bu alana sabit 7 yazıyor ve bitleri açıklamıyor; bizim değerlerimize uymuyor.
+    const t = { background_style: 0, background_alpha: 1, background_color: "#000000", check_flag: 47,
+                content: JSON.stringify({ text: "x", styles: [{}] }) };
+    stil.stilUygula(t, { arkaPlan: true, arkaPlanSaydamlik: 0.5, arkaPlanRengi: "&H00203040" });
+    esit(t.background_style, 1);
+    esit(t.check_flag, 63, "arka plan biti set edilmeli");
+    esit(t.background_alpha, 0.5);
+    esit(t.background_color, "#403020", "ASS BGR → RGB");
+    // Kapatmak biti GERİ almalı; yoksa kutu kapalı görünüp bayrak açık kalırdı.
+    stil.stilUygula(t, { arkaPlan: false });
+    esit(t.background_style, 0);
+    esit(t.check_flag, 47, "bit geri alınmalı");
+  });
+
+  await test("stil: ASS alfası SAYDAMLIK — opaklık sanılmamalı", () => {
+    const stil = require(path.join(KOK, "ffmpeg-helper", "capcut", "stil.js"));
+    // ASS'te AA 00 = tam OPAK, FF = tam saydam. Ters çevirmezsek box preset'inin
+    // arka planı (&H80000000) yanlış yoğunlukta çıkar.
+    dogru(Math.abs(stil.assSaydamlik("&H80000000") - 0.498) < 0.01, "yarı saydam");
+    esit(stil.assSaydamlik("&H00000000"), 1, "AA=00 tam opak");
+    esit(stil.assSaydamlik("&HFF000000"), 0, "AA=FF tam saydam");
+    esit(stil.assSaydamlik("bozuk"), null);
+  });
+
+  await test("stil: kontur dizisi YOKSA oluşturulur", () => {
+    const stil = require(path.join(KOK, "ffmpeg-helper", "capcut", "stil.js"));
+    // CapCut bazı kayıtlarda content.styles[].strokes dizisini düşürüyor (ölçümde görüldü).
+    // "Varsa güncelle" mantığı o şablonda konturu sessizce uygulamıyordu.
+    const t = { border_width: 0.1, content: JSON.stringify({ text: "x", styles: [{ size: 12 }] }) };
+    stil.stilUygula(t, { outline: 3, outlineColour: "&H0000FFFF" });
+    const st = JSON.parse(t.content).styles[0];
+    esit(st.strokes.length, 1, "dizi oluşturulmalı");
+    esit(st.strokes[0].width, 0.15);
+    esit(st.strokes[0].content.solid.color[1], 1, "renk de yazılmalı");
+  });
+
   await test("stil: ölçülmemiş alanlara DOKUNULMAZ", () => {
     const stil = require(path.join(KOK, "ffmpeg-helper", "capcut", "stil.js"));
     // Kontur kalınlığı, arka plan ve gölge için CapCut'ın sayısal ölçeği ölçülmedi.

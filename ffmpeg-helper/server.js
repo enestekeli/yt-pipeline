@@ -516,6 +516,7 @@ const capcutKimlik = require("./capcut/kimlik.js");
 const capcutIsIdUret = capcutKimlik.isIdUret;
 const capcutProjeAdi = capcutKimlik.projeAdi;
 const capcutSurum = require("./capcut/surum.js");
+const capcutStil = require("./capcut/stil.js");
 const capcutHazirlikIzi = capcutKimlik.hazirlikIzi;
 // Export yoklamasının "dosya hâlâ yazılıyor" karşılaştırması için son gözlem (isId → {dosya,boyut}).
 const capcutExportIzi = new Map();
@@ -1633,6 +1634,10 @@ const sunucu = http.createServer(async (req, res) => {
               presetFontSize: (meta.ayar.altyaziStilDegerleri || {}).fontSize,
               outline: (meta.ayar.altyaziStilDegerleri || {}).outline,
               outlineColour: (meta.ayar.altyaziStilDegerleri || {}).outlineColour,
+              // ASS'te borderStyle 3 = opak kutu (box preset'i). CapCut karşılığı arka plan.
+              arkaPlan: (meta.ayar.altyaziStilDegerleri || {}).borderStyle === 3,
+              arkaPlanRengi: (meta.ayar.altyaziStilDegerleri || {}).backColour,
+              arkaPlanSaydamlik: capcutStil.assSaydamlik((meta.ayar.altyaziStilDegerleri || {}).backColour),
               bold: (meta.ayar.altyaziStilDegerleri || {}).bold ? true : false,
               primaryColour: meta.ayar.altyaziStili.primaryColour
                 || (meta.ayar.altyaziStilDegerleri || {}).primaryColour,

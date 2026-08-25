@@ -35,6 +35,15 @@ function assRengiHex(ass) {
   return c ? "#" + hex2(c.r) + hex2(c.g) + hex2(c.b) : null;
 }
 
+// ASS'te AA SAYDAMLIK'tır, opaklık değil: 00 = tam opak, FF = tam saydam. Bunu opaklık
+// sanmak kutuyu görünmez yapar (backColour &H80... → 0.5 yerine 0.5 çıkar ama &H00... →
+// 0 yerine 1 olmalı). Tersine çevirmek şart.
+function assSaydamlik(ass) {
+  const m = /^&H([0-9a-f]{2})([0-9a-f]{6})$/i.exec(String(ass || "").trim());
+  if (!m) return null;
+  return 1 - parseInt(m[1], 16) / 255;
+}
+
 function assRengiNormal(ass) {
   const c = assRengiCoz(ass);
   return c ? [c.r / 255, c.g / 255, c.b / 255] : null;
@@ -66,6 +75,9 @@ function boyutOrani(hedefPt, referansPt) {
 // ölçüm düzeltilmez.
 const KONTUR_BIRIM = 0.05;        // ASS outline 1 birimi; outline 2 → 0.10 (şablon), 4 → 0.20 (UI 100)
 const KONTUR_TAVAN = 0.2;         // CapCut kaydırıcısının üst ucu
+
+// check_flag bit maskesi. Arka plan açıkken 63, kapalıyken 47 ölçüldü — fark tam bu bit.
+const ARKA_PLAN_BIT = 16;
 
 function konturGenisligi(assOutline) {
   const o = Number(assOutline);
@@ -125,7 +137,14 @@ function stilUygula(metinMateryali, stil) {
     const genislik = konturGenisligi(s.outline);
     metinMateryali.border_width = genislik;
     for (const st of stiller) {
-      if (Array.isArray(st.strokes)) for (const kontur of st.strokes) kontur.width = genislik;
+      // Dizi YOKSA oluşturuluyor. CapCut bazı düzenlemelerde (ölçüldü: arka plan açılınca)
+      // strokes dizisini tamamen düşürüyor; "varsa güncelle" mantığı o şablonda konturu
+      // sessizce uygulamıyordu — kullanıcı kontur seçiyor, videoda kontur yok.
+      if (!Array.isArray(st.strokes) || !st.strokes.length) {
+        st.strokes = genislik > 0 ? [{ content: { render_type: "solid", solid: { color: [0, 0, 0] } }, width: genislik, mode: 0 }] : [];
+      } else {
+        for (const kontur of st.strokes) kontur.width = genislik;
+      }
     }
     uygulanan.push("kontur " + genislik);
   }
@@ -143,8 +162,33 @@ function stilUygula(metinMateryali, stil) {
     uygulanan.push("kontur rengi " + konturHex);
   }
 
+  // --- arka plan kutusu ----------------------------------------------------
+  // ÖLÇÜLDÜ (draft-diff, CapCut 9.3):
+  //   background_style : 0 → 1        (aç/kapa)
+  //   background_alpha : 1 → 0.4955   (arayüzde %50 → UI/100)
+  //   check_flag       : 47 → 63      (16'lık bit)
+  //
+  // check_flag'i yazmak ŞART: aynı dosyadaki üç altyazıdan arka planı açık olan 63,
+  // kapalı olan ikisi 47 tutuyor. Yalnızca background_style yazıp bu biti atlarsak CapCut
+  // kutuyu yok sayabilir — kullanıcı "box" seçer, videoda kutu çıkmaz.
+  if (s.arkaPlan != null) {
+    const acik = !!s.arkaPlan;
+    metinMateryali.background_style = acik ? 1 : 0;
+    const bayrak = Number(metinMateryali.check_flag);
+    if (Number.isFinite(bayrak)) {
+      metinMateryali.check_flag = acik ? (bayrak | ARKA_PLAN_BIT) : (bayrak & ~ARKA_PLAN_BIT);
+    }
+    if (acik) {
+      const saydamlik = Number(s.arkaPlanSaydamlik);
+      if (Number.isFinite(saydamlik)) metinMateryali.background_alpha = Math.max(0, Math.min(1, saydamlik));
+      const bgHex = assRengiHex(s.arkaPlanRengi);
+      if (bgHex) metinMateryali.background_color = bgHex;
+    }
+    uygulanan.push(acik ? "arka plan açık" : "arka plan kapalı");
+  }
+
   if (icerik) metinMateryali.content = JSON.stringify(icerik);
   return uygulanan;
 }
 
-module.exports = { stilUygula, REFERANS_FFMPEG_PT, konturGenisligi, assRengiCoz, assRengiHex, assRengiNormal, boyutOrani };
+module.exports = { stilUygula, assSaydamlik, REFERANS_FFMPEG_PT, konturGenisligi, ARKA_PLAN_BIT, assRengiCoz, assRengiHex, assRengiNormal, boyutOrani };
