@@ -1,17 +1,35 @@
-name: Tests
+# Testlerin GERÇEKTEN koştuğunun kanıtı. Commit mesajına "431 geçti" yazmak beyandır,
+# bu status kanıttır.
+#
+# Ubuntu'da koşuyor: hat Windows'ta çalışıyor ama testler platforma bağlı değil (tek
+# istisna guvenlik.test.js'te win32 dışı bir dal, o da burada koşan dal). CapCut e2e
+# gerçek ffmpeg istiyor; runner'a apt ile kuruluyor ve testler CAPCUT_KOK'u geçici
+# klasöre yönlendirdiği için makinedeki CapCut kurulumuna dokunulmuyor.
+name: testler
 
 on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
+  workflow_dispatch:
 
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
-      - run: node test/calistir.js
+          node-version: "22"
+
+      - name: ffmpeg kur
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+
+      - name: birim testleri
+        run: node test/calistir.js
+
+      # E2E gerçek helper sürecini ayağa kaldırıp gerçek dosya üretiyor; ffmpeg yoksa
+      # kendini atlıyor. Yukarıda kurulduğu için burada atlanması bir hatadır.
+      - name: capcut e2e
+        run: npm run capcut-e2e
