@@ -9,8 +9,15 @@
 // üretildikten SONRA, projeyi elle açtığında görürsün. Bu yüzden uyum hazırlığın en
 // başında, hiçbir medya yüklenmeden kontrol ediliyor.
 //
-// Denetim MAJOR.MINOR üzerinden: yama sürümleri (9.3.0 → 9.3.1) şema değiştirmiyor,
-// gereksiz alarm üretmesin.
+// Denetim MAJOR.MINOR.PATCH üzerinden, BUILD yok sayılıyor.
+//
+// "Patch şema değiştirmez" bizim doğruladığımız bir CapCut sözleşmesi DEĞİL — format zaten
+// belgelenmemiş, 9.3.0 → 9.3.1 arasında da değişebilir. Belgelenmemiş bir formatta
+// varsayılan temkinli olmalı: yanlış alarmın bedeli bir turu FFmpeg'de geçirmek, kaçırılan
+// alarmın bedeli tüm kredi harcandıktan sonra açılmayan bir draft.
+//
+// Build numarası (9.3.0.3970'teki 3970) yok sayılıyor: şablon sürümü üç parçalı yazılıyor
+// ve build aynı sürümün paketleme farkı.
 "use strict";
 
 const fs = require("fs");
@@ -23,8 +30,8 @@ const SURUM_DOSYASI = path.join(__dirname, "sablon", "SURUM.json");
 const RE_SURUM = /^\d+(?:\.\d+)+$/;
 
 function parcala(surum) {
-  const p = String(surum || "").split(".").map((x) => Number(x));
-  return { major: p[0] || 0, minor: p[1] || 0 };
+  const p = String(surum || "").split(".").map((x) => Number(x) || 0);
+  return [p[0] || 0, p[1] || 0, p[2] || 0];
 }
 
 // CapCut eski sürümlerin klasörlerini SİLMİYOR: Apps/ altında 5.8, 6.1, ... 9.3 bir arada
@@ -64,7 +71,7 @@ function uyumDurumu(secenekler = {}) {
   if (!kurulu) return { ok: true, bilinmiyor: true, kurulu: null, beklenen, mesaj: "kurulu CapCut sürümü okunamadı" };
 
   const k = parcala(kurulu), b = parcala(beklenen);
-  if (k.major === b.major && k.minor === b.minor) {
+  if (k[0] === b[0] && k[1] === b[1] && k[2] === b[2]) {
     return { ok: true, bilinmiyor: false, kurulu, beklenen, mesaj: "uyumlu" };
   }
   return {

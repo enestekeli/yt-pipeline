@@ -105,6 +105,12 @@ export async function projeKur(job, plan) {
   if (hazirlik.uyum && hazirlik.uyum.ok === false) {
     return { isId, uyumsuz: hazirlik.uyum, proje: null, projeHazir: false, yenidenKuruldu: false };
   }
+  // SÜRÜM BİLİNMİYOR: akış durmuyor (kurulum yolunu okuyamamak şemanın bozulduğu anlamına
+  // gelmez) ama SESSİZ de kalmıyor. CapCut kurulum yapısını değiştirip tarayıcımız sürümü
+  // bulamaz hale gelirse, guard'ın önlemek istediği sessiz şema riski geri gelirdi.
+  if (hazirlik.uyum && hazirlik.uyum.bilinmiyor) {
+    await log.uyari("CAPCUT_PROJE", "CapCut sürümü doğrulanamadı — uyumluluk garanti değil: " + hazirlik.uyum.mesaj, { jobId: job.id });
+  }
 
   // Yalnızca EKSİK olanlar yükleniyor. Helper medya kimliğine güvenemediğinde hepsini eksik
   // bildiriyor; o durumda tam yükleme yapılması doğru davranış.

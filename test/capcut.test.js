@@ -377,12 +377,16 @@ export default async function calistir() {
     dogru(animasyonRefleri(draftOku(r), 0).length > 0, "animasyon referansı korunmalı");
   });
 
-  await test("sürüm uyumu: MAJOR.MINOR tutmuyorsa CapCut kullanılmaz", () => {
+  await test("sürüm uyumu: MAJOR.MINOR.PATCH tutmuyorsa CapCut kullanılmaz", () => {
     const surum = require(path.join(KOK, "ffmpeg-helper", "capcut", "surum.js"));
     const sablon = { capcut_surum: "9.3.0" };
     dogru(surum.uyumDurumu({ sablon, kurulu: "9.3.0.3970" }).ok, "aynı major.minor uyumlu");
-    // Yama sürümü şema değiştirmiyor: 9.3.0 → 9.3.7 için alarm üretmek gereksiz gürültü.
-    dogru(surum.uyumDurumu({ sablon, kurulu: "9.3.7" }).ok, "yama farkı alarm üretmemeli");
+    // Build numarası (9.3.0.3970'teki 3970) paketleme farkı, şemayı etkilemiyor.
+    dogru(surum.uyumDurumu({ sablon, kurulu: "9.3.0.9999" }).ok, "build farkı alarm üretmemeli");
+    // PATCH yok sayılmıyor: "patch şema değiştirmez" doğrulanmış bir CapCut sözleşmesi değil.
+    // Yanlış alarmın bedeli bir turu FFmpeg'de geçirmek; kaçırılan alarmın bedeli tüm kredi
+    // harcandıktan sonra açılmayan bir draft.
+    dogru(!surum.uyumDurumu({ sablon, kurulu: "9.3.1" }).ok, "patch değişimi de şüpheli sayılmalı");
     dogru(!surum.uyumDurumu({ sablon, kurulu: "9.4.0" }).ok, "minor değişimi şema riski");
     dogru(!surum.uyumDurumu({ sablon, kurulu: "10.0.0" }).ok, "major değişimi şema riski");
     // Kararsız kalınan durumda hattı FFmpeg'e düşürmek daha büyük zarar olurdu; ama
