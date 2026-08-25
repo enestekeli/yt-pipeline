@@ -90,7 +90,8 @@ const KONTUR_TAVAN = 0.2;         // CapCut kaydırıcısının üst ucu
 const BAYRAK_TABAN   = 7;
 const BAYRAK_KONTUR  = 8;
 const BAYRAK_ARKAPLAN = 16;
-const BAYRAK_GOLGE   = 32;   // pyCapCut'ta gölge biti; CapCut 9.3'te gölgeyi İZLEMİYOR (ölçüldü)
+const BAYRAK_GOLGE   = 32;
+const BAYRAK_PARLAMA = 64;
 
 // CapCut gölgeyi açtığında ürettiği değer: diffuse 0.025 = 15/100/6.
 const GOLGE_VARSAYILAN_DIFFUSE = 15;
@@ -234,9 +235,20 @@ function stilUygula(metinMateryali, stil) {
   // dizisi oluşuyor (kapalıyken hiç yok). Diffuse değeri 0.025 çıktı — pyCapCut'ın
   // diffuse/100/6 ölçeğiyle birebir (15/100/6 = 0.025), yani onların modeli burada doğru.
   //
-  // AMA check_flag DEĞİŞMEDİ (55 → 55). pyCapCut'ta gölge |32 ile işaretleniyor; CapCut 9.3'te
-  // bu bit gölge anahtarını izlemiyor. Bu yüzden gölgede bayrağa DOKUNULMUYOR — belgeli diye
-  // yazsaydık kendi ölçümümüze aykırı davranmış olurduk.
+  // BAYRAK YÖNETİLİYOR, ama bu sonuca iki adımda gelindi ve arada bir kez yanıldım:
+  //
+  //   1. Gölge açıldı → check_flag 55 → 55. "Bu bit gölgeyi izlemiyor" sanmıştım. Bit ZATEN
+  //      set'ti (şablonda başından beri öyleydi, has_shadow false olmasına rağmen).
+  //   2. Sonraki turda operatör gölgeyi ve arka planı KAPATIP parıltıyı açtı → 55 → 71.
+  //      Yani 32 ve 16 düştü, 64 geldi: bitler gerçekten özellikleri izliyor.
+  //
+  // Kritik ayrıntı: background_style alanı 1 KALDIĞI HALDE 16 biti düştü. Asıl belirleyici
+  // BAYRAK; alanlar kapatıldıktan sonra da eski değerleriyle duruyor. Bu yüzden bir özelliği
+  // kapatırken hem alanı hem biti yazmak gerekiyor — yalnız alanı yazmak, CapCut'ın hâlâ
+  // "açık" saydığı bir stil bırakır.
+  //
+  // Şablonda bitin has_shadow false iken set görünmesi çözülmemiş bir tutarsızlık; bizim
+  // yazmamız onu zaten senkrona çekiyor.
   //
   // Gölgenin PARAMETRELERİ (renk, mesafe, açı, yayılma) şablondan alınıyor: preset yalnızca
   // aç/kapa söylüyor. ASS'teki "shadow: 1" ile CapCut'ın distance 5'i arasında ölçülmüş bir
@@ -244,6 +256,10 @@ function stilUygula(metinMateryali, stil) {
   if (s.golge != null) {
     const acik = !!s.golge;
     metinMateryali.has_shadow = acik;
+    const gBayrak = Number(metinMateryali.check_flag);
+    if (Number.isFinite(gBayrak)) {
+      metinMateryali.check_flag = acik ? (gBayrak | BAYRAK_GOLGE) : (gBayrak & ~BAYRAK_GOLGE);
+    }
     for (const st of stiller) {
       if (!acik) { delete st.shadows; continue; }
       if (Array.isArray(st.shadows) && st.shadows.length) continue;   // şablonunki korunur

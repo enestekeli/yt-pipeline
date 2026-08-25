@@ -563,7 +563,10 @@ export default async function calistir() {
     const t = yap();
     stil.stilUygula(t, { golge: true });
     esit(t.has_shadow, true);
-    esit(t.check_flag, 55, "gölge bayrağa dokunmamalı — ölçüm böyle diyor");
+    // İlk ölçümde bayrak değişmemişti ve "bit gölgeyi izlemiyor" sanmıştım; bit ZATEN
+    // set'ti. Parıltı ölçümü ortaya çıkardı: 55 → 71, yani 32 düşüyor 64 geliyor.
+    // Asıl belirleyici BAYRAK — background_style 1 kaldığı halde 16 biti düşmüştü.
+    esit(t.check_flag, 55, "gölge biti zaten set'ti, değişmemeli");
     const g = JSON.parse(t.content).styles[0].shadows[0];
     dogru(Math.abs(g.diffuse - 15 / 100 / 6) < 1e-9, "diffuse ölçeği: " + g.diffuse);
     esit(g.distance, 5, "parametre ŞABLONDAN gelmeli");
@@ -572,6 +575,7 @@ export default async function calistir() {
     // Kapatınca CapCut diziyi hiç tutmuyor (kapalıyken undefined ölçüldü).
     stil.stilUygula(t, { golge: false });
     esit(t.has_shadow, false);
+    esit(t.check_flag, 55 & ~32, "kapatınca gölge biti temizlenmeli");
     dogru(JSON.parse(t.content).styles[0].shadows === undefined, "dizi silinmeli");
   });
 
