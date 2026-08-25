@@ -676,10 +676,19 @@ function ayarlariSinirla(ham) {
   const an = String((a.altyaziStili && a.altyaziStili.animation) || "");
   const mo = String((a.altyaziStili && a.altyaziStili.mode)      || "");
   const preset = ALTYAZI_PRESETLERI.has(p) ? p : "classic";
+  // fontSize ve primaryColour KORUNUR. Buradan düşürüldüklerinde dashboard'daki boyut ve
+  // renk seçicileri fiilen ölü kalıyordu — üstelik yalnızca CapCut'ta değil: srtToAss'in
+  // override dalı (stili.fontSize / stili.primaryColour) da hiç çalışmıyordu, çünkü ona
+  // gelen nesne buradan geçiyor. Kullanıcı seçiyor, hiçbir motor uygulamıyordu.
+  const hamBoyut = Number(a.altyaziStili && a.altyaziStili.fontSize);
+  const hamRenk  = String((a.altyaziStili && a.altyaziStili.primaryColour) || "");
   a.altyaziStili = {
     preset,
     animation: ALTYAZI_ANIMASYONLARI.has(an) ? an : (preset === "classic" ? "none" : "fade"),
     mode:      ALTYAZI_MODLARI.has(mo)       ? mo : "phrase",
+    // Sınırlar dashboard'ınkiyle aynı; geçersiz değer preset varsayılanına bırakılır.
+    ...(Number.isFinite(hamBoyut) && hamBoyut >= 10 && hamBoyut <= 200 ? { fontSize: Math.round(hamBoyut) } : {}),
+    ...(/^&H[0-9A-Fa-f]{8}$/.test(hamRenk) ? { primaryColour: hamRenk } : {}),
   };
   a.altyaziStilDegerleri = altyaziStilDegerleri(a.altyaziStili.preset);
   // kelime_zamanlari zaten ses.js kelimeDogrula'dan geçti; burada sadece tip denetimi.

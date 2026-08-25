@@ -273,10 +273,18 @@ function draftKur(plan, sablon) {
     for (const { kategori, nesne } of demet.materyaller) {
       if (atilan.has(nesne.id)) continue;
       if (kategori === "texts") {
-        metinIcerigiYaz(nesne, cue);
-        // Stil vurgudan SONRA uygulanıyor: metinIcerigiYaz aralık stillerini taban stilden
-        // yeniden üretiyor, önce uygulansaydı aktif kelime dalında silinirdi.
+        // SIRA KRİTİK: önce TABAN stil, sonra aktif kelime vurgusu.
+        //
+        // Tersi denendi ve active_word'ü sessizce bozuyordu: metinIcerigiYaz aktif kelimeyi
+        // sarıya çeviriyor, ardından gelen stilUygula TÜM aralıkların rengini preset rengine
+        // eşitleyip vurguyu siliyordu. Yani "aktif kelime" modu açıkken hiçbir kelime
+        // vurgulanmıyordu — video izlenmeden fark edilmeyecek bir hata.
+        //
+        // Bu sırada metinIcerigiYaz taban stili klonlayarak aralıkları üretiyor, dolayısıyla
+        // boyut/renk/kalınlık aralıklara kendiliğinden miras kalıyor; vurgu yalnızca kendi
+        // aralığının rengini değiştiriyor.
         stilUygulananlar = stilModulu.stilUygula(nesne, plan.altyaziStili);
+        metinIcerigiYaz(nesne, cue);
       }
       materyalEkle(kategori, nesne);
     }

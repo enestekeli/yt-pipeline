@@ -390,16 +390,32 @@ export default async function calistir() {
     esit(stil.assRengiHex("bozuk"), null, "geçersiz girdi sessizce yanlış renk üretmemeli");
   });
 
-  await test("stil: boyut ORANLA çevrilir, birebir kopyalanmaz", () => {
+  await test("stil: boyut REFERANSA göre oranlanır — presetler ayrışmalı", () => {
     const stil = require(path.join(KOK, "ffmpeg-helper", "capcut", "stil.js"));
     // FFmpeg pt ile CapCut birimi aynı şey değil (şablon 12, presetler 26-68).
     // "56 pt = 56" yazmak altyazıyı ekrana sığmayacak kadar büyütürdü.
-    esit(stil.boyutOrani(56, 56), 1, "varsayılan seçildiğinde ölçek değişmemeli");
-    esit(stil.boyutOrani(70, 56), 1.25);
-    esit(stil.boyutOrani(28, 56), 0.5);
-    dogru(stil.boyutOrani(1000, 56) <= 2.5, "uç değer şablonu tanınmaz hale getirmemeli");
-    dogru(stil.boyutOrani(1, 56) >= 0.4, "uç değer okunamaz hale getirmemeli");
-    esit(stil.boyutOrani(null, 56), 1, "eksik girdi ölçeği bozmamalı");
+    esit(stil.boyutOrani(stil.REFERANS_FFMPEG_PT), 1, "referansın kendisi ölçeği değiştirmemeli");
+    dogru(stil.boyutOrani(26) < stil.boyutOrani(32), "minimal documentary'den küçük olmalı");
+    dogru(stil.boyutOrani(68) > stil.boyutOrani(56), "impact youtube_bold'dan büyük olmalı");
+    dogru(stil.boyutOrani(10000) <= 2.5, "uç değer şablonu tanınmaz hale getirmemeli");
+    dogru(stil.boyutOrani(1) >= 0.3, "uç değer okunamaz hale getirmemeli");
+    esit(stil.boyutOrani(null), 1, "eksik girdi ölçeği bozmamalı");
+  });
+
+  await test("stil: preset SLIDER OLMADAN da boyutu belirler", () => {
+    const stil = require(path.join(KOK, "ffmpeg-helper", "capcut", "stil.js"));
+    // İlk sürümde ölçek yalnızca kullanıcı slider'ı varsa uygulanıyordu: banka boşken
+    // classic/minimal/impact hepsi şablonun 12'siyle çıkıyor, preset seçmek boyut
+    // açısından hiçbir şey değiştirmiyordu.
+    const yap = () => ({ font_size: 12, content: JSON.stringify({ text: "x", styles: [{ size: 12 }] }) });
+    const kucuk = yap(), buyuk = yap();
+    stil.stilUygula(kucuk, { presetFontSize: 26 });   // minimal
+    stil.stilUygula(buyuk, { presetFontSize: 68 });   // impact
+    dogru(kucuk.font_size < buyuk.font_size, "preset varsayılanları CapCut'ta ayrışmalı");
+    // Kullanıcı slider'ı preset varsayılanının önüne geçer.
+    const ozel = yap();
+    stil.stilUygula(ozel, { presetFontSize: 26, fontSize: 100 });
+    dogru(ozel.font_size > kucuk.font_size, "slider preset'i ezmeli");
   });
 
   await test("stil: hem üst alanlar hem content.styles yazılır", () => {
@@ -411,13 +427,34 @@ export default async function calistir() {
       content: JSON.stringify({ text: "selam", styles: [{ size: 12, fill: { content: { solid: { color: [1, 1, 1] } } } }] }),
     };
     stil.stilUygula(t, { fontSize: 70, presetFontSize: 56, primaryColour: "&H0000FFFF", bold: true });
-    esit(t.font_size, 15, "üst alan ölçeklenmeli");
+    dogru(t.font_size > 12, "üst alan ölçeklenmeli");
     esit(t.text_color, "#ffff00", "üst alan rengi");
-    dogru(t.bold_width > 0, "kalınlık üst alanı");
+    // bold_width SAYISAL bir ölçek ve karşılığı ölçülmedi — kendi kuralımız gereği
+    // ölçülene kadar o alana dokunulmuyor. Yazılan yalnızca belgelenmiş boolean.
+    esit(t.bold_width, 0, "ölçülmemiş sayısal alana dokunulmamalı");
     const c = JSON.parse(t.content);
-    esit(c.styles[0].size, 15, "aralık stili de ölçeklenmeli");
+    dogru(c.styles[0].size > 12, "aralık stili de ölçeklenmeli");
     esit(c.styles[0].fill.content.solid.color[2], 0, "aralık stili rengi");
     esit(c.styles[0].bold, true);
+  });
+
+  await test("stil: aktif kelime vurgusu EZİLMEZ", () => {
+    // Gerçek regresyon: stil vurgudan SONRA uygulanıyordu ve tüm aralıkların rengini
+    // preset rengine eşitleyip sarı vurguyu siliyordu. active_word açıkken hiçbir kelime
+    // vurgulanmıyordu — video izlenmeden fark edilmeyecek bir hata.
+    const d = gecici();
+    const plan = ornekPlan(d, { altyazi: 0 });
+    plan.altyaziStili = { preset: "classic", presetFontSize: 66, primaryColour: "&H00FFFFFF", bold: true };
+    plan.altyazilar = [{ bas: 0, son: 2, metin: "bugun burada", vurgu: [6, 12] }];
+    const r = taslak.projeUret({ ad: "vurgu_korunur", plan, capcutKok: d });
+    const draft = draftOku(r);
+    const metin = draft.materials.texts.find((t) => String(t.content).includes("bugun burada"));
+    dogru(metin, "metin materyali yazılmalı");
+    const stiller = JSON.parse(metin.content).styles;
+    dogru(stiller.length > 1, "vurgu aralıkları üretilmeli: " + stiller.length);
+    const renkler = stiller.map((st) => (st.fill && st.fill.content && st.fill.content.solid || {}).color || []);
+    dogru(renkler.some((c) => c[0] === 1 && c[1] === 1 && c[2] === 0), "aktif kelime SARI kalmalı");
+    dogru(renkler.some((c) => c[2] === 1), "diğer kelimeler preset rengini almalı");
   });
 
   await test("stil: ölçülmemiş alanlara DOKUNULMAZ", () => {

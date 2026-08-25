@@ -96,6 +96,20 @@ export default async function calistir() {
     esit(S.presetSec(false, ""), "veryfast", "boş değer varsayılana düşmeli");
   });
 
+  await test("altyaziStili — kullanıcının boyut ve rengi KORUNUR", () => {
+    // Gerçek kopukluk buradaydı: ayarlariSinirla altyaziStili'ni yeniden kurarken fontSize
+    // ve primaryColour'ı düşürüyordu. Dashboard'daki iki seçici HİÇBİR motorda çalışmıyordu
+    // — srtToAss'in override dalı da (stili.fontSize / stili.primaryColour) ölü koddu,
+    // çünkü ona gelen nesne buradan geçiyor.
+    const a = S.ayarlariSinirla({ altyaziStili: { preset: "classic", mode: "phrase", fontSize: 80, primaryColour: "&H000080FF" } });
+    esit(a.altyaziStili.fontSize, 80, "boyut korunmalı");
+    esit(a.altyaziStili.primaryColour, "&H000080FF", "renk korunmalı");
+    // Geçersiz değerler preset varsayılanına BIRAKILIR (alan hiç yazılmaz), uydurulmaz.
+    const b = S.ayarlariSinirla({ altyaziStili: { preset: "classic", fontSize: 99999, primaryColour: "javascript:alert(1)" } });
+    dogru(b.altyaziStili.fontSize === undefined, "sınır dışı boyut düşmeli");
+    dogru(b.altyaziStili.primaryColour === undefined, "geçersiz renk düşmeli");
+  });
+
   await test("altyaziStili — bilinmeyen preset ve animation güvenli varsayılana düşer", () => {
     const a = S.ayarlariSinirla({ altyaziStili: { preset: "'; DROP TABLE--", animation: "XSS<script>" } });
     esit(a.altyaziStili.preset,    "classic", "zararlı preset kalmamalı");

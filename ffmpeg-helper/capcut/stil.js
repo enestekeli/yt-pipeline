@@ -43,12 +43,19 @@ function assRengiNormal(ass) {
 
 // BOYUT ORANLA ÇEVRİLİR, birebir kopyalanmaz. FFmpeg pt ile CapCut'ın kendi birimi aynı
 // şey değil (şablonda 12, FFmpeg presetlerinde 26-68). "56 pt = 56" yazmak altyazıyı ekrana
-// sığmayacak kadar büyütürdü. Slider'ın anlamı: "bu preset'in varsayılanına göre ne kadar".
-function boyutOrani(istenenPt, presetVarsayilanPt) {
-  const istenen = Number(istenenPt), varsayilan = Number(presetVarsayilanPt);
-  if (!(istenen > 0) || !(varsayilan > 0)) return 1;
-  // Uç değerler şablonu tanınmaz hale getirmesin; dashboard sınırları zaten dar.
-  return Math.max(0.4, Math.min(2.5, istenen / varsayilan));
+// sığmayacak kadar büyütürdü.
+//
+// REFERANS NOKTASI: şablondaki altyazının Classic'e denk geldiği KABUL EDİLİYOR. Bu bir
+// ölçüm değil KALİBRASYON SABİTİ — tek bir videoya bakıp düzeltilebilir, şemayla ilgisi yok.
+// Sabit olmadan tüm presetler CapCut'ta AYNI boyutta çıkıyordu: preset seçmek boyut
+// açısından hiçbir şey değiştirmiyordu.
+const REFERANS_FFMPEG_PT = 66;   // classic
+
+function boyutOrani(hedefPt, referansPt) {
+  const hedef = Number(hedefPt), referans = Number(referansPt || REFERANS_FFMPEG_PT);
+  if (!(hedef > 0) || !(referans > 0)) return 1;
+  // Alt sınır minimal'ı (26/66 = 0,39) kırpmayacak kadar düşük.
+  return Math.max(0.3, Math.min(2.5, hedef / referans));
 }
 
 // stil: dashboard sözleşmesi (fontSize, primaryColour) + preset'in FFmpeg varsayılanları.
@@ -63,8 +70,11 @@ function stilUygula(metinMateryali, stil) {
   const stiller = icerik && Array.isArray(icerik.styles) ? icerik.styles : [];
 
   // --- boyut ---------------------------------------------------------------
-  if (s.fontSize != null && s.presetFontSize != null) {
-    const oran = boyutOrani(s.fontSize, s.presetFontSize);
+  // Hedef: kullanıcının slider'ı varsa o, yoksa PRESET'İN varsayılanı. İkincisi olmadan
+  // presetler CapCut'ta birbirinden ayırt edilemiyordu.
+  const hedefPt = s.fontSize != null ? Number(s.fontSize) : Number(s.presetFontSize);
+  if (hedefPt > 0) {
+    const oran = boyutOrani(hedefPt, REFERANS_FFMPEG_PT);
     if (oran !== 1) {
       const taban = Number(metinMateryali.font_size);
       if (taban > 0) metinMateryali.font_size = Number((taban * oran).toFixed(4));
@@ -85,11 +95,11 @@ function stilUygula(metinMateryali, stil) {
   }
 
   // --- kalınlık ------------------------------------------------------------
-  // ASS'te bold -1 (açık) / 0 (kapalı). CapCut karşılığı bold_width; şablon 0 tutuyor.
-  // Kalınlık MİKTARI ölçülmedi, yalnızca aç/kapa yazılıyor — 0,6 CapCut'ın kendi
-  // arayüzünde kalın metnin verdiği değer değil, makul bir açık değeri.
+  // YALNIZCA content.styles[].bold yazılıyor: belgelenmiş ve BOOLEAN, yorum payı yok.
+  // Üst alandaki bold_width SAYISAL bir ölçek ve karşılığı ÖLÇÜLMEDİ; ilk sürümde oraya
+  // "makul" diye 0,6 yazmıştım — kendi kuralımızı çiğnemek oluyordu. Ölçülene kadar
+  // o alana dokunulmuyor.
   if (s.bold != null) {
-    metinMateryali.bold_width = s.bold ? 0.6 : 0;
     for (const st of stiller) st.bold = !!s.bold;
     uygulanan.push(s.bold ? "kalın" : "ince");
   }
@@ -98,4 +108,4 @@ function stilUygula(metinMateryali, stil) {
   return uygulanan;
 }
 
-module.exports = { stilUygula, assRengiCoz, assRengiHex, assRengiNormal, boyutOrani };
+module.exports = { stilUygula, REFERANS_FFMPEG_PT, assRengiCoz, assRengiHex, assRengiNormal, boyutOrani };
