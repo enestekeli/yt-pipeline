@@ -748,15 +748,52 @@ export default async function calistir() {
     esit(animasyonRefleri(draftOku(r), 0).length, 0, "animasyon referansı kalmamalı");
   });
 
-  await test("altyaziAnimasyonu:false tümünü kapatır", () => {
+  // Sözleşme TEK kaynaktan okunuyor: plan.altyaziStili.animation + .mode. Ayrı bir
+  // altyaziAnimasyonu bayrağı ikinci bir doğruluk kaynağı yaratıyordu.
+  const animasyonDurumu = (ad, stil) => {
     const d = gecici();
     const plan = ornekPlan(d, { altyazi: 0 });
-    plan.altyaziAnimasyonu = false;
-    plan.altyazilar = [{ bas: 0, son: 5, metin: "uzun ama animasyonsuz" }];
-    const r = taslak.projeUret({ ad: "anim_kapali", plan, capcutKok: d });
-    const anim = (taslak.sablonOku().draft.materials.material_animations || []).length;
-    if (!anim) return;
-    esit(animasyonRefleri(draftOku(r), 0).length, 0, "açıkça kapatılınca animasyon olmamalı");
+    plan.altyaziStili = stil;
+    plan.altyazilar = [{ bas: 0, son: 5, metin: "yeterince uzun cue" }];
+    const r = taslak.projeUret({ ad, plan, capcutKok: d });
+    return animasyonRefleri(draftOku(r), 0).length;
+  };
+
+  await test("animasyon: phrase + none → animasyon YOK", () => {
+    if (!(taslak.sablonOku().draft.materials.material_animations || []).length) return;
+    esit(animasyonDurumu("anim_p_none", { preset: "classic", animation: "none", mode: "phrase" }), 0);
+  });
+
+  await test("animasyon: phrase + fade → native kalıp KORUNUR", () => {
+    if (!(taslak.sablonOku().draft.materials.material_animations || []).length) return;
+    dogru(animasyonDurumu("anim_p_fade", { preset: "classic", animation: "fade", mode: "phrase" }) > 0,
+      "fade istendiğinde şablonun native animasyonu kalmalı");
+  });
+
+  await test("animasyon: active_word + fade → yine animasyon YOK", () => {
+    // En kritik dal. Fizik guard'ı bunu YAKALAMAZ: 100+67 = 167 ms, kelime segmenti ~350 ms.
+    // Her kelime ayrı segment olduğu için animasyon her kelimede yeniden oynar ve karaoke
+    // yerine titreyen bir cümle çıkar. FFmpeg tarafı da active_word'de fade'i kapatıyor.
+    if (!(taslak.sablonOku().draft.materials.material_animations || []).length) return;
+    esit(animasyonDurumu("anim_aw_fade", { preset: "classic", animation: "fade", mode: "active_word" }), 0);
+  });
+
+  await test("animasyon: active_word + none → animasyon YOK", () => {
+    if (!(taslak.sablonOku().draft.materials.material_animations || []).length) return;
+    esit(animasyonDurumu("anim_aw_none", { preset: "classic", animation: "none", mode: "active_word" }), 0);
+  });
+
+  await test("animasyon: fade istense bile cue KISAysa düşer (fizik)", () => {
+    // Semantik kural fiziği kapsamıyor: sözleşme "fade" dese de animasyon segmentten
+    // uzunsa oynayamaz. İki kural ayrı sebeplerle var.
+    if (!(taslak.sablonOku().draft.materials.material_animations || []).length) return;
+    const d = gecici();
+    const plan = ornekPlan(d, { altyazi: 0 });
+    plan.altyaziStili = { preset: "classic", animation: "fade", mode: "phrase" };
+    plan.altyazilar = [{ bas: 0, son: 0.01, metin: "kisacik" }];
+    const r = taslak.projeUret({ ad: "anim_kisa_fade", plan, capcutKok: d });
+    esit(animasyonRefleri(draftOku(r), 0).length, 0, "segmentten uzun animasyon düşmeli");
+    esit(r.animasyonDusen, 1);
   });
 
   await test("düşürülen animasyon materyali de yazılmıyor (yetim materyal kalmasın)", () => {

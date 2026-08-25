@@ -247,6 +247,9 @@ function draftKur(plan, sablon) {
   // dönen `altyaziPreset` ile çağıran hangi kalıbın kullanıldığını bildiriyor — istenen
   // preset şablona henüz eklenmemişse operatör "neden başka göründü" diye aramasın.
   let stilUygulananlar = [];
+  // Sözleşme YOKSA şablona dokunulmuyor (eski çağıranlar/testler için); varsa o karar verir.
+  const animasyonIstenir = !plan.altyaziStili
+    || (plan.altyaziStili.animation === "fade" && plan.altyaziStili.mode !== "active_word");
   const istenenPreset = String((plan.altyaziStili && plan.altyaziStili.preset) || "classic");
   const presetKalibi = (sablon.altyaziPresetleri || {})[istenenPreset] || null;
   const kullanilanPreset = presetKalibi ? istenenPreset : null;
@@ -260,13 +263,23 @@ function draftKur(plan, sablon) {
     // taşıyor — phrase modunda (4-5 sn'lik cue) istenen şey, ama active_word'de bir kelime
     // segmenti ~380 ms sürüyor ve 1000 ms'lik animasyon segmentten UZUN kalıyor.
     //
-    // Kural moda değil FİZİĞE bağlanıyor: animasyon segmentten uzunsa düşürülür. Böylece
-    // operatör şablonda animasyon süresini kısaltırsa kısa cue'lar da animasyonlu kalabilir,
-    // uzun cue'lar hiç etkilenmez. `altyaziAnimasyonu: false` ile tümden kapatılabilir.
+    // İKİ AYRI KURAL var ve ikisi de gerekli:
+    //
+    // 1) SEMANTİK: dashboard sözleşmesi. animation "fade" değilse animasyon yok. Ayrıca
+    //    active_word modunda fade İSTENSE BİLE kapalı — her kelime ayrı segment olduğu için
+    //    animasyon her kelimede yeniden oynar ve karaoke yerine titreyen bir cümle çıkar.
+    //    FFmpeg tarafı da tam olarak bunu yapıyor (fadeTag active_word'de boş).
+    //
+    // 2) FİZİK: animasyon segmentten uzunsa düşürülür. Semantik kural bunu KAPSAMIYOR —
+    //    100+67 = 167 ms, ortalama kelime segmenti ~350 ms, yani fizik guard'ı active_word'ü
+    //    yakalamaz. İkisi ayrı sebeplerle var.
+    //
+    // Sözleşme TEK kaynaktan okunuyor (plan.altyaziStili). Ayrı bir altyaziAnimasyonu bayrağı
+    // üretmek ikinci bir doğruluk kaynağı yaratıyordu.
     const animasyonlar = demet.materyaller.filter((m) => m.kategori === "material_animations");
     const animasyonUs = animasyonlar.reduce((t, m) =>
       t + ((m.nesne.animations || []).reduce((x, a) => x + (Number(a.duration) || 0), 0)), 0);
-    const kapali = plan.altyaziAnimasyonu === false || (animasyonUs > 0 && animasyonUs > sureUs);
+    const kapali = !animasyonIstenir || (animasyonUs > 0 && animasyonUs > sureUs);
     const atilan = new Set(kapali ? animasyonlar.map((m) => m.nesne.id) : []);
     if (atilan.size) animasyonDusen++;
 
