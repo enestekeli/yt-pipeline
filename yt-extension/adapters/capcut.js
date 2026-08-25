@@ -86,6 +86,9 @@ export async function projeKur(job, plan) {
     body: JSON.stringify({
       jobId: capcutIsAnahtari(job),
       gorselSayisi: plan.gorselSayisi,
+      // Proje/export dosya adı bundan türetiliyor. İZE GİRMİYOR: başlık değişince projenin
+      // geçersizleşmesi ve operatörün düzenlediği draft'ın çöpe gitmesi anlamsız olurdu.
+      baslik: job.baslik || "",
       srt: plan.srt,
       ayar: plan.ayar,
       ...(plan.scenePlan ? { scenePlan: plan.scenePlan } : {}),

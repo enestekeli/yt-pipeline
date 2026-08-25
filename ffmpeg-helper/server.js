@@ -1457,7 +1457,7 @@ const sunucu = http.createServer(async (req, res) => {
       // ortak zamanlama kaynağından türetiliyor (bkz. capcutSahneleri/capcutAltyazilari).
       const yeni = {
         motor: "capcut", jobId, gorselSayisi,
-        projeAdi: capcutProjeAdi(isId),
+        projeAdi: capcutProjeAdi(isId, veri.baslik),
         srt: String(veri.srt || ""),
         scenePlan: veri.scenePlan || null,
         ayar,
@@ -1480,7 +1480,10 @@ const sunucu = http.createServer(async (req, res) => {
         // Devam: üretilmiş proje bilgisi KORUNUR. Aksi halde worker ölüp hazırlık tekrarlanınca
         // beklenen çözünürlük/fps/süre kaybolur ve /durum doğrulaması "video var mı" seviyesine
         // düşerdi — 720p export'u kabul etmenin tam yolu.
-        ? Object.assign({}, eski, yeni)
+        // projeAdi ESKİDEN alınır: başlık sonradan değişse bile diskteki klasör ve operatörün
+        // CapCut'ta açtığı proje aynı adla duruyor. Yeni adı yazmak klasörü öksüz bırakır,
+        // /durum "proje_yok" der ve operatörün düzenlediği draft çöpe giderdi.
+        ? Object.assign({}, eski, yeni, { projeAdi: eski.projeAdi || yeni.projeAdi })
         // Sıfırdan: projeUretildi/beklenen/projeKlasor DÜŞER. Böylece /durum "proje_yok" der ve
         // önceki turun export'u tazelik filtresinden geçip kabul edilemez.
         : yeni;

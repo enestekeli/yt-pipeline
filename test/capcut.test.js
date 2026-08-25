@@ -377,6 +377,17 @@ export default async function calistir() {
     dogru(animasyonRefleri(draftOku(r), 0).length > 0, "animasyon referansı korunmalı");
   });
 
+  await test("proje adı BAŞLIKTAN türer, sonda kimlik kalır", () => {
+    const isId = "a".repeat(32);
+    const ad = kimlik.projeAdi(isId, "Bir Şehrin Çöküşü: 1923'te Ne Oldu?");
+    dogru(ad.startsWith("bir_sehrin_cokusu_1923"), "başlık okunur olmalı: " + ad);
+    dogru(ad.endsWith("_" + isId.slice(0, 8)), "ad alanı koruması için kimlik kalmalı: " + ad);
+    dogru(/^[a-z0-9_]+$/.test(ad), "dosya adı güvenli olmalı: " + ad);
+    esit(kimlik.projeAdi(isId, ""), "ytp_" + isId, "başlık yoksa eski ada düşer");
+    dogru(kimlik.projeAdi(isId, "Ayni Baslik") !== kimlik.projeAdi("b".repeat(32), "Ayni Baslik"),
+      "aynı başlıklı iki iş çakışmamalı");
+  });
+
   await test("KISA cue animasyonu DÜŞÜRÜR (animasyon segmentten uzunsa)", () => {
     const d = gecici();
     const plan = ornekPlan(d, { altyazi: 0 });

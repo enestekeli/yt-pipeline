@@ -14,8 +14,27 @@ const sha = (metin) => crypto.createHash("sha256").update(metin).digest("hex");
 // FFmpeg'in kimlik üretimine dokunulmuyor (mevcut render önbelleği bozulmasın).
 const isIdUret = (jobId) => sha("capcut:" + String(jobId)).slice(0, 32);
 
-// Proje adı hem klasör adı hem de CapCut'ın export edeceği dosyanın adı oluyor.
-const projeAdi = (isId) => "ytp_" + isId;
+// Proje adı hem klasör adı hem de CapCut'ın export edeceği dosyanın adı oluyor. Bu yüzden
+// OKUNUR olmalı: operatör CapCut proje listesinde ve Masaüstündeki mp4 yığınında hangisinin
+// hangi video olduğunu ayırt edebilmeli. "ytp_<32 hane hash>" bunu imkânsız kılıyordu.
+//
+// Sonda kısa kimlik KALIYOR: aynı başlıkla iki iş açılırsa (ya da başlık sonradan
+// değişirse) klasörler çakışmamalı. Kimlik olmadan ad alanı koruması kaybolur.
+const KISALT = 8;
+function adSlug(baslik) {
+  return String(baslik || "")
+    .replace(/[İI]/g, "i").replace(/[ıI]/g, "i")
+    .toLocaleLowerCase("tr")
+    .replace(/ş/g, "s").replace(/ğ/g, "g").replace(/ü/g, "u").replace(/ö/g, "o").replace(/ç/g, "c")
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 48)
+    .replace(/_+$/, "");
+}
+const projeAdi = (isId, baslik) => {
+  const slug = adSlug(baslik);
+  return slug ? slug + "_" + String(isId).slice(0, KISALT) : "ytp_" + isId;
+};
 
 // İze YALNIZCA draft'ı gerçekten etkileyen ayarlar girer. Tüm `ayar` nesnesini hashlemek
 // cazipti ama içinde CapCut draft'ına hiç girmeyen alanlar var (exportKlasorleri, FFmpeg'e
@@ -85,4 +104,4 @@ function hazirlikKarari(eski, yeni) {
   };
 }
 
-module.exports = { isIdUret, projeAdi, izeGirenAyar, hazirlikIzi, hazirlikKarari };
+module.exports = { isIdUret, projeAdi, adSlug, izeGirenAyar, hazirlikIzi, hazirlikKarari };
