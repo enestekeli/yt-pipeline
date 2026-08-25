@@ -147,6 +147,42 @@ function jobDot(job) {
   return "run";
 }
 
+// EXPORT KUYRUĞU. CapCut yolunda akış işi bitiremiyor: operatör Export'a basana kadar
+// bekliyor. Tek iş akıtılırken bu belli oluyordu ama iki iş aynı anda beklediğinde hangi
+// CapCut projesinin hangi videoya ait olduğunu ayırt etmenin yolu yoktu — proje adları
+// eskiden hash'ti, şimdi başlıktan türese de listeyi görmek gerekiyor.
+function sureMetni(ms) {
+  const dk = Math.max(0, Math.round(ms / 60000));
+  if (dk < 60) return dk + " dk";
+  const sa = Math.floor(dk / 60);
+  return sa + " sa " + (dk % 60) + " dk";
+}
+
+function renderExportKuyrugu() {
+  const kart = $("exportKuyrukCard");
+  if (!kart) return;
+  const bekleyen = jobs.filter((j) => j.render_motoru === "capcut" && j.render_asama && j.render_asama !== "tamam");
+  kart.hidden = bekleyen.length === 0;
+  if (!bekleyen.length) return;
+
+  const exportBekleyen = bekleyen.filter((j) => j.render_asama === "export_bekliyor").length;
+  $("exportKuyrukOzet").textContent = exportBekleyen
+    ? `${exportBekleyen} iş Export bekliyor`
+    : "hazırlanıyor";
+
+  $("exportKuyrukListe").innerHTML = bekleyen.map((job) => {
+    const ad = job.baslik || job.konu || job.id.slice(-10);
+    const asama = (CAPCUT_ASAMA_METNI[job.render_asama] || ["Hazırlanıyor"])[0];
+    const bekleme = job.guncellendi ? sureMetni(Date.now() - new Date(job.guncellendi).getTime()) : "";
+    return `<li class="export-satir">
+      <span class="baslik">${escapeHtml(ad)}<br><span class="proje">${escapeHtml(job.capcut_proje || "—")}</span></span>
+      <span class="asama">${escapeHtml(asama)}</span>
+      <span class="sure">${escapeHtml(bekleme)}</span>
+      <button class="quiet-button" data-kopyala="${escapeHtml(job.capcut_proje || "")}">Adı kopyala</button>
+    </li>`;
+  }).join("");
+}
+
 function renderJobs() {
   $("jobCount").textContent = String(jobs.length).padStart(2, "0");
   $("jobList").innerHTML = jobs.map((job, i) => {
@@ -156,6 +192,9 @@ function renderJobs() {
       <span class="job-meta"><i class="job-dot ${jobDot(job)}"></i>${escapeHtml(String(durumMetni(job)[0]).replace("{saglayici}", "").trim())} · %${progress(job)}</span></span></button>`;
   }).join("");
   $("jobList").querySelectorAll("[data-job]").forEach((el) => el.addEventListener("click", () => { selectedId = el.dataset.job; render(); }));
+  // Kuyruk SEÇİLİ işten bağımsız: hiç iş seçili değilken de doğru görünmeli, çünkü
+  // operatörün sıradaki işi tam olarak burada yazıyor.
+  renderExportKuyrugu();
 }
 
 function renderLogs(loglar) {
@@ -501,6 +540,12 @@ function renderDetails(job, montajDurum) {
   } else if (m) {
     $("renderStat").textContent = m.asama === "render" ? `FFmpeg render — %${m.yuzde ?? 0}` : `${m.gonderilen || 0}/${m.toplam || 0} parça gönderildi`;
     $("renderPreview").textContent = m.asama === "render" ? "Tüm medya yardımcıya ulaştı; son MP4 işleniyor." : "Görseller yerel render yardımcısına aktarılıyor.";
+  } else if (job.render_motoru === "capcut" && job.render_asama && job.render_asama !== "tamam") {
+    // montajDurum yalnızca FFmpeg ilerlemesini taşıyor; CapCut'ta bu kart "Montaj bekleniyor"
+    // diyerek hiçbir şey olmuyormuş izlenimi veriyordu.
+    const [ust, alt] = CAPCUT_ASAMA_METNI[job.render_asama] || ["CapCut montajı", "Proje hazırlanıyor"];
+    $("renderStat").textContent = ust;
+    $("renderPreview").textContent = job.capcut_proje ? alt + " — " + job.capcut_proje : alt;
   } else {
     $("renderStat").textContent = "Montaj bekleniyor";
     $("renderPreview").textContent = job.hata || "Storyboard ve ses onayından sonra render başlayacak.";
@@ -1207,6 +1252,18 @@ $("promptFormatSave").addEventListener("click", async () => {
   toast("Prompt formatı kaydedildi.");
 });
 $("reloadPrompts").addEventListener("click", promptEkraniYukle);
+// Kopyalama satırlar yeniden çizildiği için DELEGE ediliyor: her çizimde dinleyici bağlamak
+// birikmiş dinleyici demek.
+$("exportKuyrukListe")?.addEventListener("click", async (ev) => {
+  const btn = ev.target.closest("[data-kopyala]");
+  if (!btn || !btn.dataset.kopyala) return;
+  try {
+    await navigator.clipboard.writeText(btn.dataset.kopyala);
+    toast("Proje adı kopyalandı: " + btn.dataset.kopyala);
+  } catch (e) {
+    toast("Kopyalanamadı — adı elle al: " + btn.dataset.kopyala, true);
+  }
+});
 document.querySelectorAll("[data-view]").forEach((btn) => btn.addEventListener("click", () => setView(btn.dataset.view)));
 $("gemKesfetBtn").addEventListener("click", async () => {
   $("toolStatus").textContent = "Gemini aranıyor...";

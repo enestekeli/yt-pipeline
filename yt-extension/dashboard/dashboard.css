@@ -265,3 +265,12 @@ button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .font-boyut-row { align-items: center; gap: 8px; flex-wrap: wrap; }.font-boyut-slider { flex: 1; min-width: 90px; max-width: 150px; accent-color: var(--blue); cursor: pointer; }.font-boyut-gosterge { min-width: 36px; font: 10px var(--mono); color: var(--paper); }
 .renk-swatch { width: 22px; height: 22px; border-radius: 50%; border: 2px solid var(--line); background: var(--swatch-c, #fff); cursor: pointer; padding: 0; transition: transform .12s; }.renk-swatch:hover { transform: scale(1.15); }.renk-swatch.secili { border-color: var(--blue); box-shadow: 0 0 0 2px rgba(133,167,255,.4); }
 .renk-custom-input { width: 26px; height: 26px; padding: 0; border: 2px solid var(--line); border-radius: 50%; cursor: pointer; background: none; }.renk-custom-input::-webkit-color-swatch-wrapper { padding: 0; border-radius: 50%; }.renk-custom-input::-webkit-color-swatch { border: none; border-radius: 50%; }
+
+/* Export kuyruğu: operatörün SIRADAKİ İŞİ. Beklerken hangi CapCut projesini açacağını
+   ezberlemek zorunda kalmasın diye proje adı tek tıkla kopyalanıyor. */
+.export-satir { display: flex; align-items: baseline; gap: 8px; padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
+.export-satir:last-child { border-bottom: 0; }
+.export-satir .baslik { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.export-satir .proje { font-family: ui-monospace, Consolas, monospace; font-size: 10px; color: #8f9bb8; }
+.export-satir .sure { font-size: 10px; color: #707b94; white-space: nowrap; }
+.export-satir .asama { font-size: 10px; color: #ffcc66; white-space: nowrap; }
