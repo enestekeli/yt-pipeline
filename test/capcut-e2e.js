@@ -119,6 +119,20 @@ async function main() {
         "-f", "lavfi", "-i", `sine=frequency=440:duration=${sure}`,
         "-c:v", "libx264", "-preset", "ultrafast", "-c:a", "aac", "-shortest", dosya], { stdio: "ignore" });
 
+      // MEDYA KİRASI: yoklama kirayı uzatmalı. Uzatmazsa AKTİF OLARAK İZLENEN iş bile 7 gün
+      // sonra medyasını kaybeder ve operatörün açık draft'ı sessizce bozulur. (Yenileme bir
+      // ara /ses route'una düşmüştü; testi olmadığı için fark edilmedi.)
+      {
+        const metaYolu = path.join(YUKLEME, isId, "meta.json");
+        const m = JSON.parse(fs.readFileSync(metaYolu, "utf8"));
+        m.kiraSonu = Date.now() + 12 * 60 * 60 * 1000;   // kiranın son gününe çekildi
+        fs.writeFileSync(metaYolu, JSON.stringify(m));
+        await jget(`/capcut/${isId}/durum`);
+        const yeni = JSON.parse(fs.readFileSync(metaYolu, "utf8"));
+        const kalanGun = (Number(yeni.kiraSonu) - Date.now()) / 86400000;
+        kontrol("durum yoklaması medya kirasını uzatır", kalanGun > 6, kalanGun.toFixed(2) + " gün");
+      }
+
       mp4(1920, 1080, SES_SN);
       const eski = new Date(uretim - 60 * 60 * 1000);
       fs.utimesSync(dosya, eski, eski);

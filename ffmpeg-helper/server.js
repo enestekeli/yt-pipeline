@@ -574,6 +574,15 @@ const dosyaVar = (p) => { try { return fs.statSync(p).size > 0; } catch (e) { re
 // operatör işi bıraktıysa kira dolar ve klasör normal şekilde temizlenir.
 const CAPCUT_KIRA_MS = 7 * 24 * 60 * 60 * 1000;
 
+// Kirayı YOKLAMA yeniler: akış işi hâlâ izliyorsa medya durmalı, operatör bıraktıysa kira
+// dolup klasör temizlenmeli. Her yoklamada (15 sn) meta yazmamak için yalnızca kiranın son
+// gününe girilince yazılıyor.
+function kirasiniGerekirseYenile(isId, meta) {
+  if (!meta || meta.motor !== "capcut") return;
+  if (Number(meta.kiraSonu || 0) - Date.now() >= CAPCUT_KIRA_MS - 24 * 60 * 60 * 1000) return;
+  metaYaz(isId, kirayiYenile(meta));
+}
+
 function kirayiYenile(meta) {
   if (meta && meta.motor === "capcut") meta.kiraSonu = Date.now() + CAPCUT_KIRA_MS;
   return meta;
@@ -1564,11 +1573,6 @@ const sunucu = http.createServer(async (req, res) => {
     if (req.method === "POST" && cc) {
       const isId = cc[1], meta = metaOku(isId);
       if (!meta || meta.motor !== "capcut") throw new Error("capcut işi bulunamadı");
-      // Kirayı yoklama da yeniler: akış işi hâlâ izliyorsa medya durmalı. Her yoklamada
-      // (15 sn) meta yazmamak için yalnızca kiranın son gününe girilince yenileniyor.
-      if (Number(meta.kiraSonu || 0) - Date.now() < CAPCUT_KIRA_MS - 24 * 60 * 60 * 1000) {
-        metaYaz(isId, kirayiYenile(meta));
-      }
       const hedef = capcutSesYolu(isId);
       if (aktifYuklemeler.has(hedef)) { cevap(res, 409, { ok: false, hata: "yükleme zaten sürüyor" }); return; }
       aktifYuklemeler.add(hedef);
@@ -1622,6 +1626,7 @@ const sunucu = http.createServer(async (req, res) => {
     if (req.method === "GET" && cc) {
       const isId = cc[1], meta = metaOku(isId);
       if (!meta || meta.motor !== "capcut") throw new Error("capcut işi bulunamadı");
+      kirasiniGerekirseYenile(isId, meta);
       // Bu girdiler için PROJE ÜRETİLMEMİŞ (hiç üretilmedi ya da girdiler değişip geçersizleşti):
       // beklenecek bir çıktı yok. Bu dalı atlamak, tazelik filtresini de (projeUretildi'ye
       // dayanıyor) devre dışı bırakır ve önceki turun export'u yeni işin çıktısı sanılırdı.
