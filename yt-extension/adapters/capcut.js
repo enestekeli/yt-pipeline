@@ -164,6 +164,17 @@ export async function durum(job) {
 // Helper isId'yi jobId'den türetiyor; extension aynı anahtarı üretebilmeli.
 // Anahtara montaj revizyonu giriyor: ↺ ile yeniden kurulan montaj AYRI bir iş olmalı, yoksa
 // önceki turun projesi ve export'u yeni iş sanılır.
+// Dashboard'ın kullanabileceği efekt listesi. Uç token istiyor ve token background'da;
+// bu yüzden ekran doğrudan helper'a gitmiyor, buradan geçiyor.
+//
+// Yalnızca PAKETİ DİSKTE OLAN efektler dönüyor (helper filtreliyor): katalogda 597 animasyon
+// var ama indirilmiş olanı 8. Listede görünüp seçilince çalışmayan bir efekt, hatayı
+// operatörün üstüne yıkmak olurdu.
+export async function katalog() {
+  const c = await cfg();
+  return api(c, "/capcut/katalog", {}, 15000);
+}
+
 export function capcutIsAnahtari(job) {
   return `${job.id}_rev${Number(job.montaj_revizyon || 0)}`;
 }

@@ -33,6 +33,9 @@ function ciktiAyari(job, ayarlar) {
       mode: ALTYAZI_MODLARI.includes(stil.mode) ? stil.mode : "phrase",
       ...(stil.fontSize != null ? { fontSize: stil.fontSize } : {}),
       ...(stil.primaryColour ? { primaryColour: stil.primaryColour } : {}),
+      // Katalogdan seçilen animasyon adları; helper kimliğe çeviriyor.
+      ...(stil.animasyonGiris ? { animasyonGiris: stil.animasyonGiris } : {}),
+      ...(stil.animasyonCikis ? { animasyonCikis: stil.animasyonCikis } : {}),
     },
     // active_word yalnızca kelime zamanları varsa anlamlı; yoksa yardımcı phrase'e düşüyor.
     kelimeZamanlari: Array.isArray(job.kelime_zamanlari) && job.kelime_zamanlari.length ? job.kelime_zamanlari : null,

@@ -550,6 +550,21 @@ export default async function calistir() {
     esit(st.strokes[0].content.solid.color[1], 1, "renk de yazılmalı");
   });
 
+  await test("animasyon adı sözleşme zincirinden GEÇER (stil → plan)", async () => {
+    // Ad dört durakta taşınıyor: dashboard → altyaziStiliDogrula → render-plan → helper.
+    // Herhangi biri düşürürse seçim sessizce kaybolur; kullanıcı "seçtim ama olmadı" der.
+    const rp = await import(pathToFileURL(path.join(KOK, "yt-extension", "lib", "render-plan.js")).href);
+    const job = {
+      id: "j1", altyazi_srt: "1\n00:00:00,000 --> 00:00:02,000\nmerhaba\n",
+      gorsel_promptlar: ["a", "b"], gorsel_haric: [],
+      altyazi_stili: { preset: "classic", animation: "fade", mode: "phrase",
+                       animasyonGiris: "Katlanma", animasyonCikis: "Yan Pop" },
+    };
+    const plan = rp.planKur(job, { ffmpeg: {} });
+    esit(plan.ayar.altyaziStili.animasyonGiris, "Katlanma");
+    esit(plan.ayar.altyaziStili.animasyonCikis, "Yan Pop");
+  });
+
   await test("katalog animasyonu draft'a YAZILIR (kimlik + ad + yol)", () => {
     // Katalog G/Ç'si üreticiye girmiyor: çağıran kaydı çözüp veriyor, taslak yalnızca yazıyor.
     // Böylece bu test CapCut kurulumu olmadan da koşuyor.
@@ -571,6 +586,22 @@ export default async function calistir() {
       esit(giris.resource_id, "111");
       esit(giris.id, "111", "id de yazılmalı — CapCut ikisine birden bakıyor");
       esit(giris.third_resource_id, "111");
+    }
+    // effectId ve resourceId AYRILDIĞINDA doğru olan yazılmalı. Bu makinedeki 597 kaydın
+    // hepsinde ikisi aynı, yani gerçek veriyle test bu ayrımı GÖSTEREMEZ — sentetik kayıt şart.
+    {
+      const d2 = gecici();
+      const p2 = ornekPlan(d2, { altyazi: 0 });
+      p2.altyaziStili = { preset: "classic", animation: "fade", mode: "phrase" };
+      p2.altyazilar = [{ bas: 0, son: 5, metin: "ayrik kimlik" }];
+      p2.altyaziAnimasyonlari = { giris: { ad: "Ayrık", effectId: "AAA", resourceId: "BBB", yol: d2 } };
+      const r2 = taslak.projeUret({ ad: "katalog_anim_ayrik", plan: p2, capcutKok: d2 });
+      const g2 = (draftOku(r2).materials.material_animations || []).flatMap((m) => m.animations || []).find((a) => a.type === "in");
+      if (g2) {
+        esit(g2.id, "AAA", "id effectId olmalı");
+        esit(g2.resource_id, "BBB", "resource_id resourceId olmalı");
+        esit(g2.third_resource_id, "BBB");
+      }
       // Süre KORUNUR: katalogdan gelen şey kimlik, zamanlama değil.
       dogru(Number(giris.duration) > 0, "süre şablondan kalmalı");
     }

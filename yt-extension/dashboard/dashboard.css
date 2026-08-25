@@ -274,3 +274,8 @@ button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .export-satir .proje { font-family: ui-monospace, Consolas, monospace; font-size: 10px; color: #8f9bb8; }
 .export-satir .sure { font-size: 10px; color: #707b94; white-space: nowrap; }
 .export-satir .asama { font-size: 10px; color: #ffcc66; white-space: nowrap; }
+
+/* Katalog animasyon seçicileri. Liste helper'dan geliyor ve yalnızca paketi diskte olanları
+   içeriyor; seçilip çalışmayan bir efekt göstermek hatayı operatörün üstüne yıkmak olurdu. */
+.anim-secici { display: inline-flex; align-items: center; gap: 6px; margin: 6px 10px 0 0; font-size: 10px; color: #8f9bb8; }
+.anim-secici select { background: #1c2232; color: #e8edf7; border: 1px solid #2a3348; border-radius: 6px; padding: 4px 6px; font-size: 10px; }

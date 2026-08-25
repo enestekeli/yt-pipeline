@@ -618,7 +618,26 @@ const RENK_SWATCHI = [
 
 // Taslak: storage'a dokunmaz, sadece "Onayla" anında gönderilir.
 // Yarış koşulunu önler: preset, animation ve mode seçimleri birbirini ezmez.
-let altyaziTaslak = { preset: "classic", animation: "none", mode: "phrase", fontSize: null, primaryColour: null };
+let altyaziTaslak = { preset: "classic", animation: "none", mode: "phrase", fontSize: null, primaryColour: null, animasyonGiris: null, animasyonCikis: null };
+// Katalog bir kez çekilip tutuluyor: liste operatör CapCut'ta yeni efekt indirmedikçe
+// değişmiyor, her çizimde helper'a gitmek gereksiz.
+let katalogAnimasyonlari = [];
+let katalogCekildi = false;
+
+// Katalog TEMBEL çekiliyor: altyazı paneli ilk çizildiğinde bir kez. Her çizimde helper'a
+// gitmek gereksiz (liste ancak operatör CapCut'ta yeni efekt indirince değişir) ve helper
+// kapalıyken her çizimde hata üretirdi.
+async function katalogCek(yenidenCiz) {
+  if (katalogCekildi) return;
+  katalogCekildi = true;
+  try {
+    const r = await chrome.runtime.sendMessage({ tip: "capcutKatalog" });
+    katalogAnimasyonlari = (r && r.metinAnimasyonu) || [];
+  } catch (e) {
+    katalogAnimasyonlari = [];
+  }
+  if (katalogAnimasyonlari.length && typeof yenidenCiz === "function") yenidenCiz();
+}
 let medyaTaslak = { mod: "full_flow" };
 
 function varsayilanAltyaziAnimasyonu(preset) {
@@ -636,6 +655,8 @@ function renderPresetKartlari(job) {
       animation:    preset === "classic" ? "none" : (kayitliStil.animation || varsayilanAltyaziAnimasyonu(preset)),
       mode:         kayitliStil.mode      || "phrase",
       fontSize:     kayitliStil.fontSize  || null,
+      animasyonGiris: kayitliStil.animasyonGiris || null,
+      animasyonCikis: kayitliStil.animasyonCikis || null,
       primaryColour:kayitliStil.primaryColour || null,
     };
   }
@@ -666,7 +687,10 @@ function renderPresetKartlari(job) {
   const animGrid = $("animasyonGrid");
   if (animGrid) {
     animGrid.innerHTML = "";
-    const ANIM_ETIKET = { fade: "Geçiş", none: "Yok" };
+    // "fade" içeride ANİMASYON ETKİN bayrağı gibi davranıyor: katalogdan Katlanma seçilse
+    // bile animation "none" ise üretici animasyonu tamamen düşürüyor (semantik guard).
+    // Kullanıcıya "Geçiş" deyip Katlanma oynatmak anlamsız olurdu.
+    const ANIM_ETIKET = { fade: "Açık", none: "Kapalı" };
     for (const anim of ALTYAZI_ANIMASYONLARI) {
       const btn = document.createElement("button");
       btn.className = "preset-anim-btn" + (anim === altyaziTaslak.animation ? " secili" : "");
@@ -677,6 +701,57 @@ function renderPresetKartlari(job) {
         renderPresetKartlari(job);
       });
       animGrid.appendChild(btn);
+    }
+  }
+
+  // Katalog seçicileri: giriş / çıkış animasyonu.
+  //
+  // Liste helper'dan geliyor ve YALNIZCA paketi diskte olanları içeriyor — katalogda 597
+  // animasyon var ama indirilmiş olanı 8. Seçilip çalışmayan bir efekt göstermek, hatayı
+  // operatörün üstüne yıkmak olurdu.
+  const animSecWrap = $("animasyonSecimWrap");
+  if (animSecWrap) {
+    katalogCek(() => renderPresetKartlari(job));
+    animSecWrap.innerHTML = "";
+    const acik = altyaziTaslak.animation === "fade";
+    const aktifKelime = altyaziTaslak.mode === "active_word";
+
+    if (aktifKelime) {
+      // Backend bunu zaten kapatıyor (her kelime ayrı segment; animasyon her kelimede
+      // yeniden oynayıp titreme yaratıyor). Ekranın sessiz kalması "seçtim ama olmadı"ya
+      // yol açardı.
+      const not = document.createElement("p");
+      not.className = "format-note";
+      not.textContent = "Aktif kelime modunda animasyon kullanılmaz.";
+      animSecWrap.appendChild(not);
+    } else if (acik) {
+      const kur = (alan, etiket) => {
+        const sar = document.createElement("label");
+        sar.className = "anim-secici";
+        sar.textContent = etiket;
+        const sec = document.createElement("select");
+        const varsayilan = document.createElement("option");
+        varsayilan.value = "";
+        varsayilan.textContent = "Varsayılan (şablon)";
+        sec.appendChild(varsayilan);
+        for (const x of katalogAnimasyonlari) {
+          const o = document.createElement("option");
+          o.value = x.ad; o.textContent = x.ad;
+          if (altyaziTaslak[alan] === x.ad) o.selected = true;
+          sec.appendChild(o);
+        }
+        sec.addEventListener("change", () => { altyaziTaslak[alan] = sec.value || null; });
+        sar.appendChild(sec);
+        animSecWrap.appendChild(sar);
+      };
+      kur("animasyonGiris", "Giriş");
+      kur("animasyonCikis", "Çıkış");
+      if (!katalogAnimasyonlari.length) {
+        const not = document.createElement("p");
+        not.className = "format-note";
+        not.textContent = "Helper kapalı ya da indirilmiş efekt yok. CapCut'ta bir animasyonu bir kez kullanırsan burada görünür.";
+        animSecWrap.appendChild(not);
+      }
     }
   }
 
@@ -1040,7 +1115,13 @@ $("approveButton").addEventListener("click", async (e) => {
     // Video onayında altyazı taslağı atomik olarak gönder; diğer onay adımlarında taslak yoktur.
     const msg = { tip: "onayVer", id: selectedId };
     if (job && job.durum === "ONAY_BEKLIYOR_PROMPT") msg.medyaStratejisi = { mod: medyaTaslak.mod };
-    if (job && job.durum === "ONAY_BEKLIYOR_VIDEO") msg.altyaziStili = { preset: altyaziTaslak.preset, animation: altyaziTaslak.animation, mode: altyaziTaslak.mode, fontSize: altyaziTaslak.fontSize, primaryColour: altyaziTaslak.primaryColour };
+    if (job && job.durum === "ONAY_BEKLIYOR_VIDEO") msg.altyaziStili = { preset: altyaziTaslak.preset, animation: altyaziTaslak.animation, mode: altyaziTaslak.mode, fontSize: altyaziTaslak.fontSize, primaryColour: altyaziTaslak.primaryColour,
+      // Animasyon KAPALIYKEN seçim gönderilmiyor: üretici zaten animasyonu düşürüyor, ama
+      // kaydedilmiş bir ad sonradan "seçtim ama olmadı" karışıklığı yaratırdı.
+      ...(altyaziTaslak.animation === "fade" && altyaziTaslak.mode !== "active_word" ? {
+        ...(altyaziTaslak.animasyonGiris ? { animasyonGiris: altyaziTaslak.animasyonGiris } : {}),
+        ...(altyaziTaslak.animasyonCikis ? { animasyonCikis: altyaziTaslak.animasyonCikis } : {}),
+      } : {}) };
     await action(msg, "Onay verildi; akış devam ediyor.");
   } finally {
     btn.disabled = false;

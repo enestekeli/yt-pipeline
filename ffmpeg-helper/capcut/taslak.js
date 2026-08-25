@@ -76,9 +76,13 @@ function sablonOku() {
 // testler CapCut kurulumu olmadan koşabiliyor.
 function animasyonKimligiYaz(nesne, kayit) {
   if (!nesne || !kayit || !kayit.effectId) return false;
+  // effectId ve resourceId AYRI alanlar. Bu makinedeki 597 kaydın hepsinde aynı çıktı
+  // (ölçüldü) ve şablondaki üç alan da aynı — ama katalogdan resourceId'yi okuyup hiç
+  // kullanmamak, ikisi ayrıldığı gün sessizce yanlış kimlik yazmak demek olurdu.
+  const kaynakKimlik = String(kayit.resourceId || kayit.effectId);
   nesne.id = String(kayit.effectId);
-  nesne.resource_id = String(kayit.effectId);
-  nesne.third_resource_id = String(kayit.effectId);
+  nesne.resource_id = kaynakKimlik;
+  nesne.third_resource_id = kaynakKimlik;
   nesne.name = String(kayit.ad || nesne.name || "");
   // Yol paket klasörünü gösteriyor; kayıt yolu taşımıyorsa mevcut yol KORUNUR — yanlış yol
   // yazmak, animasyonun sessizce boş geçmesi demek.
