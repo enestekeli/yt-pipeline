@@ -48,9 +48,12 @@ function planKur(isId, preset, mod) {
     })),
     ses: { yol: path.join(klasor, "ses.mp3"), sure: sure * gorseller.length },
     // Metin bilerek uzun: kırpma, satır sarma ve kutu genişliği ancak gerçek uzunlukta görülür.
+    // active_word'de vurgu HER cue'da: ilk önizlemede yalnızca son altyazıda vardı ve
+    // 6. saniyede çıktığı için "sarı kelime yok" görünüyordu. Üretimde zaten her cue
+    // kelimelere bölünüyor; önizleme de aynı izlenimi vermeli.
     altyazilar: [
-      { bas: 0.2, son: 3.0, metin: "Bu bir " + preset + " denemesidir" },
-      { bas: 3.2, son: 6.0, metin: "Kontur, kutu ve boyut burada görünür" },
+      { bas: 0.2, son: 3.0, metin: "Bu bir " + preset + " denemesidir", ...(mod === "active_word" ? { vurgu: [0, 2] } : {}) },
+      { bas: 3.2, son: 6.0, metin: "Kontur, kutu ve boyut burada görünür", ...(mod === "active_word" ? { vurgu: [8, 12] } : {}) },
       { bas: 6.2, son: 8.8, metin: "Uzun bir cümle satır sarmayı gösterir", ...(mod === "active_word" ? { vurgu: [0, 4] } : {}) },
     ],
     altyaziStili: {
