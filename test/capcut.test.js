@@ -377,6 +377,64 @@ export default async function calistir() {
     dogru(animasyonRefleri(draftOku(r), 0).length > 0, "animasyon referansı korunmalı");
   });
 
+  await test("stil: ASS rengi BGR — sarıyı maviye çevirmemeli", () => {
+    const stil = require(path.join(KOK, "ffmpeg-helper", "capcut", "stil.js"));
+    // ASS &HAABBGGRR: kanallar TERS. RGB sanmak sarıyı maviye çevirir ve bu sessiz,
+    // fark edilmesi zor bir hata — gözle ancak videoyu izlerken görülür.
+    esit(stil.assRengiHex("&H0000FFFF"), "#ffff00", "sarı");
+    esit(stil.assRengiHex("&H00FF0000"), "#0000ff", "ASS mavisi RGB kırmızısı DEĞİL");
+    esit(stil.assRengiHex("&H00FFFFFF"), "#ffffff", "beyaz");
+    esit(stil.assRengiHex("&H000080FF"), "#ff8000", "turuncu");
+    const n = stil.assRengiNormal("&H0000FFFF");
+    esit(n[0], 1); esit(n[1], 1); esit(n[2], 0);
+    esit(stil.assRengiHex("bozuk"), null, "geçersiz girdi sessizce yanlış renk üretmemeli");
+  });
+
+  await test("stil: boyut ORANLA çevrilir, birebir kopyalanmaz", () => {
+    const stil = require(path.join(KOK, "ffmpeg-helper", "capcut", "stil.js"));
+    // FFmpeg pt ile CapCut birimi aynı şey değil (şablon 12, presetler 26-68).
+    // "56 pt = 56" yazmak altyazıyı ekrana sığmayacak kadar büyütürdü.
+    esit(stil.boyutOrani(56, 56), 1, "varsayılan seçildiğinde ölçek değişmemeli");
+    esit(stil.boyutOrani(70, 56), 1.25);
+    esit(stil.boyutOrani(28, 56), 0.5);
+    dogru(stil.boyutOrani(1000, 56) <= 2.5, "uç değer şablonu tanınmaz hale getirmemeli");
+    dogru(stil.boyutOrani(1, 56) >= 0.4, "uç değer okunamaz hale getirmemeli");
+    esit(stil.boyutOrani(null, 56), 1, "eksik girdi ölçeği bozmamalı");
+  });
+
+  await test("stil: hem üst alanlar hem content.styles yazılır", () => {
+    const stil = require(path.join(KOK, "ffmpeg-helper", "capcut", "stil.js"));
+    // CapCut stili İKİ yerde tutuyor. Yalnızca biri yazılırsa ekranda bir şey, export'ta
+    // başka bir şey görünebiliyor.
+    const t = {
+      font_size: 12, text_color: "#ffffff", bold_width: 0,
+      content: JSON.stringify({ text: "selam", styles: [{ size: 12, fill: { content: { solid: { color: [1, 1, 1] } } } }] }),
+    };
+    stil.stilUygula(t, { fontSize: 70, presetFontSize: 56, primaryColour: "&H0000FFFF", bold: true });
+    esit(t.font_size, 15, "üst alan ölçeklenmeli");
+    esit(t.text_color, "#ffff00", "üst alan rengi");
+    dogru(t.bold_width > 0, "kalınlık üst alanı");
+    const c = JSON.parse(t.content);
+    esit(c.styles[0].size, 15, "aralık stili de ölçeklenmeli");
+    esit(c.styles[0].fill.content.solid.color[2], 0, "aralık stili rengi");
+    esit(c.styles[0].bold, true);
+  });
+
+  await test("stil: ölçülmemiş alanlara DOKUNULMAZ", () => {
+    const stil = require(path.join(KOK, "ffmpeg-helper", "capcut", "stil.js"));
+    // Kontur kalınlığı, arka plan ve gölge için CapCut'ın sayısal ölçeği ölçülmedi.
+    // Formül uydurmak tam da kaçındığımız şey; bu alanlar draft-diff ölçümünü bekliyor.
+    const t = {
+      font_size: 12, text_color: "#ffffff", border_width: 0.1, background_alpha: 1,
+      has_shadow: false, shadow_distance: 5,
+      content: JSON.stringify({ text: "x", styles: [{ size: 12 }] }),
+    };
+    stil.stilUygula(t, { fontSize: 70, presetFontSize: 56, primaryColour: "&H00FFFFFF", bold: false });
+    esit(t.border_width, 0.1, "kontur ölçülene kadar şablondan gelmeli");
+    esit(t.background_alpha, 1, "arka plan ölçülene kadar şablondan gelmeli");
+    esit(t.has_shadow, false); esit(t.shadow_distance, 5);
+  });
+
   await test("draft-diff: yalnızca DEĞİŞEN alanı bildirir, gürültüyü eler", () => {
     // Belgelenmemiş şemada alan tahmin etmek sessizce yanlış draft üretmenin en kısa yolu.
     // Bu araç ölçüm sağlıyor: CapCut'ta tek bir şey değiştir, aracı çalıştır, hangi alanın
@@ -403,6 +461,34 @@ export default async function calistir() {
     // indeks eşlemesi o durumda her elemanı "değişmiş" gösterirdi.
     const cok = (sira) => ({ materials: { texts: sira.map((id) => ({ id, content: JSON.stringify({ text: id }) })) } });
     esit(diff.fark(cok(["a", "b"]), cok(["b", "a"])).degisen.length, 0, "sıra değişimi fark sayılmamalı");
+  });
+
+  await test("draft-diff: stil taşıyan alanları gürültü sanıp GİZLEMEZ", () => {
+    // İlk sürümde filtre `_id$` ve `path` de eliyordu — tam da avladığımız alanlar: font
+    // değiştirince font_path, glow/animasyon seçince effect_id/resource_id değişiyor.
+    // Ölçüm aletinin sakladığı her alan, göremediğimiz bir bilgi demek.
+    const diff = require(path.join(KOK, "ffmpeg-helper", "capcut", "draft-diff.js"));
+    const yap = (ek) => ({ materials: { texts: [Object.assign({ id: "t1", content: JSON.stringify({ text: "x" }) }, ek)] } });
+    for (const alan of ["font_path", "effect_id", "resource_id", "third_resource_id"]) {
+      const r = diff.fark(yap({ [alan]: "a" }), yap({ [alan]: "b" }));
+      esit(r.degisen.length, 1, alan + " görünmeli");
+      dogru(r.degisen[0].yol.endsWith(alan), alan + " yolu doğru olmalı: " + r.degisen[0].yol);
+    }
+    // --genis bilerek daha çok eliyor; yalnızca fark okunamayacak kadar kalabalıksa açılır.
+    esit(diff.fark(yap({ effect_id: "a" }), yap({ effect_id: "b" }), { genis: true }).degisen.length, 0);
+  });
+
+  await test("draft-diff: kimlikler tazelenirse fark PARÇALANMAZ", () => {
+    // CapCut bazı kimlikleri her kayıtta yeniden üretiyor. Kimlik eşlemesi o durumda
+    // "hepsi silindi + hepsi eklendi" der ve içerideki size 12 -> 20 farkına HİÇ inemez —
+    // yani ölçmek istediğimiz şeyi tam da kaçırırız.
+    const diff = require(path.join(KOK, "ffmpeg-helper", "capcut", "draft-diff.js"));
+    const yap = (id, boyut) => ({ materials: { texts: [{ id, content: JSON.stringify({ styles: [{ size: boyut }] }) }] } });
+    const r = diff.fark(yap("ESKI", 12), yap("YENI", 20));
+    dogru(r.degisen.some((d) => d.yol.endsWith("size") && d.once === 12 && d.sonra === 20),
+      "kimlik değişse de içerideki alan farkı görünmeli");
+    esit(r.silinen.length, 0, "eleman silinmiş sayılmamalı");
+    dogru(r.sirayaDusuldu.length > 0, "sıraya düşüldüğü BİLDİRİLMELİ — sessiz kabul olmamalı");
   });
 
   await test("altyazı preset bankası: metni preset adı olan kalıp seçilir", () => {

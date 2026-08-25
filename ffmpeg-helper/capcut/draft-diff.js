@@ -15,6 +15,7 @@
 //   node ffmpeg-helper/capcut/draft-diff.js kaydet <proje> <etiket>
 //   node ffmpeg-helper/capcut/draft-diff.js fark <etiket1> <etiket2>
 //   node ffmpeg-helper/capcut/draft-diff.js fark <a.json> <b.json>
+//   ... fark <a> <b> --genis     (fark okunamayacak kadar kalabalıksa; alan avında KULLANMA)
 "use strict";
 
 const fs = require("fs");
@@ -25,26 +26,37 @@ const CAPCUT_KOK = process.env.CAPCUT_KOK
   || path.join(os.homedir(), "AppData", "Local", "CapCut", "User Data", "Projects", "com.lveditor.draft");
 const ANLIK_DIZIN = path.join(__dirname, ".anlik");   // .gitignore'da; ölçüm çalışması repoya girmez
 
-// CapCut her kayıtta bunları yeniden üretiyor. Filtrelenmezlerse gerçek fark birkaç yüz
-// satır gürültünün içinde kaybolur. Yine de SAYILIYOR: "gizlenen 412 alan" bilgisi,
-// aracın bir şeyi sessizce yuttuğunu görmeni sağlar.
+// FİLTRE MUHAFAZAKÂR OLMAK ZORUNDA. Bu bir ölçüm aleti: sakladığı her alan, göremediğimiz
+// bir bilgi. İlk sürümde `_id$` ve `path` de eleniyordu — tam da avladığımız alanlar:
+// font değiştirince `font_path`, glow/animasyon seçince `effect_id` / `resource_id`
+// değişiyor. Gürültüyü azaltmak uğruna aleti körleştirmiş oluyorduk.
+//
+// Varsayılan liste yalnızca İÇERİKLE İLGİSİ OLMAYAN, her kayıtta yeniden üretilen alanlar.
 const GURULTU = [
-  /(^|\.)id$/i,
-  /_id$/i,
-  /(^|\.)(create_time|update_time|last_modified|modified|duration_micros)$/i,
-  /(^|\.)(draft_fold_path|draft_root_path|path|md5|extra_info)$/i,
-  /(^|\.)(materials|segments)\.\d+\.(id|.*_id)$/i,
+  /(^|\.)(create_time|update_time|last_modified|modified)$/i,
+  /(^|\.)(request_id|device_id|hard_disk_id|draft_id|session_id)$/i,
+  /(^|\.)(draft_fold_path|draft_root_path)$/i,
 ];
 
-const gurultuMu = (yol) => GURULTU.some((re) => re.test(yol));
+// --genis: fark okunamayacak kadar kalabalıksa açılır. Alan avındayken KULLANMA — burada
+// elenenlerin bir kısmı gerçek stil taşıyıcısı olabilir.
+const GENIS_GURULTU = [
+  ...GURULTU,
+  /(^|\.)id$/i,
+  /_id$/i,
+  /(^|\.)(path|md5|extra_info|duration_micros)$/i,
+];
+
+let aktifGurultu = GURULTU;
+const gurultuMu = (yol) => aktifGurultu.some((re) => re.test(yol));
 
 // Dizi elemanları KİMLİĞE göre eşleştiriliyor, indekse göre değil: CapCut kayıtta sırayı
 // değiştirebiliyor ve indeks eşlemesi o durumda her elemanı "değişmiş" gösterirdi.
-function anahtarla(liste) {
+function anahtarla(liste, sirayaGore) {
   const harita = new Map();
   liste.forEach((eleman, i) => {
-    const anahtar = eleman && typeof eleman === "object" && eleman.id ? String(eleman.id) : "#" + i;
-    harita.set(anahtar, eleman);
+    const kimlikli = !sirayaGore && eleman && typeof eleman === "object" && eleman.id;
+    harita.set(kimlikli ? String(eleman.id) : "#" + i, eleman);
   });
   return harita;
 }
@@ -53,7 +65,17 @@ function farkTopla(a, b, yol, sonuc) {
   if (a === b) return;
 
   if (Array.isArray(a) && Array.isArray(b)) {
-    const ha = anahtarla(a), hb = anahtarla(b);
+    let ha = anahtarla(a), hb = anahtarla(b);
+    // KİMLİK TAZELENMESİ TUZAĞI: CapCut bazı kimlikleri her kayıtta yeniden üretiyor.
+    // O durumda kimlik eşlemesi "hepsi silindi + hepsi eklendi" der ve içerideki
+    // `size 12 → 20` farkına HİÇ inemez — yani aradığımız şeyi tam da kaçırırız.
+    // Hiç ortak kimlik yoksa ve eleman sayısı aynıysa sıraya göre eşleştiriliyor.
+    const ortak = [...ha.keys()].filter((k) => hb.has(k)).length;
+    if (!ortak && a.length && a.length === b.length) {
+      ha = anahtarla(a.map((x, i) => x), true);
+      hb = anahtarla(b.map((x, i) => x), true);
+      sonuc.sirayaDusuldu.push(yol || "(kök)");
+    }
     for (const [anahtar, deger] of ha) {
       if (!hb.has(anahtar)) sonuc.silinen.push(yol + "[" + anahtar + "]");
       else farkTopla(deger, hb.get(anahtar), yol + "[" + anahtar + "]", sonuc);
@@ -91,9 +113,11 @@ function icIcerikCoz(nesne) {
   return kopya;
 }
 
-function fark(once, sonra) {
-  const sonuc = { degisen: [], eklenen: [], silinen: [], gizlenen: 0 };
-  farkTopla(icIcerikCoz(once), icIcerikCoz(sonra), "", sonuc);
+function fark(once, sonra, secenekler = {}) {
+  aktifGurultu = secenekler.genis ? GENIS_GURULTU : GURULTU;
+  const sonuc = { degisen: [], eklenen: [], silinen: [], gizlenen: 0, sirayaDusuldu: [] };
+  try { farkTopla(icIcerikCoz(once), icIcerikCoz(sonra), "", sonuc); }
+  finally { aktifGurultu = GURULTU; }
   return sonuc;
 }
 
@@ -128,11 +152,17 @@ function main(argv) {
     return;
   }
   if (komut === "fark") {
-    const r = fark(draftOku(argv[1]), draftOku(argv[2]));
-    console.log(`değişen ${r.degisen.length} · eklenen ${r.eklenen.length} · silinen ${r.silinen.length} · gizlenen ${r.gizlenen} (gürültü)`);
+    const genis = argv.includes("--genis");
+    const kaynaklar = argv.slice(1).filter((x) => !x.startsWith("--"));
+    const r = fark(draftOku(kaynaklar[0]), draftOku(kaynaklar[1]), { genis });
+    console.log(`değişen ${r.degisen.length} · eklenen ${r.eklenen.length} · silinen ${r.silinen.length} · gizlenen ${r.gizlenen} (gürültü)` + (genis ? " · GENİŞ FİLTRE AÇIK — stil taşıyan alanlar gizlenmiş olabilir" : ""));
     for (const d of r.degisen) console.log("  " + d.yol + "\n      " + ozet(d.once) + "  →  " + ozet(d.sonra));
     for (const y of r.eklenen) console.log("  + " + y);
     for (const y of r.silinen) console.log("  - " + y);
+    if (r.sirayaDusuldu.length) {
+      // Sessiz kalırsa "aynı eleman" varsayımı görünmez bir kabule dönüşür.
+      console.log("  NOT: kimlikler tazelenmiş, şu dizilerde SIRAYA göre eşleştirildi: " + r.sirayaDusuldu.join(", "));
+    }
     if (!r.degisen.length && !r.eklenen.length && !r.silinen.length) {
       console.log("  (fark yok — CapCut'ta değişikliği kaydettin mi?)");
     }

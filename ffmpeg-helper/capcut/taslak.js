@@ -78,6 +78,7 @@ function sablonOku() {
 // SÖZLEŞME: şablon projesindeki her örnek altyazının METNİ preset anahtarının kendisi
 // ("classic", "youtube_bold", ...). Eşleşmeyen metinler yok sayılıyor, böylece operatör
 // şablona serbest not düşebilir.
+const stilModulu = require("./stil.js");
 const ALTYAZI_PRESET_ANAHTARLARI = ["classic", "youtube_bold", "documentary", "impact", "box", "minimal", "neon"];
 
 function metinIcerigiOku(segment, indeks) {
@@ -245,6 +246,7 @@ function draftKur(plan, sablon) {
   // Preset bankada varsa onun kalıbı, yoksa şablonun ilk altyazısı. Fallback SESSİZ değil:
   // dönen `altyaziPreset` ile çağıran hangi kalıbın kullanıldığını bildiriyor — istenen
   // preset şablona henüz eklenmemişse operatör "neden başka göründü" diye aramasın.
+  let stilUygulananlar = [];
   const istenenPreset = String((plan.altyaziStili && plan.altyaziStili.preset) || "classic");
   const presetKalibi = (sablon.altyaziPresetleri || {})[istenenPreset] || null;
   const kullanilanPreset = presetKalibi ? istenenPreset : null;
@@ -270,7 +272,12 @@ function draftKur(plan, sablon) {
 
     for (const { kategori, nesne } of demet.materyaller) {
       if (atilan.has(nesne.id)) continue;
-      if (kategori === "texts") metinIcerigiYaz(nesne, cue);
+      if (kategori === "texts") {
+        metinIcerigiYaz(nesne, cue);
+        // Stil vurgudan SONRA uygulanıyor: metinIcerigiYaz aralık stillerini taban stilden
+        // yeniden üretiyor, önce uygulansaydı aktif kelime dalında silinirdi.
+        stilUygulananlar = stilModulu.stilUygula(nesne, plan.altyaziStili);
+      }
       materyalEkle(kategori, nesne);
     }
     if (atilan.size) {
@@ -300,7 +307,7 @@ function draftKur(plan, sablon) {
   if (textSegs.length) draft.tracks.push(izKur(sablon.izler.metin, textSegs));
   draft.tracks.push(izKur(sablon.izler.ses, [sesDemet.segment]));
 
-  return { draft, toplamUs, videoSegs, textSegs, animasyonDusen, istenenPreset, kullanilanPreset };
+  return { draft, toplamUs, videoSegs, textSegs, animasyonDusen, istenenPreset, kullanilanPreset, stilUygulananlar };
 }
 
 function metinIcerigiYaz(nesne, cue) {
@@ -428,7 +435,7 @@ function projeUret({ ad, plan, capcutKok }) {
   fs.mkdirSync(kok, { recursive: true });
 
   const sablon = sablonOku();
-  const { draft, toplamUs, videoSegs, textSegs, animasyonDusen, istenenPreset, kullanilanPreset } = draftKur(plan, sablon);
+  const { draft, toplamUs, videoSegs, textSegs, animasyonDusen, istenenPreset, kullanilanPreset, stilUygulananlar } = draftKur(plan, sablon);
   const bilgi = projeYaz(ad, draft, toplamUs, kok);
   projeyiKaydet(ad, bilgi, toplamUs, kok);
 
@@ -442,6 +449,7 @@ function projeUret({ ad, plan, capcutKok }) {
     animasyonDusen,   // segmentten uzun olduğu için giriş/çıkış animasyonu düşürülen altyazı sayısı
     istenenPreset,    // dashboard'ın istediği altyazı preset'i
     kullanilanPreset, // bankada bulunan preset; null ise şablonun varsayılan altyazısına düşüldü
+    stilUygulananlar, // native alanlara yazılan stil özeti (boyut/renk/kalınlık)
     draftBoyut: fs.statSync(path.join(bilgi.klasor, "draft_content.json")).size,
     sablonSurum: sablonSurumu(),
   };

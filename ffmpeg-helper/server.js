@@ -1617,7 +1617,16 @@ const sunucu = http.createServer(async (req, res) => {
         sahneler: sahneler.map((x, i) => ({ gorsel: capcutGorselYolu(isId, i), sure: x.sure, zoom: x.zoom, gecis: x.gecis })),
         ses: { yol: sesYol, sure: sesSn },
         altyazilar,
-        altyaziStili: meta.ayar.altyaziStili || null,
+        // Stil sözleşmesi + preset'in FFmpeg varsayılanı birlikte gidiyor: boyut CapCut'a
+        // birebir değil, "preset varsayılanına göre oran" olarak çevriliyor (birimler farklı).
+        altyaziStili: meta.ayar.altyaziStili
+          ? Object.assign({}, meta.ayar.altyaziStili, {
+              presetFontSize: (meta.ayar.altyaziStilDegerleri || {}).fontSize,
+              bold: (meta.ayar.altyaziStilDegerleri || {}).bold ? true : false,
+              primaryColour: meta.ayar.altyaziStili.primaryColour
+                || (meta.ayar.altyaziStilDegerleri || {}).primaryColour,
+            })
+          : null,
       };
       // CAPCUT_KOK: testlerin operatörün gerçek proje listesine yazmaması için.
       const r = capcutTaslak.projeUret({ ad: meta.projeAdi, plan, capcutKok: process.env.CAPCUT_KOK || undefined });
