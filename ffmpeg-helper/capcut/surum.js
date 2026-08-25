@@ -1,0 +1,81 @@
+// CapCut sürüm uyum denetimi.
+//
+// Draft şeması BELGELENMEMİŞ ve CapCut sürümle birlikte değiştiriyor. Üretimimiz şemayı
+// spec'ten kurmuyor, CapCut'ın kendi ürettiği `sablon` projesini klonluyor — yani şablon
+// hangi CapCut sürümünde çıkarıldıysa o sürüme bağlı.
+//
+// CapCut kendini SESSİZCE güncelliyor. Şema değişirse üretilen draft ya hiç açılmaz ya da
+// daha kötüsü yanlış açılır ve bunu ancak tüm kredi harcandıktan, görseller ve ses
+// üretildikten SONRA, projeyi elle açtığında görürsün. Bu yüzden uyum hazırlığın en
+// başında, hiçbir medya yüklenmeden kontrol ediliyor.
+//
+// Denetim MAJOR.MINOR üzerinden: yama sürümleri (9.3.0 → 9.3.1) şema değiştirmiyor,
+// gereksiz alarm üretmesin.
+"use strict";
+
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+
+const VARSAYILAN_APPS = path.join(os.homedir(), "AppData", "Local", "CapCut", "Apps");
+const SURUM_DOSYASI = path.join(__dirname, "sablon", "SURUM.json");
+
+const RE_SURUM = /^\d+(?:\.\d+)+$/;
+
+function parcala(surum) {
+  const p = String(surum || "").split(".").map((x) => Number(x));
+  return { major: p[0] || 0, minor: p[1] || 0 };
+}
+
+// CapCut eski sürümlerin klasörlerini SİLMİYOR: Apps/ altında 5.8, 6.1, ... 9.3 bir arada
+// duruyor. Çalışan sürüm en yükseği olduğu için sayısal karşılaştırmayla seçiliyor
+// (sözlük sırası "9.3" > "10.1" derdi).
+function kuruluSurum(appsDizin) {
+  if (process.env.CAPCUT_SURUM) return String(process.env.CAPCUT_SURUM);
+  const dizin = appsDizin || process.env.CAPCUT_APPS || VARSAYILAN_APPS;
+  let adlar = [];
+  try { adlar = fs.readdirSync(dizin); } catch (e) { return null; }
+  const surumler = adlar.filter((a) => RE_SURUM.test(a));
+  if (!surumler.length) return null;
+  return surumler.sort((a, b) => {
+    const x = a.split(".").map(Number), y = b.split(".").map(Number);
+    for (let i = 0; i < Math.max(x.length, y.length); i++) {
+      const f = (x[i] || 0) - (y[i] || 0);
+      if (f) return f;
+    }
+    return 0;
+  }).pop();
+}
+
+function sablonSurumu() {
+  try { return JSON.parse(fs.readFileSync(SURUM_DOSYASI, "utf8")); } catch (e) { return null; }
+}
+
+// Dönen `ok`, CapCut motorunun kullanılabilir olup olmadığını söyler. Kararsız kalınan
+// durumda (sürüm okunamadı) ok=true: kurulum yolunu okuyamamak, şemanın bozulduğu anlamına
+// gelmiyor ve hattı sırf bunun için FFmpeg'e düşürmek daha büyük zarar olurdu. Ama sessiz
+// de kalmıyor — bilinmiyor bilgisi çağırana taşınıyor.
+function uyumDurumu(secenekler = {}) {
+  const sablon = secenekler.sablon || sablonSurumu();
+  const kurulu = secenekler.kurulu !== undefined ? secenekler.kurulu : kuruluSurum(secenekler.appsDizin);
+  const beklenen = sablon && sablon.capcut_surum ? String(sablon.capcut_surum) : null;
+
+  if (!beklenen) return { ok: true, bilinmiyor: true, kurulu, beklenen: null, mesaj: "şablon sürümü okunamadı" };
+  if (!kurulu) return { ok: true, bilinmiyor: true, kurulu: null, beklenen, mesaj: "kurulu CapCut sürümü okunamadı" };
+
+  const k = parcala(kurulu), b = parcala(beklenen);
+  if (k.major === b.major && k.minor === b.minor) {
+    return { ok: true, bilinmiyor: false, kurulu, beklenen, mesaj: "uyumlu" };
+  }
+  return {
+    ok: false,
+    bilinmiyor: false,
+    kurulu,
+    beklenen,
+    mesaj: `CapCut ${kurulu} kurulu ama şablon ${beklenen} sürümünden çıkarıldı. Draft şeması sürümle değişiyor: `
+      + `üretilen proje açılmayabilir. CapCut'ta şablon projesini açıp kaydet, sonra `
+      + `\`node ffmpeg-helper/capcut/sablon-cikar.js\` çalıştır.`,
+  };
+}
+
+module.exports = { kuruluSurum, sablonSurumu, uyumDurumu };

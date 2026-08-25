@@ -954,6 +954,18 @@ async function capcutAdimi(job, scenePlan) {
   if (job.render_asama !== "export_bekliyor" || !job.capcut_is_id) {
     await asamaYaz(job, "medya_yukleniyor");
     const r = await capcut.projeKur(job, await planiKur());
+    if (r.uyumsuz) {
+      // CapCut güncellenmiş ve şablon eski şemadan çıkarılmış. Üretilecek draft açılmayabilir;
+      // hattı durdurmak yerine FFmpeg'e düşülüyor — video geç biter ama BİTER. Motor bu iş
+      // üzerinde sabitleniyor, sonraki tik doğrudan FFmpeg yolundan devam ediyor.
+      job.render_motoru = "ffmpeg";
+      delete job.render_asama;
+      delete job.capcut_is_id;
+      delete job.capcut_proje;
+      await log.uyari("FFMPEG_MONTAJ", "CapCut devre dışı → FFmpeg ile devam: " + r.uyumsuz.mesaj, { jobId: job.id });
+      await state.kaydet(job);
+      return;
+    }
     job.capcut_is_id = r.isId;
     job.capcut_proje = r.proje;
     job.render_asama = "export_bekliyor";

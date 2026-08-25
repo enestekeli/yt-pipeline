@@ -18,6 +18,9 @@ const ENV_EXTENSION_ID = String(process.env.EXTENSION_ID || "").trim();
 let bagliOrigin = /^[a-p]{32}$/.test(ENV_EXTENSION_ID) ? "chrome-extension://" + ENV_EXTENSION_ID : null;
 // STRICT_ORIGIN=1 → yalnızca gerçek chrome-extension origin'i oturum anahtarı alabilir.
 const KATI_ORIGIN = /^(1|true|evet)$/i.test(String(process.env.STRICT_ORIGIN || ""));
+// Origin'siz kaç kez oturum anahtarı verildi. /health üzerinden okunuyor: STRICT_ORIGIN'i
+// açmadan önce "extension Origin gönderiyor mu" sorusunun ÖLÇÜLMÜŞ cevabı gerekiyor.
+let originsizOturum = 0;
 const HW_ENCODER = process.platform === "darwin" ? "h264_videotoolbox" : "h264_nvenc";
 const IZINLI_HOSTLAR = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
 const MAKS_DOSYA = 64 * 1024 * 1024;
@@ -512,6 +515,7 @@ const capcutSesYolu = (isId) => path.join(isKlasoru(isId), "ses.mp3");
 const capcutKimlik = require("./capcut/kimlik.js");
 const capcutIsIdUret = capcutKimlik.isIdUret;
 const capcutProjeAdi = capcutKimlik.projeAdi;
+const capcutSurum = require("./capcut/surum.js");
 const capcutHazirlikIzi = capcutKimlik.hazirlikIzi;
 // Export yoklamasının "dosya hâlâ yazılıyor" karşılaştırması için son gözlem (isId → {dosya,boyut}).
 const capcutExportIzi = new Map();
@@ -1445,7 +1449,13 @@ const sunucu = http.createServer(async (req, res) => {
     if (req.method === "GET" && url === "/health") {
       if (!origin) { cevap(res, 403, { ok: false, hata: "yalnızca Chrome extension erişebilir" }); return; }
       const surum = await ffmpegSurum();
-      cevap(res, 200, { ok: true, ffmpeg: !!surum, surum, ciktiDir: CIKTI_DIR });
+      // Origin TANISI. STRICT_ORIGIN=1'i körlemesine açmak riskli: extension service
+      // worker'ının localhost fetch'inde Origin gönderip göndermediği doğrulanmadan
+      // açılırsa boru hattı komple kırılır. "Eklenti çalışıyor" da kanıt DEĞİL — Origin
+      // yoksa sunucu `*` dönüyor ve tarayıcı bunu kabul ediyor. Bu alanlar ölçüm sağlar:
+      // bagliOrigin doluysa extension gerçekten Origin gönderiyor demektir.
+      cevap(res, 200, { ok: true, ffmpeg: !!surum, surum, ciktiDir: CIKTI_DIR,
+        origin: { kati: KATI_ORIGIN, bagli: bagliOrigin || null, originsizOturum } });
       return;
     }
     if (req.method === "GET" && url === "/session") {
@@ -1460,6 +1470,7 @@ const sunucu = http.createServer(async (req, res) => {
           cevap(res, 403, { ok: false, hata: "STRICT_ORIGIN açık: oturum anahtarı yalnızca chrome-extension origin'ine verilir" });
           return;
         }
+        originsizOturum++;
         console.log("UYARI: Origin'siz isteğe oturum anahtarı verildi. Aynı makinedeki her yerel süreç bunu yapabilir.");
         console.log("  Extension çalıştığını doğruladıktan sonra STRICT_ORIGIN=1 ile kapatabilirsin.");
       }
@@ -1552,7 +1563,11 @@ const sunucu = http.createServer(async (req, res) => {
       // medyayla üzerine yazılıyor.
       const medyaGuvenilir = !karar.medyaBilinmiyor;
       const gorseller = Array.from({ length: gorselSayisi }, (_, i) => medyaGuvenilir && dosyaVar(capcutGorselYolu(isId, i)));
-      cevap(res, 200, { ok: true, isId, projeAdi: meta.projeAdi, gorseller, ses: medyaGuvenilir && dosyaVar(capcutSesYolu(isId)),
+      // Uyum HAZIRLIĞIN BAŞINDA bildiriliyor: çağıran medyayı yüklemeden önce FFmpeg'e
+      // düşebilsin. Sonradan öğrenmek, açılmayan bir draft için tüm medyayı taşımak demek.
+      const uyum = capcutSurum.uyumDurumu();
+      if (!uyum.ok) console.log("[capcut] SÜRÜM UYUMSUZ — " + uyum.mesaj);
+      cevap(res, 200, { ok: true, isId, projeAdi: meta.projeAdi, uyum, gorseller, ses: medyaGuvenilir && dosyaVar(capcutSesYolu(isId)),
         devam: karar.devam, projeHazir: !!meta.projeUretildi });
       return;
     }

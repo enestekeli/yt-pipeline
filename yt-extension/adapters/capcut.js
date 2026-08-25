@@ -99,6 +99,13 @@ export async function projeKur(job, plan) {
   const isId = hazirlik.isId;
   if (!/^[a-f0-9]{32}$/.test(String(isId || ""))) throw new Error("capcut: geçersiz iş kimliği");
 
+  // SÜRÜM UYUMU. Burada, MEDYA YÜKLENMEDEN önce bakılıyor: uyumsuz sürümde üretilen draft
+  // açılmayabilir ve bunu ancak tüm medya taşındıktan sonra, projeyi elle açınca görürsün.
+  // Fırlatmak yerine çağırana bildiriliyor — karar (FFmpeg'e düşmek) akışın işi.
+  if (hazirlik.uyum && hazirlik.uyum.ok === false) {
+    return { isId, uyumsuz: hazirlik.uyum, proje: null, projeHazir: false, yenidenKuruldu: false };
+  }
+
   // Yalnızca EKSİK olanlar yükleniyor. Helper medya kimliğine güvenemediğinde hepsini eksik
   // bildiriyor; o durumda tam yükleme yapılması doğru davranış.
   //

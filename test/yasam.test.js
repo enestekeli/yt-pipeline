@@ -434,6 +434,31 @@ export default async function calistir() {
     esit(e.ag.sayi(/\/capcut\/.*\/durum$/), oncekiDurumSorgu, "yeni turda CapCut yoklanmamalı");
   });
 
+  await test("CapCut sürümü uyumsuzsa MEDYA YÜKLENMEDEN FFmpeg'e düşülür", async () => {
+    // CapCut kendini sessizce güncelliyor. Şablon eski şemadan çıkarıldıysa üretilen draft
+    // açılmayabilir ve bu ancak tüm medya taşındıktan sonra, proje elle açılınca görülür.
+    // Hattı durdurmak da doğru değil: video geç biter ama BİTMELİ.
+    await capcutKur();
+    // capcutKur kendi /hazirla stub'ını kurdu ve İLK eşleşen kazanıyor; uyumsuz cevabı
+    // görünür kılmak için yollar sıfırlanıp yeniden kuruluyor.
+    e.ag.temizle();
+    helperYollari(e.ag);
+    e.ag.yolla(/\/capcut\/hazirla$/, () => ({
+      ok: true, isId: "d".repeat(32), projeAdi: "ytp_x", gorseller: [false, false], ses: false,
+      uyum: { ok: false, kurulu: "9.4.0", beklenen: "9.3.0", mesaj: "şema değişmiş olabilir" },
+    }));
+    await e.mesaj({ tip: "tik" });
+    await kosulBekle("motor ffmpeg'e düştü", async () => (await e.job("job_capcut"))?.render_motoru === "ffmpeg");
+    await e.alarmAtes();                       // fallback sonrası akış FFmpeg yolundan devam eder
+    await kosulBekle("ffmpeg ile tamamlandı", async () => (await e.durum("job_capcut")) === "TAMAM", 6000);
+
+    const j = await e.job("job_capcut");
+    esit(j.render_motoru, "ffmpeg", "uyumsuz sürümde CapCut kullanılmamalı");
+    esit(e.ag.sayi(/\/capcut\/.*\/gorsel\/\d+$/), 0, "uyumsuzluk MEDYA YÜKLENMEDEN yakalanmalı");
+    esit(e.ag.sayi(/\/capcut\/.*\/olustur$/), 0, "açılmayacak draft üretilmemeli");
+    dogru(!j.capcut_is_id, "CapCut kimliği taşınmamalı");
+  });
+
   await test("export beklerken DURDUR: bayrak takılı kalmaz, eski proje taşınmaz", async () => {
     // Gerçek turda çıkan hata: iptal YALNIZCA tikin catchinde tüketiliyordu. FFmpeg yolunda
     // /tamamla isteği iptalde patladığı için oraya düşülüyordu; CapCut beklerken hiçbir şey

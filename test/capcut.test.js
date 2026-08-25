@@ -377,6 +377,32 @@ export default async function calistir() {
     dogru(animasyonRefleri(draftOku(r), 0).length > 0, "animasyon referansı korunmalı");
   });
 
+  await test("sürüm uyumu: MAJOR.MINOR tutmuyorsa CapCut kullanılmaz", () => {
+    const surum = require(path.join(KOK, "ffmpeg-helper", "capcut", "surum.js"));
+    const sablon = { capcut_surum: "9.3.0" };
+    dogru(surum.uyumDurumu({ sablon, kurulu: "9.3.0.3970" }).ok, "aynı major.minor uyumlu");
+    // Yama sürümü şema değiştirmiyor: 9.3.0 → 9.3.7 için alarm üretmek gereksiz gürültü.
+    dogru(surum.uyumDurumu({ sablon, kurulu: "9.3.7" }).ok, "yama farkı alarm üretmemeli");
+    dogru(!surum.uyumDurumu({ sablon, kurulu: "9.4.0" }).ok, "minor değişimi şema riski");
+    dogru(!surum.uyumDurumu({ sablon, kurulu: "10.0.0" }).ok, "major değişimi şema riski");
+    // Kararsız kalınan durumda hattı FFmpeg'e düşürmek daha büyük zarar olurdu; ama
+    // "bilinmiyor" bilgisi çağırana taşınmalı, sessizce yutulmamalı.
+    const okunamadi = surum.uyumDurumu({ sablon, kurulu: null });
+    dogru(okunamadi.ok && okunamadi.bilinmiyor, "sürüm okunamazsa akış durmamalı ama bilinmiyor denmeli");
+  });
+
+  await test("sürüm sıralaması sayısal: 10.1 > 9.3", () => {
+    const surum = require(path.join(KOK, "ffmpeg-helper", "capcut", "surum.js"));
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), "capps-"));
+    // CapCut eski sürüm klasörlerini silmiyor; sözlük sırası "9.3" > "10.1" derdi.
+    for (const ad of ["5.8.0.2216", "9.3.0.3970", "10.1.0.4100", "CapCut.exe"]) {
+      fs.mkdirSync(path.join(d, ad), { recursive: true });
+    }
+    const eski = process.env.CAPCUT_SURUM; delete process.env.CAPCUT_SURUM;
+    try { esit(surum.kuruluSurum(d), "10.1.0.4100"); }
+    finally { if (eski !== undefined) process.env.CAPCUT_SURUM = eski; fs.rmSync(d, { recursive: true, force: true }); }
+  });
+
   await test("medya kirası: CapCut klasörü 48 saatlik temizlikte SİLİNMEZ", () => {
     // CapCut draft'ı görsellere MUTLAK YOLLA bakıyor. Klasör silinirse operatörün elindeki
     // proje sessizce bozulur ve sebebi anlaşılmaz. FFmpeg yolunda böyle bir bağ yok.
