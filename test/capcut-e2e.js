@@ -35,6 +35,8 @@ const kontrol = (ad, kosul, ek = "") => {
 };
 const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
 
+const N = 4, SES_SN = 16;   // SES_GERCEK ölçümünün fallbackı — ondan ÖNCE tanımlı olmalı.
+
 // Görselin içeriğine bakılmıyor (yalnızca varlığı + CapCut açarken kullanır), ama SES GERÇEK
 // olmalı: helper sahne sürelerini sesin ffprobe ile ölçülen uzunluğundan türetiyor —
 // çağıranın bildirdiği süreye güvenmiyor.
@@ -46,7 +48,16 @@ if (ffmpegVar) {
 }
 const SES = ffmpegVar ? fs.readFileSync(SES_YOL) : Buffer.alloc(0);
 
-const N = 4, SES_SN = 16;
+// MP3'ün GERÇEK uzunluğu 16,000 sn değil: encoder gapless padding ekliyor ve miktarı
+// lame sürümüne göre değişiyor (Windows'ta 16.000, ubuntu runner'da 16.039). Beklenen
+// süreyi nominal 16'ya sabitlemek testi platforma bağlı kılıyordu. Sınanan şey "mp3 tam
+// 16 sn mi" değil, "proje süresi sesin ÖLÇÜLEN uzunluğunu izliyor mu".
+const SES_GERCEK = ffmpegVar ? (() => {
+  const r = spawnSync(process.env.FFPROBE || "ffprobe",
+    ["-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", SES_YOL], { encoding: "utf8" });
+  return Number(String(r.stdout || "").trim()) || SES_SN;
+})() : SES_SN;
+
 // Sahne süreleri ve altyazı segmentleri artık YARDIMCIDA türetiliyor (FFmpeg ile aynı
 // zamanlama kaynağı); istek yalnızca girdileri taşıyor.
 const zaman = (sn) => "00:00:" + String(Math.floor(sn)).padStart(2, "0") + ",000";
@@ -103,7 +114,7 @@ async function main() {
 
     await medyaYukle(isId);
     let o = await jpost(`/capcut/${isId}/olustur`);
-    kontrol("proje üretiliyor", o.ok && o.sahne === N && Math.abs(o.sure - SES_SN) < 0.01, o.ok ? o.sure + " sn" : JSON.stringify(o));
+    kontrol("proje üretiliyor", o.ok && o.sahne === N && Math.abs(o.sure - SES_GERCEK) < 0.01, o.ok ? o.sure + " sn" : JSON.stringify(o));
 
     // --- devam (idempotens) ------------------------------------------------
     r = await hazirla(JOB, { medyaIzi: "gen0" });
