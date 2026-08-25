@@ -101,8 +101,8 @@
       "8A8309F8-8922-4a14-998E-0D0C1DEA3C67",
       "D147510C-874D-459d-A4A5-1E1EBFB1870F",
       "86C3CFC5-AEA1-4c06-89EB-8DEA9D0AE1E7",
-      "812A0DE7-B424-4531-BEB4-4CD298B12838",
-      "7438D973-2CD9-4690-9655-9DE1C58FADAD"
+      "8FADAF48-9271-4b26-BF0D-654D1777C1A1",
+      "CD8564CB-8915-4b08-95B8-5EAD55628135"
      ],
      "render_index": 0,
      "keyframe_refs": [],
@@ -245,8 +245,8 @@
       "AD84C606-68C5-4111-BDF8-3B3793413D61",
       "4ACE611F-8E2B-4e35-814D-B7123AC7F86C",
       "B09A27CD-5B56-4e90-8425-AD95C629DDE1",
-      "38689B05-3461-4bec-9F40-DE608A2260E6",
-      "91FC29EF-0322-4988-AFFC-626E7C79D516"
+      "45BBF013-FF6D-47d6-A840-DCCC17B84C7D",
+      "C2B370B6-C9E9-45af-9E7F-2A3AA68F796A"
      ],
      "render_index": 0,
      "keyframe_refs": [],
@@ -388,8 +388,8 @@
       "A16929FF-839A-4684-909C-C2A94975D35C",
       "37E3D37D-4758-4b12-84A3-84B8D1E0E287",
       "C11EBFDF-BF2E-410d-B0AB-1FD3F7B46F41",
-      "C2B1FE0D-5B21-4c87-9EBB-25EBFEAFCC8E",
-      "2033E49F-EE45-4ba2-AED2-724892248CD0"
+      "046FD006-805F-4f47-9F95-61B412DADE2B",
+      "E822F43F-4424-408c-9B54-4A0B4401F839"
      ],
      "render_index": 0,
      "keyframe_refs": [],
@@ -488,7 +488,8 @@
      },
      "material_id": "8845E14F-4EEB-40bb-87F9-0D0595A500C6",
      "extra_material_refs": [
-      "741CC0D4-D8B1-4b0e-90E8-8FC4FC4ED308"
+      "741CC0D4-D8B1-4b0e-90E8-8FC4FC4ED308",
+      "91B5F3BB-733B-4e00-AB81-5EBD6E2B720A"
      ],
      "render_index": 14000,
      "keyframe_refs": [],
@@ -1340,7 +1341,7 @@
     "recognize_model": "",
     "punc_model": "",
     "type": "text",
-    "content": "{\"text\":\"test test test test test test test test \",\"styles\":[{\"fill\":{\"content\":{\"render_type\":\"solid\",\"solid\":{\"color\":[1,1,1]}}},\"font\":{\"path\":\"%KULLANICI_KOK%/AppData/Local/CapCut/Apps/9.3.0.3970/Resources/Font/SystemFont/en.ttf\",\"id\":\"\"},\"strokes\":[{\"content\":{\"render_type\":\"solid\",\"solid\":{\"color\":[0,0,0]}},\"width\":0.10000000149011612,\"mode\":0}],\"size\":12,\"useLetterColor\":true,\"range\":[0,40]}]}",
+    "content": "{\"text\":\"test test test test test test test test \",\"styles\":[{\"fill\":{\"content\":{\"render_type\":\"solid\",\"solid\":{\"color\":[1,1,1]}}},\"font\":{\"path\":\"%KULLANICI_KOK%/AppData/Local/CapCut/Apps/9.3.0.3970/Resources/Font/SystemFont/en.ttf\",\"id\":\"\"},\"size\":12,\"useLetterColor\":true,\"range\":[0,40]}]}",
     "base_content": "",
     "words": {
      "start_time": [],
@@ -1381,8 +1382,8 @@
     "line_spacing": 0.02,
     "has_shadow": false,
     "shadow_color": "#000000",
-    "shadow_alpha": 0.9,
-    "shadow_smoothing": 0.45,
+    "shadow_alpha": 0.8999999761581421,
+    "shadow_smoothing": 0.45000001788139343,
     "shadow_distance": 5,
     "shadow_point": {
      "x": 0.6363961030678928,
@@ -1422,7 +1423,7 @@
     "underline_width": 0.05,
     "underline_offset": 0.22,
     "sub_type": 0,
-    "check_flag": 47,
+    "check_flag": 71,
     "text_size": 30,
     "font_category_name": "",
     "font_source_platform": 0,
@@ -1433,8 +1434,8 @@
     "recognize_type": 0,
     "fonts": [],
     "background_color": "#000000",
-    "background_alpha": 1,
-    "background_style": 0,
+    "background_alpha": 0.49551569506726456,
+    "background_style": 1,
     "background_round_radius": 0,
     "background_width": 0.14,
     "background_height": 0.14,
@@ -1816,7 +1817,60 @@
     "translate_original_text": ""
    }
   ],
-  "effects": [],
+  "effects": [
+   {
+    "id": "91B5F3BB-733B-4e00-AB81-5EBD6E2B720A",
+    "effect_id": "7194814295517958657",
+    "resource_id": "7194814295517958657",
+    "third_resource_id": "",
+    "name": "parlak neon",
+    "report_name": "",
+    "type": "bloom",
+    "sub_type": "none",
+    "path": "%KULLANICI_KOK%/AppData/Local/CapCut/User Data/Cache/effect/7194814295517958657/b1985a36a9c9ecd0395004fb85ab9097",
+    "value": 0,
+    "visible": true,
+    "item_effect_type": 0,
+    "category_id": "",
+    "category_name": "",
+    "category_key": "",
+    "sub_category_id": "",
+    "sub_category_name": "",
+    "platform": "all",
+    "apply_target_type": 0,
+    "source_platform": 1,
+    "version": "",
+    "adjust_params": [],
+    "time_range": null,
+    "formula_id": "",
+    "enable_skin_tone_correction": false,
+    "algorithm_artifact_path": "",
+    "intensity_key": "",
+    "face_adjust_params": [],
+    "exclusion_group": [],
+    "panel_id": "text_glow",
+    "bloom_params": {
+     "color": "",
+     "strength": 0.5,
+     "range": 0.4,
+     "dir_x": 0,
+     "dir_y": 0
+    },
+    "request_id": "",
+    "color_match_info": null,
+    "multi_language_current": "",
+    "lumi_hub_path": "",
+    "covering_relation_change": 0,
+    "beauty_face_auto_preset_id": "",
+    "beauty_body_auto_preset_id": "",
+    "beauty_face_auto_retouch_info": {
+     "face_id": [],
+     "beauty_face_auto_retouch_id": ""
+    },
+    "smart_color_mode": 0,
+    "is_from_intelligent_quality": false
+   }
+  ],
   "stickers": [],
   "canvases": [
    {
@@ -2234,7 +2288,7 @@
   "audio_track_indexes": [],
   "loudnesses": [
    {
-    "id": "812A0DE7-B424-4531-BEB4-4CD298B12838",
+    "id": "8FADAF48-9271-4b26-BF0D-654D1777C1A1",
     "enable": false,
     "time_range": null,
     "file_id": "",
@@ -2242,7 +2296,7 @@
     "loudness_param": null
    },
    {
-    "id": "38689B05-3461-4bec-9F40-DE608A2260E6",
+    "id": "45BBF013-FF6D-47d6-A840-DCCC17B84C7D",
     "enable": false,
     "time_range": null,
     "file_id": "",
@@ -2250,7 +2304,7 @@
     "loudness_param": null
    },
    {
-    "id": "C2B1FE0D-5B21-4c87-9EBB-25EBFEAFCC8E",
+    "id": "046FD006-805F-4f47-9F95-61B412DADE2B",
     "enable": false,
     "time_range": null,
     "file_id": "",
@@ -2261,7 +2315,7 @@
   "vocal_beautifys": [],
   "vocal_separations": [
    {
-    "id": "7438D973-2CD9-4690-9655-9DE1C58FADAD",
+    "id": "CD8564CB-8915-4b08-95B8-5EAD55628135",
     "type": "vocal_separation",
     "choice": 0,
     "removed_sounds": [],
@@ -2271,7 +2325,7 @@
     "enter_from": ""
    },
    {
-    "id": "91FC29EF-0322-4988-AFFC-626E7C79D516",
+    "id": "C2B370B6-C9E9-45af-9E7F-2A3AA68F796A",
     "type": "vocal_separation",
     "choice": 0,
     "removed_sounds": [],
@@ -2281,7 +2335,7 @@
     "enter_from": ""
    },
    {
-    "id": "2033E49F-EE45-4ba2-AED2-724892248CD0",
+    "id": "E822F43F-4424-408c-9B54-4A0B4401F839",
     "type": "vocal_separation",
     "choice": 0,
     "removed_sounds": [],

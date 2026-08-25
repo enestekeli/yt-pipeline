@@ -66,6 +66,8 @@ function planKur(isId, preset, mod) {
       arkaPlan: st.borderStyle === 3,
       arkaPlanRengi: st.backColour,
       arkaPlanSaydamlik: require("./stil.js").assSaydamlik(st.backColour),
+      golge: Number(st.shadow) > 0,
+      parlama: preset === "neon",
     },
   };
 }

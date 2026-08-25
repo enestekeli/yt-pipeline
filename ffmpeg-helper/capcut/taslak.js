@@ -248,6 +248,9 @@ function draftKur(plan, sablon) {
   // preset şablona henüz eklenmemişse operatör "neden başka göründü" diye aramasın.
   let stilUygulananlar = [];
   // Sözleşme YOKSA şablona dokunulmuyor (eski çağıranlar/testler için); varsa o karar verir.
+  // Parıltı yalnızca AÇIKÇA istendiğinde kalır: şablonda açık olması onu her preset'e
+  // taşımamalı. Sözleşme yoksa şablona dokunulmuyor (eski çağıranlar için).
+  const parlamaIstenir = !plan.altyaziStili || !!plan.altyaziStili.parlama;
   const animasyonIstenir = !plan.altyaziStili
     || (plan.altyaziStili.animation === "fade" && plan.altyaziStili.mode !== "active_word");
   const istenenPreset = String((plan.altyaziStili && plan.altyaziStili.preset) || "classic");
@@ -281,6 +284,15 @@ function draftKur(plan, sablon) {
       t + ((m.nesne.animations || []).reduce((x, a) => x + (Number(a.duration) || 0), 0)), 0);
     const kapali = !animasyonIstenir || (animasyonUs > 0 && animasyonUs > sureUs);
     const atilan = new Set(kapali ? animasyonlar.map((m) => m.nesne.id) : []);
+
+    // PARILTI (bloom). Animasyon gibi AYRI MATERYAL: şablonda açık tutuluyor ki klonlanacak
+    // nesne var olsun, istenmediğinde DÜŞÜRÜLÜYOR. Şemayı biz yazmıyoruz — CapCut'ın kendi
+    // ürettiği effect materyali taşınıyor (type "bloom", resource_id + Cache/effect yolu).
+    if (!parlamaIstenir) {
+      for (const m of demet.materyaller) {
+        if (m.kategori === "effects" && String(m.nesne.type) === "bloom") atilan.add(m.nesne.id);
+      }
+    }
     if (atilan.size) animasyonDusen++;
 
     for (const { kategori, nesne } of demet.materyaller) {

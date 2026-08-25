@@ -1640,6 +1640,8 @@ const sunucu = http.createServer(async (req, res) => {
               arkaPlanSaydamlik: capcutStil.assSaydamlik((meta.ayar.altyaziStilDegerleri || {}).backColour),
               // ASS'te shadow, gölge derinliği (0 = yok). documentary ve minimal 1 kullanıyor.
               golge: Number((meta.ayar.altyaziStilDegerleri || {}).shadow) > 0,
+              // Parıltı ASS'te karşılığı olmayan tek özellik: neon preset'inin kimliği.
+              parlama: meta.ayar.altyaziStili.preset === "neon",
               bold: (meta.ayar.altyaziStilDegerleri || {}).bold ? true : false,
               primaryColour: meta.ayar.altyaziStili.primaryColour
                 || (meta.ayar.altyaziStilDegerleri || {}).primaryColour,

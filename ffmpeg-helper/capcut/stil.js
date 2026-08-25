@@ -277,6 +277,19 @@ function stilUygula(metinMateryali, stil) {
     uygulanan.push(acik ? "gölge açık" : "gölge kapalı");
   }
 
+  // --- parıltı (bloom) -----------------------------------------------------
+  // ÖLÇÜLDÜ: parıltı açılınca check_flag |= 64 ve metin segmentine "bloom" tipinde ayrı bir
+  // effect materyali bağlanıyor. Materyalin kendisini taslak.js taşıyor (şablondan klonlanır
+  // ya da düşürülür); burada yalnızca bayrak yazılıyor — alan ve bayrak birlikte gitmezse
+  // CapCut kapalıyken bile "açık" sayabiliyor (bkz. background_style örneği).
+  if (s.parlama != null) {
+    const pBayrak = Number(metinMateryali.check_flag);
+    if (Number.isFinite(pBayrak)) {
+      metinMateryali.check_flag = s.parlama ? (pBayrak | BAYRAK_PARLAMA) : (pBayrak & ~BAYRAK_PARLAMA);
+    }
+    uygulanan.push(s.parlama ? "parıltı açık" : "parıltı kapalı");
+  }
+
   if (icerik) metinMateryali.content = JSON.stringify(icerik);
   return uygulanan;
 }

@@ -550,6 +550,37 @@ export default async function calistir() {
     esit(st.strokes[0].content.solid.color[1], 1, "renk de yazılmalı");
   });
 
+  await test("parıltı: yalnızca istendiğinde taşınır (neon)", () => {
+    // Parıltı ayrı bir materyal (type "bloom"), animasyon gibi. Şablonda AÇIK tutuluyor ki
+    // klonlanacak nesne var olsun; istenmediğinde düşürülüyor. Düşürülmezse HER preset
+    // parlar — operatör classic seçer, videoda neon görür.
+    const sablon = taslak.sablonOku();
+    const bloomVar = (sablon.draft.materials.effects || []).some((e) => String(e.type) === "bloom");
+    if (!bloomVar) return;   // şablonda parıltı yoksa sınanacak şey yok
+
+    const uret = (parlama) => {
+      const d = gecici();
+      const plan = ornekPlan(d, { altyazi: 0 });
+      plan.altyaziStili = { preset: parlama ? "neon" : "classic", animation: "none", mode: "phrase", parlama };
+      plan.altyazilar = [{ bas: 0, son: 3, metin: "parlama denemesi" }];
+      const r = taslak.projeUret({ ad: "parlama_" + parlama, plan, capcutKok: d });
+      const draft = draftOku(r);
+      const bloomlar = (draft.materials.effects || []).filter((e) => String(e.type) === "bloom");
+      const refler = new Set((draft.tracks.find((t) => t.type === "text").segments[0].extra_material_refs) || []);
+      return { adet: bloomlar.length, bagli: bloomlar.some((b) => refler.has(b.id)),
+               bayrak: draft.materials.texts[0].check_flag };
+    };
+
+    const acik = uret(true);
+    esit(acik.adet, 1, "neon'da parıltı materyali yazılmalı");
+    dogru(acik.bagli, "materyal segmente bağlı olmalı — yetim materyal görünmez");
+    dogru((acik.bayrak & 64) !== 0, "64 biti set edilmeli: " + acik.bayrak);
+
+    const kapali = uret(false);
+    esit(kapali.adet, 0, "classic'te parıltı materyali KALMAMALI");
+    esit(kapali.bayrak & 64, 0, "64 biti temizlenmeli: " + kapali.bayrak);
+  });
+
   await test("stil: gölge — has_shadow + shadows dizisi, check_flag'e DOKUNULMAZ", () => {
     const stil = require(path.join(KOK, "ffmpeg-helper", "capcut", "stil.js"));
     // ÖLÇÜLDÜ (CapCut 9.3): gölge açılınca has_shadow false→true ve content.styles[].shadows[]
