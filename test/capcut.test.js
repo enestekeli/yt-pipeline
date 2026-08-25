@@ -721,6 +721,33 @@ export default async function calistir() {
     }
   });
 
+  await test("proje adı CapCut'ın 45 karakter sınırına sığar", () => {
+    // ÖLÇÜLDÜ: CapCut export dosya adını 45 karakterde kesiyor. 57 karakterlik proje adı
+    // diskte "...horen_.mp4" olarak çıktı — kesilen kısımda KİMLİK vardı. Yani ad alanı
+    // koruması yok oluyor: benzer başlıklı iki iş aynı dosya adını üretir.
+    const uzun = "Was Erdbeben-Retter unter den Trümmern hören das ist wirklich unglaublich";
+    const ad = kimlik.projeAdi("a".repeat(32), uzun);
+    dogru(ad.length <= 45, "CapCut sınırına sığmalı: " + ad.length);
+    dogru(ad.endsWith("_aaaaaaaa"), "kimlik KESİLMEMELİ: " + ad);
+    // Farklı işler, aynı uzun başlık → adlar yine ayrışmalı.
+    dogru(kimlik.projeAdi("b".repeat(32), uzun) !== ad, "kimlik ad alanını korumalı");
+  });
+
+  await test("izleyici KESİLMİŞ export adını da tanır", () => {
+    const izle = require(path.join(KOK, "ffmpeg-helper", "capcut", "export-izle.js"));
+    const proje = "was_erdbeben_retter_unter_den_trummern_horen_das_6f5390b1";
+    // Gerçek olay: operatör export aldı, dosya diskte duruyordu ama adı kesik olduğu için
+    // izleyici bulamadı ve iş "export bekleniyor"da kaldı — 1 GB'lık dosya boşa gitti.
+    dogru(izle.adEsleseniAyikla("was_erdbeben_retter_unter_den_trummern_horen_.mp4", proje), "kesik ad");
+    dogru(izle.adEsleseniAyikla(proje + ".mp4", proje), "tam ad");
+    dogru(izle.adEsleseniAyikla(proje + " (1).mp4", proje), "CapCut kopya eki");
+    // Yanlış eşleşme riski: önek çok kısaysa reddedilir. Ayrıca eşleşen dosya tazelik,
+    // çözünürlük, fps ve SÜRE denetiminden de geçmek zorunda.
+    dogru(!izle.adEsleseniAyikla("was_.mp4", proje), "çok kısa önek kabul edilmemeli");
+    dogru(!izle.adEsleseniAyikla("baska_bir_video.mp4", proje), "alakasız dosya");
+    dogru(!izle.adEsleseniAyikla(proje + "_ekstra.mp4", proje), "proje adından UZUN ad önek değildir");
+  });
+
   await test("proje adı BAŞLIKTAN türer, sonda kimlik kalır", () => {
     const isId = "a".repeat(32);
     const ad = kimlik.projeAdi(isId, "Bir Şehrin Çöküşü: 1923'te Ne Oldu?");

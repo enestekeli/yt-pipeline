@@ -21,6 +21,12 @@ const isIdUret = (jobId) => sha("capcut:" + String(jobId)).slice(0, 32);
 // Sonda kısa kimlik KALIYOR: aynı başlıkla iki iş açılırsa (ya da başlık sonradan
 // değişirse) klasörler çakışmamalı. Kimlik olmadan ad alanı koruması kaybolur.
 const KISALT = 8;
+
+// CapCut EXPORT DOSYA ADINI 45 KARAKTERDE KESİYOR (ölçüldü: 57 karakterlik proje adı
+// diskte "...horen_.mp4" olarak çıktı). Kesilen kısımda kimlik kalırsa ad alanı koruması
+// yok olur: benzer başlıklı iki iş aynı dosya adını üretir ve izleyici birinin export'unu
+// diğerinin çıktısı sanabilir. Bu yüzden slug, kimlik SIĞACAK şekilde kırpılıyor.
+const AD_TAVAN = 40;              // 45'in altında pay bırakıyor
 function adSlug(baslik) {
   return String(baslik || "")
     .replace(/[İI]/g, "i").replace(/[ıI]/g, "i")
@@ -28,7 +34,7 @@ function adSlug(baslik) {
     .replace(/ş/g, "s").replace(/ğ/g, "g").replace(/ü/g, "u").replace(/ö/g, "o").replace(/ç/g, "c")
     .replace(/[^a-z0-9]+/g, "_")
     .replace(/^_+|_+$/g, "")
-    .slice(0, 48)
+    .slice(0, AD_TAVAN - KISALT - 1)
     .replace(/_+$/, "");
 }
 const projeAdi = (isId, baslik) => {

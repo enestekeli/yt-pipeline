@@ -56,14 +56,34 @@ function adayKlasorler(ekKlasorler = []) {
 // birebir tutar. Tazelik kontrolü olmadan watcher operatör Export'a hiç basmadan "hazır" der
 // ve eski videoyu yeni işin çıktısı sanardı. CapCut yolunda "aynı girdi → aynı çıktı" garantisi
 // OLMADIĞI için (operatör timeline'a dokunabiliyor) bu sessiz bir yanlış sonuçtur.
+// CapCut export dosya adını KESEBİLİYOR (45 karakter — ölçüldü). Ad artık kısa üretiliyor
+// ama eski/uzun adlı projeler ve ileride değişebilecek bir sınır için izleyici kesik adı da
+// tanımalı: aksi halde operatör export'u alır, iş "export bekleniyor"da sonsuza kadar kalır
+// ve 1 GB'lık dosya boşa gider.
+//
+// Yanlış eşleşme riski düşük tutuluyor: dosya adı proje adının ÖNEKİ olmalı ve en az
+// ASGARI_ONEK karakter tutmalı. Üstelik eşleşen dosya ayrıca tazelik (mtime), çözünürlük,
+// fps ve SÜRE denetiminden geçiyor — yanlış dosyanın hepsini birden tutturması gerekir.
+const ASGARI_ONEK = 20;
+
+function adEsleseniAyikla(ad, projeAdi) {
+  const m = /^(.*?)(?: \((\d+)\))?\.mp4$/i.exec(ad);
+  if (!m) return false;
+  const govde = m[1];
+  if (govde.toLowerCase() === projeAdi.toLowerCase()) return true;
+  // Kesilmiş ad: proje adının öneki
+  return govde.length >= ASGARI_ONEK
+    && govde.length < projeAdi.length
+    && projeAdi.toLowerCase().startsWith(govde.toLowerCase());
+}
+
 function ciktiBul(projeAdi, ekKlasorler = [], enErkenMtime = 0) {
-  const desen = new RegExp("^" + projeAdi.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "(?: \\(\\d+\\))?\\.mp4$", "i");
   let enYeni = null;
   for (const dizin of adayKlasorler(ekKlasorler)) {
     let adlar = [];
     try { adlar = fs.readdirSync(dizin); } catch (e) { continue; }
     for (const ad of adlar) {
-      if (!desen.test(ad)) continue;
+      if (!adEsleseniAyikla(ad, projeAdi)) continue;
       const tam = path.join(dizin, ad);
       let st;
       try { st = fs.statSync(tam); } catch (e) { continue; }
@@ -125,4 +145,5 @@ async function durumSorgula({ projeAdi, beklenen, ekKlasorler, ffprobeJson, once
   return { durum: "hazir", iz, dosya: bulunan.dosya, boyut: bulunan.boyut };
 }
 
-module.exports = { adayKlasorler, ciktiBul, ciktiyiDenetle, durumSorgula, SURE_TOLERANS_SN, FPS_TOLERANS, TAZELIK_PAYI_MS, ASGARI_DURGUNLUK_MS };
+module.exports = {
+  adEsleseniAyikla, adayKlasorler, ciktiBul, ciktiyiDenetle, durumSorgula, SURE_TOLERANS_SN, FPS_TOLERANS, TAZELIK_PAYI_MS, ASGARI_DURGUNLUK_MS };
