@@ -518,6 +518,26 @@ export default async function calistir() {
     esit(stil.assSaydamlik("bozuk"), null);
   });
 
+  await test("stil: kontur biti check_flag ile senkron (ölçüldü)", () => {
+    const stil = require(path.join(KOK, "ffmpeg-helper", "capcut", "stil.js"));
+    // ÖLÇÜM (CapCut 9.3): vuruş kapatılınca check_flag 63 → 55, yani 8'lik bit temizleniyor.
+    // Yönetmezsek box preset'i "kontur yok" (width 0) derken bayrakta "kontur açık" kalırdı.
+    const yap = () => ({ border_width: 0.1, check_flag: 63,
+      content: JSON.stringify({ text: "x", styles: [{ strokes: [{ width: 0.1, content: { solid: { color: [0, 0, 0] } } }] }] }) });
+
+    const kapali = yap();
+    stil.stilUygula(kapali, { outline: 0 });
+    esit(kapali.check_flag, 55, "kontur biti temizlenmeli");
+    esit(kapali.border_width, 0);
+    // CapCut kapalıyken diziyi tamamen siliyor; boş dizi bırakmak draft'ı onun yazdığından
+    // ayırt edilebilir kılardı.
+    dogru(JSON.parse(kapali.content).styles[0].strokes === undefined, "dizi silinmeli");
+
+    const acik = yap(); acik.check_flag = 55;
+    stil.stilUygula(acik, { outline: 4 });
+    esit(acik.check_flag, 63, "kontur biti set edilmeli");
+  });
+
   await test("stil: kontur dizisi YOKSA oluşturulur", () => {
     const stil = require(path.join(KOK, "ffmpeg-helper", "capcut", "stil.js"));
     // CapCut bazı kayıtlarda content.styles[].strokes dizisini düşürüyor (ölçümde görüldü).

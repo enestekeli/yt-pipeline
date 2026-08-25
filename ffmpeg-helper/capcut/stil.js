@@ -11,9 +11,11 @@
 //   · content.styles[]                → aralık bazlı stil; aktif kelime vurgusu buradan
 // İkisi birden yazılmazsa CapCut ekranda birini, export'ta diğerini kullanabiliyor.
 //
-// BU DOSYA YALNIZCA ZEMİNİ SAĞLAM ALANLARI YAZAR: boyut, renk, kalınlık, kontur.
-// Arka plan kutusu ve gölge için CapCut'ın sayısal ölçeği HENÜZ ölçülmedi; oraya formül
-// uydurmak tam da kaçındığımız şey — draft-diff ile ölçülecek, sonra eklenecek.
+// BU DOSYA YALNIZCA ZEMİNİ SAĞLAM ALANLARI YAZAR: boyut, renk, kalınlık, kontur, arka plan.
+// GÖLGE bilerek dışarıda: kaynaklar çelişiyor (pyCapCut gölgeyi content.styles[].shadows[]
+// içine diffuse/100/6 ölçeğiyle yazıyor, bizim 9.3 şablonumuzda ise üst alanlar var —
+// shadow_smoothing 0.45 o ölçekte diffuse=270 demek, aralık ise 0-100). Ölçülmeden yazmak
+// tam da kaçındığımız şey.
 "use strict";
 
 // ASS rengi: &HAABBGGRR — alfa önde, kanallar TERS sırada. Bunu RGB sanmak sarıyı maviye
@@ -147,12 +149,23 @@ function stilUygula(metinMateryali, stil) {
   if (s.outline != null) {
     const genislik = konturGenisligi(s.outline);
     metinMateryali.border_width = genislik;
+    // KONTUR BİTİ ÖLÇÜLDÜ (CapCut 9.3): vuruş kapatılınca check_flag 63 → 55, yani 8'lik bit
+    // temizleniyor. pyCapCut'ın semantiği bizde de geçerli. Bayrağı yönetmezsek box preset'i
+    // "kontur yok" (width 0) derken bayrakta "kontur açık" kalır — çelişkili durum.
+    const bayrak = Number(metinMateryali.check_flag);
+    if (Number.isFinite(bayrak)) {
+      metinMateryali.check_flag = genislik > 0 ? (bayrak | BAYRAK_KONTUR) : (bayrak & ~BAYRAK_KONTUR);
+    }
     for (const st of stiller) {
       // Dizi YOKSA oluşturuluyor. CapCut bazı düzenlemelerde (ölçüldü: arka plan açılınca)
       // strokes dizisini tamamen düşürüyor; "varsa güncelle" mantığı o şablonda konturu
       // sessizce uygulamıyordu — kullanıcı kontur seçiyor, videoda kontur yok.
-      if (!Array.isArray(st.strokes) || !st.strokes.length) {
-        st.strokes = genislik > 0 ? [{ content: { render_type: "solid", solid: { color: [0, 0, 0] } }, width: genislik, mode: 0 }] : [];
+      // Kontur KAPALIYKEN CapCut diziyi tamamen siliyor (ölçüldü); boş dizi bırakmak yerine
+      // aynısını yapıyoruz ki draft CapCut'ın kendi yazdığından ayırt edilemesin.
+      if (genislik <= 0) {
+        delete st.strokes;
+      } else if (!Array.isArray(st.strokes) || !st.strokes.length) {
+        st.strokes = [{ content: { render_type: "solid", solid: { color: [0, 0, 0] } }, width: genislik, mode: 0 }];
       } else {
         for (const kontur of st.strokes) kontur.width = genislik;
       }
