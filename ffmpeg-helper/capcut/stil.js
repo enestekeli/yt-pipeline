@@ -28,6 +28,8 @@ function assRengiCoz(ass) {
   return { r, g, b };
 }
 
+const birim = (x) => Math.max(0, Math.min(1, Number(x)));
+
 const hex2 = (n) => Math.max(0, Math.min(255, Math.round(n))).toString(16).padStart(2, "0");
 
 function assRengiHex(ass) {
@@ -76,8 +78,17 @@ function boyutOrani(hedefPt, referansPt) {
 const KONTUR_BIRIM = 0.05;        // ASS outline 1 birimi; outline 2 → 0.10 (şablon), 4 → 0.20 (UI 100)
 const KONTUR_TAVAN = 0.2;         // CapCut kaydırıcısının üst ucu
 
-// check_flag bit maskesi. Arka plan açıkken 63, kapalıyken 47 ölçüldü — fark tam bu bit.
-const ARKA_PLAN_BIT = 16;
+// check_flag BİT MASKESİ. Kaynak: pyCapCut (Apache-2.0) text_segment.py — taban 7, üstüne
+// kontur |8, arka plan |16, gölge |32 (ayrıca karışım +4, parlama +64). Bizim 9.3 ölçümümüz
+// bunu birebir doğruluyor: şablonda 7|8|32 = 47, arka plan açılınca |16 = 63.
+//
+// capcut-cli bu alana sabit 7 yazıp bitleri hiç açıklamıyor; yalnızca ona baksaydık
+// şablon-klonlanmış materyallerde yanlış değer yazardık. İki bağımsız kaynak + kendi
+// ölçümümüz aynı şeyi söylediği için artık tahmin değil.
+const BAYRAK_TABAN   = 7;
+const BAYRAK_KONTUR  = 8;
+const BAYRAK_ARKAPLAN = 16;
+const BAYRAK_GOLGE   = 32;
 
 function konturGenisligi(assOutline) {
   const o = Number(assOutline);
@@ -176,13 +187,20 @@ function stilUygula(metinMateryali, stil) {
     metinMateryali.background_style = acik ? 1 : 0;
     const bayrak = Number(metinMateryali.check_flag);
     if (Number.isFinite(bayrak)) {
-      metinMateryali.check_flag = acik ? (bayrak | ARKA_PLAN_BIT) : (bayrak & ~ARKA_PLAN_BIT);
+      metinMateryali.check_flag = acik ? (bayrak | BAYRAK_ARKAPLAN) : (bayrak & ~BAYRAK_ARKAPLAN);
     }
     if (acik) {
       const saydamlik = Number(s.arkaPlanSaydamlik);
-      if (Number.isFinite(saydamlik)) metinMateryali.background_alpha = Math.max(0, Math.min(1, saydamlik));
+      if (Number.isFinite(saydamlik)) metinMateryali.background_alpha = birim(saydamlik);
       const bgHex = assRengiHex(s.arkaPlanRengi);
       if (bgHex) metinMateryali.background_color = bgHex;
+      // Kutu geometrisi: ölçekleri iki bağımsız kaynak da [0,1] diye tanımlıyor
+      // (pyCapCut TextBackground, capcut-cli --bg-* seçenekleri) ve alanların hepsi bizim
+      // 9.3 şablonumuzda mevcut. Verilmeyen alan ŞABLONDAN gelir — sıfırlamak, operatörün
+      // kutu ayarını sessizce ezmek olurdu.
+      if (Number.isFinite(Number(s.arkaPlanYuvarlaklik))) metinMateryali.background_round_radius = birim(s.arkaPlanYuvarlaklik);
+      if (Number.isFinite(Number(s.arkaPlanGenislik)))    metinMateryali.background_width  = birim(s.arkaPlanGenislik);
+      if (Number.isFinite(Number(s.arkaPlanYukseklik)))   metinMateryali.background_height = birim(s.arkaPlanYukseklik);
     }
     uygulanan.push(acik ? "arka plan açık" : "arka plan kapalı");
   }
@@ -191,4 +209,5 @@ function stilUygula(metinMateryali, stil) {
   return uygulanan;
 }
 
-module.exports = { stilUygula, assSaydamlik, REFERANS_FFMPEG_PT, konturGenisligi, ARKA_PLAN_BIT, assRengiCoz, assRengiHex, assRengiNormal, boyutOrani };
+module.exports = { stilUygula, assSaydamlik, REFERANS_FFMPEG_PT, konturGenisligi,
+  BAYRAK_TABAN, BAYRAK_KONTUR, BAYRAK_ARKAPLAN, BAYRAK_GOLGE, assRengiCoz, assRengiHex, assRengiNormal, boyutOrani };

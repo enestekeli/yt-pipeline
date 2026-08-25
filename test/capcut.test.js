@@ -489,8 +489,19 @@ export default async function calistir() {
     stil.stilUygula(t, { arkaPlan: true, arkaPlanSaydamlik: 0.5, arkaPlanRengi: "&H00203040" });
     esit(t.background_style, 1);
     esit(t.check_flag, 63, "arka plan biti set edilmeli");
+    // Bit ayrışması pyCapCut'ta belgelenmiş: taban 7, kontur |8, arka plan |16, gölge |32.
+    // Şablonumuzdaki 47 = 7|8|32 bunu birebir doğruluyor.
+    esit(stil.BAYRAK_TABAN | stil.BAYRAK_KONTUR | stil.BAYRAK_GOLGE, 47, "şablonun 47'si açıklanabilmeli");
+    esit(47 | stil.BAYRAK_ARKAPLAN, 63);
     esit(t.background_alpha, 0.5);
     esit(t.background_color, "#403020", "ASS BGR → RGB");
+    // Geometri alanları [0,1] — iki bağımsız repo aynı ölçeği veriyor, hepsi şablonda mevcut.
+    // VERİLMEYEN alan şablondan gelmeli: sıfırlamak operatörün kutu ayarını sessizce ezerdi.
+    const g = { background_style: 1, background_width: 0.14, background_round_radius: 0, check_flag: 63,
+                content: JSON.stringify({ text: "x", styles: [{}] }) };
+    stil.stilUygula(g, { arkaPlan: true, arkaPlanYuvarlaklik: 0.4 });
+    esit(g.background_round_radius, 0.4, "verilen alan yazılmalı");
+    esit(g.background_width, 0.14, "verilmeyen alan şablondan gelmeli");
     // Kapatmak biti GERİ almalı; yoksa kutu kapalı görünüp bayrak açık kalırdı.
     stil.stilUygula(t, { arkaPlan: false });
     esit(t.background_style, 0);
