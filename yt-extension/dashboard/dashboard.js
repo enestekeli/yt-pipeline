@@ -1002,7 +1002,12 @@ $("remountJob").addEventListener("click", async () => {
   if (!job) return;
   // Render sürüyorsa önce onu kes: görsel/ses korunur, kredi harcanmaz, yalnızca ffmpeg ölür.
   if (MONTAJ_DURUMLARI.includes(job.durum)) {
-    if (!confirm("Süren render durdurulacak ve altyazı seçimine dönülecek.\nGörseller ve ses korunur, kredi harcanmaz. Devam?")) return;
+    // export_bekliyor'da süren bir render YOK: iş CapCut'ta Export'a basmanı bekliyor.
+    // "Süren render durdurulacak" demek operatörü yanıltıyordu.
+    const mesaj = job.render_asama === "export_bekliyor"
+      ? "CapCut export beklemesi bırakılacak ve altyazı seçimine dönülecek.\nYeni montaj turunda proje güncel şablonla yeniden kurulur.\nGörseller ve ses korunur, kredi harcanmaz. Devam?"
+      : "Süren render durdurulacak ve altyazı seçimine dönülecek.\nGörseller ve ses korunur, kredi harcanmaz. Devam?";
+    if (!confirm(mesaj)) return;
     await action({ tip: "renderIptal", id: selectedId }, "Render durduruluyor — altyazı seçimine dönülüyor.");
     return;
   }

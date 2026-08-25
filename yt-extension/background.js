@@ -592,6 +592,14 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       // süreçlerini öldürmek zincirin yalnızca SON halkası: render henüz başlamadıysa
       // (görseller yükleniyorsa) öldürülecek süreç yoktur ama işi durdurmak yine gerekir.
       ffmpeg.iptalIsaretle(j.id);
+      // CapCut yolunda öldürülecek ffmpeg süreci YOK: iş operatörün Export'una bakıyor.
+      // Helper'a iptal sormak gereksiz ve cevabı hataysa aşağıdaki geri alma bayrağı
+      // siliyordu — operatör "durdur"a basıyor, hiçbir şey olmuyordu.
+      if (j.render_motoru === "capcut") {
+        await log.uyari("FFMPEG_MONTAJ", "CapCut export beklemesi durduruldu → altyazı seçimine dönülüyor", { jobId: j.id });
+        cevapla({ ok: true });
+        return;
+      }
       try {
         await ffmpeg.iptal(j.id);
         await log.uyari("FFMPEG_MONTAJ", "render durdurma isteği gönderildi (hazırlama/yükleme/render zincirinin tamamı)", { jobId: j.id });
@@ -710,6 +718,44 @@ async function opDogrula(job) {
 // IndexedDB'de bırakılır ki "montajı yeniden kur" (↺) kredi harcamadan çalışabilsin.
 // Temizlik yalnızca dashboard'daki "Biteni temizle" ile elle yapılır (gecmisiTemizle mesajı).
 
+// Operatör iptali TEK yerde tüketilir. Eskiden yalnızca tik'in catch'inde duruyordu:
+// FFmpeg yolunda /tamamla isteği iptalde patladığı için oraya düşülüyordu. CapCut yolunda
+// ise beklerken hiçbir şey patlamıyor — bayrak depoda takılı kalıyor, operatör "durdur"a
+// bastığında HİÇBİR ŞEY OLMUYORDU. Artık tik'in başında da yoklanıyor.
+async function iptalTuket(job, t0) {
+  // ÖNEMLI: flag tik() BAŞLADIKTAN SONRA yazılmış olabilir — in-memory job bunu bilmiyor.
+  const tazeBakis = await state.bul(job.id).catch(() => null);
+  if (!tazeBakis || !tazeBakis.render_iptal) return false;
+
+  // DİKKAT: kayıt TAZE NESNE üzerinden yapılır, elimizdeki `job` üzerinden değil.
+  // state.kaydet() yalnızca çağıranın kendi okuduğu tabana göre DEĞİŞEN alanları yazar;
+  // render_iptal bu tikten sonra BAŞKA bir nesneyle (mesaj handler'ı) yazıldığı için
+  // `job`un tabanında hiç yok. Ondan silmek "değişiklik yok" sayılıyor ve bayrak depoda
+  // TAKILI KALIYORDU: iş ONAY_BEKLIYOR_VIDEO'ya dönüyor ama operatör yeniden onayladığında
+  // montaj zinciri ilk iptal noktasında kendini durduruyor, render bir daha hiç başlamıyordu.
+  // tazeBakis bayrağı tabanında taşıdığı için silme gerçekten yazılır.
+  ffmpeg.iptalIsaretiniSil(tazeBakis.id);
+  delete tazeBakis.render_iptal;
+  delete tazeBakis.op;
+  delete tazeBakis.render_izni;
+  tazeBakis.deneme = 0; tazeBakis.buyukDeneme = 0; tazeBakis.hata = null; tazeBakis.hata_durum = null;
+  // Yeni tur: iptal edilmiş montajın CapCut projesi/aşaması taşınmamalı. Taşınırsa operatör
+  // yeniden onayladığında akış "export_bekliyor" görüp ESKİ projeyi yoklar ve o proje export
+  // edilirse iptal edilen turun videosu yeni turun sonucu sayılır. Kredi harcanmaz: görsel
+  // ve ses artifact'lerine dokunulmuyor.
+  montajTuruYenile(tazeBakis);
+  tazeBakis.durum = "ONAY_BEKLIYOR_VIDEO";
+  tazeBakis.elleOnay = false;
+  tazeBakis.onayIstendi = false;
+  tazeBakis.guncellendi = new Date().toISOString();
+  await state.kaydet(tazeBakis);
+  // Elimizdeki nesneyi de kaydedilen hâle çek: tik'in geri kalanı bu nesneye bakıyor.
+  Object.assign(job, tazeBakis);
+  await ffmpeg.ilerlemeTemizle();
+  await log.bilgi("FFMPEG_MONTAJ", "render operatörce durduruldu → altyazı seçimine dönüldü (medya korunuyor)", { jobId: job.id, sure: Date.now() - t0 });
+  return true;
+  }
+
 async function tik() {
   if (tikKilidi) return;
   tikKilidi = true;
@@ -749,6 +795,10 @@ async function tik() {
     const oncekiDurum = job.durum;
     const t0 = Date.now();
     try {
+      // Operatör iptali tik'ler ARASINDA yazılmış olabilir; adımı ilerletmeden önce bak.
+      // CapCut yolunda bu tek yakalama noktası: export beklenirken hiçbir şey patlamadığı
+      // için catch'e hiç düşülmüyor.
+      if (await iptalTuket(job, t0)) return;
       await adimIlerlet(job);
       job.deneme = 0;
       job.buyukDeneme = 0; // adım ilerledi → soğuma sayacı sıfırlanır
@@ -774,31 +824,7 @@ async function tik() {
       // Render'ı operatör kendisi durdurduysa bu bir HATA değil: tekrar deneme sayacı işletilmez,
       // iş altyazı seçimine döner.
       // ÖNEMLI: flag tik() BAŞLADIKTAN SONRA yazıldı — in-memory job bunu bilmiyor. Taze kaydı oku.
-      const tazeBakis = await state.bul(job.id).catch(() => null);
-      if (tazeBakis && tazeBakis.render_iptal) {
-        // DİKKAT: kayıt TAZE NESNE üzerinden yapılır, elimizdeki `job` üzerinden değil.
-        // state.kaydet() yalnızca çağıranın kendi okuduğu tabana göre DEĞİŞEN alanları yazar;
-        // render_iptal bu tikten sonra BAŞKA bir nesneyle (mesaj handler'ı) yazıldığı için
-        // `job`un tabanında hiç yok. Ondan silmek "değişiklik yok" sayılıyor ve bayrak depoda
-        // TAKILI KALIYORDU: iş ONAY_BEKLIYOR_VIDEO'ya dönüyor ama operatör yeniden onayladığında
-        // montaj zinciri ilk iptal noktasında kendini durduruyor, render bir daha hiç başlamıyordu.
-        // tazeBakis bayrağı tabanında taşıdığı için silme gerçekten yazılır.
-        ffmpeg.iptalIsaretiniSil(tazeBakis.id);
-        delete tazeBakis.render_iptal;
-        delete tazeBakis.op;
-        delete tazeBakis.render_izni;
-        tazeBakis.deneme = 0; tazeBakis.buyukDeneme = 0; tazeBakis.hata = null; tazeBakis.hata_durum = null;
-        tazeBakis.durum = "ONAY_BEKLIYOR_VIDEO";
-        tazeBakis.elleOnay = false;
-        tazeBakis.onayIstendi = false;
-        tazeBakis.guncellendi = new Date().toISOString();
-        await state.kaydet(tazeBakis);
-        // Elimizdeki nesneyi de kaydedilen hâle çek: tik'in geri kalanı bu nesneye bakıyor.
-        Object.assign(job, tazeBakis);
-        await ffmpeg.ilerlemeTemizle();
-        await log.bilgi("FFMPEG_MONTAJ", "render operatörce durduruldu → altyazı seçimine dönüldü (medya korunuyor)", { jobId: job.id, sure: Date.now() - t0 });
-        return;
-      }
+      if (await iptalTuket(job, t0)) return;
       const sinif = orkestra.hataSinifla(mesaj);
       // İz yalnızca sonucu BİLİNEN hatalarda temizlenir. Belirsizlikte korunur: sağlayıcı isteği
       // almış ve kredi harcamış olabilir, sonraki tik körlemesine tekrar etmemeli.

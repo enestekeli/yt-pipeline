@@ -434,6 +434,29 @@ export default async function calistir() {
     esit(e.ag.sayi(/\/capcut\/.*\/durum$/), oncekiDurumSorgu, "yeni turda CapCut yoklanmamalı");
   });
 
+  await test("export beklerken DURDUR: bayrak takılı kalmaz, eski proje taşınmaz", async () => {
+    // Gerçek turda çıkan hata: iptal YALNIZCA tikin catchinde tüketiliyordu. FFmpeg yolunda
+    // /tamamla isteği iptalde patladığı için oraya düşülüyordu; CapCut beklerken hiçbir şey
+    // patlamıyor, bayrak depoda takılı kalıyor ve operatör "durdur"a bastığında HİÇBİR ŞEY
+    // OLMUYORDU. Ayrıca ffmpeg.iptal hatası bayrağı geri alıyordu.
+    const k = await capcutKur();
+    await e.mesaj({ tip: "tik" });
+    await kosulBekle("export bekleniyor", async () => (await e.job("job_capcut"))?.render_asama === "export_bekliyor");
+    const eskiId = (await e.job("job_capcut")).capcut_is_id;
+
+    const cevap = await e.mesaj({ tip: "renderIptal", id: "job_capcut" });
+    dogru(cevap.ok, "iptal kabul edilmeli: " + JSON.stringify(cevap));
+    await e.alarmAtes();                       // bir sonraki tik bayrağı tüketir
+    await kosulBekle("altyazı seçimine dönüldü", async () => (await e.durum("job_capcut")) === "ONAY_BEKLIYOR_VIDEO", 4000);
+
+    const j = await e.job("job_capcut");
+    dogru(!j.render_iptal, "bayrak tüketilmeli — takılı kalırsa render bir daha hiç başlamaz");
+    dogru(!j.capcut_is_id, "iptal edilen turun projesi taşınmamalı");
+    dogru(!j.render_asama, "aşama sıfırlanmalı");
+    esit(j.montaj_revizyon, 1, "yeni tur");
+    dogru(eskiId && j.capcut_proje !== eskiId, "eski proje kimliği kalmamalı");
+  });
+
   await test("motor iş üzerinde SABİTLENİR — ayar sonradan değişse bile", async () => {
     // Süren iş motor değiştirirse medya yardımcıya başka kimlikle yüklenmiş olur ve
     // üretilmiş proje/çıktı sahipsiz kalır.
