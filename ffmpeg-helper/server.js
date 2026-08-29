@@ -556,6 +556,8 @@ function capcutSahneleri(srt, gorselSayisi, sesSn, ayar, scenePlan) {
 // SRT ayrıştırılıp modüle veriliyor.
 function capcutAltyazilari(srt, ayar) {
   const a = ayar || {};
+  // Kapalıyken draft'a hiç metin parçası girmiyor; sahne zamanlaması SRT'den türemeye devam eder.
+  if (a.altyaziStili && a.altyaziStili.kapali) return [];
   return capcutAltyaziModulu.altyaziSegmentleri(srtParse(srt || ""), {
     mod: (a.altyaziStili && a.altyaziStili.mode) || "phrase",
     kelimeZamanlari: a.kelimeZamanlari,
@@ -695,6 +697,8 @@ function ayarlariSinirla(ham) {
     preset,
     animation: ALTYAZI_ANIMASYONLARI.has(an) ? an : (preset === "classic" ? "none" : "fade"),
     mode:      ALTYAZI_MODLARI.has(mo)       ? mo : "phrase",
+    // Altyazıyı görsel olarak düşürür; SRT yine zamanlamayı besler.
+    ...(a.altyaziStili && a.altyaziStili.kapali === true ? { kapali: true } : {}),
     // Sınırlar dashboard'ınkiyle aynı; geçersiz değer preset varsayılanına bırakılır.
     ...(Number.isFinite(hamBoyut) && hamBoyut >= 8 && hamBoyut <= 120 ? { fontSize: Math.round(hamBoyut) } : {}),
     ...(/^&H[0-9A-Fa-f]{8}$/.test(hamRenk) ? { primaryColour: hamRenk } : {}),
@@ -1116,7 +1120,8 @@ async function montajYap(isId, meta, geciciCikti) {
   // Altyazı: classic/none/phrase eski SRT force_style yoludur; diğer modlar ASS derlenir.
   let assP = null;
   let srtP = null;
-  if (meta.srt && meta.srt.trim()) {
+  const altyaziKapali = !!(ayar.altyaziStili && ayar.altyaziStili.kapali);
+  if (meta.srt && meta.srt.trim() && !altyaziKapali) {
     if (klasikEskiRenderYoluMu(ayar.altyaziStili, ayar.kelimeZamanlari)) {
       srtP = path.join(workdir, "altyazi.srt");
       fs.writeFileSync(srtP, meta.srt, "utf8");

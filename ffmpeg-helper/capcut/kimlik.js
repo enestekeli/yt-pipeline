@@ -60,6 +60,7 @@ const izeGirenAyar = (ayar) => {
     String(st.preset || ""), String(st.mode || ""), String(st.animation || ""),
     st.fontSize == null ? "" : String(st.fontSize),
     String(st.primaryColour || ""),
+    st.kapali ? "kapali" : "",
   ];
 };
 

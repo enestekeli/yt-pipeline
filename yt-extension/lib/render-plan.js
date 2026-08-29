@@ -31,6 +31,8 @@ function ciktiAyari(job, ayarlar) {
       preset,
       animation: ALTYAZI_ANIMASYONLARI.includes(stil.animation) ? stil.animation : (preset === "classic" ? "none" : "fade"),
       mode: ALTYAZI_MODLARI.includes(stil.mode) ? stil.mode : "phrase",
+      // Kapalıyken bile SRT plana giriyor: zamanlama ondan türüyor (bkz. sozlesme.js).
+      ...(stil.kapali === true ? { kapali: true } : {}),
       ...(stil.fontSize != null ? { fontSize: stil.fontSize } : {}),
       ...(stil.primaryColour ? { primaryColour: stil.primaryColour } : {}),
       // Katalogdan seçilen animasyon adları; helper kimliğe çeviriyor.
