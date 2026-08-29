@@ -14,7 +14,13 @@ export const VARSAYILAN = {
   dil: "İngilizce",
   kelimeMin: 3400,
   kelimeMax: 4000,
-  gorselAdet: 45 // ~24 dk metin için: her görsel ~30-35 sn ekranda
+  gorselAdet: 45, // ~24 dk metin için: her görsel ~30-35 sn ekranda
+  // Anlatıcı kimliği — SABİT ve tek kaynak. Senaryo promptu Claude'a "kendini tanıt" demiyor
+  // ama proje bağlamında (referans kanalların stil analizi) örnek persona adları duruyor;
+  // isim verilmezse model oradan bir isim ödünç alıyor. v0.52'de tam bu yüzden bir video
+  // "doctor Aries Smith" diye tanıttı kendini — bu, referans aldığımız GERÇEK bir kanalın
+  // (Dr. Ares Senior / "Ares Smith Sr.") kendi kimliği, taklit riski taşıyordu.
+  persona: "Dr. Ernest Clyde"
 };
 
 export async function formatOku() {

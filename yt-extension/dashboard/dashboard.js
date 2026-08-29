@@ -1246,6 +1246,7 @@ async function promptFormatYukle() {
   $("promptGorselAdet").value = f.gorselAdet;
   $("promptKelimeMin").value = f.kelimeMin;
   $("promptKelimeMax").value = f.kelimeMax;
+  $("promptPersona").value = f.persona;
 }
 
 function promptDurum(el, metin) {
@@ -1329,7 +1330,8 @@ $("promptFormatSave").addEventListener("click", async () => {
     dil: $("promptDil").value.trim() || FORMAT_VARSAYILAN.dil,
     gorselAdet: parseInt($("promptGorselAdet").value, 10) || FORMAT_VARSAYILAN.gorselAdet,
     kelimeMin: parseInt($("promptKelimeMin").value, 10) || FORMAT_VARSAYILAN.kelimeMin,
-    kelimeMax: parseInt($("promptKelimeMax").value, 10) || FORMAT_VARSAYILAN.kelimeMax
+    kelimeMax: parseInt($("promptKelimeMax").value, 10) || FORMAT_VARSAYILAN.kelimeMax,
+    persona: $("promptPersona").value.trim() || FORMAT_VARSAYILAN.persona
   } } });
   await ayarlariYukle();
   toast("Prompt formatı kaydedildi.");

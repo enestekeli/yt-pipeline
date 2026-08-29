@@ -299,11 +299,13 @@
             <button class="quiet-button" id="promptFormatSave">Format kaydet</button>
           </div>
           <div class="settings-grid">
-            <label>Dil<input id="promptDil" type="text" placeholder="Almanca"></label>
+            <label>Dil<input id="promptDil" type="text" placeholder="İngilizce"></label>
             <label>Görsel adedi<input id="promptGorselAdet" type="number" min="1"></label>
             <label>Min. kelime<input id="promptKelimeMin" type="number" min="0"></label>
             <label>Maks. kelime<input id="promptKelimeMax" type="number" min="0"></label>
+            <label>Anlatıcı kimliği (persona)<input id="promptPersona" type="text" placeholder="Dr. Ernest Clyde"></label>
           </div>
+          <p class="format-note">Persona HER videoda sabit kalır — senaryo promptu bu ismi zorunlu kılar, projedeki referans kanalların isimlerini (ör. başka bir "Doktor Soyadı") kullanmaz.</p>
         </article>
         <div class="prompt-list" id="promptList"></div>
       </section>

@@ -30,6 +30,23 @@ export default async function calistir() {
     dogru(!p.includes("{dil}"), "yer tutucu doldurulmamış kalmamalı");
   });
 
+  // PERSONA SIZINTISI: senaryo promptu anlatıcıya kendini tanıtmasını istemiyordu, ama
+  // Claude proje bağlamındaki referans kanalların örnek isimlerinden birini ödünç alıp
+  // "doctor Aries Smith" diye tanıttı kendini — gerçek, model alınan bir kanalın kendi
+  // kimliğiydi bu, taklit riski taşıyordu. Persona artık merkezden zorunlu kılınıyor.
+  await test("persona ayarı senaryo promptuna MERKEZDEN geçer", async () => {
+    chromeKur({ ayarlar: { format: { persona: "Dr. Test Kişi" } } });
+    const p = await promptlar.al("senaryo");
+    dogru(p.includes("Dr. Test Kişi"), "ayardaki persona geçmeli");
+    dogru(!p.includes("{persona}"), "yer tutucu doldurulmamış kalmamalı");
+  });
+
+  await test("persona ayarı yoksa varsayılan format.js'ten gelir", async () => {
+    chromeKur({ ayarlar: {} });
+    const p = await promptlar.al("senaryo");
+    dogru(p.includes(FORMAT_VARSAYILAN.persona), "varsayılan persona uygulanmalı");
+  });
+
   // TAŞINABİLİRLİK SAPMASI: kanal kimliği koddan çıkarıldı (v0.51.x) ama popup.js ayar
   // boşken hâlâ eski kanalın adresine düşüyordu. Zararı SESSİZ: yeni kanalda eski kanalın
   // videoları taranır, konu önerileri yanlış geçmişe göre üretilir ve hiçbir yerde hata

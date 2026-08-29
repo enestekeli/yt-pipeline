@@ -61,10 +61,12 @@ NEDEN: (neden kanala uyduğu — TÜRKÇE)
     ad: "Senaryo yazımı",
     sira: "2",
     nezaman: "Konu seçildikten sonra çalışır; Claude seçiliyse aynı sohbette devam eder. Seslendirilecek tam metni üretir.",
-    aciklama: "Seçilen konu için tam metin (müşterinin birebir promptu). {konuBasi} = seçilen başlık+açıklama. {dil} ve {kelimeMin} de kullanılabilir (istersen metne ekle).",
-    yerTutucular: ["{konuBasi}", "{dil}", "{kelimeMin}"],
+    aciklama: "Seçilen konu için tam metin (müşterinin birebir promptu). {konuBasi} = seçilen başlık+açıklama. {dil}, {kelimeMin} ve {persona} de kullanılabilir (istersen metne ekle).",
+    yerTutucular: ["{konuBasi}", "{dil}", "{kelimeMin}", "{persona}"],
     metin:
 `{konuBasi} senden MİNİMUM {kelimeMin} kelime yazmanı istiyorum — bu alt sınır, bunun altında teslim etme. NASIL KURGULAYACAKSIN ?YAZMA METNİ HEMEN. senden istediklerim şu. ilk 30 saniye özellikle çok önemli. insanlara sonuna kadar izletmemiz lazım. bütün psikolojik teknikleri gözden geçir ve kullanmak istediğini kullan. bir yandan da metin boş ve kendini tekrar eden bir metin olmayacak. sadece kapağı değil içeriği de güzel dolu olan bir içerik olması şart!
+
+ANLATICI KİMLİĞİ (SABİT — her videoda AYNI): Metinde kendini tanıtırken YALNIZCA "{persona}" adını kullan. Projede referans olarak duran başka kanalların metinlerinde geçen başka isimler (ör. farklı bir "Doktor Soyadı") varsa onları ASLA kullanma — onlar başka, gerçek kanallara ait kimlikler; kullanmak taklit sayılır. Uzmanlık alanı ve deneyim yılı konuya göre değişebilir, ama isim hep "{persona}" kalır.
 
 REHOOK (bölüm bölüm yeniden kancalama): Metni mantıksal bölümlere ayır ve HER bölümün sonunda izleyiciyi bir sonraki bölüme bağlayan bir kanca bırak — cevaplanmamış bir soru, yarım kalan bir bilgi, gelecek bir açıklamanın vaadi. Böylece izleyici her bölüm geçişinde videoyu kapatmak yerine devam etsin. AMA bunu zorlama: kanca yapay, ucuz ya da tekrarlayan bir kalıba dönüşüyorsa ("birazdan anlatacağım", "buna birazdan geleceğiz" gibi klişeler art arda geliyorsa) o bölümü kancasız bırak. Doğal akış her zaman zorlama kancadan iyidir. Kancalar birbirinin aynısı olmasın, her biri farklı bir teknikle kursun.
 
@@ -250,7 +252,7 @@ async function kanalDegerleri() {
   // Varsayılanlar format.js'ten okunuyor, burada TEKRARLANMIYOR: o dosya tam olarak
   // "iki adapter ayrı varsayılan tutunca biri eskide kalıyor" sorunu için yazılmıştı.
   const f = await format.formatOku();
-  return { dil: f.dil, kelimeMin: f.kelimeMin, kelimeMax: f.kelimeMax, gorselAdet: f.gorselAdet };
+  return { dil: f.dil, kelimeMin: f.kelimeMin, kelimeMax: f.kelimeMax, gorselAdet: f.gorselAdet, persona: f.persona };
 }
 
 export async function al(anahtar) {

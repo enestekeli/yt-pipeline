@@ -1,6 +1,6 @@
 # YT Pipeline — Sistem Mimarisi
 
-**Sürüm:** 0.52.1 · **Güncellendi:** 2026-08-30
+**Sürüm:** 0.52.2 · **Güncellendi:** 2026-08-30
 
 Tarayıcı üzerinde çalışan, YouTube videosu üretim hattını uçtan uca yürüten bir **Chrome MV3 uzantısı** ve ona eşlik eden **yerel bir Node.js montaj servisi**. Tek kullanıcılı, operatör kontrollüdür: kritik noktalarda akış durur ve dashboard'dan onay bekler.
 
@@ -413,10 +413,13 @@ Sistem tek bir kanala gömülü değil; kanal düzeyi bilgiler ayarlardan gelir.
 | Dil | `ayarlar.format.dil` | Prompt Merkezi | `{dil}` |
 | Kelime hedefi | `ayarlar.format.kelimeMin` / `kelimeMax` | Ayarlar + Prompt Merkezi | `{kelimeMin}`, `{kelimeMax}` |
 | Görsel adedi | `ayarlar.format.gorselAdet` | Ayarlar + Prompt Merkezi | `{gorselAdet}` |
+| Anlatıcı kimliği (persona) | `ayarlar.format.persona` | Prompt Merkezi | `{persona}` |
 | Kanal adresi | `ayarlar.youtube.kanalUrl` | Ayarlar | — |
 | Prompt şablonları | `ayarlar.promptlar.<anahtar>` (override) | Prompt Merkezi | — |
 
 Varsayılanların **tek kaynağı `lib/format.js → VARSAYILAN`**'dır; dashboard onu import eder, kendi kopyasını tutmaz. Üç ayrı yerde sabit `"Almanca"` dururken ayar kutusu boş bırakılan her yol sessizce eski dile düşüyordu.
+
+**Persona neden merkezi.** Senaryo promptu (müşterinin birebir metni) anlatıcıya kendini tanıtmasını hiç istemiyor — ama Claude proje bağlamında referans kanalların stil analiz dokümanı duruyor ve o dokümanda örnek persona isimleri geçiyor. İsim verilmezse model oradan bir isim ödünç alıyor: v0.52'de tam bu yüzden bir video kendini "doctor Aries Smith" diye tanıttı — bu, referans alınan **gerçek ve aktif bir YouTube kanalının** (Dr. Ares Senior) kendi kimliğiydi, taklit/impersonation riski taşıyordu. `{persona}` artık senaryo promptuna açık bir korumayla giriyor ("kendini tanıtırken YALNIZCA bu ismi kullan, projedeki başka kanalların isimlerini kullanma") ve `senaryoDuzelt()` düzeltme turunda da aynı kısıt tekrarlanıyor — Gemini rapor sonrası düzeltmeye giren bir metin de sızıntıyı miras almasın diye.
 
 Yer tutucular `promptlar.al()` içinde **merkezden** doldurulur. Her çağrı yerinde tek tek geçirmek, başka kanala geçerken 13 ayrı yeri hatırlamak demekti; ayarlardaki dil değişince tüm promptlar kendiliğinden uyar. `promptlar.hepsi()` bilerek doldurmaz: editörde ham şablon görünmeli ki operatör `{dil}` yer tutucusunu görsün ve isterse kendi override'ında sabitlesin.
 
