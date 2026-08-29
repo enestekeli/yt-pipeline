@@ -140,6 +140,12 @@ export async function projeKur(job, plan) {
   }
 
   const sonuc = await api(c, `/capcut/${isId}/olustur`, { method: "POST" }, 120000);
+  // Efekt paketleri MAKİNEYE bağlı: başka bilgisayarda seçilen animasyon indirilmemiş olur.
+  // Helper şablondakine düşüyor; operatör bunu görmezse "seçtim ama olmadı" der.
+  for (const uyari of (sonuc.animasyonUyari || [])) {
+    await log.uyari("CAPCUT_PROJE", "animasyon kullanılamadı: " + uyari
+      + " — CapCut'ta bir kez kullanırsan iner. Şimdilik şablondaki animasyon uygulandı.", { jobId: job.id });
+  }
   // Tanısal bilgi sözleşmeye değil akış kaydına gidiyor: yalnızca bu dalda anlamlı olduğu
   // için dönüş şeklini dallara göre farklılaştırırdı.
   await log.basari("CAPCUT_PROJE", `proje hazır: ${sonuc.sahne} sahne · ${sonuc.altyazi} altyazı · `

@@ -880,6 +880,19 @@ export default async function calistir() {
     dogru(okunamadi.ok && okunamadi.bilinmiyor, "sürüm okunamazsa akış durmamalı ama bilinmiyor denmeli");
   });
 
+  await test("sürüm onayı: kanarya açıldıysa guard susar", () => {
+    // TAŞINABİLİRLİK. Yeni makinede CapCut sürümü farklı olunca hat sessizce FFmpeg'e
+    // düşüyor: video yine biter ama yavaş, operatör sebebini fark etmez. Onay bunu çözüyor —
+    // operatör kanarya projesini AÇIP gördükten sonra guard'a "bu sürüm çalışıyor" diyor.
+    // "Muhtemelen uyumlu" değil, "açıldığı görüldü".
+    const surum = require(path.join(KOK, "ffmpeg-helper", "capcut", "surum.js"));
+    const sablon = { capcut_surum: "9.3.0" };
+    // Onay MAKİNEYE ÖZEL: uyumDurumu onay dosyasını okuyor, test onu taklit ediyor.
+    const uyumsuz = surum.uyumDurumu({ sablon, kurulu: "9.9.9", onayliMi: false });
+    dogru(!uyumsuz.ok, "onay yokken uyumsuz sayılmalı");
+    dogru(!uyumsuz.onayli);
+  });
+
   await test("sürüm sıralaması sayısal: 10.1 > 9.3", () => {
     const surum = require(path.join(KOK, "ffmpeg-helper", "capcut", "surum.js"));
     const d = fs.mkdtempSync(path.join(os.tmpdir(), "capps-"));

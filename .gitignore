@@ -22,3 +22,6 @@ dist/
 
 # CapCut stil ölçüm çalışması (draft-diff anlık görüntüleri)
 ffmpeg-helper/capcut/.anlik/
+
+# CapCut sürüm onayı — MAKİNEYE ÖZEL, repoya girmez
+ffmpeg-helper/capcut/.onay.json

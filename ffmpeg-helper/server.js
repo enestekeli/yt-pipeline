@@ -1664,13 +1664,19 @@ const sunucu = http.createServer(async (req, res) => {
       // katalogda 597 animasyon var ama indirilmiş olanı 8 (ölçüldü). İndirilmemiş bir efekte
       // referans vermek, operatörün projeyi açtığında boş/eksik animasyon görmesi demek.
       const animSec = {};
+      const animUyari = [];
       for (const [alan, hedef] of [["animasyonGiris", "giris"], ["animasyonCikis", "cikis"]]) {
         const ad = (meta.ayar.altyaziStili || {})[alan];
         if (!ad) continue;
         const kayit = capcutKatalog.bul(capcutKatalog.TURLER.metinAnimasyonu, ad);
         if (kayit && kayit.diskte) animSec[hedef] = kayit;
-        else console.log("[capcut] UYARI: '" + ad + "' animasyonu " + (kayit ? "indirilmemiş" : "katalogda yok")
-          + " → şablondaki animasyon kullanılıyor");
+        else {
+          // Konsola yazmak yetmiyor: operatör helper penceresine bakmıyor. Cevaba konuyor
+          // ki akış kaydına düşsün — özellikle BAŞKA MAKİNEDE önemli, çünkü orada efekt
+          // paketleri indirilmemiş olur ve seçim sessizce yok sayılırdı.
+          animUyari.push("'" + ad + "' " + (kayit ? "bu makinede indirilmemiş" : "katalogda yok"));
+          console.log("[capcut] UYARI: " + ad + " animasyonu kullanılamıyor → şablondaki kullanılıyor");
+        }
       }
       if (animSec.giris || animSec.cikis) plan.altyaziAnimasyonlari = animSec;
 
@@ -1693,7 +1699,8 @@ const sunucu = http.createServer(async (req, res) => {
       }
       console.log("[capcut] proje hazır: " + meta.projeAdi + " · " + r.sahne + " sahne · " + r.altyazi + " altyazı · " + r.toplamSn.toFixed(1) + " sn"
         + (r.animasyonDusen ? " · " + r.animasyonDusen + " altyazıda animasyon düşürüldü (segmentten uzun)" : ""));
-      cevap(res, 200, { ok: true, proje: meta.projeAdi, klasor: r.klasor, sahne: r.sahne, altyazi: r.altyazi, sure: r.toplamSn, animasyonDusen: r.animasyonDusen });
+      cevap(res, 200, { ok: true, proje: meta.projeAdi, klasor: r.klasor, sahne: r.sahne, altyazi: r.altyazi, sure: r.toplamSn,
+        animasyonDusen: r.animasyonDusen, animasyonUyari: animUyari });
       return;
     }
 

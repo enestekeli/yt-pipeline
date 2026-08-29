@@ -54,6 +54,26 @@ function kuruluSurum(appsDizin) {
   }).pop();
 }
 
+// OPERATÖR ONAYI. Sürüm farklı ama operatör kanarya projesini açıp "çalışıyor" dediyse
+// guard susuyor. Onay MAKİNEYE ÖZEL (.gitignore'da): bir bilgisayarda 9.5'in sorunsuz
+// açması, başka kurulumda da açacağı anlamına gelmiyor.
+//
+// Bunu okumak surum.js'te; YAZMAK kurulum.js'te. Tersi olsaydı iki dosya birbirini
+// import edip döngü kurardı.
+const ONAY_DOSYASI = path.join(__dirname, ".onay.json");
+
+function onayOku() {
+  try {
+    const v = JSON.parse(fs.readFileSync(ONAY_DOSYASI, "utf8"));
+    return Array.isArray(v && v.surumler) ? v : { surumler: [] };
+  } catch (e) { return { surumler: [] }; }
+}
+
+function onayliMi(kurulu) {
+  const k = String(kurulu || "");
+  return !!k && onayOku().surumler.some((x) => String(x.surum) === k);
+}
+
 function sablonSurumu() {
   try { return JSON.parse(fs.readFileSync(SURUM_DOSYASI, "utf8")); } catch (e) { return null; }
 }
@@ -72,7 +92,14 @@ function uyumDurumu(secenekler = {}) {
 
   const k = parcala(kurulu), b = parcala(beklenen);
   if (k[0] === b[0] && k[1] === b[1] && k[2] === b[2]) {
-    return { ok: true, bilinmiyor: false, kurulu, beklenen, mesaj: "uyumlu" };
+    return { ok: true, bilinmiyor: false, onayli: false, kurulu, beklenen, mesaj: "uyumlu" };
+  }
+  // Sürüm tutmuyor ama operatör bu makinede sınayıp onayladıysa hattı FFmpeg'e düşürmek
+  // gereksiz yavaşlama olurdu. Onay kanaryayla alınıyor: küçük bir proje üretilip CapCut'ta
+  // AÇILIYOR — yani "muhtemelen çalışır" değil, "açıldığı görüldü".
+  if (secenekler.onayliMi !== false && onayliMi(kurulu)) {
+    return { ok: true, bilinmiyor: false, onayli: true, kurulu, beklenen,
+      mesaj: `CapCut ${kurulu} şablonla (${beklenen}) aynı sürüm değil ama bu makinede sınanıp onaylandı` };
   }
   return {
     ok: false,
@@ -85,4 +112,4 @@ function uyumDurumu(secenekler = {}) {
   };
 }
 
-module.exports = { kuruluSurum, sablonSurumu, uyumDurumu };
+module.exports = { kuruluSurum, sablonSurumu, uyumDurumu, onayOku, onayliMi, ONAY_DOSYASI };
