@@ -1,23 +1,24 @@
 # YT Pipeline — Sistem Mimarisi
 
-**Sürüm:** 0.31.42 · **Güncellendi:** 2026-08-18
+**Sürüm:** 0.52.1 · **Güncellendi:** 2026-08-30
 
-Tarayıcı üzerinde çalışan, YouTube videosu üretim hattını uçtan uca yürüten bir **Chrome MV3 uzantısı** ve ona eşlik eden **yerel bir FFmpeg montaj servisi**. Tek kullanıcılı, operatör kontrollüdür: kritik noktalarda akış durur ve dashboard'dan onay bekler.
+Tarayıcı üzerinde çalışan, YouTube videosu üretim hattını uçtan uca yürüten bir **Chrome MV3 uzantısı** ve ona eşlik eden **yerel bir Node.js montaj servisi**. Tek kullanıcılı, operatör kontrollüdür: kritik noktalarda akış durur ve dashboard'dan onay bekler.
 
 ---
 
 ## 1. Amaç ve İlkeler
 
-**Amaç:** Konu ver → Claude senaryo yazsın → Gemini kalite kontrolü yapsın → Claude başlık ve görsel promptları yazsın → Flow görselleri üretsin → GenAIPro seslendirsin → FFmpeg montajlasın.
+**Amaç:** Konu ver → senaryo yazılsın → kalite kontrolünden geçsin → başlık ve görsel promptları çıksın → Flow görselleri üretsin → GenAIPro seslendirsin → FFmpeg ya da CapCut montajlasın.
 
 **Tasarım ilkeleri:**
 
 1. **Önce iç API, mecbur kalırsan DOM.** Siteler tıklama taklidiyle değil, tarayıcı oturumu üzerinden kendi iç API'lerine istek atılarak sürülür. DOM'a yalnızca API ile çözülemeyen adımlarda dokunulur.
 2. **Worker her an ölebilir.** MV3 service worker'ı boşta kalınca öldürülür. Hafızada durum tutulmaz; her şey `chrome.storage`'da yaşar, her uyanışta oradan okunur.
 3. **Çekirdek siteleri tanımaz.** Orkestratör yalnızca adaptör arayüzünü bilir. Yeni site desteği = yeni adaptör dosyası.
-3b. **Sözleşme tektir.** Durum adları, onay girdisi alanları ve mesaj şekilleri `lib/sozlesme.js`'te yaşar. Aynı bilgiyi iki yerde tutmak, bu projede defalarca sessiz hataya dönüştü (bkz. §11).
-4. **İnsan onayı pipeline'ın parçasıdır.** Konu, başlık, prompt, görsel ve video aşamalarında akış durur. Tam otomasyonun saçmalaması ve kredi israfı böyle engellenir.
-5. **Kredi harcayan her adım idempotent olmalı.** Aynı iş iki kez ücretlendirilmemeli; belirsizlik varsa otomatik tekrar yerine operatör çağrılır.
+4. **Sözleşme tektir.** Durum adları, onay girdisi alanları ve mesaj şekilleri `lib/sozlesme.js`'te yaşar. Aynı bilgiyi iki yerde tutmak, bu projede defalarca sessiz hataya dönüştü (bkz. §15).
+5. **İnsan onayı pipeline'ın parçasıdır.** Konu, kalite raporu, başlık, prompt, görsel ve video aşamalarında akış durur. Tam otomasyonun saçmalaması ve kredi israfı böyle engellenir.
+6. **Kredi harcayan her adım idempotent olmalı.** Aynı iş iki kez ücretlendirilmemeli; belirsizlik varsa otomatik tekrar yerine operatör çağrılır.
+7. **Kanal kimliği koddan çıkar.** Dil, kelime hedefi, görsel adedi ve kanal adresi ayarlardan gelir; promptlar yer tutucu kullanır (bkz. §12).
 
 > **Not:** Telegram entegrasyonu kaldırıldı (v0.21.0). Onaylar yalnızca dashboard üzerinden verilir.
 
@@ -35,21 +36,22 @@ Dashboard (dashboard/index.html) → konu girilir
 │                              │                                              │
 │                              ▼                                              │
 │  SENARYO_YAZILIYOR → GEMINI_KONTROL → GEMINI_ONAY_BEKLIYOR ◄── operatör     │
-│                              │                                              │
+│                              │              └─► SENARYO_DUZELTILIYOR ─┐     │
+│                              │                        ▲───────────────┘     │
 │                              ▼                                              │
-│  BASLIK_VE_PAKET → ONAY_BEKLIYOR_BASLIK ◄── operatör başlık seçer           │
+│  BASLIK_VE_PAKET → ONAY_BEKLIYOR_BASLIK ◄── operatör 20 öneriden 3 seçer    │
 │                              │                                              │
 │                              ▼                                              │
 │  GORSEL_PROMPT → ONAY_BEKLIYOR_PROMPT ◄── operatör                          │
 │                              │                                              │
 │                              ▼                                              │
-│  FLOW_URETIM → ONAY_BEKLIYOR_GORSEL ◄── operatör storyboard'u düzenler      │
+│  MEDYA_PLAN → FLOW_URETIM → ONAY_BEKLIYOR_GORSEL ◄── operatör storyboard    │
 │                              │                                              │
 │                              ▼                                              │
 │  SESLENDIRME → ACIKLAMA_YAZILIYOR → ONAY_BEKLIYOR_VIDEO ◄── operatör        │
 │                              │                                              │
 │                              ▼                                              │
-│  FFMPEG_MONTAJ                                                              │
+│  FFMPEG_MONTAJ  (motor: ffmpeg | capcut — bkz. §9)                          │
 │                              │                                              │
 │                              ▼                                              │
 │                            TAMAM                                            │
@@ -57,6 +59,7 @@ Dashboard (dashboard/index.html) → konu girilir
 ```
 
 Hata durumları: `HATA` (operatör "yeniden dene" der) ve `IPTAL`.
+Ana akış dışı yan durumlar: `GORSEL_DEGISTIRME` (tek kare yeniden üretimi) ve `EK_GORSEL_YAZILIYOR` (storyboard'a sahne ekleme). İlerleme çubuğu sırası yoktur ama `TUM_DURUMLAR`'a dahildirler.
 
 ---
 
@@ -65,34 +68,61 @@ Hata durumları: `HATA` (operatör "yeniden dene" der) ve `IPTAL`.
 ```
 yt-extension/
 ├── manifest.json           # MV3, action tıklaması dashboard'u açar (default_popup YOK)
-├── background.js           # Orkestratör: mesaj kanalı + durum makinesi + retry
+├── background.js           # Orkestratör: mesaj kanalı + durum makinesi + retry (1842 satır)
 ├── lib/
-│   ├── sozlesme.js         # TEK KAYNAK: durumlar, onay girdileri, mesaj tipleri
+│   ├── sozlesme.js         # TEK KAYNAK: durumlar, onay girdileri, mesaj tipleri, DAG
 │   ├── orkestra.js         # Karar çekirdeği: hata sınıfı, tekrar politikası, op-lease kanıtı
-│   ├── ayarlar.js          # Ayar birleştirme (alan bazlı, yıkıcı olmayan)
-│   ├── bildirim.js         # Onay kapısı bildirimi + uzantı rozeti
 │   ├── state.js            # Job modeli, chrome.storage, birleştirme, şema göçü
+│   ├── ayarlar.js          # Ayar birleştirme (alan bazlı, yıkıcı olmayan)
+│   ├── yasam.js            # Duraklat / devam et — fren pedalının TEK KAYNAĞI
+│   ├── saglayici.js        # Adım → sağlayıcı yönlendirmesi (Claude ↔ Gemini) + kilitler
+│   ├── format.js           # Kanal formatı: dil, kelime aralığı, görsel adedi
+│   ├── promptlar.js        # Düzenlenebilir prompt şablonları + kanal yer tutucuları
+│   ├── artifact.js         # Çıktı bağımlılık takibi: stale işaretleme, freshness guard
+│   ├── rewind.js           # Adıma dönüş politikası ve maliyet tablosu
+│   ├── sahneplan.js        # SRT cue'larını görsellere dağıtan sahne planı (sağlayıcısız)
+│   ├── render-plan.js      # VideoRenderPlan — motordan bağımsız render sözleşmesi
+│   ├── parsers.js          # Başlık/fikir/SRT/VTT ayrıştırıcıları, scene plan onarımı
 │   ├── gorseldb.js         # IndexedDB: görsel ve ses Blob'ları
-│   ├── log.js              # Akış kaydı
-│   ├── promptlar.js        # Düzenlenebilir prompt metinleri
+│   ├── saglik.js           # Sağlayıcı canary'leri — kredi harcamadan canlı sözleşme testi
+│   ├── telemetri.js        # Sessiz üretim kaydı (prompt sürümü, sağlayıcı, süre, hata)
+│   ├── bildirim.js         # Onay kapısı bildirimi + uzantı rozeti
 │   ├── paralel.js          # Sınırlı eşzamanlılık havuzu (indirme/yükleme)
-│   └── rewind.js           # Adıma dönüş politikası ve maliyet tablosu
+│   └── log.js              # Akış kaydı
 ├── adapters/
-│   ├── claude.js           # Senaryo, başlık, yayın paketi, görsel promptları
-│   ├── gemini.js           # Kalite kontrolü (editör raporu)
-│   ├── flow.js             # Görsel üretimi
-│   ├── ses.js              # GenAIPro TTS + altyazı
+│   ├── claude.js           # Senaryo, konu, başlık, görsel promptları (claude.ai iç API)
+│   ├── gemini.js           # Kalite kontrolü, açıklama
+│   ├── flow.js             # Görsel üretimi (Google Labs Flow)
+│   ├── ses.js              # GenAIPro TTS + altyazı (VTT→SRT, kelime zamanları)
 │   ├── youtube.js          # Kanal başlıkları (konu tekrarını önlemek için)
-│   └── ffmpeg.js           # Yerel helper istemcisi (tek montaj yolu)
-├── dashboard/              # ANA ARAYÜZ: kontrol, ayarlar, promptlar
+│   ├── helper-istemci.js   # Yerel yardımcı ortak istemcisi (port, token, 401, timeout)
+│   ├── ffmpeg.js           # FFmpeg montaj motoru — extension tarafı
+│   └── capcut.js           # CapCut Desktop montaj motoru — extension tarafı
+├── referans/               # Gömülü stil referansı: stil-referansi.png (bkz. §12.1)
+├── dashboard/              # ANA ARAYÜZ: kontrol, ayarlar, promptlar, sağlık
 └── popup/
-    └── isler.html/js       # İş içeriği düzenleme sayfası (dashboard'dan açılır)
+    ├── popup.html/js       # Küçük kontrol yüzeyi
+    ├── isler.html/js       # İş içeriği düzenleme sayfası
+    └── promptlar.html/js   # Prompt Merkezi
 
 ffmpeg-helper/              # Ayrı Node.js süreci — uzantıyla birlikte yeniden başlamaz
-├── server.js               # HTTP montaj servisi (CommonJS)
+├── server.js               # HTTP montaj servisi (CommonJS, 1899 satır)
 ├── package.json            # type: commonjs (kök 'module' olduğu için gerekli)
-├── kur.sh                  # Node/ffmpeg kontrolü (Homebrew, sudo istemez)
-└── start.bat              # EXTENSION_ID / STRICT_ORIGIN / MAX_RENDER açıklamaları
+├── kur.bat                 # Windows kurulum (Node/ffmpeg kontrolü, admin ister)
+├── start.bat               # EXTENSION_ID / STRICT_ORIGIN / MAX_RENDER açıklamaları
+└── capcut/                 # CapCut Desktop draft üretimi (bkz. §9.3)
+    ├── taslak.js           # Draft üreticisi — ŞABLON KLONLAMA yöntemi
+    ├── stil.js             # Altyazı stilini CapCut native alanlarına çevirir
+    ├── altyazi.js          # Altyazı segmentleri (phrase / active_word) — saf
+    ├── kimlik.js           # İş kimliği ve hazırlık parmak izi — saf
+    ├── surum.js            # CapCut sürüm uyum denetimi (MAJOR.MINOR.PATCH)
+    ├── katalog.js          # Yerel efekt katalogu (rp.db) — SALT OKUNUR
+    ├── export-izle.js      # Export çıktısını yakala ve DOĞRULA
+    ├── kurulum.js          # Kurulum doktoru — yeni makinede ilk çalıştırılacak araç
+    ├── sablon-cikar.js     # (geliştirme) Şablonu CapCut'tan çıkar, kişisel veriden arındır
+    ├── draft-diff.js       # (geliştirme) İki draft'ı karşılaştır — şema ölçümü
+    ├── stil-onizleme.js    # (geliştirme) 7 preset için 10 sn'lik önizleme projesi
+    └── sablon/             # Referans CapCut projesi (draft_content.json vb.)
 
 test/                       # Bağımlılıksız test koşucusu — `npm test`
 ```
@@ -104,23 +134,26 @@ test/                       # Bağımlılıksız test koşucusu — `npm test`
 | Durum | Bekleyen | Sonraki |
 | --- | --- | --- |
 | `SIRADA` | — | `KONU_BULMA` |
-| `KONU_BULMA` | Claude | `ONAY_BEKLIYOR_KONU` |
+| `KONU_BULMA` | Claude (KİLİTLİ) | `ONAY_BEKLIYOR_KONU` |
 | `ONAY_BEKLIYOR_KONU` | operatör (15 fikirden 1 seçer: 5 benzer / 5 farklı / 5 viral) | `SENARYO_YAZILIYOR` |
-| `SENARYO_YAZILIYOR` | Claude | `GEMINI_KONTROL` |
-| `GEMINI_KONTROL` | Gemini | `GEMINI_ONAY_BEKLIYOR` (rapor temiz olsa da) |
+| `SENARYO_YAZILIYOR` | `senaryo` sağlayıcısı (vars. Claude) | `GEMINI_KONTROL` |
+| `GEMINI_KONTROL` | `kalite` sağlayıcısı (vars. Gemini) | `GEMINI_ONAY_BEKLIYOR` (rapor temiz olsa da) |
 | `GEMINI_ONAY_BEKLIYOR` | operatör | `BASLIK_VE_PAKET` veya `SENARYO_DUZELTILIYOR` |
-| `SENARYO_DUZELTILIYOR` | Claude | `GEMINI_KONTROL` (düzeltilmiş metin tekrar denetlenir) |
-| `BASLIK_VE_PAKET` | Claude, senaryoyla AYNI sohbette (20 öneri: 10 proje analizi + 10 özgün, her biri EN karşılığı + 2 kapak yazısıyla) | `ONAY_BEKLIYOR_BASLIK` |
+| `SENARYO_DUZELTILIYOR` | senaryo sağlayıcısı | `GEMINI_KONTROL` (düzeltilmiş metin tekrar denetlenir) |
+| `BASLIK_VE_PAKET` | Claude (KİLİTLİ), senaryoyla AYNI sohbette — 20 öneri: 10 proje analizi + 10 özgün, her biri EN karşılığı + 2 kapak yazısıyla | `ONAY_BEKLIYOR_BASLIK` |
 | `ONAY_BEKLIYOR_BASLIK` | operatör (20 öneriden 3 seçer: A/B/C) | `GORSEL_PROMPT` |
-| `GORSEL_PROMPT` | Claude | `ONAY_BEKLIYOR_PROMPT` |
-| `ONAY_BEKLIYOR_PROMPT` | operatör | `FLOW_URETIM` |
-| `FLOW_URETIM` | Flow (gruplar hâlinde) | `ONAY_BEKLIYOR_GORSEL` |
+| `GORSEL_PROMPT` | Claude (KİLİTLİ — referans görseller projede) | `ONAY_BEKLIYOR_PROMPT` |
+| `ONAY_BEKLIYOR_PROMPT` | operatör | `MEDYA_PLAN` |
+| `MEDYA_PLAN` | — (full_flow'da anında geçer) | `FLOW_URETIM` |
+| `FLOW_URETIM` | Flow (gruplar hâlinde, oran limitli) | `ONAY_BEKLIYOR_GORSEL` |
 | `ONAY_BEKLIYOR_GORSEL` | operatör | `SESLENDIRME` |
 | `SESLENDIRME` | GenAIPro | `ACIKLAMA_YAZILIYOR` |
-| `ACIKLAMA_YAZILIYOR` | Gemini (tek açıklama + SRT'den bölümlendirme) | `ONAY_BEKLIYOR_VIDEO` |
-| `ONAY_BEKLIYOR_VIDEO` | operatör | `FFMPEG_MONTAJ` |
-| `FFMPEG_MONTAJ` | yerel helper | `TAMAM` |
+| `ACIKLAMA_YAZILIYOR` | `aciklama` sağlayıcısı (vars. Gemini) — tek açıklama + SRT'den bölümlendirme | `ONAY_BEKLIYOR_VIDEO` |
+| `ONAY_BEKLIYOR_VIDEO` | operatör (altyazı stili burada seçilir) | `FFMPEG_MONTAJ` |
+| `FFMPEG_MONTAJ` | yerel yardımcı (ffmpeg motoru) ya da operatör Export'u (capcut motoru) | `TAMAM` |
 | `HATA` | operatör | yeniden dene veya sil |
+
+Sabitler (`background.js`): `MAX_DENEME = 3` hızlı deneme, `MAX_BUYUK = 6` soğuma turu; `FLOW_GRUP = 3` görsel/istek, `FLOW_GRUP_ARALIK_MS = 10 sn` istekten isteğe; ses için `SES_AZAMI_BEKLEME_MS = 30 dk`, altyazı için `ALTYAZI_AZAMI_BEKLEME_MS = 12 dk` + montajda 6 dk kurtarma penceresi.
 
 ---
 
@@ -132,45 +165,62 @@ Okunan her job'a görünmez bir **taban kopyası** eklenir. `kaydet()` job'ı k�
 
 Tüm yazmalar tek bir Promise kuyruğundan geçer (`kilitli()`), böylece `oku → değiştir → yaz` yarışları engellenir.
 
-**Kural:** Hiçbir ekran `chrome.storage.local`'a doğrudan job yazmaz. İş düzenleme sayfası `jobPatch` mesajı gönderir, background `state.kaydet()` ile birleştirir.
+**Kural:** Hiçbir ekran `chrome.storage.local`'a doğrudan job yazmaz. İş düzenleme sayfası `jobPatch` mesajı gönderir, background `state.kaydet()` ile birleştirir. Yazılabilir alanlar `JOB_PATCH_ALANLARI` ile sınırlıdır; `altyazi_stili` (onayVer ile atomik), `montaj_revizyon` ve `final_video` (sistem invariant'ı) bilerek dışarıdadır.
 
 ### 5.2 Şema göçü
 
-Güncel sürüm: **4** (2→3: emekliye ayrılan `CAPCUT_*` durumları `FFMPEG_MONTAJ`'a taşınır.
-3→4: takılı kalmış `duzeltiliyor` bayrağı `SENARYO_DUZELTILIYOR` durumuna dönüşür).
+Güncel sürüm: **6**.
 
-Her job `schemaVersion` taşır. Okuma yolunda eksik göçler sırayla uygulanır ve bir kez diske yazılır. Yeni alan eklenirken `gocler[]` dizisine bir adım eklenir ve `SEMA_SURUMU` artırılır.
+| Göç | Ne yapar |
+| --- | --- |
+| 0→1 | Sonradan eklenen alanların varlığını garanti eder |
+| 1→2 | Bozuk `op` izini atar, geçerli izi KORUR (çift kredi koruması) |
+| 2→3 | Emekliye ayrılan `CAPCUT_*` durumlarını `FFMPEG_MONTAJ`'a taşır |
+| 3→4 | Takılı `duzeltiliyor` bayrağını `SENARYO_DUZELTILIYOR` durumuna dönüştürür |
+| 4→5 | Artifact bağımlılık takibi için `artifacts:{}` ekler |
+| 5→6 | Medya stratejisini (`medya_stratejisi.mod = full_flow`) gerçek şema değerine taşır |
 
-> **`CAPCUT_*` göçü SİLİNMEZ.** Kullanıcı `chrome.storage`'ında hâlâ o durumda iş olabilir; göç kaldırılırsa durum makinesi onları hiç ilerletmez ve tik boşuna döner. `test/state.test.js` bunu korur.
+Her job `schemaVersion` taşır. Okuma yolunda eksik göçler sırayla uygulanır ve bir kez diske yazılır. Bir adım patlarsa hata yukarı fırlar ve job o sürümde kalır — yarım göç edilmiş kaydı "güncel" işaretlemek, o göçün bir daha hiç çalışmaması demekti.
 
----
-
-## 5.4 CapCut montaj yolu — emekliye ayrıldı (v0.31.36)
-
-Montaj yalnızca yerel FFmpeg yardımcısı üzerinden yapılır. CapCut adaptörü (`adapters/capcut.js`, 1198 satır) **v0.31.36'da silindi.**
-
-**Neden:** Adaptör CapCut'un private frontend nesnelerine (React fiber `onClick` sapları, iç draft store) bağlıydı; her CapCut güncellemesi bozuyordu. Ayrıca kod tabanındaki sessiz `catch {}` bloklarının çoğu bu dosyadaydı. Silinmeden önce **hiçbir yerden import edilmiyordu** — yani zaten ölüydü; yanında duran "Montaj yolu: CapCut" ayarı da hiçbir yerde okunmuyordu, seçmek hiçbir şey yapmıyordu.
-
-**Geri dönmek istersen** dosya git geçmişinde duruyor, kaybolmadı:
-
-```bash
-git show v0.31.35:yt-extension/adapters/capcut.js > yt-extension/adapters/capcut.js
-```
-
-Geri getirirken gereken diğer parçalar (hepsi aynı sürümde mevcut):
-- `background.js`'e import ve `CAPCUT_MONTAJ` / `CAPCUT_EXPORT` adımları
-- `lib/sozlesme.js` → `AKIS_DURUMLARI`'na iki durum
-- Ekran haritaları: `popup/popup.js` (`DURUM_BILGI`, `ASAMA_KISA`), `dashboard/dashboard.js` (`STATUS`, `STEPS`)
-- Ayar kontrolü: `popup/popup.html` + `dashboard/index.html` montaj yolu seçimi — **ve bu kez ayarı gerçekten okuyan bir dal**, çünkü eskisi okunmuyordu
-- `test/sozlesme.test.js`'teki "CapCut durumları hiçbir yerde kalmadı" testi güncellenmeli
+> **`CAPCUT_*` göçü (2→3) SİLİNMEZ.** Adı yanıltıcı: CapCut motoru geri geldi (bkz. §9), ama bu göç eski `CAPCUT_MONTAJ`/`CAPCUT_EXPORT` **durum adları** içindir ve o adlar bugünkü durum makinesinde yok. Kullanıcı `chrome.storage`'ında hâlâ o durumda iş olabilir; göç kaldırılırsa durum makinesi onları hiç ilerletmez. `test/state.test.js` bunu korur.
 
 ### 5.3 Kuyruk seçimi
 
-`aktifJob()` önce **gerçekten ilerleyebilecek** işi seçer. Operatör girdisi bekleyen ve o girdiyi henüz almamış iş atlanır — böylece onay bekleyen bir iş arkasındaki kuyruğu kilitlemez. Girdi geldiği anda iş yeniden sıraya girer.
+`aktifJob()` önce **gerçekten ilerleyebilecek** işi seçer. Operatör girdisi bekleyen ve o girdiyi henüz almamış iş atlanır (`atilBekliyor`) — böylece onay bekleyen bir iş arkasındaki kuyruğu kilitlemez. Girdi geldiği anda iş yeniden sıraya girer.
+
+### 5.4 Fren pedalı (`lib/yasam.js`)
+
+`duraksatildi` bayrağı alarm tik'inin önünde durur. Uzantı yüklendiğinde/başlatıldığında fren **çekili** gelir (yarım kalmış adım kendiliğinden devam etmesin). Freni yalnızca "Devam ettir" bıraktığı sürece sistem sessizce ölüyordu: operatör konu seçiyor, iş doğru duruma geçiyor ama alarm duraklatılmış olduğu için hiçbir şey olmuyordu.
+
+**Kural:** Pipeline'ı ilerleten her operatör mesajı `ilerlet()`ten geçer ve önce `devamEt()` çağırır. Hangi mesajların ilerlettiği `ILERLETEN_MESAJLAR` listesindedir; `renderIptal`/`jobIptal` bilerek dışarıdadır (onlar DURDURUR).
 
 ---
 
-## 6. Kredi Koruması
+## 6. Sağlayıcı Yönlendirmesi (`lib/saglayici.js`)
+
+Aynı adım Claude'a da Gemini'ye de verilebilir. Model seçimi **yok**: iki sağlayıcı da web oturumu üzerinden sürülüyor ve model listesi web uygulamasının verdiğiyle sınırlı; dropdown açmak esneklik değil kırılganlık olurdu.
+
+| Adım | Varsayılan | Değiştirilebilir mi |
+| --- | --- | --- |
+| Senaryo yazımı | claude | ✅ |
+| Kalite kontrolü | gemini | ✅ |
+| Sahne planı | claude | ✅ |
+| Video açıklaması | gemini | ✅ |
+| Konu bulma | claude | ❌ kilitli |
+| Başlık üretimi | claude | ❌ kilitli |
+| Görsel promptları | claude | ❌ kilitli |
+
+**Kilitlerin sebebi tek sınıf:** üçü de claude.ai **projesindeki** bağlama dayanıyor — geçmiş video arşivi (konu, başlık) ve projeye eklenmiş referans görseller (görsel promptu). Gemini'ye o bağlam hiç gitmiyor. Seçenek sunmak çökme değil **sessiz kalite kaybı** üretirdi; başlık v0.31.32'de tam bu yüzden Gemini'den Claude'a geri taşındı ("projedeki başlıkları analiz etmediğini gördüm"). Kilit arayüzde sebebiyle birlikte gösterilir.
+
+Görsel prompt kilidinin açılabilmesi için önce referans stilinin sağlayıcıdan bağımsız bir "stil profili"ne (dönem, palet, grain, ışık, kompozisyon) çıkarılması gerekir; o zaman iki sağlayıcı da aynı bilgiyi metin olarak alır.
+
+Prompt Merkezi "bu prompt kime gidiyor" derken **gerçek yönlendirmeden** okur (`promptHedefi`); eskiden statik metadata yazıyordu ve kaliteyi Claude'a alsan bile "Gemini" görünüyordu.
+
+Metni yazan sağlayıcı kaliteyi de denetlerse ikinci göz olmanın değeri kaybolur; `kaliteUyarisi()` bunu engellemez — operatörün kararı — ama uyarır.
+
+---
+
+## 7. Kredi Koruması
 
 Bu hattın en pahalı hatası, aynı ücretli işin iki kez çalışmasıdır. Korumalar:
 
@@ -179,67 +229,281 @@ Bu hattın en pahalı hatası, aynı ücretli işin iki kez çalışmasıdır. K
 1. **Flow belirsiz sonuç.** İstek zaman aşımına uğrarsa sunucunun üretip üretmediği bilinemez. `FLOW_BELIRSIZ` hatası otomatik tekrarı keser, operatör çağrılır.
 2. **URL'ler indirmeden önce kaydedilir.** `flow_bekleyen` yazıldıktan sonra indirme yarıda kalırsa yeni üretim istenmez, mevcut URL'ler yeniden kullanılır.
 3. **TTS task id hemen saklanır.** Sonraki denemeler yeni ses üretmez, aynı task'ı sorgular.
-4. **Kalıcı işlem izi (op lease).** Kredi harcayan istekten (`FLOW_URETIM`, `SESLENDIRME`) önce job'a kalıcı iz bırakılır. Worker istek ile sonucun kaydı arasında ölürse tik başında iz görülür: sonuç yine de kaydedilmişse iz temizlenir, kanıt yoksa otomatik tekrar durdurulur. İstemci tarafı hata verirse (catch çalışırsa) iz temizlenir — sıradan ağ hatası işi gereksiz durdurmaz.
-5. **Deterministik IndexedDB anahtarları.** Görsel kayıtları `jobId + index` ile yazılır; tekrar denemede kopya birikmez.
+4. **Kalıcı işlem izi (op lease).** Kredi harcayan istekten (`FLOW_URETIM`, `SESLENDIRME`, `GORSEL_DEGISTIRME`) önce job'a kalıcı iz bırakılır. Worker istek ile sonucun kaydı arasında ölürse tik başında iz görülür: `opTamamlandiMi()` kanıt arar — kanıt varsa iz temizlenir, yoksa otomatik tekrar durdurulur. İstemci tarafı hata verirse iz temizlenir; sıradan ağ hatası işi gereksiz durdurmaz.
+5. **Deterministik IndexedDB anahtarları.** Görseller `gorsel:jobId:gen:idx` ile yazılır; tekrar denemede kopya birikmez, `gen` (regen sayacı) eski kuşakları ayırır.
 6. **Render parmak izi.** Aynı girdilerle ikinci kez montaj istenirse mevcut MP4 yeniden kullanılır.
+7. **Freshness guard.** Montajdan önce `renderGirdileriGuncelMi()` her aktif karenin promptunun hash'iyle eşleştiğini doğrular. Kısmi yeniden üretim (90→80 prompt, ilk 40 yenilendi, kalan 50 eski blob) sessizce yanlış MP4 üretiyordu.
 
 Claude ve Gemini bu kapsamda değildir: web oturumu üzerinden çalıştıkları için tekrar çağrılmaları para değil yalnızca zaman maliyetidir.
 
+Hata sınıflandırması (`lib/orkestra.js`) bu korumanın karar çekirdeğidir. Adaptörler hata türünü mesaj metnine gömülü işaretlerle bildirir — sayfa bağlamı → `executeScript` → worker zincirinde araya giren her katman Error nesnesini düzleştirir, mesaj metni ise korunur.
+
+| Sınıf | İşaret | Davranış |
+| --- | --- | --- |
+| `BELIRSIZ` | `FLOW_BELIRSIZ`, `SES_BELIRSIZ` | Dur, operatörü çağır. Op izi KORUNUR. |
+| `SES_DURDUR` | `SES_TASK_GECERSIZ`, `SES_ZAMAN_ASIMI`, `SES_ALTYAZI_YOK` | Otomatik ilerleme/render durur |
+| `OTURUM` | `oturum` | Sayaç ilerletmeden bekle; giriş yapılınca devam |
+| `KOTA` | `quota`, `exhausted`, `rate limit` | Hızlı deneme yok, doğrudan soğuma turu |
+| `GENEL` | — | İki kademeli tekrar: 3 hızlı → 6 soğumalı tur |
+
+Sıra önemlidir: bir mesaj birden çok desene uyabilir (oturum düşmesi metninde "quota" geçebilir); en pahalı sonucu olan sınıf önce gelir.
+
 ---
 
-## 7. Medya Depolama
+## 8. Artifact Bağımlılık Sistemi (`lib/artifact.js`)
 
-`chrome.storage` yalnızca metin ve küçük alanları tutar. Görsel ve ses **Blob** olarak IndexedDB'dedir (`yt_gorseller`).
+Çıktılar **silinmez, stale işaretlenir** — `invalid ≠ deleted`. Her artifact hangi girdi revizyonundan üretildiğini `source{}` ile taşır.
 
-Tamamlanan işlerin medyası **kasıtlı olarak otomatik silinmez** — "montajı yeniden kur" kredi harcamadan çalışabilsin diye. Temizlik yalnızca dashboard'daki "Biteni temizle" ile elle yapılır.
+Bağımlılık DAG'ı `sozlesme.js → INVALIDASYON_DAG`'da yalnızca **doğrudan kenarlarla** yazılır; `invalidate()` BFS ile tüm torunları stale yapar, geçişlilik elle yazılmaz.
+
+```
+senaryo ──► gemini ──► baslik
+   │          └─────► gorselPromptlar ──► images ──► mp4
+   └──────► ses ──► altyazi ──► mp4
+                        └────► aciklama
+```
+
+- **Kural:** görsel değişimi sesi etkilemez — ses senaryodan üretilir, bu kenar yoktur.
+- **Index seviyesi:** tek bir prompt metni düzenlenirse yalnızca o karenin `images[i]` kaydı stale olur; `gorselPromptlar` bu yolda BFS'e sokulmaz, aksi halde tek prompt düzenlemesi bütün kareleri birden çöpe atardı.
+- **`stale` yalnızca üretim BİTTİĞİNDE temizlenir** (`uretildi()`), yenileme başladığında değil.
+- Aynı metinle tekrar "Kaydet" denirse hash değişmediği için `rev` artmaz — yalancı invalidasyon önlenir.
+- Artifact takibi başlamadan üretilmiş eski işler (`artifacts.images` yok) freshness guard'dan pass-through geçer.
+
+**"Buradan yeniden üret":** `ARTIFACT_YENILE_DURUM` her artifact adını başlatılacak duruma eşler; `images` ve `altyazi` özel akışla işlenir.
+
+**Rewind (`lib/rewind.js`):** `adimaDon` mesajıyla pipeline'ın herhangi bir aşamasına güvenli dönüş. Her politika `maliyet` alanı taşır ki UI ücretli adımlar için onay dialog'u gösterebilsin; `job.op` varsa rewind reddedilir (yarım kalmış ücretli işlem ikinci krediye yol açmasın). Retry sayaçları ve onay bayrakları her rewind'da ortak sıfırlanır.
 
 ---
 
-## 8. FFmpeg Yardımcısı
+## 9. Montaj: İki Motor
+
+Durum adı `FFMPEG_MONTAJ` **bilerek** değişmiyor — şema göçü riski almadan motor ayrımı job alanlarıyla yapılıyor. İleride büyük durum temizliğinde `VIDEO_MONTAJ`'a geçilecek.
+
+Motor iş üzerinde **sabitlenir**: ayar sonradan değişse bile başlamış montaj motor değiştirmez; yeni tur (↺) motoru yeniden seçer.
+
+| | **ffmpeg** (varsayılan) | **capcut** |
+| --- | --- | --- |
+| Hız (80 görsel / 5 dk / 1080p30) | 238,7 sn | 30 sn (~8×) |
+| Unattended | ✅ tam otomatik | ❌ operatör Export'a basmalı |
+| Deterministik | ✅ | ❌ operatör timeline'a dokunabilir |
+| Worker ölümüne dayanıklı | ✅ | ✅ (aşama kalıcı) |
+| İptal | ✅ zincirin her adımında | export beklerken durdurulur |
+| Kurgu dili | filtre grafiği | CapCut'un kendi efekt/animasyon evreni |
+
+Gece kuyruğu ve toplu üretim ffmpeg yolundadır.
+
+### 9.1 Render aşamaları
+
+`render_asama` bir UI etiketi değil, **restart sonrası karar veren gerçek lifecycle durumu**: worker ölüp iş yeniden ele alındığında "neredeydik" sorusunu bu alan cevaplar. Yalnızca gerçekten kalıcılaşan aşamalar listede — tek tik içinde geçilen ara adımlar listede dursaydı, restart sonrası karşılaşılabilecek bir durum varmış izlenimi verirdi.
+
+- `ffmpeg`: `render` → `tamam`
+- `capcut`: `hazirlik` → `medya_yukleniyor` → `export_bekliyor` → `cikti_yaziliyor` → `tamam`
+
+### 9.2 Ortak render planı (`lib/render-plan.js`)
+
+`VideoRenderPlan` **ne istendiğini** taşır, nasıl render edileceğini değil: kaç aktif sahne, hangi SRT, hangi sahne planı, hangi çıktı ayarı. Süreler, zoom değerleri, kare sayıları ve altyazı segmentleri **planın içinde yoktur** — ikisini de yardımcı, aynı zamanlama kaynağından (`timingPlani` + scene plan) türetir.
+
+Extension kendi zamanlamasını hesaplasaydı iki motor aynı iş için farklı sahne süreleri üretir, scene plan'ın kurgu zekâsı yalnızca bir motorda çalışırdı. Ortak olan şey **veri sözleşmesi**, renderer kabiliyeti değil.
+
+`aktifIndeksler()` render'a giren kareleri verir — `gorsel_promptlar.length` değil, çünkü hariç bırakılanlar montaja hiç girmez. `renderAnahtari()` montaj revizyonunu içerir: ↺ ile yeniden kurulan montaj **ayrı bir iştir**, yoksa önceki turun çıktısı yeni turun sonucu sanılır.
+
+### 9.3 CapCut yolu — şablon klonlama
+
+CapCut draft şeması **belgelenmemiş** ve sürümle değişiyor (tek bir video material'ında 59 alan, segment 7-8 yardımcı materyale bağlı, geçişler effect önbelleği yolu taşıyor). Bu yüzden şema spec'ten yazılmıyor: CapCut'ın kendi ürettiği referans proje (`capcut/sablon/`) şablon alınıp nesneleri klonlanıyor. Bir segmentin bağlı olduğu her şey tek demet olarak serileştirilip içindeki her UUID yenileniyor; çapraz referanslar kendiliğinden tutarlı kalıyor.
+
+CapCut güncellenirse yapılacak tek şey şablonu yenilemek (`sablon-cikar.js`) — `taslak.js` değişmez.
+
+**Sürüm guard'ı (`surum.js`).** Uyum denetimi hazırlığın en başında, **hiçbir medya yüklenmeden** yapılır. Uyumsuz sürümde üretilen draft ya hiç açılmaz ya da daha kötüsü yanlış açılır — ve bunu ancak tüm kredi harcandıktan, görseller ve ses üretildikten sonra, projeyi elle açtığında görürsün. Uyumsuzlukta akış sessizce FFmpeg'e düşer. Sürüm **okunamazsa** akış durmaz (kurulum yolunu okuyamamak şemanın bozulduğu anlamına gelmez) ama akış kaydına uyarı yazılır.
+
+**Draft'a dokunmama kuralı.** Proje zaten kuruluysa ve girdiler değişmemişse `/olustur` çağrılmaz. Koşulsuz çağırmanın iki gerçek zararı var: (1) operatörün elle yaptığı düzenlemeler silinir — bu motoru seçmenin yarısı odur, (2) `/olustur` proje damgasını tazeler, operatörün çoktan aldığı gerçek export bayat sayılır. MV3'te worker ölüp adım tekrarlanması olağan olduğu için bu yola sürekli giriliyordu.
+
+**Sözleşme farkı — taklit edilmemeli.** FFmpeg'de `hazırla → yükle → render → MP4 hazır`; CapCut'ta `hazırla → yükle → PROJE hazır → operatör Export → MP4 yakalanır`. `projeKur()` dönünce iş **bitmiş değildir** ve hiçbir yerde MP4 döndürmez. Bu ayrım korunmazsa orkestratör işi TAMAM'a çeker ve operatör hiç export etmeden video "hazır" görünür.
+
+**Export yakalama (`export-izle.js`).** CapCut'ın Windows'ta headless render API'si yok; operatör Export'a basar. Ama çıktıyı **proje adıyla** kaydeder ve proje adını biz belirliyoruz — dosya otomatik bulunur, UI otomasyonuna girilmez. İki kırılgan nokta karşılanır: export klasörü (operatör seçiyor, aday klasörler taranır) ve yazım süresi (boyut iki ardışık yoklamada aynı kalmadan doğrulamaya geçilmez). Doğrulama şart: export ayarlarını operatör seçiyor, CapCut varsayılanı 720p'ye düşürebiliyor ve kuyrukta birden çok iş varken yanlış projeyi export etmek çok olası.
+
+**Efekt katalogu (`katalog.js`).** CapCut indirdiği her efekti kendi SQLite kataloğunda tutuyor (`%LOCALAPPDATA%/CapCut/User Data/Cache/ressdk_db/<hane>/rp.db`). Efekt arayüzdeki adıyla aranır, kimlik elle yazılmaz. **Kırmızı çizgi: bu veritabanına asla yazılmaz** — CapCut'ın kendi durumu, bozarsak kullanıcının kurulumunu bozarız; salt okunur açılır, kilitliyse kopyası okunur. Yalnızca **paketi diskte olan** efektler listelenir (katalogda 597 animasyon var, indirilmiş olan 8): listede görünüp seçilince çalışmayan bir efekt, hatayı operatörün üstüne yıkmak olurdu.
+
+**Medya izi (`medyaIzi`).** Helper "bu medya değişti mi?" sorusunu bu değerle cevaplar; değişmişse diskteki bayat dosyaları siler ve üretilmiş projeyi geçersiz kılar. İçine yalnızca medyayı belirleyen şeyler girer — **render ayarları girmez**, çünkü ayar değişimi medyayı bayatlatmaz, yalnızca draft'ı etkiler ve onu helper kendi izinde zaten izler. Başlık da girmez: başlık değişince projenin geçersizleşmesi ve operatörün düzenlediği draft'ın çöpe gitmesi anlamsız olurdu.
+
+**Altyazı stili (`stil.js`).** Alan adları capcut-cli'ın (MIT) draft-schema belgelerinden alındı, sonra bizim CapCut 9.3 şablonumuzda tek tek doğrulandı: belgelenen 23 alanın 22'si şablonda gerçek değerlerle duruyor — tahmin değil, iki bağımsız kaynakta eşleşen ölçüm. CapCut stili iki yerde tutar (`materials.texts[]` temel stil, `content.styles[]` aralık bazlı stil); ikisi birden yazılmazsa CapCut ekranda birini, export'ta diğerini kullanabiliyor.
+
+Belgelenmemiş alanlar tahminle değil **kontrollü diferansiyel ölçümle** çözülüyor (`draft-diff.js`): CapCut'ta tek bir şeyi değiştir, iki draft'ı karşılaştır, yalnızca değişen alanları oku.
+
+### 9.4 Yardımcı sunucu (`ffmpeg-helper/server.js`)
 
 Uzantıdan **ayrı bir Node.js sürecidir**. Uzantıyı yeniden yüklemek helper'ı yeniden başlatmaz; `server.js` değişirse süreç elle yeniden başlatılmalıdır.
 
-**Akış:** `/montaj/hazirla` (parmak izi kontrolü) → görseller ve ses ayrı ayrı yüklenir → `/montaj/{id}/tamamla` (render) → `/montaj/{id}/ilerleme` (canlı yüzde).
+Uçlar:
+
+```
+GET  /health                     → ayakta mı, ffmpeg var mı, origin'siz erişim sayacı
+GET  /session                    → kısa ömürlü Bearer token
+
+POST /montaj/hazirla             → parmak izi kontrolü, isId üretimi
+POST /montaj/:id/gorsel/:n       → tek görsel (Blob gövde)
+POST /montaj/:id/ses             → ses (Blob gövde)
+POST /montaj/:id/tamamla         → render başlat
+GET  /montaj/:id/ilerleme        → canlı yüzde
+POST /montaj/:id/iptal           → ffmpeg sürecini öldür
+
+POST /capcut/hazirla             → parmak izi + SÜRÜM UYUMU (medyadan ÖNCE)
+POST /capcut/:id/gorsel/:n       → tek görsel
+POST /capcut/:id/ses             → ses
+POST /capcut/:id/olustur         → draft üret
+GET  /capcut/:id/durum           → proje_yok | bekleniyor | yaziliyor | gecersiz | hazir
+GET  /capcut/katalog             → diskte paketi olan efektler
+```
+
+İki motor da aynı istemciyi paylaşır (`adapters/helper-istemci.js`): aynı port, aynı token, aynı 401-yenileme ve zaman aşımı. Her adaptörün kendi kopyasını tutması iki ayrı token önbelleği ve zamanla ayrışan iki retry mantığı demekti. Hatalar `ffmpeg:` / `capcut:` etiketiyle döner ki akış kaydından hangi motorun patladığı görünsün.
+
+CapCut ve FFmpeg **ayrı isId ad alanı** kullanır (`sha256("capcut:"+jobId)` ve `sha256(jobId)`): aynı jobId için iki motor aynı iş klasörünü paylaşsaydı, motor değiştirilen işte metadata birbirini ezerdi.
 
 **Güvenlik:**
 - Yalnızca `chrome-extension://` origin'lerine oturum anahtarı verilir; ilk yetkili origin'e kilitlenir. `EXTENSION_ID` verilerek daha sunucu başlamadan sabitlenebilir (önerilir).
-- Origin göndermeyen yerel istekler de anahtar alabilir (uyarı loglanır). `STRICT_ORIGIN=1` ile kapatılır — uzantının render aldığı doğrulandıktan sonra açılmalıdır.
-- Render ayarları (çözünürlük, fps, crf, preset, altyazı stili) sunucuda aralığa çekilir ve beyaz listeden geçirilir.
+- Origin göndermeyen yerel istekler de anahtar alabilir (uyarı loglanır, sayaç `/health`'ten okunur). `STRICT_ORIGIN=1` ile kapatılır — uzantının render aldığı doğrulandıktan sonra açılmalıdır.
+- Host başlığı doğrulanır; render ayarları (çözünürlük, fps, crf, preset, altyazı stili) sunucuda aralığa çekilir ve beyaz listeden geçirilir.
 - `MAX_RENDER` (varsayılan 1) ile eşzamanlı ffmpeg süreci sınırlıdır.
 
 **Encoder:** NVENC iki katmanlı doğrulanır (encoder listesi + tek karelik gerçek encode denemesi). Render sırasında NVENC düşerse montaj kaybedilmez, `libx264` ile otomatik yeniden denenir.
 
+**Altyazı:** SRT → ASS dönüşümü sunucuda. 7 preset (`classic, youtube_bold, documentary, impact, box, minimal, neon`), 2 animasyon (`none, fade`), 2 mod (`phrase, active_word`). `active_word` konuşulan kelimeyi vurgular ve kelime zamanları gerektirir; yoksa `phrase`'e düşer. Aynı mantık CapCut yolunda `capcut/altyazi.js` içinde saf fonksiyonlarla tekrarlanır ve ikisi de aynı kelime zamanlarından beslenir. Preset/animasyon/mod listeleri `lib/sozlesme.js` ile sunucu sabitleri arasında `test/sunucu.test.js` tarafından karşılaştırılır.
+
+**Render iptali** iki katmanlıdır: RAM'deki işaret kümesi + kalıcı `job.render_iptal` bayrağı. Eskiden iptal yalnızca ffmpeg sürecini öldürmeye çalışıyordu ve `isId` ancak `/montaj/hazirla` döndükten sonra oluşuyordu — operatör hazırlama/yükleme aşamasında "durdur" derse iptal öldürecek bir şey bulamıyor, başarılı dönüyordu: arayüz durdu sanıyor, montaj 80 küsur görseli yüklemeye devam ediyordu. Artık zincirin **her adımı** arasında sınanır.
+
 ---
 
-## 9. Test
+## 10. Medya Depolama
+
+`chrome.storage` yalnızca metin ve küçük alanları tutar. Görsel ve ses **Blob** olarak IndexedDB'dedir (`yt_gorseller`). Anahtar formatı `gorsel:jobId:gen:idx` (artifact takibinden önceki kayıtlarda `gorsel:jobId:idx`), ses için `ses:jobId`.
+
+Tamamlanan işlerin medyası **kasıtlı olarak otomatik silinmez** — "montajı yeniden kur" kredi harcamadan çalışabilsin diye. Temizlik yalnızca dashboard'daki "Biteni temizle" ile elle yapılır ve **yalnızca `TAMAM`/`IPTAL`** işleri siler; `HATA` hariçtir, çünkü kredi harcanmış medya içerebilir — silmek için açık onay gerekir.
+
+---
+
+## 11. Gözlemlenebilirlik
+
+### 11.1 Sağlık canary'leri (`lib/saglik.js`)
+
+Bu sistemin kodu sağlam olsa bile çalışması dört harici servisin iç API'sine bağlı (claude.ai, gemini.google.com, Google Labs Flow, GenAIPro). Onlar bir çerez adını, bir alan adını ya da bir ucu değiştirdiğinde biz ancak akışın ortasında — senaryo yazılmış, görseller üretilmiş, kredi harcanmış olarak — öğreniyoruz.
+
+**Kural: hiçbir canary kredi harcamaz ve içerik üretmez.** Yalnızca kimlik/şekil doğrular: Flow'da görsel üretilmez, Claude'a mesaj gönderilmez, TTS başlatılmaz.
+
+Beşi (Claude, Gemini, Flow, GenAIPro, yerel yardımcı) paralel koşar — her biri sekme açabildiği için sıralı yapmak dakikalar sürerdi — ve her biri 25 sn zaman sınırlıdır. Sonuç üç durumlu: yeşil / sarı (uyarı) / kırmızı. **Sağlık ile kapasite ayrıdır:** düşük TTS bakiyesi servisin bozuk olduğu anlamına gelmez, `tumu`yu düşürmez ama operatöre görünür.
+
+Not: `Promise.race` zaman aşımında sonucu yok sayar ama alttaki canary'yi durdurmaz; geç gelen sonucun ekranı bozmaması dashboard'daki kuşak sayacıyla engellenir.
+
+### 11.2 Telemetri (`lib/telemetri.js`)
+
+Sessiz kayıt: arayüzü yok, otomatik karar vermez. Amaç ileride "hangi konfigürasyon daha iyi çalışıyor" sorusunu sorabilmek — o gün geldiğinde bugünkü üretimleri geri getiremeyiz. Analiz ekranını bugün yazmıyoruz, sadece veriyi kaybetmiyoruz.
+
+Kaydedilen: adım, sağlayıcı, model, prompt sürümü, jobId, süre, hata, çıktı **uzunluğu + hash + 120 karakter önizleme**. Kaydedilmeyen: üretilen tam metin (senaryo 25 bin karakter; storage'ı şişirir ve zaten job'da duruyor). Son 500 kayıt tutulur.
+
+`promptSurum` prompt metninin hash'idir — elle sürüm numarası tutmak, promptlar arayüzden düzenlenebildiği için kaçınılmaz olarak kayardı. Deney birimi "sağlayıcı + model + prompt" olduğu için model de kaydedilir. Sağlayıcıya özgü sarmalayıcılar (şablonda görünmeyen ama isteğe giren metinler) imzaya girer; girmeseydi biri sarmalayıcıyı değiştirdiğinde prompt sürümü aynı görünür ve karşılaştırma yalan söylerdi.
+
+Telemetri **asla üretimi bozmaz**: yazılamazsa sessizce geçer.
+
+---
+
+## 12. Kanal Kimliği ve Taşınabilirlik
+
+Sistem tek bir kanala gömülü değil; kanal düzeyi bilgiler ayarlardan gelir.
+
+| Bilgi | Nerede | Ekran | Yer tutucu |
+| --- | --- | --- | --- |
+| Dil | `ayarlar.format.dil` | Prompt Merkezi | `{dil}` |
+| Kelime hedefi | `ayarlar.format.kelimeMin` / `kelimeMax` | Ayarlar + Prompt Merkezi | `{kelimeMin}`, `{kelimeMax}` |
+| Görsel adedi | `ayarlar.format.gorselAdet` | Ayarlar + Prompt Merkezi | `{gorselAdet}` |
+| Kanal adresi | `ayarlar.youtube.kanalUrl` | Ayarlar | — |
+| Prompt şablonları | `ayarlar.promptlar.<anahtar>` (override) | Prompt Merkezi | — |
+
+Varsayılanların **tek kaynağı `lib/format.js → VARSAYILAN`**'dır; dashboard onu import eder, kendi kopyasını tutmaz. Üç ayrı yerde sabit `"Almanca"` dururken ayar kutusu boş bırakılan her yol sessizce eski dile düşüyordu.
+
+Yer tutucular `promptlar.al()` içinde **merkezden** doldurulur. Her çağrı yerinde tek tek geçirmek, başka kanala geçerken 13 ayrı yeri hatırlamak demekti; ayarlardaki dil değişince tüm promptlar kendiliğinden uyar. `promptlar.hepsi()` bilerek doldurmaz: editörde ham şablon görünmeli ki operatör `{dil}` yer tutucusunu görsün ve isterse kendi override'ında sabitlesin.
+
+Varsayılanlar yalnızca `lib/format.js`'te durur, `promptlar.js` onları tekrarlamaz — o dosya tam olarak "iki yer ayrı varsayılan tutunca biri eskide kalıyor" sorunu için yazılmıştı.
+
+Başlık ayrıştırıcısında `_KANAL` etiketi kullanılır (`BASLIK_KANAL`, `KAPAK1_KANAL`); eski `_DE` etiketi de **kabul edilmeye devam eder**, çünkü operatörün Prompt Merkezi'nde kayıtlı şablonları hâlâ onu yazıyor olabilir ve ayrıştıramamak başlık önerilerinin sessizce boş gelmesi demek. (`_DE` bir dil değil alan adıydı: "kanalın dilindeki başlık".)
+
+Kanal URL'sinin **hiçbir yerde** kodda gömülü varsayılanı yoktur: ayar boşken sessizce eski kanalın videolarını taramak, yeni kanalın konu önerilerini yanlış geçmişe göre üretmek olurdu — `adapters/youtube.js` açık hata verir. Ekranlarda bu kolaylığın geri sızmasını `test/ayarlar.test.js` engeller (kaynak taraması: kodda `youtube.com/@…` sabiti aranır). Önbellek de kanal kimliğiyle etiketlidir (`basliklarKanalV3`); kanal değişince eski başlıklar yedek olarak bile kullanılmaz.
+
+Dashboard'daki **"Konu geçmişini sıfırla"** yeni kanala geçerken eski kanalın önerilmiş konu listesini temizler; yoksa eski kanalın fikirleri yeni kanalda da yasaklı kalır.
+
+**Yeni makineye taşıma:** yollar zaten homedir/env üzerinden çözülüyor, mutlak yol sorunu yok. Kırılan iki şey var ve ikisi de sessiz — CapCut sürüm uyumsuzluğu (hat FFmpeg'e düşer, video yine biter ama yavaş) ve indirilmemiş efektler (seçim listesi boş görünür). `npm run capcut-kurulum` ikisini de adıyla söyler.
+
+**Prompt varsayılanları dile bağımsız yazılır.** Somut örnekler: kalite kontrolündeki hitap tutarlılığı maddesi artık Almancaya özgü `du/Sie` demiyor, `{dil}` dilinde resmî/samimi ayrımı varsa onu soruyor; başlık promptu İngilizce karşılığı yalnızca kanal dili İngilizce değilken istiyor (aynı metni iki kez yazdırmamak için). Başlık ayrıştırıcısı boş `_EN` alanını zaten tolere ediyor, ekran da boşsa hiç göstermiyor.
+
+### 12.1 Gömülü stil referansı
+
+Flow üretiminde her prompta bir **stil referans görseli** eklenir; görsellerin tonu, dokusu, ışığı ve renk paleti büyük ölçüde bu tek dosyadan gelir. Dosya uzantıyla birlikte paketlenir: `yt-extension/referans/stil-referansi.png`.
+
+Çözüm sırası: (1) ayarlarda elle verilen media ID(ler), (2) gömülü dosyanın seçili Flow projesine yüklenmiş hâli. `flow.referansMediaId = "-"` ile tamamen kapatılır.
+
+**Sıra önemlidir: önce dosya, sonra cache.** Yüklenen media ID'si proje başına önbelleğe alınıyor; eskiden bu önbellek dosyaya bakılmadan dönüyordu ve kanal değiştirirken sessiz bir tuzaktı — gömülü referans silinse ya da yenisiyle değiştirilse bile, o projeye bir kez yükleme yapılmışsa Flow eski referansı kullanmaya devam ediyordu. Promptlar yeni kanalı anlatırken görseller eski kanalın estetiğinde çıkıyor, hiçbir yerde hata görünmüyordu.
+
+Önbellek artık dosyanın kimliğiyle (`iz`) etiketli: dosya değişince iz değişir, kayıt düşer, yenisi yüklenir. Dosya **yoksa** önbelleğe hiç bakılmaz — dosyayı silmek "bu referansı artık kullanma" demenin en doğrudan yolu, önbellek onu geri getirmemeli. Fazladan bir yükleme kredi harcamaz; yanlış referansla üretim yapmaktan her zaman ucuzdur.
+
+Dosya adı **tek yerde** tanımlıdır (`flow.js → REFERANS_DOSYA_ADI`) ve iki ekranın yardım metni onu anlatır; üçünün tutarlılığını `test/ayarlar.test.js` denetler. Eski kanalın dosya adı tam olarak bu üç yere yayılmıştı ve kanal değişince üçü birden yalan söyledi.
+
+### 12.2 Kanal arşivi ≠ proje içeriği
+
+Bu ikisi uzun süre aynı şeydi (claude.ai projesi kanalın kendi geçmişiyle doluydu) ve kod bunu varsayıyordu. Artık ayrılar:
+
+- **Kanal arşivi** — `adapters/youtube.js`'in kanal sayfasından kazıdığı, GERÇEKTEN YAYINLANMIŞ videolar. Amacı tek: Claude aynı konuyu ikinci kez önermesin.
+- **Proje içeriği** — claude.ai projesine elle eklenen malzeme. Model alınan kanalların transkriptleri, stil analizleri, referans görseller olabilir. Bunlar **örnek alınacak** malzemedir, yasaklanacak değil.
+
+Ayrım kodda iki yerde karşılığını buluyor:
+
+1. **Boş kanal ≠ başarısız tarama.** İkisi de boş liste döndürdüğü sürece, henüz hiç video yayınlamamış bir kanalda her turda *"tarama başarısız — Claude kanal geçmişini GÖRMEDEN fikir üretecek"* uyarısı düşüyordu. Uyarı yalan, üstelik gerçek bir tarama arızası da aynı metinle geldiği için ayırt edilemiyordu. Sayfa katmanı artık `{ok, videolar, hata}` döndürüyor: başarı ama sıfır video ayrı bir durum, `bilgi` seviyesinde loglanır. Boş sonuç **önbelleğe alınmaz** — ilk video yüklendiğinde 12 saat görünmemesi, bu listenin önlemek için var olduğu tekrara kapı açardı.
+
+2. **Tekrar yasağı yalnızca kanal arşivine uygulanır.** `konu` isteğinin boş dalı *"projede zaten var olan videolarla benzer fikir ÖNERME"* diyordu — proje artık referans kanalları taşıdığı için bu cümle, tam da örnek alınması istenen malzemeyi yasaklıyordu; üstelik yalnızca kanal boşken, yani **ilk videoda**. Artık her iki dalda da projenin referans malzeme içerebileceği açıkça söyleniyor, yasak yalnızca yayınlanmış videolara uygulanıyor.
+
+`test/state.test.js` üç durumu da koruyor: boş kanal bilgi düşürür, gerçek arıza uyarı düşürür, boş sonuç önbelleğe yazılmaz.
+
+### 12.3 Görsel promptu neden kısa — stil nereden geliyor
+
+Görsel promptları `parsers.gorselPromptlariAyristir()` ile ayrıştırılıyor ve ayrıştırıcı **satır başına tek prompt** kabul ediyor (`/^\d+[.)]/`). Devam satırları sessizce düşer. Yani her sahnenin promptu **tek satır** olmak zorunda.
+
+Bu, stil tarifinin nereye yazılacağını belirliyor. Referans stil tarifi paragraflar dolusu (tahta dokusu, tebeşir tanesi, üç renk kuralı, harf biçimi, ışık, vinyet); bunu 45 sahnenin her birine tekrarlamak iki duvara birden çarpıyor: satır sınırı ve tek Claude cevabına ~11.000 kelime sığmaması.
+
+Çözüm iş bölümü: **değişmez görünüş stil referans görselinden, değişen içerik prompt metninden.** Referans zaten her prompta ekleniyor (§12.1) — tam olarak bunun için var. Prompt yalnızca kadrajı, diyagramı, tahtaya yazılacak metni ve vurgulanacak kelimeyi taşıyor; sonunda kısa bir çapa cümlesi (üç renk, temiz çizgi, sınıf ışığı) kalıyor. Sahne başına ~80 kelime, 45 sahne ≈ 3.600 kelime — senaryo üretimiyle aynı mertebe.
+
+**Takasın bedeli:** referans görsel yoksa tutarlılık dayanağını kaybeder. Bu yüzden `referans/stil-referansi.png` bu kanal için isteğe bağlı değil, gereklidir.
+
+---
+
+## 13. Test
 
 ```bash
-npm test      # 112 test, harici bağımlılık yok
-./paketle.sh  # testler + sözdizimi + manifest kontrolü, sonra dist/*.zip
+npm test                 # 475 test, harici bağımlılık yok
+npm run helper           # yardımcıyı başlat (ffmpeg-helper/server.js)
+npm run capcut-kurulum   # CapCut kurulum doktoru — yeni makinede İLK bu
+npm run capcut-e2e       # CapCut uçtan uca senaryosu (16 kontrol)
+./paketle.sh             # testler + sözdizimi + manifest kontrolü, sonra dist/*.zip
 ```
 
-Harici bağımlılık yok. Kapsam: sözleşme sapması (ekran ↔ orkestratör), orkestratörün karar çekirdeği (hata sınıfı,
-tekrar politikası, op-lease kanıtı), `state.js` birleştirme/göç/kuyruk seçimi, ayar birleştirme,
-helper güvenlik katmanı (Host/origin/token) ve ayar sınırlama, Claude SSE bütünlüğü, GenAIPro
-task sınıflandırması, Flow ayrıştırıcıları, VTT→SRT dönüşümü.
+Kapsam: sözleşme sapması (ekran ↔ orkestratör), orkestratörün karar çekirdeği (hata sınıfı, tekrar politikası, op-lease kanıtı), `state.js` birleştirme/göç/kuyruk seçimi, ayar birleştirme, artifact DAG'ı ve freshness guard, rewind politikaları, sahne planı zamanlaması, helper güvenlik katmanı (Host/origin/token) ve ayar sınırlama, Claude SSE bütünlüğü, GenAIPro task sınıflandırması, Flow ayrıştırıcıları, VTT→SRT dönüşümü, CapCut durum makinesi ve draft üretimi, render iptali zincirinin tamamı.
 
-Kapsam dışı (canlı oturum gerektirir): Claude, Gemini, Flow ve GenAIPro'nun gerçek uçları.
+Kapsam dışı (canlı oturum gerektirir): Claude, Gemini, Flow ve GenAIPro'nun gerçek uçları; CapCut Desktop'ın gerçek export'u.
 
 ---
 
-## 10. Bilinen Sınırlar
+## 14. Bilinen Sınırlar
 
-- ~~Zoom titreşimi~~ **çözüldü (v0.21.4).** `zoompan` crop koordinatlarını tam piksele yuvarladığı için kamera 2-3 kare durup 1 px sıçrıyordu. Zoom `perspective` filtresine taşındı: kayan noktalı koordinat + cubic interpolasyon ile alt piksel hareket. Ölçüm (ardışık kare PSNR yayılımı): zoompan 6.5 dB düzensiz → perspective 0.5 dB düzgün. Ayrıca 4x süpersampling gerekmediği için ~3.7x hızlı. Bedeli: azami zoom'da referansa göre ~1.8 dB daha yumuşak görüntü (perspective'in resampler'ı lanczos'tan yumuşak); süpersampling ve unsharp ile telafi denendi, ikisi de işe yaramadı.
-- **Job storage.** Tüm `jobs` dizisi her güncellemede yeniden yazılır. Arşiv büyüdükçe yazma gecikmesi artar; iş başına ayrı anahtar veya IndexedDB'ye taşınması gerekir.
+- ~~Zoom titreşimi~~ **çözüldü (v0.21.4).** `zoompan` crop koordinatlarını tam piksele yuvarladığı için kamera 2-3 kare durup 1 px sıçrıyordu. Zoom `perspective` filtresine taşındı: kayan noktalı koordinat + cubic interpolasyon ile alt piksel hareket. Ölçüm (ardışık kare PSNR yayılımı): zoompan 6,5 dB düzensiz → perspective 0,5 dB düzgün; ayrıca 4× süpersampling gerekmediği için ~3,7× hızlı. Bedeli: azami zoom'da referansa göre ~1,8 dB daha yumuşak görüntü (süpersampling ve unsharp ile telafi denendi, ikisi de işe yaramadı).
+- **Job storage.** Tüm `jobs` dizisi her güncellemede yeniden yazılır. Arşiv büyüdükçe yazma gecikmesi artar; iş başına ayrı anahtar ya da IndexedDB'ye taşınması gerekir.
+- **`flow_foto` medya stratejisi yarım.** `MEDYA_MODLARI` sözleşmede tanımlı, `MEDYA_PLAN` durumu ve şema göçü hazır, ama adım `flow_foto` seçilirse "medya araştırma adapteri henüz hazır değil" diye hata veriyor. Bugün yalnızca `full_flow` çalışır.
+- **Gömülü stil referansı şu an YOK — ve `gorsel` promptu ona bel bağlıyor.** `yt-extension/referans/stil-referansi.png` konmadığı sürece Flow üretimi referanssız yapılır: akış durmaz, akış kaydına uyarı düşer, ama **görsel tutarlılığı kaybolur**. Prompt metni bilerek yalnızca sahnenin kendisini taşıyor (tek satır, ~80 kelime); tahta dokusu, tebeşir tanesi ve ışık referans görselden geliyor. Referans yokken 45 kare 45 farklı yorumda çıkar. Bu, ayrıştırıcının satır başına tek prompt istemesinden doğan bilinçli bir takas (bkz. §12.3).
+- **Görsel promptunun metin üreticisine bağımlılığı.** Yeni `gorsel` şablonu her karede tebeşirle yazılmış metin istiyor. Görsel üreticisi uzun metinde harf hatası yapabilir; prompt bu yüzden başlığı 10 kelimeyle, liste maddelerini 4 kelimeyle sınırlıyor. Hatalı yazılan kareler operatörün storyboard'dan tek tek yenilemesini gerektirir (Flow kredisi harcar).
 - **Gemini adaptörü** web uygulamasının belgelenmemiş iç ucunu kullanır. Sekmenin doğru Gem sayfasında olması artık zorlanıyor, ama bağlamın istek gövdesine gerçekten yansıdığı canlı oturumda doğrulanmadı.
 - **GenAIPro API anahtarı** `chrome.storage.local`'da düz metin tutulur.
+- **CapCut efektleri makineye bağlı.** Katalogdan seçilen animasyon başka bilgisayarda indirilmemiş olabilir; helper şablondakine düşer ve akış kaydına uyarı yazar (operatör bunu görmezse "seçtim ama olmadı" der).
+- **Kurulum betikleri Windows'a özgü.** `kur.bat` ve `start.bat` cmd betiği; macOS/Linux karşılığı yok.
 
 ---
 
-## 11. Sapma (drift) Dersi
+## 15. Sapma (drift) Dersi
 
-v0.22.0'a kadar yaşanan hataların büyük çoğunluğu tek bir sınıftandı: **aynı sözleşme birden çok
-yerde elle tekrarlanıyor, biri değişince diğeri sessizce kopuyordu.** Somut örnekler:
+v0.22.0'a kadar yaşanan hataların büyük çoğunluğu tek bir sınıftandı: **aynı sözleşme birden çok yerde elle tekrarlanıyor, biri değişince diğeri sessizce kopuyordu.** Somut örnekler:
 
 | Kopukluk | Sonuç |
 | --- | --- |
@@ -248,8 +512,11 @@ yerde elle tekrarlanıyor, biri değişince diğeri sessizce kopuyordu.** Somut 
 | `baslik_alternatifler` (yazan yok) | Seçim ekranı boş render ediliyordu |
 | `BASLIK_PAKETI` ekran haritalarında yok | İlerleme çubuğu 1. adıma geri sıçrıyordu |
 | Ayarları 5 ayrı yer kilitsiz yazıyor | "Kaydet" tüm özel promptları siliyordu |
+| Freni yalnızca "Devam ettir" bırakıyor | Onay verilen iş hiç ilerlemiyordu; sistem ölmüş görünüyordu |
+| `format.dil` ayarı hiç okunmuyor | Dashboard'da dil seçeneği vardı, hiçbir etkisi yoktu |
+| Prompt Merkezi'nde statik "Gemini" etiketi | Kalite Claude'a alınsa bile ekran "Gemini" yazıyordu |
+| Montaj yolu ayarı hiçbir yerde okunmuyor | Seçim yapmak hiçbir şey değiştirmiyordu |
 
-Bunların hiçbiri çalışma zamanında hata vermiyor — sessizce yanlış davranıyorlar. Bu yüzden
-`test/sozlesme.test.js` kaynak kodu tarar: ekranın gönderdiği her mesaj tipi background'da
-karşılanıyor mu, orkestratörün yazdığı her durum ekranların haritalarında var mı, jobPatch
-alanları izinli mi. **Yeni bir durum veya mesaj eklerken önce `lib/sozlesme.js` güncellenir.**
+Bunların hiçbiri çalışma zamanında hata vermiyor — sessizce yanlış davranıyorlar. Bu yüzden `test/sozlesme.test.js` kaynak kodu tarar: ekranın gönderdiği her mesaj tipi background'da karşılanıyor mu, orkestratörün yazdığı her durum ekranların haritalarında var mı, jobPatch alanları izinli mi.
+
+**Yeni bir durum, mesaj ya da ayar eklerken önce `lib/sozlesme.js` güncellenir.**

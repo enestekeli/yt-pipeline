@@ -27,6 +27,61 @@ export default async function calistir() {
     esit(await state.onerileriTemizle(), 0);
   });
 
+  grup("kanal arşivi — boş kanal ile başarısız tarama");
+
+  // Bu ikisi UZUN SÜRE aynı şeye indirgeniyordu: ikisi de boş liste döndürüyordu, kod da
+  // ikisini birden "tarama başarısız" sayıp her turda "Claude kanal geçmişini GÖRMEDEN fikir
+  // üretecek, konu tekrarı olabilir" uyarısı düşüyordu. Henüz hiç video yayınlamamış bir
+  // kanalda bu uyarı YALAN ve her konu bulma turunda tekrarlıyor — operatörü uyarı körü
+  // yapmanın en kısa yolu, üstelik gerçek bir tarama arızası da aynı metinle geleceği için
+  // ayırt edilemez hale geliyor.
+  function youtubeChromeKur(sayfaSonucu, baslangic = {}) {
+    const api = chromeKur(baslangic);
+    let sonTabId = 0;
+    api.tabs = {
+      async create() { sonTabId += 1; return { id: sonTabId }; },
+      async remove() {},
+      onUpdated: {
+        addListener(fn) { setTimeout(() => fn(sonTabId, { status: "complete" }), 0); },
+        removeListener() {}
+      }
+    };
+    api.scripting = { async executeScript() { return [{ result: sayfaSonucu }]; } };
+    return api;
+  }
+
+  const AYAR = { ayarlar: { youtube: { kanalUrl: "https://www.youtube.com/@YeniKanal" } } };
+  const sonLog = async (api) => ((await api.storage.local.get("loglar")).loglar || []).slice(-1)[0];
+
+  await test("kanalda hiç video yoksa BİLGİ düşer, uyarı değil", async () => {
+    const api = youtubeChromeKur({ ok: true, videolar: [] }, AYAR);
+    const yt = await import("../yt-extension/adapters/youtube.js?bos");
+    esit(await yt.kanalBasliklari(), [], "boş liste dönmeli");
+    const l = await sonLog(api);
+    esit(l.seviye, "bilgi", "boş kanal bir arıza değil");
+    dogru(!/başarısız/i.test(l.mesaj), "mesaj 'başarısız' dememeli: " + l.mesaj);
+  });
+
+  await test("tarama gerçekten patlarsa UYARI düşer", async () => {
+    const api = youtubeChromeKur({ ok: false, hata: "ytInitialData yok", videolar: [] }, AYAR);
+    const yt = await import("../yt-extension/adapters/youtube.js?patlak");
+    esit(await yt.kanalBasliklari(), [], "boş liste dönmeli");
+    const l = await sonLog(api);
+    esit(l.seviye, "uyari", "gerçek arıza uyarı olmalı");
+    dogru(/başarısız/i.test(l.mesaj), "mesaj arızayı söylemeli: " + l.mesaj);
+  });
+
+  // Boş sonucu önbelleğe almak, ilk video yüklendiğinde 12 saat boyunca görülmemesi demek —
+  // yani bu listenin önlemek için var olduğu konu tekrarına kapı açmak.
+  await test("boş sonuç ÖNBELLEĞE ALINMAZ", async () => {
+    const api = youtubeChromeKur({ ok: true, videolar: [] }, AYAR);
+    const yt = await import("../yt-extension/adapters/youtube.js?onbellek");
+    await yt.kanalBasliklari();
+    const y = (await api.storage.local.get("ayarlar")).ayarlar.youtube;
+    dogru(!y.basliklarZamanV3, "boş tarama zaman damgası yazmamalı");
+    dogru(!y.videolarV3, "boş tarama önbellek yazmamalı");
+  });
+
   grup("state — kaydet() birleştirmesi");
 
   await test("iki okuyucu farklı alanları değiştirirse ikisi de korunur", async () => {

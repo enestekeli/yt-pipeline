@@ -1,5 +1,8 @@
-// Kanal videolarının başlıklarını okur. Amaç: Claude yeni konu önerirken mevcut
-// videoları bilsin ve TEKRAR üretmesin (kanalda 100+ video var).
+// Kanal videolarının başlıklarını okur. Amaç: Claude yeni konu önerirken kanalda ZATEN
+// YAYINLANMIŞ videoları bilsin ve TEKRAR üretmesin.
+//
+// Dikkat: bu liste KANALIN kendi arşividir; claude.ai projesindeki referans videolarla
+// aynı şey değildir. Yeni bir kanalda bu liste boştur ve boş olması normaldir.
 //
 // Geçmiş: Önce arka plan sekmesinde (active:false) DOM kazıyorduk → document.hidden
 // olunca YouTube video ızgarasını hiç render etmiyordu (0 sonuç). Sonra bunu arka
@@ -44,8 +47,16 @@ export async function kanalBasliklari(zorla = false) {
   const url = kanal.replace(/\/+$/, "") + "/videos";
   let videolar = [];
   let taramaHatasi = null;
+  // BOŞ KANAL ≠ BAŞARISIZ TARAMA. İkisi de boş liste döndürdüğü sürece henüz hiç video
+  // yayınlamamış bir kanalda her turda "tarama başarısız, konu tekrarı olabilir" uyarısı
+  // düşüyordu — hem yalan, hem operatörü uyarı körü yapan cinsten. Sayfa katmanı artık
+  // {ok, videolar} döndürüyor: başarı ama sıfır video, gerçek bir durum.
+  let taramaBasarili = false;
   try {
-    videolar = await tabDaTumBasliklariGetir(url);
+    const sonuc = await tabDaTumBasliklariGetir(url);
+    taramaBasarili = !!(sonuc && sonuc.ok);
+    videolar = (sonuc && sonuc.videolar) || [];
+    if (!taramaBasarili) taramaHatasi = (sonuc && sonuc.hata) || "bilinmeyen sebep";
   } catch (e) { taramaHatasi = String((e && e.message) || e); }
 
   if (videolar.length) {
@@ -58,6 +69,15 @@ export async function kanalBasliklari(zorla = false) {
     });
     await state.ayarPatch({ youtube: yeni });
     return videolar;
+  }
+
+  // TARAMA BAŞARILI AMA KANAL BOŞ. Yeni kanalda beklenen durum: yasaklanacak geçmiş yok.
+  // Uyarı değil bilgi, çünkü bir şey bozulmadı. Boş sonuç ÖNBELLEĞE ALINMAZ: ilk video
+  // yüklendiğinde 12 saat boyunca görülmemesi, tam da bu listenin önlemek için var olduğu
+  // konu tekrarına kapı açardı.
+  if (taramaBasarili) {
+    await log.bilgi("KONU_BULMA", "kanalda henüz yayınlanmış video yok — tekrar yasağı listesi boş (yeni kanalda beklenen durum)");
+    return [];
   }
 
   // Tarama başarısız. Eskiden hata tamamen yutuluyordu: Claude kanal geçmişini görmeden
@@ -79,7 +99,8 @@ async function tabDaTumBasliklariGetir(url) {
     const [enj] = await chrome.scripting.executeScript({
       target: { tabId: tab.id }, world: "MAIN", args: [MAX_DEVAM_ADIMI], func: sayfadaTumBasliklariGetir
     });
-    return (enj && enj.result) || [];
+    // Enjeksiyon hiç sonuç döndürmediyse bu bir BAŞARISIZLIK; boş kanalla karıştırılmamalı.
+    return (enj && enj.result) || { ok: false, hata: "sayfa bağlamından sonuç dönmedi", videolar: [] };
   } finally {
     try { await chrome.tabs.remove(tab.id); } catch (e) {}
   }
@@ -150,6 +171,10 @@ function sayfadaTumBasliklariGetir(maxAdim) {
     try {
       const videolar = new Map(); // id → title (id yoksa title → title)
       const ilkVeri = (window.ytInitialData) || null;
+      // ytInitialData YOKSA sayfa yüklenmemiş ya da YouTube yapısı değişmiş demektir —
+      // "kanalda video yok" DEĞİL. Bu ayrım çağıranda uyarı ile bilgi arasındaki farkı
+      // belirliyor, o yüzden burada net dönülüyor.
+      if (!ilkVeri) return { ok: false, hata: "ytInitialData yok — sayfa yüklenmedi ya da YouTube yapısı değişti", videolar: [] };
       gezVeTopla(ilkVeri, videolar);
 
       const apiKey = window.ytcfg && window.ytcfg.get && window.ytcfg.get("INNERTUBE_API_KEY");
@@ -175,9 +200,9 @@ function sayfadaTumBasliklariGetir(maxAdim) {
         }
       }
 
-      return [...videolar.values()].filter((v) => v.title.length > 3);
+      return { ok: true, videolar: [...videolar.values()].filter((v) => v.title.length > 3) };
     } catch (e) {
-      return [];
+      return { ok: false, hata: String((e && e.message) || e), videolar: [] };
     }
   })();
 }

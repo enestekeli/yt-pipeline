@@ -1,9 +1,15 @@
 // lib/ayarlar.js testleri. Bu birleştirme, Ayarlar sekmesindeki "Kaydet"in Prompt Merkezi'nde
 // düzenlenmiş şablonları silmesini engelleyen tek savunma — geri dönüşü olmayan bir veri kaybıydı.
 
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { test, grup, esit, dogru, chromeKur } from "./yardimci.js";
 import { birlestir } from "../yt-extension/lib/ayarlar.js";
 import * as promptlar from "../yt-extension/lib/promptlar.js";
+// Varsayılan dili testte SABİT yazmak, kanal değiştiğinde testi kırar ve "tek kaynak"
+// ilkesinin kendisini deler. Test, format.js neyse onu doğrular.
+import { VARSAYILAN as FORMAT_VARSAYILAN } from "../yt-extension/lib/format.js";
 
 export default async function calistir() {
   grup("promptlar — kanal düzeyi yer tutucular");
@@ -20,8 +26,43 @@ export default async function calistir() {
   await test("dil ayarı yoksa varsayılan format.js'ten gelir", async () => {
     chromeKur({ ayarlar: {} });
     const p = await promptlar.al("aciklama");
-    dogru(p.includes("Almanca"), "varsayılan dil uygulanmalı");
+    dogru(p.includes(FORMAT_VARSAYILAN.dil), "varsayılan dil uygulanmalı");
     dogru(!p.includes("{dil}"), "yer tutucu doldurulmamış kalmamalı");
+  });
+
+  // TAŞINABİLİRLİK SAPMASI: kanal kimliği koddan çıkarıldı (v0.51.x) ama popup.js ayar
+  // boşken hâlâ eski kanalın adresine düşüyordu. Zararı SESSİZ: yeni kanalda eski kanalın
+  // videoları taranır, konu önerileri yanlış geçmişe göre üretilir ve hiçbir yerde hata
+  // görünmez. adapters/youtube.js boş ayarda açık hata veriyor; buradaki fallback tam o
+  // korumayı deliyordu. Aynı kolaylık bir daha eklenmesin.
+  await test("hiçbir ekran kanal URL'si için kodda gömülü varsayılana düşmez", async () => {
+    const kok = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "yt-extension");
+    for (const dosya of [["popup", "popup.js"], ["dashboard", "dashboard.js"]]) {
+      const kaynak = fs.readFileSync(path.join(kok, ...dosya), "utf8");
+      // Yorumlar hariç: gömülü kanal adresi yalnızca kod satırında zararlı.
+      const kod = kaynak.split("\n").filter((s) => !/^\s*(\/\/|\*)/.test(s)).join("\n");
+      dogru(!/youtube\.com\/@[A-Za-z0-9]/.test(kod),
+        dosya.join("/") + " içinde gömülü kanal adresi var — ayar boşken eski kanala düşer");
+    }
+  });
+
+  // Gömülü stil referansının adı ÜÇ yerde geçiyor: flow.js (dosyayı okuyan kod) ve iki
+  // ekranın operatöre "boş bırakırsan şu kullanılır" diyen yardım metni. Eski kanalın
+  // dosya adı (A1A.png) tam olarak böyle üç yere yayılmıştı; kanal değişince üçü birden
+  // yalan söyledi. Ad tek yerde tanımlı, ekranlar onu anlatıyor mu — burada denetleniyor.
+  await test("gömülü stil referansının adı kod ve ekranlarda tutarlı", async () => {
+    const kok = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "yt-extension");
+    const flow = fs.readFileSync(path.join(kok, "adapters", "flow.js"), "utf8");
+    const m = flow.match(/const REFERANS_DOSYA_ADI = "([^"]+)"/);
+    dogru(m, "flow.js REFERANS_DOSYA_ADI sabitini tanımlamalı");
+    const ad = m[1];
+    dogru(!/A1A/i.test(flow), "flow.js'te eski kanalın dosya adı kalmamalı");
+    for (const ekran of [["dashboard", "index.html"], ["popup", "popup.html"]]) {
+      const kaynak = fs.readFileSync(path.join(kok, ...ekran), "utf8");
+      dogru(kaynak.includes(ad),
+        ekran.join("/") + " operatöre gömülü referansı anlatıyor ama adı güncel değil (" + ad + " bekleniyordu)");
+      dogru(!/A1A/i.test(kaynak), ekran.join("/") + " içinde eski kanalın dosya adı kalmış");
+    }
   });
 
   await test("operatörün kendi şablonu da doldurulur", async () => {

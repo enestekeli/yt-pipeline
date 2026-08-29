@@ -6,6 +6,8 @@
 import * as state from "../lib/state.js";
 import * as log from "../lib/log.js";
 import * as parsers from "../lib/parsers.js";
+// Gömülü referansın kimliği için: dosya değişince cache düşsün (bkz. referanslariHazirla).
+import * as artifact from "../lib/artifact.js";
 
 const RECAPTCHA_SITE_KEY = "6LdsFiUsAAAAAIjVDZcuLhaHiDn5nnHVXVRQGeMV";
 const HAZIRLIK_TIMEOUT = 15000;
@@ -52,8 +54,8 @@ export async function uretCoklu(promptlar) {
     try {
       tabId = await flowTabHazirla(cfg.projectUrl, cfg.projectId);
       // Referans görsel ID'leri (Flow media name'leri) — her prompta STİL referansı olarak eklenir.
-      // DİNAMİK: manuel ID girilmediyse gömülü A1A.png seçili projeye BİR KEZ yüklenir, ID proje
-      // başına cache'lenir. Böylece hangi projede olursa olsun otomatik çalışır.
+      // DİNAMİK: manuel ID girilmediyse gömülü stil referansı seçili projeye yüklenir ve ID
+      // proje başına cache'lenir. Böylece hangi projede olursa olsun otomatik çalışır.
       // Bu aşama üretim isteği ATMAZ: kredi harcanmadığı için güvenle tekrarlanabilir.
       referanslar = await referanslariHazirla(tabId, cfg);
     } catch (e) {
@@ -109,40 +111,60 @@ export async function uret(gorselPromptlar) {
   return urller;
 }
 
-// Referans media ID'lerini çöz. Öncelik: (1) manuel girilen ID(ler), (2) proje-başına cache,
-// (3) gömülü A1A.png'yi seçili projeye yükle + cache'le. Otomatik kapatmak için ayarlarda
+// Referans media ID'lerini çöz. Öncelik: (1) manuel girilen ID(ler), (2) gömülü stil
+// referansını seçili projeye yükle + cache'le. Otomatik kapatmak için ayarlarda
 // flow.referansMediaId'ye "-" ya da "yok" yaz.
+//
+// SIRA ÖNEMLİ — ÖNCE DOSYA, SONRA CACHE. Eskiden cache dosyaya bakılmadan dönüyordu ve
+// bu, kanal değiştirirken sessiz bir tuzaktı: gömülü referans silinse ya da yenisiyle
+// değiştirilse bile, o projeye bir kez yükleme yapılmışsa Flow ESKİ referansı kullanmaya
+// devam ediyordu. Promptlar yeni kanalı anlatırken görseller eski kanalın estetiğinde
+// çıkıyor ve hiçbir yerde hata görünmüyordu.
+//
+// Cache artık dosyanın kimliğiyle (iz) etiketli: dosya değişince iz değişir, cache düşer
+// ve yenisi yüklenir. Yükleme üretim isteği ATMAZ — kredi harcamadığı için fazladan bir
+// yükleme, yanlış referansla üretim yapmaktan her zaman ucuzdur.
 async function referanslariHazirla(tabId, cfg) {
   const manuel = String(cfg.referansMediaId || "").trim();
   if (/^(-|yok|none|kapali|kapalı)$/i.test(manuel)) return []; // otomatik referans kapalı
   if (manuel) return manuel.split(/[\s,]+/).filter(Boolean); // elle verilen ID(ler) aynen kullanılır
 
+  const b64 = await gomuluReferansB64();
+  // Gömülü görsel YOKSA referanssız üretilir — ve cache'e de BAKILMAZ. Dosyayı silmek,
+  // "artık bu referansı kullanma" demenin en doğrudan yolu; cache onu geri getirmemeli.
+  if (!b64) return [];
+  const iz = artifact.hash(b64);
+
   const projectId = cfg.projectId;
   const { ayarlar = {} } = await chrome.storage.local.get("ayarlar");
-  const cache = (ayarlar.flow && ayarlar.flow.referansCache) || {};
-  if (cache[projectId]) return [cache[projectId]]; // bu projeye daha önce yüklendi
+  const kayit = ((ayarlar.flow && ayarlar.flow.referansCache) || {})[projectId];
+  // Eski kayıtlar düz string (izsiz): kimliği bilinmediği için güvenilmez, yeniden yüklenir.
+  if (kayit && typeof kayit === "object" && kayit.iz === iz && kayit.name) return [kayit.name];
 
-  const b64 = await gomuluReferansB64();
-  if (!b64) return []; // gömülü görsel yoksa referanssız devam et
   const [r] = await chrome.scripting.executeScript({
     target: { tabId }, world: "MAIN",
-    args: [projectId, b64, "image/png", "A1A.png"],
+    args: [projectId, b64, "image/png", REFERANS_DOSYA_ADI],
     func: sayfadaReferansYukle
   });
   const sonuc = r && r.result;
   if (!sonuc || !sonuc.ok || !sonuc.name) throw new Error("referans yüklenemedi: " + ((sonuc && sonuc.hata) || "sonuç yok"));
-  await log.basari("FLOW_URETIM", `referans A1A.png projeye yüklendi (media id: ${String(sonuc.name).slice(0, 12)}…) — bu projeye bir daha yüklenmeyecek`);
+  await log.basari("FLOW_URETIM", `stil referansı projeye yüklendi (media id: ${String(sonuc.name).slice(0, 12)}…) — dosya değişmedikçe bir daha yüklenmeyecek`);
 
   // cache'e yaz (proje başına). state.ayarPatch tek kuyruktan geçer: burada tüm ayarlar
   // nesnesini geri yazmak, aynı anda kaydedilen ekran ayarlarını siliyordu.
-  await state.ayarPatch({ flow: { referansCache: { [projectId]: sonuc.name } } });
+  await state.ayarPatch({ flow: { referansCache: { [projectId]: { name: sonuc.name, iz } } } });
   return [sonuc.name];
 }
 
-// Uzantıya gömülü referans görseli (referans/A1A.png) base64'e çevir.
+// Uzantıya gömülü stil referansı. Ad KANALDAN BAĞIMSIZ ve TEK YERDE: eskiden eski kanalın
+// kendi dosya adı hem burada hem iki ekranın yardım metninde ayrı ayrı yazılıydı, kanal
+// değişince üçü birden yalan söyledi. Dosya yoksa üretim referanssız sürer.
+// (test/ayarlar.test.js üç yerin tutarlılığını denetler.)
+const REFERANS_DOSYA_ADI = "stil-referansi.png";
+
 async function gomuluReferansB64() {
   try {
-    const url = chrome.runtime.getURL("referans/A1A.png");
+    const url = chrome.runtime.getURL("referans/" + REFERANS_DOSYA_ADI);
     const buf = await (await fetch(url)).arrayBuffer();
     const bytes = new Uint8Array(buf);
     let bin = "";
