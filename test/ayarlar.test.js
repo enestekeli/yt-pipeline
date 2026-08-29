@@ -3,8 +3,42 @@
 
 import { test, grup, esit, dogru, chromeKur } from "./yardimci.js";
 import { birlestir } from "../yt-extension/lib/ayarlar.js";
+import * as promptlar from "../yt-extension/lib/promptlar.js";
 
 export default async function calistir() {
+  grup("promptlar — kanal düzeyi yer tutucular");
+
+  // TAŞINABİLİRLİK: başka bir kanala/dile geçerken 13 ayrı prompt'u elle düzenlemek
+  // hataya açıktı. Dil kanalın kimliği; merkezden dolduruluyor.
+  await test("dil ayarı promptlara MERKEZDEN geçer", async () => {
+    chromeKur({ ayarlar: { format: { dil: "İspanyolca" } } });
+    const p = await promptlar.al("aciklama");
+    dogru(!p.includes("Almanca"), "sabit dil kalmamalı");
+    dogru(p.includes("İspanyolca"), "ayardaki dil geçmeli");
+  });
+
+  await test("dil ayarı yoksa varsayılan format.js'ten gelir", async () => {
+    chromeKur({ ayarlar: {} });
+    const p = await promptlar.al("aciklama");
+    dogru(p.includes("Almanca"), "varsayılan dil uygulanmalı");
+    dogru(!p.includes("{dil}"), "yer tutucu doldurulmamış kalmamalı");
+  });
+
+  await test("operatörün kendi şablonu da doldurulur", async () => {
+    // Override'da {dil} kullanan operatör aynı davranışı görmeli; sabit dil yazarsa o kalır.
+    chromeKur({ ayarlar: { format: { dil: "Fransızca" }, promptlar: { aciklama: "Yaz: {dil} olsun" } } });
+    esit(await promptlar.al("aciklama"), "Yaz: Fransızca olsun");
+    chromeKur({ ayarlar: { format: { dil: "Fransızca" }, promptlar: { aciklama: "Sabit: Almanca" } } });
+    esit(await promptlar.al("aciklama"), "Sabit: Almanca", "operatör sabit yazdıysa ona dokunulmaz");
+  });
+
+  await test("editör HAM şablonu gösterir — yer tutucu görünür kalmalı", async () => {
+    // hepsi() doldurmuyor: operatör {dil}'i görmeli ki isterse sabitlesin.
+    chromeKur({ ayarlar: { format: { dil: "İspanyolca" } } });
+    const h = await promptlar.hepsi();
+    dogru(String(h.aciklama.varsayilan).includes("{dil}"), "varsayılan şablonda yer tutucu durmalı");
+  });
+
   grup("ayarlar — birleştirme");
 
   await test("ekranın tanımadığı üst seviye anahtarlar korunur (prompt kaybı regresyonu)", () => {

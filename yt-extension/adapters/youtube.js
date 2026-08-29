@@ -24,7 +24,11 @@ const MAX_DEVAM_ADIMI = 20; // her adım ~30 video getirir; 100+ videolu kanalla
 // id: analytics eşleşmesi için; eski önbellekten yüklenen kayıtlarda null olabilir.
 export async function kanalBasliklari(zorla = false) {
   const a = await state.ayarlar();
-  const kanal = (a.youtube && a.youtube.kanalUrl) || "https://www.youtube.com/@ZwischendenLeben";
+  // Kanal URL'si AYARDAN gelir; kodda gömülü varsayılan yok. Başka bir kanala geçildiğinde
+  // ayar boşsa sessizce ESKİ kanalın videolarını taramak, yeni kanalın konu önerilerini
+  // yanlış geçmişe göre üretmek demekti.
+  const kanal = (a.youtube && a.youtube.kanalUrl) || "";
+  if (!kanal) throw new Error("kanal URL'si ayarlanmamış — Ayarlar ekranından kanal adresini gir");
   const onbellek = (a.youtube && a.youtube.videolarV3) || null;
   const zaman = (a.youtube && a.youtube.basliklarZamanV3) || 0;
   const onbellekKanal = (a.youtube && a.youtube.basliklarKanalV3) || null;

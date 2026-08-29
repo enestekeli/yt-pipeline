@@ -231,15 +231,23 @@ export function baslikOnerileriAyristir(metin) {
     const m = ham.match(new RegExp(`###\\s*ONERI_${i}\\s*###([\\s\\S]*?)(?=###\\s*ONERI_${i + 1}\\s*###|###\\s*BITIS\\s*###|$)`, "i"));
     if (!m) continue;
     const blok = m[1];
+    // ETİKET TAKMA ADLARI. "_DE" bir DİL değil ALAN ADI: "kanalın dilindeki başlık" demek.
+    // Kanal Almanca dışına çıkınca etiket yanıltıcı oluyordu, o yüzden promptlar artık
+    // "_KANAL" kullanıyor. Eskisi de kabul ediliyor: operatörün Prompt Merkezi'nde
+    // kaydettiği kendi şablonları hâlâ "_DE" yazıyor olabilir ve onları sessizce
+    // ayrıştıramamak, başlık önerilerinin boş gelmesi demek.
     const al = (et) => {
-      const x = blok.match(new RegExp("^\\s*" + et + "\\s*:\\s*(.+)$", "im"));
-      return x ? baslikTemizle(x[1]) : "";
+      for (const aday of [et, et.replace(/_KANAL$/, "_DE")]) {
+        const x = blok.match(new RegExp("^\\s*" + aday + "\\s*:\\s*(.+)$", "im"));
+        if (x) return baslikTemizle(x[1]);
+      }
+      return "";
     };
-    const baslikDe = al("BASLIK_DE");
+    const baslikDe = al("BASLIK_KANAL");
     if (!baslikDe) continue;
     const kapaklar = [
-      { de: al("KAPAK1_DE"), en: al("KAPAK1_EN") },
-      { de: al("KAPAK2_DE"), en: al("KAPAK2_EN") }
+      { de: al("KAPAK1_KANAL"), en: al("KAPAK1_EN") },
+      { de: al("KAPAK2_KANAL"), en: al("KAPAK2_EN") }
     ].filter((k) => k.de);
     oneriler.push({
       baslikDe,
@@ -256,13 +264,13 @@ export function baslikOnerileriAyristir(metin) {
   // "KAPAK1_DE: Sadece bir" gibi satırlar seçim ekranına başlık olarak düşüyordu.
   // BASLIK_DE değeri gerçek bir aday; diğer etiketler (KAYNAK, BASLIK_EN, KAPAK*) atılır.
   if (oneriler.length < 3) {
-    const ALAN_SATIRI = /^\s*(KAYNAK|BASLIK_DE|BASLIK_EN|KAPAK\d+_DE|KAPAK\d+_EN)\s*:\s*(.*)$/i;
+    const ALAN_SATIRI = /^\s*(KAYNAK|BASLIK_(?:DE|KANAL)|BASLIK_EN|KAPAK\d+_(?:DE|KANAL)|KAPAK\d+_EN)\s*:\s*(.*)$/i;
     const adaylar = [];
     for (const satir of ham.split("\n")) {
       if (/^\s*###/.test(satir)) continue;
       const m = satir.match(ALAN_SATIRI);
       if (m) {
-        if (/^BASLIK_DE$/i.test(m[1])) adaylar.push(baslikTemizle(m[2]));
+        if (/^BASLIK_(?:DE|KANAL)$/i.test(m[1])) adaylar.push(baslikTemizle(m[2]));
         continue;
       }
       adaylar.push(baslikTemizle(satir.replace(/^\d+[.)]\s*/, "")));

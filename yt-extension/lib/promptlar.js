@@ -3,6 +3,7 @@
 // override'lar ayarlar.promptlar altında saklanır. Boşsa aşağıdaki VARSAYILAN kullanılır.
 
 import * as state from "./state.js";
+import * as format from "./format.js";
 
 // Her şablon: { ad, aciklama, yerTutucular:[...], metin }. Sıra editör sayfasındaki sıradır.
 export const VARSAYILAN = {
@@ -26,7 +27,7 @@ Her öneri için: - Video başlığı - Kısa açıklama (ne anlatacağım) - Ne
 Ek olarak, önerdiğin 15 fikri EN SONDA tam olarak şu biçimde de tekrarla (arayüzde seçim yapabilmem için, her fikir için ayrı blok, 15 kez):
 ###FIKIR###
 KATEGORI: (yalnızca şu üç kelimeden biri: BENZER / FARKLI / VIRAL)
-BASLIK: (video başlığı — kanal dili olan Almanca)
+BASLIK: (video başlığı — kanal dili olan {dil})
 ACIKLAMA: (kısa açıklama — TÜRKÇE yaz, ben seçim yaparken okuyabileyim)
 NEDEN: (neden kanala uyduğu — TÜRKÇE)
 ###BITIS###`
@@ -50,7 +51,7 @@ KATEGORI 3 — VIRAL (5): FOMO ve curiosity gap yaratan, yüksek tıklanma potan
 Her fikir için Video başlığı, Kısa açıklama ve neden kanalıma uyduğu. Ayrıca 15 fikri EN SONDA yine şu biçimde blok blok tekrarla:
 ###FIKIR###
 KATEGORI: (yalnızca şu üç kelimeden biri: BENZER / FARKLI / VIRAL)
-BASLIK: (video başlığı — kanal dili olan Almanca)
+BASLIK: (video başlığı — kanal dili olan {dil})
 ACIKLAMA: (kısa açıklama — TÜRKÇE yaz, ben seçim yaparken okuyabileyim)
 NEDEN: (neden kanala uyduğu — TÜRKÇE)
 ###BITIS###`
@@ -93,7 +94,7 @@ GRUP 2 — OZGUN (10 başlık): Projedeki kalıplara bağlı kalmayan, tamamen �
 
 Her başlık için kurallar:
 - Maksimum 95 karakter.
-- Almanca yaz, hemen ardından İngilizce karşılığını ver.
+- {dil} yaz, hemen ardından İngilizce karşılığını ver.
 - Metinle alakasız OLMASIN. Yoksa insanlar videodan çıkar.
 - Her başlık için 2 FARKLI kapak yazısı öner (thumbnail üzerine yazılacak metin), her birinin İngilizce karşılığıyla.
 
@@ -106,15 +107,15 @@ KAPAK YAZISI KURALLARI (çok önemli):
 (Arayüz için: 20 öneriyi tam olarak aşağıdaki biçimde yaz, başka hiçbir şey yazma. ###ONERI_1### ile ###ONERI_20### arası numaralandır; 1-10 arası GRUP 1, 11-20 arası GRUP 2 olsun.)
 ###ONERI_1###
 KAYNAK: PROJE
-BASLIK_DE: (Almanca başlık, maks 95 karakter)
+BASLIK_KANAL: ({dil} başlık, maks 95 karakter)
 BASLIK_EN: (İngilizce karşılığı)
-KAPAK1_DE: (Almanca kapak yazısı, maks 4 kelime)
+KAPAK1_KANAL: ({dil} kapak yazısı, maks 4 kelime)
 KAPAK1_EN: (İngilizce karşılığı)
-KAPAK2_DE: (ikinci Almanca kapak yazısı, maks 4 kelime)
+KAPAK2_KANAL: (ikinci {dil} kapak yazısı, maks 4 kelime)
 KAPAK2_EN: (İngilizce karşılığı)
 ###ONERI_2###
 KAYNAK: PROJE
-BASLIK_DE: ...
+BASLIK_KANAL: ...
 (… bu biçimde 20 öneriye kadar devam et; 11'den itibaren KAYNAK: OZGUN yaz …)
 ###BITIS###`
   },
@@ -126,7 +127,7 @@ BASLIK_DE: ...
     aciklama: "Tek video açıklaması + SRT'den türetilmiş bölümlendirme. {baslik} = seçilen A başlığı, {senaryo} = metin, {zamanCizelgesi} = SRT'den üretilen zaman damgalı özet, {geminiNotu} = editör notu.",
     yerTutucular: ["{baslik}", "{senaryo}", "{zamanCizelgesi}", "{geminiNotu}"],
     metin:
-`Bu video için TEK bir YouTube açıklaması yaz — Almanca. Kapsayıcı ve kaliteli olsun, geçiştirme.
+`Bu video için TEK bir YouTube açıklaması yaz — {dil}. Kapsayıcı ve kaliteli olsun, geçiştirme.
 
 ACIKLAMA KURALLARI:
 - İlk 2 cümle merak uyandırsın (arama sonucunda ve "daha fazla göster" öncesinde görünen kısım burası).
@@ -140,14 +141,14 @@ BÖLÜMLER (Kapitel) KURALLARI:
 - İlk bölüm MUTLAKA 00:00 olacak.
 - En az 5, en fazla 12 bölüm.
 - Her bölüm en az 30 saniye sürsün; birbirine çok yakın iki bölüm açma.
-- Bölüm adları Almanca, kısa (2-5 kelime) ve o bölümde gerçekten ne anlatıldığını söylesin.
+- Bölüm adları {dil}, kısa (2-5 kelime) ve o bölümde gerçekten ne anlatıldığını söylesin.
 - Biçim: "MM:SS Bölüm adı" (saat gerekiyorsa "H:MM:SS").{geminiNotu}
 
 Video başlığı: {baslik}
 
 (Arayüz için: tam olarak aşağıdaki biçimi kullan, başka hiçbir şey yazma.)
 ###ACIKLAMA###
-(Almanca video açıklaması)
+({dil} video açıklaması)
 ###BOLUMLER###
 00:00 (ilk bölüm adı)
 (MM:SS bölüm adı — her satırda bir bölüm)
@@ -211,10 +212,10 @@ Sadece numaralı promptları ver (istersen bölüm başlıklarıyla), başka aç
     aciklama: "Senaryoyu yayına hazır mı diye denetler; çıktı görsel adımına 'editör notu' olur. {senaryo} = kontrol edilecek metin.",
     yerTutucular: ["{senaryo}"],
     metin:
-`Aşağıda Almanca bir YouTube uzun-form anlatı videosunun seslendirme metni var. Yayına hazır mı diye denetle. Her maddeyi şu formatla yaz: [OK] / [UYARI] / [KRİTİK] etiketi, sonra kısa açıklama. Sorun yoksa sadece [OK] yaz.
+`Aşağıda {dil} bir YouTube uzun-form anlatı videosunun seslendirme metni var. Yayına hazır mı diye denetle. Her maddeyi şu formatla yaz: [OK] / [UYARI] / [KRİTİK] etiketi, sonra kısa açıklama. Sorun yoksa sadece [OK] yaz.
 
-1. YAZIM VE DİLBİLGİSİ: Almanca yazım hatası, artikel hatası, bozuk cümle var mı? Varsa hatalı ifadeyi ve doğrusunu yaz.
-2. DİL SAFLIĞI: Metin baştan sona Almanca mı? Araya karışmış Türkçe, İngilizce ya da başka dilde kelime veya ifade var mı? Varsa tam olarak hangisi?
+1. YAZIM VE DİLBİLGİSİ: {dil} yazım hatası, dilbilgisi hatası, bozuk cümle var mı? Varsa hatalı ifadeyi ve doğrusunu yaz.
+2. DİL SAFLIĞI: Metin baştan sona {dil} mı? Araya karışmış Türkçe, İngilizce ya da başka dilde kelime veya ifade var mı? Varsa tam olarak hangisi?
 3. SESLENDİRME UYGUNLUĞU: Tire, uzun çizgi, yıldız, madde imi, tırnak işareti, emoji, sahne etiketi ya da köşeli parantez kalmış mı?
 4. YOUTUBE POLİTİKASI: Politika ihlali riski taşıyan kelime, ifade ya da iddia var mı? Çocuktan söz ediliyor mu?
 5. HİTAP TUTARLILIĞI: Metin baştan sona aynı hitap biçiminde mi (du ya da Sie karışmış mı)?
@@ -232,11 +233,24 @@ Metni yeniden yazma, sadece rapor ver. Raporun EN SONUNA şunu ekle — başka h
 };
 
 // Etkin şablon metni: storage override varsa onu, yoksa varsayılanı döndür.
+// KANAL DÜZEYİ yer tutucular MERKEZDEN dolduruluyor. Dil kanalın kimliği; her prompt'ta
+// tekrar yazmak ve her çağrı yerinde tek tek geçirmek, başka bir kanala geçerken 13 ayrı
+// yeri hatırlamak demekti. Ayarlardaki dil değişince tüm promptlar kendiliğinden uyuyor.
+//
+// hepsi() bunu YAPMIYOR: editörde ham şablon görünmeli ki operatör {dil} yer tutucusunu
+// görsün ve isterse kendi override'ında sabit bir dil yazsın.
+async function kanalDegerleri() {
+  // Varsayılanlar format.js'ten okunuyor, burada TEKRARLANMIYOR: o dosya tam olarak
+  // "iki adapter ayrı varsayılan tutunca biri eskide kalıyor" sorunu için yazılmıştı.
+  const f = await format.formatOku();
+  return { dil: f.dil, kelimeMin: f.kelimeMin, kelimeMax: f.kelimeMax, gorselAdet: f.gorselAdet };
+}
+
 export async function al(anahtar) {
   const a = await state.ayarlar();
   const ov = (a.promptlar || {})[anahtar];
-  if (typeof ov === "string" && ov.trim()) return ov;
-  return (VARSAYILAN[anahtar] || {}).metin || "";
+  const ham = (typeof ov === "string" && ov.trim()) ? ov : ((VARSAYILAN[anahtar] || {}).metin || "");
+  return doldur(ham, await kanalDegerleri());
 }
 
 // {token} yer tutucularını değerlerle doldur (regex değil, düz metin değişimi — güvenli).

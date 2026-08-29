@@ -21,6 +21,29 @@ import {
 const uzun = (n) => "sahne aciklamasi metni ornegi " + n;
 
 export default async function calistir() {
+  grup("başlık etiketleri — kanal dili bağımsızlığı");
+
+  // "_DE" bir DİL değil ALAN ADI: "kanalın dilindeki başlık". Kanal Almanca dışına
+  // çıkınca etiket yanıltıcı oluyordu. Promptlar artık _KANAL kullanıyor ama operatörün
+  // Prompt Merkezi'nde kayıtlı ESKİ şablonları hâlâ _DE yazıyor olabilir; ikisi de
+  // ayrıştırılmazsa başlık önerileri sessizce boş gelir.
+  await test("_KANAL ve _DE etiketlerinin ikisi de ayrıştırılır", () => {
+    const blok = (etiket) => `### ONERI_1 ###
+KAYNAK: test
+BASLIK_${etiket}: Kanal dilindeki başlık
+BASLIK_EN: English title
+KAPAK1_${etiket}: Kapak bir
+KAPAK1_EN: Cover one
+### BITIS ###`;
+    for (const etiket of ["KANAL", "DE"]) {
+      const r = baslikOnerileriAyristir(blok(etiket));
+      dogru(r.length === 1, etiket + ": tek öneri çıkmalı, çıkan " + r.length);
+      esit(r[0].baslikDe, "Kanal dilindeki başlık", etiket + ": başlık");
+      esit(r[0].baslikEn, "English title", etiket + ": İngilizce başlık");
+      esit(r[0].kapaklar[0].de, "Kapak bir", etiket + ": kapak");
+    }
+  });
+
   grup("claude — görsel prompt ayrıştırma (fail-closed)");
 
   await test("numaralı satırlar ayrıştırılır", () => {

@@ -1313,7 +1313,7 @@ gemini: { modelHeader: modelOzel ? $("gemModelHeader").value.trim() : "", gemUrl
     claude: { projectUrl: $("claudeProjeUrl").value.trim(), projectUuid: projeUuidCikar($("claudeProjeUrl").value.trim()), model: $("claudeModel").value.trim() || "claude-sonnet-5" },
     flow: { projectUrl: $("flowProjeUrl").value.trim(), projectId: projeUuidCikar($("flowProjeUrl").value.trim()), referansMediaId: $("flowReferansId").value.trim() },
     genaipro: { apiKey: $("ttsApiKey").value.trim(), voiceId: $("ttsVoiceId").value.trim(), modelId: $("ttsModel").value.trim() || "eleven_multilingual_v2" },
-    youtube: { kanalUrl: $("kanalUrl").value.trim() || "https://www.youtube.com/@ZwischendenLeben" },
+    youtube: { kanalUrl: $("kanalUrl").value.trim() },
     format: { gorselAdet: Number($("gorselAdet").value) || 45, kelimeMin: Number($("kelimeMin").value) || 3400 }
   };
   const c = await chrome.runtime.sendMessage({ tip: "ayarPatch", yama });
