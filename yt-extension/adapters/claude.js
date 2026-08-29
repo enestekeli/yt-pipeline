@@ -23,9 +23,16 @@ export { formatOku };
 export async function konuOnerileri(mevcutBasliklar, oturum) {
   // Önce önceki öneriler (kesilmesin diye öne al), sonra kanal videoları. Limit yüksek tutulur.
   const liste = (mevcutBasliklar || []).slice(0, 400).map((b) => "- " + b).join("\n");
-  const yasak = liste
+  // KANAL ARŞİVİ ile PROJE İÇERİĞİ ayrı şeylerdir. Eskiden aynıydılar (proje = kanalın kendi
+  // geçmişi) ve boş dal "projede zaten var olan videolarla benzer fikir ÖNERME" diyordu.
+  // Proje artık MODEL ALINAN kanalların videolarını taşıyor: o cümle, tam da örnek alınması
+  // istenen malzemeyi yasaklıyordu — üstelik yalnızca kanal boşken, yani ilk videoda.
+  // Bu not HER İKİ DALDA da gerekli: proje içeriği kanalın kendi arşivi olmayabilir ve bu,
+  // kanal ilk videosunu yayınladıktan sonra da böyle kalır.
+  const projeNotu = `\n\nNOT: Bu projedeki videolar mutlaka benim yayınladıklarım değildir; model aldığım referans kanallardan derlenmiş örnekler de içerir. Onları konu, format ve üslup örneği olarak kullan. Kanalda gerçekten yayınlanmış videolar aşağıda ayrıca listelenir.`;
+  const yasak = projeNotu + (liste
     ? `\n\nÇOK ÖNEMLİ: Aşağıdaki videolar kanalda ZATEN VAR. Bunlarla aynı ya da bunlara çok benzer bir fikir ÖNERME; sadece henüz işlenmemiş, gerçekten YENİ açılar bul:\n${liste}`
-    : `\n\nÇOK ÖNEMLİ: Projede zaten var olan videolarla aynı ya da çok benzer fikir ÖNERME; sadece henüz işlenmemiş, gerçekten YENİ açılar bul.`;
+    : `\n\nKanal YENİ — henüz yayınlanmış hiç video yok, dolayısıyla tekrar yasağı da yok.`);
   const istek = promptlar.doldur(await promptlar.al("konu"), { yasak });
   const r = await gonder(istek, oturum);
   return { oneriler: fikirAyikla(r.metin), oturum: r.oturum, ham: r.metin };
@@ -114,94 +121,12 @@ ${geminiNotu}
   return { metin: temizle(m ? m[1] : r.metin), oturum: r.oturum };
 }
 
-// (ESKİ mühendislik promptu — referans için korunuyor, artık kullanılmıyor. Müşteri birebir
-// kendi promptunu istedi; kanal formülü bilgisi Claude PROJESİNDE mevcut.)
-async function _senaryoYazEski(konu, oturum) {
-  const f = await formatOku();
-  const istek =
-`Sen "Zwischen den Leben" adlı ${f.dil} YouTube kanalı için uzun-form anlatı videosu metni yazan profesyonel bir senaristsin.
-
-KANAL KİMLİĞİ (kanalın kendi tanımı):
-"Zwischen den Leben ist ein Zufluchtsort für alle, die ahnen, dass unsere Geschichte nicht mit der Geburt beginnt und nicht mit dem Tod endet. Für jene, die in einem Déjà-vu mehr sehen als einen Zufall und die spüren, dass sie Teil einer viel größeren Reise sind."
-Kanalda 119 video var, videolar 15 ile 29 dakika arası, ortalama 22 dakika.
-Hedef kitle: 30 yaş üstü, kayıp yaşamış ya da maneviyata ilgi duyan, bilimin yetersiz kaldığını hisseden izleyiciler.
-
-KANALIN EN ÇOK İZLENEN VİDEOLARI (ton ve başlık kalıbı için örnek, konularını TEKRARLAMA):
-- Was Notaufnahme-Ärzte nach dem Tod sehen und warum sie es NIEMALS sagen dürfen (41 bin)
-- Was du NIEMALS tun darfst, bevor deine Eltern sterben (18 bin)
-- Was du NIEMALS in ein Sterbezimmer mitbringen solltest, Pflegepersonal schweigt (13 bin)
-- Was Pathologen im Obduktionsraum erleben und warum viele danach den Beruf wechseln
-- Was Leichenwäscher in der Dunkelheit hören und niemals erzählen
-- Die Seele hört noch 40 Tage, was du in dieser Zeit NIEMALS sagen solltest
-- Der schönste Tod, den eine Seele sterben kann, was die Nahtodforschung enthüllt
-- Können Verstorbene unsere Gedanken hören, die Antwort, die alles verändert
-
-Bu başlıklardan çıkan kalıplar: (1) bir meslek grubunun sakladığı bilgi, (2) NIEMALS gibi yasaklayıcı bir kelime, (3) somut bir sayı ya da zaman dilimi, (4) "die Antwort/Erkenntnis, die..." biçiminde vaat.
-Sık kullanılan kelimeler: NIEMALS, wirklich, Wahrheit, Antwort, Erkenntnis, erschütternd, verstörend, schweigen, Seele.
-Meslek grubu havuzu: Bestatter, Leichenwäscher, Pathologen, Notaufnahme-Ärzte, Pflegepersonal, Palliativpfleger, Hospizmitarbeiter, Friedhofswärter, Notfallsanitäter.
-
-ANLATIM İSKELETİ (kanalın çalışan formülü, sırayla uygula):
-1. Açılış: iki yoldan birini seç. Ya 2-3 çok kısa çarpıcı cümlelik bir aforizma, ya da izleyiciyi doğrudan sahnenin içine koyan evrensel bir an (örnek kalıp: Es gibt einen Moment, den jede Familie kennt).
-2. Sinematik sahne: somut mekan, bir kişi, duyusal detay. İçinde tırnaksız, düz yazılmış bir iç konuşma ya da replik olsun.
-3. Tehlike ya da vaat beyanı: sahnedeki kişinin bilmediği şeyi söyle. Kısa ve keskin.
-4. Otorite ve suskunluk çerçevesi: Elisabeth Kübler-Ross'u konuya bağla, sonra meslek gruplarının bunu bildiğini ama açıkça konuşmadığını vurgula.
-5. Soru bombardımanı: arka arkaya 3 retorik soru.
-6. Şematik model: konuyu numaralı ve kesin zaman dilimli bir yapıya oturt. Örnek kalıp: birinci faz sıfır ile 7 dakika, ikinci faz 7 dakika ile 72 saat, üçüncü faz sonrası. Sayılar somut olsun.
-7. Kültürler arası kanıt turu: birbiriyle teması olmayan en az 4 gelenekten örnek ver. Her biri için üçünü de yaz: geleneğin kendi terimi, kuralın ne olduğu ve gerekçesi. Sonra hepsinin aynı noktaya çıkmasını vurgula. Bu bölüm metnin inandırıcılık omurgasıdır, kısa tutma.
-8. ANA GÖVDE, numaralı kategoriler: 4 kategori kur. Her kategoride şu sabit şablonu izle:
-   a) kategori adı ve kuralı,
-   b) somut örnek cümleler (tırnaksız, düz),
-   c) "Warum ist das gefährlich?" gibi bir soru ve mekanizma açıklaması,
-   d) "Das Resultat?" sorusu ve sonucu,
-   e) bir vaka anlatısı. Vakayı şöyle aç: şehir ve mevsim ya da yıl, sonra takma isimle kişi. Örnek kalıp: München, Herbst 2019. Eine Frau, nennen wir sie Anna. Detaylar somut olsun: kaç yıllık evlilik, kaç hafta sonra, hangi belirti.
-9. Sonuçların katmanları: etkiyi numaralı olarak ayır. Birincisi izleyicinin kendisine, ikincisi ölen kişiye, üçüncüsü aileye ne olduğu. Her katmanı zaman ölçeğine yay: ilk 48 saat, 3 ile 6 ay arası orta vade, ve yıllar süren uzun vade.
-10. Çözüm ve doğru yol: aynı şablonla iyileştirici karşılıklar ve başarı vakaları.
-11. İstisnalar: en az 2 özel durum. Hassas konularda şefkatli ve yargısız dil kullan.
-12. Uyarı işaretleri: numaralı 4 ya da 5 işaret, her biri kısa.
-13. Somut ritüel ve alternatifler: birinci adım, ikinci adım diye ilerleyen eylemler. Ucuz ve herkesin yapabileceği somut nesneler kullan (mum yakmak, mektup yazıp yakmak, beyaz bir çiçek koymak gibi).
-14. Bilimsel meşruiyet: gerçek araştırmacı, kurum ve teknik isimleri kullan. Bulguyu abartma, sınırını belirt. Mümkünse bulgudan çıkan sayıyı 7. maddedeki kültürel sayıyla kesiştir ve bu örtüşmeyi tesadüf mü diye sor.
-15. Kurumsal suskunluğun sebebi: bu bilgi neden yaygın değil? Sistemik ve ekonomik nedenleri göster (kurumların zaman baskısı, maliyet, verimlilik, itibar kaygısı). Komplo dili kurma, gözlem dilinde kal.
-16. Suçluluk giderme: izleyici bunu zaten yapmış olabilir. Onu doğrudan rahatlat. Örnek yaklaşım: belki sen de yaptın, kendini suçlama, bilmiyordun, ama artık biliyorsun ve bir dahakine farklı davranabilirsin. Bu paragraf metnin duygusal olarak en önemli anıdır, atlama.
-17. İzleyiciye dönüş: konuyu izleyicinin kendi hayatına bağla. Arka arkaya sorular sor. Örnek kalıp: Bunu bilseydin hâlâ erteler miydin? Hâlâ beklerdin miydin? Sorular kısa ve art arda olsun.
-18. Final gerçek: konunun özünü 3 ya da 4 kısa cümlede topla. Mümkünse otoriteyi kendi hayatıyla mühürle: Elisabeth Kübler-Ross'un kendi ölümü, yaşı ve son sözleri, kendi öğrettiğinin kanıtı olarak. Bu kapanışa büyük güç veriyor.
-19. Kapanış çağrısı: videoyu paylaşma daveti, yoruma yazılacak 2 ya da 3 somut soru, kanal adıyla abone çağrısı ve son bir vurucu paragraf.
-
-ÜSLUP (kanalın imzası, birebir uygula):
-- Hitap: izleyiciye "du" biçimiyle seslen. Kanalın başlıkları da bu biçimi kullanıyor. Metnin BAŞINDAN SONUNA kadar aynı hitap biçiminde kal, araya "Sie" karıştırma.
-- ÇOK KISA cümleler kur, noktayı bol kullan. Örnek ritim: Die Seele hört alles. Sie fühlt die Emotionen der Lebenden. Sie ist präsent, aber unsichtbar.
-- Soru ve cevap ritmi: kısa soru sor, hemen cevapla. Metin boyunca en az 2 kez TEK KELİMELİK soru satırı kullan; satırda sadece o kelime olsun, örneğin: Warum? Bu, ritmi keser ve dikkati toplar.
-- Tırnak işareti KULLANMA. Replikleri ve alıntıları düz yaz.
-- Numaralandırmayı bol kullan (birinci faz, ikinci kategori, üçüncü adım gibi) ama bunları başlık olarak değil, akan cümle içinde ver.
-- Anonim tanıklık tekniğini kullan: anlatıcı olarak bir meslek mensubunun sana anlattığını aktar. Örnek kalıp: Ein Sanitäter sagte mir unter der Bedingung der Anonymität. Bu, metne birinci elden tanıklık hissi katıyor.
-- İzleyici simülasyonu: "Stell dir vor" kalıbıyla izleyiciyi senaryonun içine sok. Metin boyunca en az 3 kez kullan.
-- Soyut kavramları somut günlük benzetmelerle açıkla. Kanalın sevdiği benzetmeler okul ve mezuniyet, yolculuk ve varış gibi herkesin bildiği şeylerdir.
-- Anafora kullan: aynı kalıbı üç kez üst üste tekrarla. Örnek ritim: 20.000 Interviews, 20.000 letzte Gespräche, 20.000 Fenster. Aynı şeyi soru dizilerinde de yap: Was, wenn...? Was, wenn...? Was, wenn...?
-- Karşı argümanı karşıla: metnin ortasında bir yerde DURUP izleyicinin aklına gelecek en güçlü itirazı sen sor, sonra cevapla. İtiraz gerçekten güçlü olsun, kolay hedef seçme. Örnek düzey: madem bu böyle, o zaman özgür irademiz var mı? Bu bölüm metnin güvenilirliğini en çok artıran yerdir, atlama.
-- Alanın gerçek teknik terimlerini kullan (örneğin Elektroenzephalogramm, Zirbeldrüse gibi) ki uzmanlık hissi doğsun.
-- Spesifik sayı, yüzde ve süre ver; belgesel hissi bundan doğuyor.
-- Elisabeth Kübler-Ross bu kanalın MERKEZÎ otoritesi. Metnin omurgasında yer alsın, bulgularına düzenli atıf yap.
-
-KATI KURALLAR (metin doğrudan seslendirme yapay zekasına gidecek):
-- Metnin tamamı ${f.dil} olacak.
-- Yazım ve dilbilgisi hatası yapma, artikellere dikkat et.
-- Tire, uzun çizgi, yıldız, madde imi, emoji, tırnak işareti ya da özel karakter kullanma.
-- Sayıları rakamla yaz (72, 20, 80 gibi). Saatleri de rakamla ver ama iki nokta üst üste kullanma, seslendirmede net okunacak biçimde yaz: 2 Uhr 47 gibi. Yılları da rakamla yaz.
-- Sahne etiketi, bölüm başlığı, köşeli parantez, yönerge yazma. Metin baştan sona akan düz metin olsun.
-- Çocuk konusu ya da çocuk örneği geçmesin.
-- YouTube politikalarına aykırı ifade kullanma.
-- Hedef uzunluk ${f.kelimeMin} ile ${f.kelimeMax} kelime arası. ${f.kelimeMin} kelimenin ALTINA düşme, bu alt sınırdır. TEK PARÇA yaz, bölümlere ayırma.
-
-ÇIKTI BİÇİMİ (tam olarak bu iki işareti kullan, dışına hiçbir şey yazma):
-###METIN###
-(seslendirilecek tam metin)
-###BITIS###
-
-Konu: ${konu}`;
-  const r = await gonder(istek, oturum);
-  const m = r.metin.match(/###\s*METIN\s*###([\s\S]*?)(?:###\s*BITIS\s*###|$)/i);
-  return { metin: temizle(m ? m[1] : r.metin), oturum: r.oturum };
-}
-
+// (ESKİ mühendislik promptu buradaydı — 88 satırlık, TEK BİR KANALA gömülü senaryo
+// talimatı: kanal adı, kimlik metni, en çok izlenen video listesi ve 19 maddelik anlatım
+// iskeleti. Hiçbir yerden çağrılmıyordu; müşteri birebir kendi promptunu istedi ve kanal
+// formülü bilgisi Claude PROJESİNDE duruyor. Başka bir kanala geçerken "ölü ama yanıltıcı"
+// olduğu için silindi. Gerekirse git geçmişinde:
+//   git show 1cd8d10:yt-extension/adapters/claude.js)
 
 // Sohbetteki metin bayatladığında araya sokulan güncelleme bloğu.
 //

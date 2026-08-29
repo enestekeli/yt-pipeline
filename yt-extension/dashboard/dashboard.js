@@ -4,6 +4,9 @@ import { BASLIK_SECIM_ADEDI, BITMIS_DURUMLARI, MONTAJ_DURUMLARI, ARTIFACT_YENILE
 import { REWIND_POLITIKASI } from "../lib/rewind.js";
 import { staleDurumu } from "../lib/artifact.js";
 import * as saglayici from "../lib/saglayici.js";
+// Format varsayılanları TEK KAYNAKTAN. Ekran kendi kopyasını tuttuğu sürece kanal dili
+// değiştiğinde burası eskide kalıyordu (bkz. lib/format.js).
+import { VARSAYILAN as FORMAT_VARSAYILAN } from "../lib/format.js";
 
 const STEPS = [
   { key: "konu", label: "Konu", states: ["SIRADA", "KONU_BULMA", "ONAY_BEKLIYOR_KONU"] },
@@ -80,7 +83,6 @@ let renderToken = 0;
 let toastTimer;
 let activeView = "home";
 let logFiltre = "";
-const FORMAT_VARSAYILAN = { dil: "Almanca", kelimeMin: 3400, kelimeMax: 4000, gorselAdet: 45 };
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
@@ -1324,10 +1326,10 @@ $("gemModelMod").addEventListener("change", gemModelModGuncelle);
 ["gorselAdet", "kelimeMin"].forEach((id) => $(id).addEventListener("input", formatOzetGuncelle));
 $("promptFormatSave").addEventListener("click", async () => {
   await chrome.runtime.sendMessage({ tip: "ayarPatch", yama: { format: {
-    dil: $("promptDil").value.trim() || "Almanca",
-    gorselAdet: parseInt($("promptGorselAdet").value, 10) || 45,
-    kelimeMin: parseInt($("promptKelimeMin").value, 10) || 3400,
-    kelimeMax: parseInt($("promptKelimeMax").value, 10) || 4000
+    dil: $("promptDil").value.trim() || FORMAT_VARSAYILAN.dil,
+    gorselAdet: parseInt($("promptGorselAdet").value, 10) || FORMAT_VARSAYILAN.gorselAdet,
+    kelimeMin: parseInt($("promptKelimeMin").value, 10) || FORMAT_VARSAYILAN.kelimeMin,
+    kelimeMax: parseInt($("promptKelimeMax").value, 10) || FORMAT_VARSAYILAN.kelimeMax
   } } });
   await ayarlariYukle();
   toast("Prompt formatı kaydedildi.");

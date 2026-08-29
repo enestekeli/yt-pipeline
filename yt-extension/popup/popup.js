@@ -553,7 +553,11 @@ document.getElementById("kaydetBtn").addEventListener("click", async () => {
     },
     youtube: {
       ...(eski.youtube || {}),
-      kanalUrl: document.getElementById("kanalUrl").value.trim() || "https://www.youtube.com/@ZwischendenLeben"
+      // Kodda gömülü kanal varsayılanı YOK. Boş bırakılan alan, başka bir kanala
+      // geçildiğinde sessizce ESKİ kanalın videolarını taratıyor ve yeni kanalın konu
+      // önerileri yanlış geçmişe göre üretiliyordu. adapters/youtube.js boş ayarda
+      // açık hata verir; buradaki fallback tam o korumayı deliyordu.
+      kanalUrl: document.getElementById("kanalUrl").value.trim()
     },
     format: {
       ...(eski.format || {}),

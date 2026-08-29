@@ -64,7 +64,7 @@ NEDEN: (neden kanala uyduğu — TÜRKÇE)
     aciklama: "Seçilen konu için tam metin (müşterinin birebir promptu). {konuBasi} = seçilen başlık+açıklama. {dil} ve {kelimeMin} de kullanılabilir (istersen metne ekle).",
     yerTutucular: ["{konuBasi}", "{dil}", "{kelimeMin}"],
     metin:
-`{konuBasi} senden MİNİMUM {kelimeMin} kelime yazmanı istiyorum — bu alt sınır, bunun altında teslim etme. kübler rossu çok nadir katarak. metnin sadece bir iki yerinde. NASIL KURGULAYACAKSIN ?YAZMA METNİ HEMEN. senden istediklerim şu. ilk 30 saniye özellikle çok önemli. insanlara sonuna kadar izletmemiz lazım. bütün psikolojik teknikleri gözden geçir ve kullanmak istediğini kullan. bir yandan da metin boş ve kendini tekrar eden bir metin olmayacak. sadece kapağı değil içeriği de güzel dolu olan bir içerik olması şart!
+`{konuBasi} senden MİNİMUM {kelimeMin} kelime yazmanı istiyorum — bu alt sınır, bunun altında teslim etme. NASIL KURGULAYACAKSIN ?YAZMA METNİ HEMEN. senden istediklerim şu. ilk 30 saniye özellikle çok önemli. insanlara sonuna kadar izletmemiz lazım. bütün psikolojik teknikleri gözden geçir ve kullanmak istediğini kullan. bir yandan da metin boş ve kendini tekrar eden bir metin olmayacak. sadece kapağı değil içeriği de güzel dolu olan bir içerik olması şart!
 
 REHOOK (bölüm bölüm yeniden kancalama): Metni mantıksal bölümlere ayır ve HER bölümün sonunda izleyiciyi bir sonraki bölüme bağlayan bir kanca bırak — cevaplanmamış bir soru, yarım kalan bir bilgi, gelecek bir açıklamanın vaadi. Böylece izleyici her bölüm geçişinde videoyu kapatmak yerine devam etsin. AMA bunu zorlama: kanca yapay, ucuz ya da tekrarlayan bir kalıba dönüşüyorsa ("birazdan anlatacağım", "buna birazdan geleceğiz" gibi klişeler art arda geliyorsa) o bölümü kancasız bırak. Doğal akış her zaman zorlama kancadan iyidir. Kancalar birbirinin aynısı olmasın, her biri farklı bir teknikle kursun.
 
@@ -83,7 +83,7 @@ tamamdır metin MİNİMUM {kelimeMin} kelime olacak. Bu kesin alt sınır — {k
     aciklama: "Claude'a giden başlık üretimi: 10 tanesi projedeki başlıkların analizinden, 10 tanesi özgün. Proje analizi ancak claude.ai PROJESİNDE çalışır — geçmiş başlıklar orada ekli. Metin aynı sohbette olduğu için {senaryo} göndermek gerekmez. {geminiNotu} = editör notu (varsa).",
     yerTutucular: ["{geminiNotu}"],
     metin:
-`Şimdi bu projedeki tüm video başlıklarımı baştan sona çok detaylı analiz et. ne anlatılmış neye yer vermiş anla. Nasıl bir cümle yapısı var, nasıl kelimeler kullanılmış ne sıklıkla kullanılmış bunların hepsini analiz et.
+`Şimdi bu projedeki tüm video başlıklarını baştan sona çok detaylı analiz et (bunlar model aldığım referans kanalların başlıkları olabilir — kalıbı onlardan çıkar). ne anlatılmış neye yer vermiş anla. Nasıl bir cümle yapısı var, nasıl kelimeler kullanılmış ne sıklıkla kullanılmış bunların hepsini analiz et.
 
 Ardından YUKARIDA yazdığın video metni için başlık önerileri ver.
 
@@ -93,25 +93,28 @@ GRUP 1 — PROJE (10 başlık): Projedeki mevcut başlıkları analiz ederek, on
 GRUP 2 — OZGUN (10 başlık): Projedeki kalıplara bağlı kalmayan, tamamen özgün başlıklar. Yeni bir açı, yeni bir kurgu dene.
 
 Her başlık için kurallar:
-- Maksimum 95 karakter.
-- {dil} yaz, hemen ardından İngilizce karşılığını ver.
+- Maksimum 100 karakter.
+- {dil} yaz. Kanal dili İngilizce DEĞİLSE hemen ardından İngilizce karşılığını da ver; kanal dili zaten İngilizceyse _EN satırlarını BOŞ bırak (aynı metni iki kez yazma).
 - Metinle alakasız OLMASIN. Yoksa insanlar videodan çıkar.
-- Her başlık için 2 FARKLI kapak yazısı öner (thumbnail üzerine yazılacak metin), her birinin İngilizce karşılığıyla.
+- Her başlık için kapak yazısının İKİ BLOĞUNU da yaz (aşağıdaki kurallara göre); kanal dili İngilizce değilse İngilizce karşılıklarıyla birlikte.
 
 KAPAK YAZISI KURALLARI (çok önemli):
-- Maksimum 4 kelime. Kısa, vurucu, uzaktan okunabilir.
-- Başlığı TEKRAR ETME. Başlığı TAMAMLA ve güçlendir: başlık ile kapak yazısı yan yana okunduğunda birbirini bütünleyen tek bir anlam çıksın.
-- Başlık soruyu soruyorsa kapak yazısı gerilimi artırsın; başlık iddia ediyorsa kapak yazısı merakı açsın.
-- İki kapak önerisi birbirinin varyasyonu olmasın, farklı açılardan yaklaşsın.{geminiNotu}
+Kapak yazısı TEK bir metin değil, ÜST ÜSTE DİZİLEN İKİ BLOKTUR. İkisi alternatif değil, thumbnail'de birlikte görünür ve birlikte okunur:
+- KAPAK1 = ÜST BLOK (sarı): kancayı kurar. Durumu ya da eylemi söyler. Ör. "EAT EGGS THIS WAY", "DRY MOUTH? NEVER".
+- KAPAK2 = ALT BLOK (beyaz + kırmızı kutu): vuruşu indirir. Sonucu, vaadi ya da uyarıyı söyler. Ör. "SAY GOODBYE TO DIABETES", "IGNORE THIS WARNING!".
+- Her blok en fazla 4 kelime, BÜYÜK HARF, uzaktan okunabilir.
+- İKİSİ ARDIŞIK OKUNDUĞUNDA TEK BİR CÜMLE ÇIKMALI. Bunu yazdıktan sonra üst ve alt bloğu peş peşe oku; anlamlı tek bir cümle değilse yeniden yaz.
+- Başlığı kelime kelime TEKRAR ETME. Başlığı tamamla ve güçlendir.
+- Üst blok soruyorsa alt blok cevabı ele vermesin, gerilimi artırsın.{geminiNotu}
 
 (Arayüz için: 20 öneriyi tam olarak aşağıdaki biçimde yaz, başka hiçbir şey yazma. ###ONERI_1### ile ###ONERI_20### arası numaralandır; 1-10 arası GRUP 1, 11-20 arası GRUP 2 olsun.)
 ###ONERI_1###
 KAYNAK: PROJE
-BASLIK_KANAL: ({dil} başlık, maks 95 karakter)
+BASLIK_KANAL: ({dil} başlık, maks 100 karakter)
 BASLIK_EN: (İngilizce karşılığı)
-KAPAK1_KANAL: ({dil} kapak yazısı, maks 4 kelime)
+KAPAK1_KANAL: (ÜST blok — {dil}, BÜYÜK HARF, maks 4 kelime)
 KAPAK1_EN: (İngilizce karşılığı)
-KAPAK2_KANAL: (ikinci {dil} kapak yazısı, maks 4 kelime)
+KAPAK2_KANAL: (ALT blok — {dil}, BÜYÜK HARF, maks 4 kelime; üstle birlikte tek cümle olmalı)
 KAPAK2_EN: (İngilizce karşılığı)
 ###ONERI_2###
 KAYNAK: PROJE
@@ -164,43 +167,47 @@ Video senaryosu:
   },
 
   gorsel: {
-    ad: "Görsel promptları",
+    ad: "Görsel promptları (kara tahta)",
     sira: "6",
-    nezaman: "Yayın paketinden sonra, aynı Claude sohbetinde çalışır (bu adım Claude'a KİLİTLİ — referans görseller orada). Kalite raporu {geminiNotu} olarak buraya eklenir. Çıktı promptlar Flow'a gidip görselleri üretir.",
-    aciklama: "Görsel promptları — senaryodaki sahneleri anlatan promptlar. Referans görseller SADECE stil kaynağı (grain, sepia, ışık, doku); konularını taklit etmez. {adet} = istenen görsel sayısı, {geminiNotu} = editör notu (varsa).",
+    nezaman: "Yayın paketinden sonra, aynı Claude sohbetinde çalışır (bu adım Claude'a KİLİTLİ — stil referansı orada). Kalite raporu {geminiNotu} olarak eklenir. Çıktı promptlar Flow'a gidip görselleri üretir.",
+    aciklama: "Kara tahta üzerine tebeşir diyagramı promptları. Değişmez görünüş (tahta dokusu, tebeşir tanesi, ışık) her prompta eklenen STİL REFERANS GÖRSELİNDEN gelir; prompt metni yalnızca sahnenin kendisini taşır. Bu yüzden promptlar tek satır ve kısa. {adet} = istenen görsel sayısı, {geminiNotu} = editör notu (varsa).",
     yerTutucular: ["{adet}", "{geminiNotu}"],
     metin:
-`Projeye eklediğim referans görselleri analiz et — AMA SADECE STİL için: eskitilmiş arşiv fotoğrafı estetiği, grainy film texture, soft natural light, sepia/soluk renk paleti, aged texture, yaklaşık 1960-1980 dönem havası. ÇOK ÖNEMLİ: referanslardaki KONULARI (hastane, dini eşya, spesifik mekan/kişi vs.) TAKLİT ETME — sadece dokusunu/tonunu/ışığını taşı. Sahneler tamamen YUKARIDAKİ VİDEO METNİNDEN çıkar.
+`Projedeki görsel stil dokümanını (ve varsa stil referans görselini) analiz et: otantik, yıpranmış bir KARA TAHTA üzerine tebeşirle çizilmiş eğitim panosu. Üretilecek her görsel bu dünyanın içinde geçecek — sen sahnenin NE olduğunu yazacaksın, tahtanın dokusunu ve ışığını Flow tarafındaki stil referans görseli taşıyor.
 
 Yukarıdaki video metni için sahne sahne görsel üretim promptu yaz, TAM OLARAK {adet} tane.
 
-YAPI:
-- Senaryonun mantıksal bölümlerini (alt başlıklar, tema geçişleri, "Drei Fälle" gibi vaka blokları, kapanış vb.) takip et; her bölüme yeterli sayıda sahne düşür. İlk 5-8 prompt açılış/hook bölümüne odaklansın (izleyiciyi tutan en çarpıcı sahneler).
-- İstersen bölüm başına küçük başlık koyabilirsin (ör. "## Kapitel 1 — Açılış (1-8)") — bu numaralı satırların dışına yazılır, arayüzü bozmaz.
+DEĞİŞMEZ STİL (her promptta geçerli, tekrar tekrar uzun uzun yazma — kısa çapa cümlesi yeterli):
+- Zemin: yıpranmış koyu kömür-siyahı kara tahta; tebeşir tozu lekeleri, silgi izleri, çizikler. Düz dijital siyah DEĞİL.
+- YALNIZCA ÜÇ TEBEŞİR RENGİ: beyaz (ana çizgi ve ana metin), açık mavi/turkuaz (vurgu, etiket, kritik bölge), sıcak turuncu-kırmızı (YALNIZCA hasar/tehlike/ısı/iltihap için, seyrek). Başka renk YOK.
+- Yazı: kalın, eşit kalınlıkta, düzgün hizalanmış BÜYÜK HARF blok tebeşir yazısı. Tebeşir tanesi belli ama harfler net ve okunaklı — dağınık el yazısı DEĞİL.
+- Çizgi: temiz, kendinden emin çizgi çalışması; karalama değil.
+- Işık: düz, eşit sınıf ışığı, hafif vinyet, tam karşıdan çekim, 16:9.
 
-HER PROMPTUN BİÇİMİ (tek satır):
-"N. [türkçe kısa etiket] {Plan/açı} of {sahne}, {stil ifadesi}, {texture}, {ışık/renk tonu}, desaturated palette, no text, no letters, no writing, no signs."
+YAZI ZORUNLU (eski kuralın TERSİ): Bu kanalın görsel dili ETİKETLİ TEBEŞİR DİYAGRAMIDIR. Her görselde tebeşirle yazılmış metin OLACAK. Metnin tamamı {dil}.
 
-- "N." zorunlu (parse için). "[türkçe etiket]" 2-4 kelime, sahneyi anlaman için (ör. [açılış - koridor], [Kübler Ross portresi], [4 din sembolik], [kum saati], [boş defter]).
-- {Plan/açı} çeşitliliği ZORUNLU: Wide shot, Close-up, Macro close-up, Silhouette, Back view, Aerial-style shot, Symbolic still-life, Wide symbolic shot, Portrait — arka arkaya aynısını tekrarlama.
-- {sahne} senaryodan alınır, SPESİFİK olsun (nesne, mekan, an); jenerik olmasın.
-- {stil ifadesi} sahneye göre değişsin (hep aynı klişe cümle değil): "vintage sepia-toned documentary photograph", "warm sepia still-life photograph", "cold-toned aged vintage photograph", "sepia-blue documentary photograph", "faded 1970s color photograph", "aged medical-textbook engraving texture" (anatomi/soyut için), "symbolic sepia-toned photograph" (sembolik sahne için) vb.
-- {texture}: aged grain, heavy film grain, soft grain, fine cracks and grain, heavy vignette, film scratches.
-- {ışık/renk tonu}: warm sepia / cold sepia / sepia-cyan / muted overcast light / faded amber — sahneye uygun. YASAK: parlak mavi, canlı yeşil, doygun kırmızı, modern renk paleti, neon, yüksek kontrast renkler.
-- Sonda mutlaka "desaturated palette, no text, no letters, no writing, no signs."
+HER PROMPTUN BİÇİMİ — TEK SATIR (satır sonu koyma, prompt bölünürse sahne kaybolur):
+"N. [türkçe kısa etiket] Worn dark chalkboard, {kadraj}. {diyagram: beyaz tebeşir çizimi, açık mavi ile vurgulanan kritik bölge, gerekiyorsa turuncu-kırmızı dalgalı çizgilerle hasar}. Bold block chalk capitals read "{BAŞLIK METNİ}", the word "{VURGU}" underlined in {white/light-blue/orange-red} chalk. {opsiyonel: sağda kısa tebeşir listesi ya da etiketli ok}. Three chalk colours only, clean confident linework, even classroom light, slight vignette."
 
-RENK KİLİDİ (tüm promptlarda geçerli): Tüm sahneler düşük doygunluklu, soluk, eskimiş bir palette olmalı. Hiçbir sahne canlı/parlak/modern renk içermemeli. Flow'a gidecek her promptun tonu: sepia, faded, muted, desaturated, aged.
+KURALLAR:
+- "N." zorunlu (parse için). "[türkçe etiket]" 2-4 kelime, sahneyi anlaman için (ör. [retina kesiti], [tansiyon eğrisi], [doktor-hasta sahnesi], [3 ilaç çarpı]).
+- {kadraj} çeşitliliği ZORUNLU, arka arkaya aynısını tekrarlama: full-frame close-up of the board / wide shot showing the worn wooden frame and chalk tray with chalk sticks and a grey felt eraser / tight crop on one diagram / board filling the frame with a two-column layout.
+- {BAŞLIK METNİ} en fazla 10 kelime. Görsel üretici uzun metinde harf hatası yapıyor; kısa tut. Metni TIRNAK içinde ve BÜYÜK HARF yaz.
+- {VURGU} başlıktaki tek bir kelime olmalı ve gerçekten başlıkta geçmeli.
+- Opsiyonel liste en fazla 3 madde, her madde en fazla 4 kelime; anahtar terimler açık mavi tebeşirle.
+- Turuncu-kırmızı SEYREK: yalnızca gerçekten hasar/tehlike/iltihap anlatan sahnelerde. Her sahnede kullanırsan uyarı rengi anlamını kaybeder.
 
 İÇERİK KURALLARI:
-- Sahneler videonun metnini BAŞTAN SONA sırayla takip etsin.
-- Soyut/kavramsal konular (zaman, karar, hafıza, seçim, sınır) için SEMBOLİK sahne kullan: kum saati, terazi, ayrılan yol, üç iz, boş defter, sönen mum, iki dünya arası kapı gibi.
-- Vaka/portre bölümlerinde: "portrait of an elderly man/woman" gibi genel, kimliksiz kişiler; ünlü isim yüzü/gerçek kişi çizme.
-- Çocuk yok. Çizim/illüstrasyon/3D render yok (ama tıbbi diyagram/anatomi için "medical-textbook engraving texture" ile eski basılı diyagram olabilir).
+- Sahneler videonun metnini BAŞTAN SONA sırayla takip etsin; bölüm geçişlerinde tahtanın düzeni de değişsin.
+- İlk 5-8 prompt açılış/hook bölümüne odaklansın — izleyiciyi tutan en çarpıcı tahta kareleri.
+- Metindeki numaralı mekanizma listesinin HER maddesi için en az bir tahta karesi olsun; maddenin başlığı tahtada yazılı görünsün (ör. "SIGNAL ONE", "MISTAKE 3").
+- İstatistik ve yüzde geçen yerlerde tahtada basit tebeşir grafiği olsun (eğri, çubuk, ok) — sayı tebeşirle yazılı.
+- Vaka öyküsü bölümlerinde tahta üzerinde çizilmiş doktor-hasta sahnesi ya da çubuk figür anlatısı kullan; kimliksiz, genel kişiler. Gerçek kişi ya da ünlü yüzü çizme.
+- Anatomi/mekanizma sahnelerinde şematik kesit + etiketli oklar (düz ya da noktalı) kullan.
+- Boş alanlarda küçük tebeşir doodle'ları (yıldız, dişli, spiral) olabilir.
+- Çocuk yok. Fotoğraf, 3D render, modern illüstrasyon yok — her şey tahtanın üzerinde tebeşir.
 - Kenarlarda beyaz boşluk olmasın (full bleed).
-- Renk: HER prompt "desaturated palette" ile bitmeli. Canlı, doygun, modern renk YASAK.
-- YAZI YASAĞI (KESİN): Hiçbir görselde harf, kelime, tabela, kitap kapağı, gazete başlığı, altyazı, pano, yazılı nesne YOK. Bu kural istisnasız geçerli; "medical engraving" sahnelerinde bile baskılı metin olmasın.
-- KADIN DAĞILIMI (KESİN): 1., 6., 11., 16., 21., 26., 31., 36., 41., 46. numaralı sahneler (yani her 5'in ilki) MUTLAKA referans fotoğraftaki gibi yaşlı/orta yaşlı bir kadın portresi içermeli (close-up ya da portrait). Diğer 4 sahne mekan, obje, sembol ya da erkek portresi olmalı. Bu sıralamayı kesinlikle bozma.
-- Aynı mekanı/kompozisyonu arka arkaya tekrarlama.
+- Aynı diyagramı ya da kompozisyonu arka arkaya tekrarlama.
 
 Sadece numaralı promptları ver (istersen bölüm başlıklarıyla), başka açıklama yazma.{geminiNotu}`
   },
@@ -218,7 +225,7 @@ Sadece numaralı promptları ver (istersen bölüm başlıklarıyla), başka aç
 2. DİL SAFLIĞI: Metin baştan sona {dil} mı? Araya karışmış Türkçe, İngilizce ya da başka dilde kelime veya ifade var mı? Varsa tam olarak hangisi?
 3. SESLENDİRME UYGUNLUĞU: Tire, uzun çizgi, yıldız, madde imi, tırnak işareti, emoji, sahne etiketi ya da köşeli parantez kalmış mı?
 4. YOUTUBE POLİTİKASI: Politika ihlali riski taşıyan kelime, ifade ya da iddia var mı? Çocuktan söz ediliyor mu?
-5. HİTAP TUTARLILIĞI: Metin baştan sona aynı hitap biçiminde mi (du ya da Sie karışmış mı)?
+5. HİTAP TUTARLILIĞI: Metin baştan sona izleyiciye aynı biçimde mi sesleniyor? {dil} dilinde resmî ve samimi hitap ayrımı varsa (örn. Almancada du/Sie, Fransızcada tu/vous) ikisi karışmış mı? Tekil/çoğul hitap ya da anlatıcı kişisi (ben/biz) ortada değişiyor mu?
 6. TEKRAR: Aynı cümle, fikir ya da anlatım gereksizce tekrar ediyor mu? Hangi bölümler?
 7. MANTIK: Kendi içinde çelişen, tutarsız ya da saçma bir yer var mı?
 8. AÇILIŞ GÜCÜ: İlk paragraf izleyiciyi tutacak kadar somut ve merak uyandırıcı mı?
