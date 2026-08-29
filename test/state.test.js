@@ -4,6 +4,29 @@
 import { test, grup, esit, dogru, chromeKur } from "./yardimci.js";
 
 export default async function calistir() {
+  grup("konu geçmişi — kanal değişimi");
+
+  // Bu liste Claude'a "bunları tekrarlama" diye gidiyor. Yeni bir kanala geçildiğinde eski
+  // kanalın 400 fikri yasaklı kalırsa, yeni kanal HİÇ YAPMADIĞI konuları öneremiyor —
+  // kimse "neden bu konu hiç gelmiyor" diye aramaz, sessiz bir kalite kaybı.
+  await test("önerilmiş konular temizlenebilir", async () => {
+    chromeKur({ onerilmisKonular: ["eski kanal fikri 1", "eski kanal fikri 2"] });
+    // Modül chrome taklidi kurulduktan SONRA yüklenmeli; sorgu eki önbelleği kırıyor.
+    const state = await import("../yt-extension/lib/state.js?kanal1");
+    esit((await state.onerilmisKonular()).length, 2, "başlangıç");
+    esit(await state.onerileriTemizle(), 2, "kaç başlık silindiği bildirilmeli");
+    esit((await state.onerilmisKonular()).length, 0, "liste boşalmalı");
+    // Temizlikten sonra normal ekleme çalışmaya devam etmeli.
+    await state.onerileriEkle(["yeni kanal fikri"]);
+    esit((await state.onerilmisKonular()).length, 1);
+  });
+
+  await test("boş listeyi temizlemek hata vermez", async () => {
+    chromeKur({});
+    const state = await import("../yt-extension/lib/state.js?kanal2");
+    esit(await state.onerileriTemizle(), 0);
+  });
+
   grup("state — kaydet() birleştirmesi");
 
   await test("iki okuyucu farklı alanları değiştirirse ikisi de korunur", async () => {

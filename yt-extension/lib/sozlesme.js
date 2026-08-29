@@ -141,6 +141,7 @@ export const MESAJ_TIPLERI = [
   "jobPatch",
   "ayarPatch",
   "capcutKatalog",
+  "onerileriTemizle",
   "artifactYenile",
   "adimaDon",
   "renderIptal"

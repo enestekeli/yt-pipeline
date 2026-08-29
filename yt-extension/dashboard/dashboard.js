@@ -1354,6 +1354,15 @@ $("gemKesfetBtn").addEventListener("click", async () => {
     $("toolStatus").textContent = `Bulundu: ${(r.gemler || []).length} Gem, ${(r.modeller || []).length} model.`;
   } else $("toolStatus").textContent = "Gemini bulunamadı: " + ((r && r.hata) || "bilinmeyen");
 });
+$("onerileriTemizleBtn")?.addEventListener("click", async () => {
+  // Geri alınamaz ve sessiz bir etkisi var (liste Claude'a "bunları tekrarlama" diye
+  // gidiyor), o yüzden ne olacağı açıkça yazılıyor.
+  if (!confirm("Önerilmiş konu listesi sıfırlanacak.\n\nBu liste Claude'a 'bunları tekrarlama' diye gönderiliyor. "
+    + "Yeni bir kanala geçtiysen sıfırlamalısın, yoksa eski kanalın fikirleri yeni kanalda da yasaklı kalır.\n\n"
+    + "Üretilmiş videolara ve işlere dokunulmaz. Devam?")) return;
+  const r = await chrome.runtime.sendMessage({ tip: "onerileriTemizle" });
+  $("toolStatus").textContent = r && r.ok ? `Konu geçmişi sıfırlandı (${r.adet} başlık).` : "Sıfırlanamadı.";
+});
 $("ffmpegKontrolBtn").addEventListener("click", async () => {
   $("toolStatus").textContent = "FFmpeg helper kontrol ediliyor...";
   const { ayarlar = {} } = await chrome.storage.local.get("ayarlar");

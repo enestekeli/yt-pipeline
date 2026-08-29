@@ -291,3 +291,17 @@ export async function onerileriEkle(basliklar) {
     return kirpik;
   });
 }
+
+// KANAL DEĞİŞİMİ. Bu liste "daha önce önerdiklerini tekrarlama" diye Claude'a gidiyor;
+// yeni bir kanala geçildiğinde ESKİ kanalın 400 fikri hâlâ yasaklı kalıyor ve yeni kanal
+// hiç yapmadığı konuları öneremiyor. Sessiz bir kalite kaybı: kimse "neden bu konu hiç
+// gelmiyor" diye aramaz.
+//
+// Kuyruktan geçiyor: eşzamanlı bir onerileriEkle ile yarışırsa temizlik geri alınabilirdi.
+export async function onerileriTemizle() {
+  return kilitli(async () => {
+    const mevcut = await onerilmisKonular();
+    await chrome.storage.local.set({ [ONERI_KEY]: [] });
+    return mevcut.length;
+  });
+}
