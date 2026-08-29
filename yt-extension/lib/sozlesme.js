@@ -187,6 +187,9 @@ export const ALTYAZI_ANIMASYONLARI = ["none", "fade"];
 //   phrase      → tüm cue tek seferde görünür (mevcut davranış)
 //   active_word → konuşulan kelime vurgulanır (kelime_zamanlari gerektirir)
 export const ALTYAZI_MODLARI = ["phrase", "active_word"];
+// altyazi_stili.kapali — altyazıyı görsel olarak tamamen düşürür (her iki motorda da).
+// Moda değil AYRI bir bayrağa bağlı, çünkü SRT yine ŞART: sahne kesimleri, geçiş noktaları
+// ve süreler SRT cue zamanlarından türüyor. Kapatılan yalnızca ekrandaki metin.
 
 // Medya üretim stratejisi — TEK KAYNAK.
 //   full_flow  → tüm sahneler Flow'dan üretilir (mevcut davranış)

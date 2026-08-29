@@ -646,6 +646,50 @@ function varsayilanAltyaziAnimasyonu(preset) {
   return preset === "classic" ? "none" : "fade";
 }
 
+// Dosya adı: başlıktan türetilir. Türkçe karakterler ASCII'ye çevriliyor — dosya YouTube
+// Studio'ya elle sürüklenecek ve bazı yükleyiciler ASCII dışı ada takılıyor.
+const TR_ASCII = { ç: "c", ğ: "g", ı: "i", ö: "o", ş: "s", ü: "u", Ç: "c", Ğ: "g", İ: "i", Ö: "o", Ş: "s", Ü: "u" };
+function srtDosyaAdi(job) {
+  const ham = String(job.baslik || job.konu || job.id || "altyazi");
+  const slug = ham.replace(/[çğıöşüÇĞİÖŞÜ]/g, (h) => TR_ASCII[h])
+    .toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+  return (slug || "altyazi") + ".srt";
+}
+
+// Altyazı YouTube'un KENDİ altyazı kanalına yüklenecekse SRT'yi dosya olarak vermek gerekiyor;
+// sistemde başka çıkış yok (helper geçici .srt'yi render sonunda siliyor, CapCut yolunda hiç
+// yazılmıyor). Kaynak job.altyazi_srt — motorların da beslendiği aynı metin.
+function srtIndirmeKur(kap, job) {
+  const srt = String(job.altyazi_srt || "");
+  const not = document.createElement("span");
+  not.className = "preset-animasyon-bas";
+  not.textContent = "YOUTUBE ALTYAZISI";
+  kap.appendChild(not);
+
+  const btn = document.createElement("button");
+  btn.className = "preset-anim-btn";
+  if (!srt.trim()) {
+    // Panel altyazı ADIMINDAN ÖNCE de açılabiliyor; sebebini söylemeyen ölü buton koymuyoruz.
+    btn.className += " disabled";
+    btn.disabled = true;
+    btn.textContent = "SRT henüz üretilmedi";
+    kap.appendChild(btn);
+    return;
+  }
+  btn.textContent = "SRT indir";
+  btn.title = "YouTube Studio → Altyazılar → Dosya yükle";
+  btn.addEventListener("click", () => {
+    const url = URL.createObjectURL(new Blob([srt], { type: "text/plain;charset=utf-8" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = srtDosyaAdi(job);
+    a.click();
+    // Sekme açık kaldığı sürece blob bellekte tutulur; indirme başladıktan sonra bırakılabilir.
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  });
+  kap.appendChild(btn);
+}
+
 function renderPresetKartlari(job) {
   // İlk açılışta mevcut job stilini taslağa yükle
   const kayitliStil = job.altyazi_stili || {};
@@ -660,7 +704,36 @@ function renderPresetKartlari(job) {
       animasyonGiris: kayitliStil.animasyonGiris || null,
       animasyonCikis: kayitliStil.animasyonCikis || null,
       primaryColour:kayitliStil.primaryColour || null,
+      kapali:       kayitliStil.kapali === true,
     };
+  }
+
+  // Açık/Kapalı anahtarı. Kapalıyken stil seçicileri çizilmiyor: seçilebilir ama hiçbir
+  // etkisi olmayan kontrol göstermek "seçtim ama olmadı"nın kaynağı.
+  const acikGrid = $("altyaziAcikGrid");
+  if (acikGrid) {
+    acikGrid.innerHTML = "";
+    for (const [deger, etiket] of [[false, "Açık"], [true, "Kapalı"]]) {
+      const btn = document.createElement("button");
+      btn.className = "preset-anim-btn" + (altyaziTaslak.kapali === deger ? " secili" : "");
+      btn.textContent = etiket;
+      btn.addEventListener("click", () => { altyaziTaslak.kapali = deger; renderPresetKartlari(job); });
+      acikGrid.appendChild(btn);
+    }
+  }
+
+  // SRT indirme YALNIZCA kapalıyken. Altyazı videoya yakılıyorsa YouTube'un kendi altyazı
+  // kanalını da eklemek çift altyazı demek; buton orada bir işe yaramaz.
+  const srtWrap = $("srtIndirWrap");
+  if (srtWrap) {
+    srtWrap.innerHTML = "";
+    if (altyaziTaslak.kapali) srtIndirmeKur(srtWrap, job);
+  }
+
+  const stilKaplari = ["presetGrid", "animasyonGrid", "animasyonSecimWrap", "modGrid", "fontBoyutWrap", "renkGrid"];
+  if (altyaziTaslak.kapali) {
+    for (const id of stilKaplari) { const el = $(id); if (el) el.innerHTML = ""; }
+    return;
   }
 
   const grid = $("presetGrid");
@@ -1118,6 +1191,7 @@ $("approveButton").addEventListener("click", async (e) => {
     const msg = { tip: "onayVer", id: selectedId };
     if (job && job.durum === "ONAY_BEKLIYOR_PROMPT") msg.medyaStratejisi = { mod: medyaTaslak.mod };
     if (job && job.durum === "ONAY_BEKLIYOR_VIDEO") msg.altyaziStili = { preset: altyaziTaslak.preset, animation: altyaziTaslak.animation, mode: altyaziTaslak.mode, fontSize: altyaziTaslak.fontSize, primaryColour: altyaziTaslak.primaryColour,
+      ...(altyaziTaslak.kapali ? { kapali: true } : {}),
       // Animasyon KAPALIYKEN seçim gönderilmiyor: üretici zaten animasyonu düşürüyor, ama
       // kaydedilmiş bir ad sonradan "seçtim ama olmadı" karışıklığı yaratırdı.
       ...(altyaziTaslak.animation === "fade" && altyaziTaslak.mode !== "active_word" ? {
