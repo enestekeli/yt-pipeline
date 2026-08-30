@@ -36,6 +36,20 @@ export const AKIS_DURUMLARI = [
   "FFMPEG_MONTAJ"
 ];
 
+// TEST MODU — yayınlanmayacak deneme videoları için atlanan adımlar.
+//
+// Senkron/görsel denemelerinde asıl maliyet üretimin kendisi değil, YAYIN için gereken
+// adımlar: 20 başlık önerisi, açıklama + bölümlendirme, kalite raporu. Hiçbiri deneme
+// videosunda kullanılmıyor ama her turda token yakıyor.
+//
+// Atlanmayanlar bilinçli: senaryo (her şeyin girdisi), görsel promptları (test edilen şey),
+// Flow üretimi (senkron gözle ancak görselle doğrulanır) ve montaj.
+export const TEST_ATLANAN_DURUMLAR = [
+  "GEMINI_KONTROL", "GEMINI_ONAY_BEKLIYOR", "SENARYO_DUZELTILIYOR",
+  "BASLIK_VE_PAKET", "ONAY_BEKLIYOR_BASLIK",
+  "ACIKLAMA_YAZILIYOR",
+];
+
 // İşin artık ilerlemediği durumlar.
 export const BITMIS_DURUMLARI = ["TAMAM", "IPTAL", "HATA"];
 

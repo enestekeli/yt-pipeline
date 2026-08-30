@@ -146,9 +146,12 @@ export async function tumJoblar() {
   return (await gocluJoblar()).map((j) => isaretle(j));
 }
 
-export async function jobEkle(konu) {
+export async function jobEkle(konu, secenekler = {}) {
   const simdi = new Date().toISOString();
   const job = {
+    // Test modu İŞ ÜZERİNDE sabitlenir, ayardan okunmaz: deneme işi çalışırken ayar
+    // değişirse akış ortasında yayın adımlarına dönmemeli (motor sabitlemesiyle aynı gerekçe).
+    test_modu: !!secenekler.testModu,
     id: `job_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     konu,
     schemaVersion: SEMA_SURUMU,

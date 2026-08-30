@@ -33,6 +33,41 @@ const EKRANLAR = {
 const yakala = (kaynak, desen) => [...new Set([...kaynak.matchAll(desen)].map((m) => m[1]))];
 
 export default async function calistir() {
+
+  grup("test modu — atlanan adımlar");
+
+  // Atlama listesi BİLDİRİMSEL: background.js "eğer test ise şuraya git" diye dallanmıyor,
+  // AKIS_DURUMLARI sırasında ilerleyip atlanmayan ilk duruma geçiyor. Doğruluk bu yüzden
+  // listenin kendisinde; yürüyüşün gerçekten hedeflenen adımlara indiğini burada denetliyoruz.
+  await test("atlanan durumların hepsi gerçek akış durumu", async () => {
+    const { AKIS_DURUMLARI, TEST_ATLANAN_DURUMLAR } = await import("../yt-extension/lib/sozlesme.js");
+    for (const d of TEST_ATLANAN_DURUMLAR) {
+      dogru(AKIS_DURUMLARI.includes(d), `${d} AKIS_DURUMLARI içinde olmalı`);
+    }
+  });
+
+  await test("test modunda senaryodan sonra GÖRSEL PROMPT'a inilir", async () => {
+    const { AKIS_DURUMLARI, TEST_ATLANAN_DURUMLAR } = await import("../yt-extension/lib/sozlesme.js");
+    const yuru = (hedef) => {
+      let i = AKIS_DURUMLARI.indexOf(hedef);
+      while (i < AKIS_DURUMLARI.length && TEST_ATLANAN_DURUMLAR.includes(AKIS_DURUMLARI[i])) i++;
+      return AKIS_DURUMLARI[i];
+    };
+    // Senaryo bitince normalde GEMINI_KONTROL'e gidilir; testte kalite raporu, düzeltme turu
+    // ve başlık paketi atlanıp doğrudan üretilecek işe geçilmeli.
+    esit(yuru("GEMINI_KONTROL"), "GORSEL_PROMPT");
+    // Seslendirme bitince normalde açıklama yazılır; testte doğrudan render onayına.
+    esit(yuru("ACIKLAMA_YAZILIYOR"), "ONAY_BEKLIYOR_VIDEO");
+  });
+
+  await test("test modu ÜRETİLEN işi atlamıyor — senaryo, görsel, ses, montaj kalmalı", async () => {
+    const { TEST_ATLANAN_DURUMLAR } = await import("../yt-extension/lib/sozlesme.js");
+    // Bunlar atlanırsa test videosu zaten üretilemez; kazara listeye eklenmelerine karşı kilit.
+    for (const d of ["SENARYO_YAZILIYOR", "GORSEL_PROMPT", "ONAY_BEKLIYOR_PROMPT", "FLOW_URETIM",
+                     "ONAY_BEKLIYOR_GORSEL", "SESLENDIRME", "ONAY_BEKLIYOR_VIDEO", "FFMPEG_MONTAJ"]) {
+      dogru(!TEST_ATLANAN_DURUMLAR.includes(d), `${d} ASLA atlanmamalı`);
+    }
+  });
   grup("sözleşme — mesaj kanalı");
 
   await test("ekranların gönderdiği her mesaj tipi sözleşmede tanımlı", () => {
