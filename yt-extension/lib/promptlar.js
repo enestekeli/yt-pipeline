@@ -221,7 +221,14 @@ TAHTA CÜMLEYİ TEKRARLAMAZ: her karede bir İLİŞKİ görünmeli — kesit, ö
 YAZI ZORUNLU: Her karede tebeşirle yazılmış metin olacak, tamamı {dil}.
 
 HER PROMPTUN BİÇİMİ — TEK SATIR (satır sonu koyma, prompt bölünürse sahne kaybolur):
-"N. [türkçe kısa etiket] (TİP) Worn dark chalkboard, {kadraj}. {sahnenin kendisi: ne çizili, ne etiketli, hangi renk nerede}. Bold block chalk capitals read "{BAŞLIK METNİ}". {opsiyonel: alt etiketler / yeşil tik / mavi çarpı / el yazısı aksan}. White and light-blue chalk, clean confident linework with engraving-like hatching, even classroom light, slight vignette."
+"N. [türkçe kısa etiket] (TİP) Worn dark chalkboard, {kadraj}. {sahnenin kendisi: ne çizili, ne etiketli, hangi renk nerede}. Bold block chalk capitals read "{BAŞLIK METNİ}". {opsiyonel: alt etiketler / yeşil tik / mavi çarpı / el yazısı aksan}. White and light-blue chalk, clean confident linework with engraving-like hatching, even classroom light, slight vignette. ‖ {ÇAPA}"
+
+ÇAPA — HER SATIRDA ZORUNLU, satırın en sonunda "‖" işaretinden sonra:
+- {ÇAPA} = bu karenin anlattığı yerdeki METİNDEN BİREBİR KOPYALANMIŞ 5-8 kelimelik alıntı. Kendi cümleni yazma, özetleme, çevirme — metinde geçtiği gibi kopyala.
+- Karenin ekranda görüneceği ANI bu alıntı belirliyor: sistem alıntıyı seslendirme altyazısında arayıp kareyi tam oraya koyuyor. Yanlış alıntı = yanlış anda görünen kare.
+- Alıntı, karenin anlattığı bölümün BAŞINDAN olsun (o konunun ilk cümlesi), ortasından değil.
+- Alıntılar satır satır ilerledikçe metinde de İLERİ gitmeli. Geriye giden bir alıntı, kareyi yanlış sıraya yazdığının işaretidir — o kareyi doğru yere taşı.
+- Çapa Flow'a gönderilmez, yalnızca zamanlama için kullanılır. Görsel açıklamasının içine karıştırma.
 
 KURALLAR:
 - "N." zorunlu (parse için). "[türkçe etiket]" 2-4 kelime. "(TİP)" tek harf: (A)…(I).

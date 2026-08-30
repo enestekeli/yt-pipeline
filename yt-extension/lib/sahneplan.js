@@ -44,7 +44,7 @@ export function gorselOzeti(ham) {
   return s;
 }
 
-export async function scenePlanUret(srtMetni, aktifPromptlar, gonderFn) {
+export async function scenePlanUret(srtMetni, aktifPromptlar, gonderFn, aktifCapalar) {
   try {
     const gorselSayisi = aktifPromptlar.length;
     const cueler = parsers.srtCuelerAyistir(srtMetni);
@@ -58,6 +58,31 @@ export async function scenePlanUret(srtMetni, aktifPromptlar, gonderFn) {
     const idealSure = toplamSn / gorselSayisi;
     if (idealSure < 4.5) {
       return { plan: null, onarildi: false, hata: `ortalama sahne ${idealSure.toFixed(1)}s (${Math.round(toplamSn)}s ses / ${gorselSayisi} görsel) — 4.5s alt sınırın altında, görsel sayısı fazla` };
+    }
+
+    // ÇAPA YOLU — varsa LLM'e hiç sorulmuyor.
+    //
+    // Çapa senaryodan birebir alıntı olduğu için yer tespiti tahmin değil arama. LLM yolu
+    // (görsel açıklamalarını cue listesiyle eşleştirme) ölçümde ±10-20 saniye sapma
+    // veriyordu; bunun kaynağı modelin yanlış eşleştirmesi değil, eşleştirmenin doğası:
+    // 16 kısa açıklamayı 99 cue'ya bakarak hizalamak belirsiz bir iş. Çapa o belirsizliği
+    // promptu YAZAN adıma taşıyor — orada metin zaten önünde duruyor.
+    if (Array.isArray(aktifCapalar) && aktifCapalar.length === gorselSayisi) {
+      const kontrol = parsers.capaSiralamaKontrol(aktifCapalar, cueler);
+      const capaPlan = parsers.capaPlaniKur(aktifCapalar, cueler, gorselSayisi);
+      if (capaPlan) {
+        return {
+          plan: capaPlan.plan,
+          onarildi: capaPlan.onarildi,
+          hata: null,
+          kaynak: "capa",
+          capaCozulen: capaPlan.cozulen,
+          // Sıra bozuksa plan yine de kurulur (çapalar monoton hâle sıkıştırılır) ama
+          // çağıran bunu operatöre söyleyebilsin: kök sebep görsel prompt sırasıdır ve
+          // orada düzeltilmezse her turda geri gelir.
+          capaSirasizIndeksler: kontrol.bozuk,
+        };
+      }
     }
 
     const maxKlip = (idealSure * parsers.SCENE_MAX_KAT).toFixed(1);
