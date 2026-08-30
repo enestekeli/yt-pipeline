@@ -449,21 +449,31 @@ function cueDizgesi(cueler) {
   return { metin, sahip };
 }
 
-// Çapayı cue indeksine çevirir. Tam alıntı tutmazsa baştan kelime atarak kısaltıp yeniden
-// dener (model alıntıyı uzatmış ya da hafifçe değiştirmiş olabilir); 3 kelimenin altına
-// inmez, çünkü kısa parçalar metinde birden çok yerde geçip YANLIŞ yere bağlar.
-export function capayiCueyeEsle(capa, cueler) {
-  const hedefTam = capaNormal(capa);
-  if (!hedefTam || !Array.isArray(cueler) || !cueler.length) return -1;
-  const { metin, sahip } = cueDizgesi(cueler);
-  if (!metin) return -1;
-  const kelimeler = hedefTam.split(" ");
+// Çapayı dizgede arar. Tam alıntı tutmazsa SONDAN kelime atarak kısaltıp yeniden dener
+// (model alıntıyı uzatmış ya da hafifçe değiştirmiş olabilir); 3 kelimenin altına inmez,
+// çünkü kısa parçalar metinde birden çok yerde geçer.
+//
+// baslangic: aramanın başlayacağı karakter konumu. Yerleştirmede İLERİ-ARAMA şart:
+// 24 dakikalık metinde "ikinci bulgu" ya da "bir hastam vardı" gibi kalıplar defalarca
+// geçiyor ve indexOf ilk eşleşmeyi döndürüyor — kısaltılmış bir çapa, kareyi metnin çok
+// gerisine bağlayabilir. Bir önceki çapanın ötesinden aramak bunu yapısal olarak engeller.
+function capaAra(capa, dizge, baslangic = 0) {
+  const tam = capaNormal(capa);
+  if (!tam || !dizge.metin) return { cue: -1, konum: -1 };
+  const kelimeler = tam.split(" ");
   for (let uzunluk = kelimeler.length; uzunluk >= 3; uzunluk--) {
     const parca = kelimeler.slice(0, uzunluk).join(" ");
-    const p = metin.indexOf(parca);
-    if (p >= 0) return sahip[p];
+    const p = dizge.metin.indexOf(parca, baslangic);
+    if (p >= 0) return { cue: dizge.sahip[p], konum: p };
   }
-  return -1;
+  return { cue: -1, konum: -1 };
+}
+
+// Tek çapa → cue indeksi (kısıtsız arama). Sıra DENETİMİ bunu kullanır: kısıtsız aramadır ki
+// geriye giden bir çapa gerçekten geriye gitmiş görünsün, ileri-arama onu gizlemesin.
+export function capayiCueyeEsle(capa, cueler) {
+  if (!Array.isArray(cueler) || !cueler.length) return -1;
+  return capaAra(capa, cueDizgesi(cueler), 0).cue;
 }
 
 // Çapa sırası senaryo sırasıyla uyuşuyor mu? Uyuşmuyorsa görsel promptları YANLIŞ SIRADA
@@ -487,28 +497,52 @@ export function capaSiralamaKontrol(capalar, cueler) {
 export function capaPlaniKur(capalar, cueler, gorselSayisi) {
   const N = gorselSayisi;
   if (!Array.isArray(cueler) || cueler.length < N || !Number.isInteger(N) || N < 1) return null;
-  const { indeksler, cozulen } = capaSiralamaKontrol(capalar, cueler);
-  if (indeksler.length !== N) return null;
+  if (!Array.isArray(capalar) || capalar.length !== N) return null;
+
+  // YERLEŞTİRME İLERİ-ARAMA ile: her çapa bir öncekinin bulunduğu konumdan SONRA aranır.
+  // Sıra denetimi (capaSiralamaKontrol) kısıtsız arar, o ayrı iş — burada amaç doğru yeri
+  // bulmak, orada hatayı görünür kılmak.
+  const dizge = cueDizgesi(cueler);
+  const ham = new Array(N).fill(-1);
+  let imlec = 0;
+  let cozulen = 0;
+  for (let i = 0; i < N; i++) {
+    const r = capaAra(capalar[i], dizge, imlec);
+    if (r.cue >= 0) { ham[i] = r.cue; imlec = r.konum + 1; cozulen++; }
+  }
   // Çoğunluk çözülmediyse çapa yoluna güvenme: yarısı tahminle dolan bir plan, LLM'in
   // bütünü görerek kurduğu plandan daha kötü.
   if (cozulen < Math.ceil(N * 0.7)) return null;
 
-  // Monoton artan ve her görsele en az bir cue kalacak şekilde sıkıştır.
-  const bas = new Array(N);
+  // ÇÖZÜLEMEYENLERİ EŞİT SERPİŞTİR. Eskiden bir öncekinin hemen yanına (prev+1)
+  // sıkıştırılıyorlardı; 45 karelik uzun-formda birkaç çözümsüz çapa arka arkaya minik
+  // klipler doğurup TÜM planı süre kapısından reddettirirdi.
+  const bas = new Array(N).fill(-1);
   bas[0] = 0;
-  for (let i = 1; i < N; i++) {
-    const ham = indeksler[i] >= 0 ? indeksler[i] : bas[i - 1] + 1;
-    bas[i] = Math.max(bas[i - 1] + 1, ham);
+  if (ham[N - 1] >= 0) bas[N - 1] = ham[N - 1];
+  for (let i = 1; i < N - 1; i++) if (ham[i] >= 0) bas[i] = ham[i];
+  let i = 0;
+  while (i < N) {
+    if (bas[i] >= 0) { i++; continue; }
+    let j = i;
+    while (j < N && bas[j] < 0) j++;             // [i, j) çözülemeyen blok
+    const sol = bas[i - 1];                       // i >= 1 garanti (bas[0] = 0)
+    const sag = j < N && bas[j] >= 0 ? bas[j] : cueler.length;
+    const adim = (sag - sol) / (j - i + 1);
+    for (let k = i; k < j; k++) bas[k] = Math.round(sol + adim * (k - i + 1));
+    i = j;
   }
-  // Sondan geriye doğru tavan uygula: i. görselden sonra (N-1-i) görsel daha yerleşmeli.
-  for (let i = N - 1; i >= 1; i--) {
-    bas[i] = Math.min(bas[i], cueler.length - (N - i));
-    if (bas[i] <= bas[i - 1]) bas[i] = bas[i - 1] + 1;
+
+  // Monoton artan ve her görsele en az bir cue kalacak şekilde sıkıştır.
+  for (let k = 1; k < N; k++) if (bas[k] <= bas[k - 1]) bas[k] = bas[k - 1] + 1;
+  for (let k = N - 1; k >= 1; k--) {
+    bas[k] = Math.min(bas[k], cueler.length - (N - k));
+    if (bas[k] <= bas[k - 1]) bas[k] = bas[k - 1] + 1;
   }
-  for (let i = 1; i < N; i++) if (bas[i] <= bas[i - 1]) return null;
+  for (let k = 1; k < N; k++) if (bas[k] <= bas[k - 1]) return null;
   if (bas[N - 1] >= cueler.length) return null;
 
-  const plan = bas.map((s, i) => [s, i === N - 1 ? cueler.length : bas[i + 1]]);
+  const plan = bas.map((sBas, k) => [sBas, k === N - 1 ? cueler.length : bas[k + 1]]);
   const d = scenePlanDuzelt(plan, cueler, N);
   return d.plan ? { plan: d.plan, onarildi: d.onarildi, cozulen } : null;
 }

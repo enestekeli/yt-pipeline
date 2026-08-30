@@ -104,6 +104,41 @@ KAPAK1_EN: Cover one
     esit(r.bozuk[0], 2, "bozuk olan 2. indeksteki kare");
   });
 
+  await test("uzun-formda tekrar eden kalıp kareyi geriye bağlamaz (ileri-arama)", async () => {
+    const { capaPlaniKur } = await import("../yt-extension/lib/parsers.js");
+    // 24 dakikalık metinde "ikinci bulgu nabız gücüdür" gibi kalıplar defalarca geçiyor.
+    // Çapa tam tutmazsa kod kelime atarak kısaltıyor; kısıtsız indexOf İLK eşleşmeyi
+    // döndürür ve kare metnin çok gerisine bağlanır. Yerleştirme bu yüzden ileri arar.
+    const cues = Array.from({ length: 40 }, (_, i) => ({
+      start: i * 6, end: i * 6 + 5.5,
+      metin: (i === 3 || i === 27) ? "ikinci bulgu nabiz gucudur" : `bolum ${i} icin ozgun anlatim`,
+    }));
+    // 4. görselin çapası GEÇ geçen kopyayı (cue 27) kastediyor; erken kopya cue 3'te.
+    const capalar = ["bolum 0 icin ozgun", "bolum 12 icin ozgun", "bolum 20 icin ozgun", "ikinci bulgu nabiz gucudur", "bolum 33 icin ozgun"];
+    const r = capaPlaniKur(capalar, cues, 5);
+    dogru(!!r, "plan kurulmalı");
+    esit(r.plan[3][0], 27, "tekrar eden kalıp, önceki çapadan SONRAKİ kopyaya bağlanmalı");
+  });
+
+  await test("çözülemeyen çapalar komşular arasına EŞİT serpiştirilir", async () => {
+    const { capaPlaniKur } = await import("../yt-extension/lib/parsers.js");
+    // Eskiden çözümsüz kare bir öncekinin yanına (prev+1) sıkıştırılıyordu; uzun-formda
+    // arka arkaya minik klipler doğurup TÜM planı süre kapısından reddettirirdi.
+    const cues = Array.from({ length: 60 }, (_, i) => ({ start: i * 5, end: i * 5 + 4.5, metin: `bolum ${i} icin ozgun anlatim` }));
+    // 10 kareden 2'si çözümsüz (%80 çözüldü, eşiğin üstünde). Çözümsüzler cue 12 ile 30
+    // arasına düşüyor; eşit serpiştirme onları ~18 ve ~24'e koymalı.
+    const capalar = ["bolum 0 icin ozgun", "bolum 6 icin ozgun", "bolum 12 icin ozgun",
+      "yok boyle bir cumle", "yok soyle bir cumle",
+      "bolum 30 icin ozgun", "bolum 36 icin ozgun", "bolum 42 icin ozgun", "bolum 48 icin ozgun", "bolum 54 icin ozgun"];
+    const r = capaPlaniKur(capalar, cues, 10);
+    dogru(!!r, "plan kurulmalı");
+    const b = r.plan.map((p) => p[0]);
+    esit(b[2], 12, "çözülen komşu yerinde kalmalı");
+    esit(b[5], 30, "diğer çözülen komşu da yerinde");
+    dogru(b[3] >= 16 && b[3] <= 20, `ilk çözümsüz ~18'e düşmeli, düştüğü ${b[3]}`);
+    dogru(b[4] >= 22 && b[4] <= 26, `ikinci çözümsüz ~24'e düşmeli, düştüğü ${b[4]}`);
+  });
+
   await test("çapaların çoğu çözülemezse çapa yolu KULLANILMAZ", async () => {
     const { capaPlaniKur } = await import("../yt-extension/lib/parsers.js");
     const cueler = Array.from({ length: 10 }, (_, i) => ({ start: i * 6, end: i * 6 + 5.5, metin: `bolum ${i} anlatiliyor` }));
