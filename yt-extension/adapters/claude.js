@@ -62,6 +62,15 @@ function fikirAyikla(metin) {
   return oneriler;
 }
 
+// TEST işi için tek fikir. Normal konu promptu projeyi baştan sona analiz ettirip 15 fikir
+// istiyor ve 400 başlıklık yasak listesi gönderiyor; deneme turunda ikisi de boşa gidiyor.
+// Yasak listesi bilerek YOK: aynı konunun ikinci kez çıkması testte zarar değil.
+export async function konuOnerisiTest(oturum) {
+  const istek = await promptlar.al("konuTest");
+  const r = await gonder(istek, oturum);
+  return { oneriler: fikirAyikla(r.metin), oturum: r.oturum, ham: r.metin };
+}
+
 // Farklı 15 fikir daha iste (operatör "↻ Farklı fikirler"e bastığında). Aynı sohbette devam
 // eder → Claude öncekileri zaten biliyor; ayrıca tekrarı kesin önlemek için önceki başlıkları
 // da açıkça yasaklarız. Dönen: { oneriler:[{baslik,aciklama,neden,kategori}], oturum }.
