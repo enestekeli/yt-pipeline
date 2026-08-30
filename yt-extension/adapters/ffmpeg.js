@@ -191,3 +191,22 @@ export async function montajla(jobId, gen, altyaziSrt, ekAyar, beklenenGorselSay
     yenidenKullanildi: sonuc.yenidenKullanildi === true
   };
 }
+
+// --- Yerel test seslendirmesi ---------------------------------------------
+// YALNIZCA test işlerinde kullanılır. GenAIPro uzun-formda video başına ~25 bin karakter
+// yakıyor ve senkron denemelerinde bu maliyet üretime hiç dönüşmüyor. Yardımcı edge-tts ile
+// ses + KELİME DÜZEYİ SRT üretiyor; şekil GenAIPro'nun mikro-SRT'siyle aynı olduğu için
+// pipeline'ın ayrıştırıcıları değişmeden çalışıyor.
+//
+// Zaman aşımı geniş: 4000 kelimelik uzun-form metin birkaç dakika sürebiliyor.
+export async function yerelSes(metin, sesAdi) {
+  const c = await cfg();
+  const r = await api(c, "/tts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ metin, ses: sesAdi }),
+  }, 10 * 60 * 1000);
+  if (!r || !r.ok) throw new Error("ffmpeg: yerel TTS başarısız — " + ((r && r.hata) || "bilinmeyen"));
+  if (!r.url || !r.srt) throw new Error("ffmpeg: yerel TTS eksik döndü (url/srt yok)");
+  return { url: r.url, srt: r.srt, sure: r.sure, kelime: r.kelime };
+}

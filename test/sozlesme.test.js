@@ -60,6 +60,37 @@ export default async function calistir() {
     esit(yuru("ACIKLAMA_YAZILIYOR"), "ONAY_BEKLIYOR_VIDEO");
   });
 
+  await test("test isinde x2 carpani 1'e duser, yayin isinde 2 kalir", async () => {
+    const fs = await import("node:fs");
+    const kaynak = fs.readFileSync("yt-extension/background.js", "utf8");
+    // x2 iki varyant uretip birini eletmek icin var; deneme turunda yalnizca Flow kredisini
+    // ikiye katliyor. Carpan artik ISTEN okunuyor, sabitten degil.
+    dogru(kaynak.includes("function promptCarpani(job)"), "promptCarpani tanimli olmali");
+    dogru(kaynak.includes("job.test_modu ? 1 : FLOW_PROMPT_CARPAN"), "test isinde carpan 1 olmali");
+    dogru(kaynak.includes("flowPromptlariniCogalt(job.gorsel_promptlar, carpan)"), "cogaltma carpani acikca gecmeli");
+    dogru(kaynak.includes("flowPromptlariniCogalt(r.capalar || [], carpan)"), "capalar da ayni carpandan gecmeli");
+  });
+
+  await test("test isinde onay kapilari kendiliginden acilir", async () => {
+    const fs = await import("node:fs");
+    const kaynak = fs.readFileSync("yt-extension/background.js", "utf8");
+    dogru(kaynak.includes("if (job.test_modu) return true;"), "onayKapisi test modunda gecmeli");
+    dogru(kaynak.includes("if (job.elleOnay || job.test_modu) {"), "gorsel onay kapisi da gecmeli");
+  });
+
+  await test("test isinde seslendirme YEREL — GenAIPro kredisi sorulmaz", async () => {
+    const fs = await import("node:fs");
+    const kaynak = fs.readFileSync("yt-extension/background.js", "utf8");
+    const i = kaynak.indexOf('case "SESLENDIRME"');
+    dogru(i > 0, "SESLENDIRME durumu bulunmali");
+    const blok = kaynak.slice(i, i + 2600);
+    const yerel = blok.indexOf("ffmpeg.yerelSes");
+    const kredi = blok.indexOf("ses.kredi");
+    dogru(yerel > 0, "yerel TTS cagrisi olmali");
+    // Yerel dal GenAIPro kredi kontrolunden ONCE donmeli; yoksa test isi bosuna kredi sorgular.
+    dogru(kredi < 0 || yerel < kredi, "yerel dal kredi kontrolunden once gelmeli");
+  });
+
   await test("test modu ÜRETİLEN işi atlamıyor — senaryo, görsel, ses, montaj kalmalı", async () => {
     const { TEST_ATLANAN_DURUMLAR } = await import("../yt-extension/lib/sozlesme.js");
     // Bunlar atlanırsa test videosu zaten üretilemez; kazara listeye eklenmelerine karşı kilit.
