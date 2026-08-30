@@ -33,6 +33,28 @@ NEDEN: (neden kanala uyduğu — TÜRKÇE)
 ###BITIS###`
   },
 
+  konuTest: {
+    ad: "Konu önerisi — TEST (tek fikir)",
+    sira: "1t",
+    nezaman: "Yalnızca TEST işlerinde çalışır. Yayın işlerinde 15 fikirlik normal 'konu' promptu kullanılır.",
+    aciklama: "Deneme videosu için tek fikir. Normal konu promptu projeyi baştan sona analiz ettirip 15 fikir + 3 kategori istiyor; deneme turunda bunun tamamı boşa gidiyor. Yasak listesi de gönderilmiyor: aynı konunun ikinci kez çıkması testte zarar değil.",
+    yerTutucular: [],
+    metin:
+`Bu kanal için TEK bir video fikri ver. Bu bir DENEME videosu, yayınlanmayacak — uzun analiz yazma, doğrudan fikri ver.
+
+Fikir kanalın çizgisinde olsun ve VÜCUTTA YERİ OLAN somut bir şeyi anlatsın (organ, belirti, doku, besinin vücuttaki etkisi). Soyut/takvimsel konu seçme: çizilecek bir şeyi olmayan konu görsel üretimini zayıflatıyor.
+
+Metin {dil} olacak.
+
+Yalnızca şu biçimde yaz, başka hiçbir şey yazma:
+###FIKIR###
+BASLIK: (video başlığı)
+ACIKLAMA: (tek cümle — ne anlatılacak)
+NEDEN: (tek cümle — neden kanala uyuyor)
+KATEGORI: BENZER
+###BITIS###`
+  },
+
   konuYenile: {
     ad: "Farklı fikirler (yenile)",
     sira: "1↻",

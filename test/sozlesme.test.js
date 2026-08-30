@@ -60,6 +60,24 @@ export default async function calistir() {
     esit(yuru("ACIKLAMA_YAZILIYOR"), "ONAY_BEKLIYOR_VIDEO");
   });
 
+  await test("test isinde konu bulma TEK fikir ister, yasak listesi gondermez", async () => {
+    const fs = await import("node:fs");
+    const bg = fs.readFileSync("yt-extension/background.js", "utf8");
+    const cl = fs.readFileSync("yt-extension/adapters/claude.js", "utf8");
+    const i = bg.indexOf('case "KONU_BULMA"');
+    dogru(i > 0, "KONU_BULMA bulunmali");
+    const blok = bg.slice(i, i + 1400);
+    dogru(blok.includes("job.test_modu"), "test dali olmali");
+    const test_ = blok.indexOf("konuOnerisiTest");
+    const kanal = blok.indexOf("youtube.kanalBasliklari");
+    dogru(test_ > 0, "tek fikir cagrisi olmali");
+    // Test dali kanal basliklarini cekmeden ONCE donmeli: yasak listesi hazirligi hem
+    // gereksiz hem de istegin girdisini sisiriyor.
+    dogru(kanal < 0 || test_ < kanal, "test dali yasak listesi hazirligindan once donmeli");
+    dogru(cl.includes("export async function konuOnerisiTest"), "adapter fonksiyonu olmali");
+    dogru(cl.includes('promptlar.al("konuTest")'), "ayri prompt kullanilmali");
+  });
+
   await test("test isinde x2 carpani 1'e duser, yayin isinde 2 kalir", async () => {
     const fs = await import("node:fs");
     const kaynak = fs.readFileSync("yt-extension/background.js", "utf8");
