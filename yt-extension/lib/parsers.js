@@ -5,13 +5,30 @@
 // --- Claude: görsel promptları ---------------------------------------------
 // Numaralı satırları çıkarır. Ayrıştırma başarısızsa HATA verir; eskiden tüm cevap tek
 // prompt sayılıp Flow'a anlamsız metin gidiyor ve kredi harcanıyordu.
-export function gorselPromptlariAyristir(metin, beklenenAdet) {
-  const satirlar = String(metin || "")
+// ÇAPA AYRACI. Prompt satırının sonunda "‖ metinden birebir kısa alıntı" durur; bu alıntı
+// görselin senaryodaki YERİNİ söyler. Flow'a GİTMEZ — görsel üreticiye "şu cümleyi anlatıyor"
+// demek anlamsız, üstelik prompta gereksiz metin sokar.
+const CAPA_AYRACI = "‖";
+
+// Numaralı satırları {prompt, capa} olarak çıkarır. İki dışa açık fonksiyon da bunu kullanır,
+// böylece prompt listesiyle çapa listesi HER ZAMAN aynı indekste kalır (aynı filtre, aynı sıra).
+function gorselSatirlari(metin) {
+  return String(metin || "")
     .split("\n")
     .map((s) => s.trim())
     .filter((s) => /^\d+[.)]/.test(s))
     .map((s) => s.replace(/^\d+[.)]\s*/, ""))
-    .filter((s) => s.length >= 20); // tek kelimelik/boş satır prompt değildir
+    .map((s) => {
+      const i = s.indexOf(CAPA_AYRACI);
+      return i < 0
+        ? { prompt: s, capa: "" }
+        : { prompt: s.slice(0, i).trim(), capa: s.slice(i + CAPA_AYRACI.length).trim() };
+    })
+    .filter((x) => x.prompt.length >= 20); // tek kelimelik/boş satır prompt değildir
+}
+
+export function gorselPromptlariAyristir(metin, beklenenAdet) {
+  const satirlar = gorselSatirlari(metin);
   if (!satirlar.length) {
     throw new Error("claude: görsel promptları ayrıştırılamadı (numaralı satır bulunamadı)");
   }
@@ -19,7 +36,13 @@ export function gorselPromptlariAyristir(metin, beklenenAdet) {
   if (beklenenAdet && satirlar.length < altSinir) {
     throw new Error(`claude: beklenen ${beklenenAdet} görsel promptundan yalnızca ${satirlar.length} tanesi geldi — cevap yarım kalmış olabilir`);
   }
-  return satirlar;
+  return satirlar.map((x) => x.prompt);
+}
+
+// Prompt listesiyle indeks indeks hizalı çapa listesi. Çapası olmayan satır için "" döner —
+// dizi KISALTILMAZ, yoksa hizalama bozulur ve yanlış görsel yanlış cümleye bağlanır.
+export function gorselCapalariAyristir(metin) {
+  return gorselSatirlari(metin).map((x) => x.capa);
 }
 
 // --- Flow: sonuçları isteğe eşleştirme -------------------------------------
@@ -396,6 +419,100 @@ export function scenePlanOnar(arr, cueler, gorselSayisi) {
 
 // Doğrula → gerekiyorsa onar → yeniden doğrula. Scene planner'ın tek giriş noktası.
 // Döner: { plan: [[cs,ce],...]|null, onarildi: bool, hata: string|null }
+// --- Çapa tabanlı sahne planı ---------------------------------------------
+//
+// Görsel promptu her kare için senaryodan birebir kısa bir alıntı ("çapa") veriyor. Çapa
+// SRT'de aranıp cue indeksine çevrilince, "hangi görsel hangi cümlede" sorusu TAHMİN
+// olmaktan çıkıp ARAMA'ya dönüşüyor: LLM'e sormaya gerek kalmıyor ve hata saniye altına iniyor.
+//
+// Ölçülen sorun buydu: sahne planı görselleri yeniden sıralayamıyor, yalnızca sınır
+// kaydırabiliyor. Prompt sırası bozuksa (ölçüldü: Walter portresi kendisinden önceki
+// bölüme yazılmıştı) aşağıda düzeltilemiyordu. Çapa bunu hem düzeltilebilir hem GÖRÜNÜR
+// kılıyor — bkz. capaSiralamaKontrol.
+
+const capaNormal = (s) => String(s || "").toLocaleLowerCase("tr")
+  .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+// Cue metinlerini tek bir normalize dizgeye ekler ve her karakter konumunun hangi cue'ya
+// ait olduğunu tutar. Çapa cue SINIRINI aşabilir ("...hatırlıyorum" bir cue'da bitip
+// diğerinde başlayabilir), tek tek cue içinde aramak bu yüzden yetmiyor.
+function cueDizgesi(cueler) {
+  let metin = "";
+  const sahip = [];
+  for (let i = 0; i < cueler.length; i++) {
+    const n = capaNormal(cueler[i].metin);
+    if (!n) continue;
+    if (metin) { metin += " "; sahip.push(i); }
+    for (let k = 0; k < n.length; k++) sahip.push(i);
+    metin += n;
+  }
+  return { metin, sahip };
+}
+
+// Çapayı cue indeksine çevirir. Tam alıntı tutmazsa baştan kelime atarak kısaltıp yeniden
+// dener (model alıntıyı uzatmış ya da hafifçe değiştirmiş olabilir); 3 kelimenin altına
+// inmez, çünkü kısa parçalar metinde birden çok yerde geçip YANLIŞ yere bağlar.
+export function capayiCueyeEsle(capa, cueler) {
+  const hedefTam = capaNormal(capa);
+  if (!hedefTam || !Array.isArray(cueler) || !cueler.length) return -1;
+  const { metin, sahip } = cueDizgesi(cueler);
+  if (!metin) return -1;
+  const kelimeler = hedefTam.split(" ");
+  for (let uzunluk = kelimeler.length; uzunluk >= 3; uzunluk--) {
+    const parca = kelimeler.slice(0, uzunluk).join(" ");
+    const p = metin.indexOf(parca);
+    if (p >= 0) return sahip[p];
+  }
+  return -1;
+}
+
+// Çapa sırası senaryo sırasıyla uyuşuyor mu? Uyuşmuyorsa görsel promptları YANLIŞ SIRADA
+// yazılmış demektir; bunu sessizce düzeltmek yerine çağırana bildiriyoruz (onay ekranında
+// uyarı çıkabilsin — 30 promptu gözle taramak operatörün işi olmamalı).
+export function capaSiralamaKontrol(capalar, cueler) {
+  const indeksler = (capalar || []).map((c) => capayiCueyeEsle(c, cueler));
+  const bozuk = [];
+  let enson = -1;
+  for (let i = 0; i < indeksler.length; i++) {
+    if (indeksler[i] < 0) continue;
+    if (indeksler[i] < enson) bozuk.push(i);
+    else enson = indeksler[i];
+  }
+  return { indeksler, bozuk, cozulen: indeksler.filter((x) => x >= 0).length };
+}
+
+// Çapalardan doğrudan plan kurar. Çapası çözülemeyen görsel, komşularının arasına eşit
+// aralıkla serpiştirilir. Dönen plan yine scenePlanDogrula'dan geçirilir; geçmezse null
+// döner ve çağıran LLM yoluna düşer.
+export function capaPlaniKur(capalar, cueler, gorselSayisi) {
+  const N = gorselSayisi;
+  if (!Array.isArray(cueler) || cueler.length < N || !Number.isInteger(N) || N < 1) return null;
+  const { indeksler, cozulen } = capaSiralamaKontrol(capalar, cueler);
+  if (indeksler.length !== N) return null;
+  // Çoğunluk çözülmediyse çapa yoluna güvenme: yarısı tahminle dolan bir plan, LLM'in
+  // bütünü görerek kurduğu plandan daha kötü.
+  if (cozulen < Math.ceil(N * 0.7)) return null;
+
+  // Monoton artan ve her görsele en az bir cue kalacak şekilde sıkıştır.
+  const bas = new Array(N);
+  bas[0] = 0;
+  for (let i = 1; i < N; i++) {
+    const ham = indeksler[i] >= 0 ? indeksler[i] : bas[i - 1] + 1;
+    bas[i] = Math.max(bas[i - 1] + 1, ham);
+  }
+  // Sondan geriye doğru tavan uygula: i. görselden sonra (N-1-i) görsel daha yerleşmeli.
+  for (let i = N - 1; i >= 1; i--) {
+    bas[i] = Math.min(bas[i], cueler.length - (N - i));
+    if (bas[i] <= bas[i - 1]) bas[i] = bas[i - 1] + 1;
+  }
+  for (let i = 1; i < N; i++) if (bas[i] <= bas[i - 1]) return null;
+  if (bas[N - 1] >= cueler.length) return null;
+
+  const plan = bas.map((s, i) => [s, i === N - 1 ? cueler.length : bas[i + 1]]);
+  const d = scenePlanDuzelt(plan, cueler, N);
+  return d.plan ? { plan: d.plan, onarildi: d.onarildi, cozulen } : null;
+}
+
 export function scenePlanDuzelt(arr, cueler, gorselSayisi) {
   const ilk = scenePlanDogrula(arr, cueler, gorselSayisi);
   if (ilk.gecerli) return { plan: arr, onarildi: false, hata: null };

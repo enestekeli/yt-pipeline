@@ -51,6 +51,66 @@ KAPAK1_EN: Cover one
     esit(gorselPromptlariAyristir(metin, 10).length, 10);
   });
 
+  await test("çapa prompttan AYRILIR — Flow'a gitmez, hizalama korunur", async () => {
+    const { gorselCapalariAyristir, capayiCueyeEsle, capaPlaniKur } = await import("../yt-extension/lib/parsers.js");
+    const metin = [
+      `1. [acilis] (H) Worn dark chalkboard, wide shot. ${"x".repeat(40)}. ‖ Saat sabahın yedisi`,
+      `2. [grafik] (E) Worn dark chalkboard, close-up. ${"y".repeat(40)}. ‖ efor gerektiren anlarda daha fazla`,
+      `3. [walter] (F) Worn dark chalkboard, tight crop. ${"z".repeat(40)}. ‖ Hastam Walterı hatırlıyorum`,
+    ].join("\n");
+    const p = gorselPromptlariAyristir(metin, 3);
+    esit(p.length, 3, "üç prompt");
+    dogru(!p.some((x) => x.includes("‖")), "çapa ayracı prompt metninde kalmamalı");
+    dogru(!p[2].includes("Hastam"), "çapa metni Flow promptuna sızmamalı");
+    const c = gorselCapalariAyristir(metin);
+    esit(c.length, 3, "çapa listesi prompt listesiyle aynı uzunlukta olmalı");
+    esit(c[2], "Hastam Walterı hatırlıyorum");
+
+    // Çapası olmayan satır listeyi KISALTMAMALI, yoksa sonraki her görsel bir kayar.
+    const eksik = `1. [a] (H) ${"q".repeat(40)}\n2. [b] (E) ${"w".repeat(40)}. ‖ ikinci cümle burada`;
+    const ce = gorselCapalariAyristir(eksik);
+    esit(ce.length, 2, "çapasız satır da yerini korumalı");
+    esit(ce[0], "", "çapasız satır boş string olmalı");
+  });
+
+  await test("çapa cue sınırını aşsa da bulunur, plan LLM'siz kurulur", async () => {
+    const { capayiCueyeEsle, capaPlaniKur } = await import("../yt-extension/lib/parsers.js");
+    // 12 cue, her biri 6 sn → 72 sn. Çapa 2. ve 3. cue'ya BÖLÜNMÜŞ bir cümle.
+    const cueler = Array.from({ length: 12 }, (_, i) => ({ start: i * 6, end: i * 6 + 5.5, metin: `cumle ${i} devam ediyor` }));
+    cueler[4].metin = "Hastam Walterı";
+    cueler[5].metin = "hatırlıyorum, altmış dört yaşındaydı";
+    esit(capayiCueyeEsle("Hastam Walterı hatırlıyorum altmış dört", cueler), 4,
+      "cue sınırını aşan alıntı ilk cue'ya bağlanmalı");
+    esit(capayiCueyeEsle("burada olmayan bir cümle tamamen", cueler), -1, "bulunmayan çapa -1 dönmeli");
+
+    // Çapalar en az 3 kelime olmalı: daha kısası metinde birden çok yerde geçip yanlış
+    // kareyi yanlış cümleye bağlar. Prompt zaten 5-8 kelime istiyor.
+    esit(capayiCueyeEsle("cumle 3", cueler), -1, "iki kelimelik çapa kabul edilmemeli");
+    const capalar = ["cumle 0 devam ediyor", "cumle 3 devam ediyor", "Hastam Walterı hatırlıyorum", "cumle 8 devam ediyor"];
+    const r = capaPlaniKur(capalar, cueler, 4);
+    dogru(!!r, "çapa planı kurulmalı");
+    esit(r.plan[0][0], 0, "ilk görsel cue 0'dan başlar");
+    esit(r.plan[2][0], 4, "Walter karesi çapanın gösterdiği cue'ya oturmalı");
+    esit(r.plan[3][1], 12, "son görsel son cue'da bitmeli");
+  });
+
+  await test("çapa sırası bozuksa RAPORLANIR — sessizce düzeltilmez", async () => {
+    const { capaSiralamaKontrol } = await import("../yt-extension/lib/parsers.js");
+    const cueler = Array.from({ length: 10 }, (_, i) => ({ start: i * 6, end: i * 6 + 5.5, metin: `bolum ${i} anlatiliyor` }));
+    // 2. görselin çapası metinde 1. görselinkinden ÖNCE geçiyor → prompt sırası bozuk.
+    const r = capaSiralamaKontrol(["bolum 0 anlatiliyor", "bolum 6 anlatiliyor", "bolum 3 anlatiliyor"], cueler);
+    esit(r.cozulen, 3, "üç çapa da çözülmeli");
+    esit(r.bozuk.length, 1, "geriye atıfta bulunan tek kare bildirilmeli");
+    esit(r.bozuk[0], 2, "bozuk olan 2. indeksteki kare");
+  });
+
+  await test("çapaların çoğu çözülemezse çapa yolu KULLANILMAZ", async () => {
+    const { capaPlaniKur } = await import("../yt-extension/lib/parsers.js");
+    const cueler = Array.from({ length: 10 }, (_, i) => ({ start: i * 6, end: i * 6 + 5.5, metin: `bolum ${i} anlatiliyor` }));
+    // Yarısı tahminle dolan bir plan, LLM'in bütünü görerek kurduğundan daha kötü olurdu.
+    esit(capaPlaniKur(["bolum 0 anlatiliyor", "hic yok boyle", "hic yok soyle", "hic yok oyle"], cueler, 4), null);
+  });
+
   await test("numaralı satır yoksa hata verir (eskiden tüm cevap tek prompt sayılıyordu)", async () => {
     await patlar(() => gorselPromptlariAyristir("Tabii, işte görsel promptları:", 10), /ayrıştırılamadı/);
   });

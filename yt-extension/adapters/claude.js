@@ -200,7 +200,12 @@ export async function gorselPromptYaz(guncelSenaryo, geminiNotu, oturum) {
     geminiNotu: geminiNotu ? `\n\nEditör notu (dikkate al): ${geminiNotu}` : ""
   });
   const r = await gonder(istek, oturum);
-  return { promptlar: parsers.gorselPromptlariAyristir(r.metin, f.gorselAdet), oturum: r.oturum };
+  // capalar prompt listesiyle İNDEKS İNDEKS hizalı (aynı ayrıştırma, aynı filtre).
+  return {
+    promptlar: parsers.gorselPromptlariAyristir(r.metin, f.gorselAdet),
+    capalar: parsers.gorselCapalariAyristir(r.metin),
+    oturum: r.oturum,
+  };
 }
 
 // Storyboard panelinden sonradan sahne eklemek icin mevcut seti bozmadan yeni promptlar uretir.
@@ -267,9 +272,9 @@ function anlatimAyikla(s) {
 // Sahne planı mantığı lib/sahneplan.js'e taşındı — sağlayıcıdan bağımsız (Faz 1).
 // Her şey istekte açıkça gönderiliyor, sohbet bağlamı gerekmiyor; bu yüzden Gemini de
 // aynı kodu kullanabiliyor. Buradaki sarmalayıcı yalnızca Claude gönderimini bağlar.
-export async function scenePlanOlustur(srtMetni, aktifPromptlar) {
+export async function scenePlanOlustur(srtMetni, aktifPromptlar, aktifCapalar) {
   return scenePlanUret(srtMetni, aktifPromptlar,
-    (istek, oturum) => gonder(istek, oturum, { thinkingMode: "off", effort: "low" }));
+    (istek, oturum) => gonder(istek, oturum, { thinkingMode: "off", effort: "low" }), aktifCapalar);
 }
 
 // Config: ayarlardan claude seçimlerini oku.
