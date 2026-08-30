@@ -16,7 +16,33 @@ import * as parsers from "./parsers.js";
 export const PROMPT_IMZASI = [
   "exclusive-cueEnd", "draft-even-split", "min-4.5s", "max-SCENE_MAX_KAT",
   "contiguous", "every-image-one-cue", "retry-with-full-task",
+  "no-shift-leash", "uneven-image-density-ok", "desc-200-boilerplate-stripped",
 ].join("|");
+
+// Görsel promptunun ANLAMLI kısmını çıkarır: sahne planı görseli cue'ya eşleştirmek için
+// "ne çizili" bilgisine ihtiyaç duyuyor, tahta dokusuna değil.
+//
+// Promptlar sabit bir iskelete oturuyor: "Worn dark chalkboard, <kadraj>. <diyagram>. ...
+// Three chalk colours only, clean confident linework, ...". Eskiden burada ham prompt 80
+// karaktere kırpılıyordu ve o 80 karakterin çoğu TAM DA bu iskeletti — modelin gördüğü şey
+// "[etiket] Worn dark chalkboard, full-frame close-up of the board. Cross-sec…" oluyor,
+// diyagramın ne anlattığı tam orada kesiliyordu. Eşleştirme etikete kalmıştı.
+//
+// Ayıklama BEST-EFFORT: promptlar Prompt Merkezi'nden düzenlenebiliyor, kalıp tutmazsa
+// hiçbir şey silinmez, yalnızca uzunluk sınırı uygulanır.
+const OZET_SINIRI = 200;
+export function gorselOzeti(ham) {
+  let s = String(ham || "")
+    .replace(/^\s*\d+[.)]\s*/, "")                       // parser bırakmış olabilir
+    .replace(/\bworn dark chalkboard,?\s*/i, "")          // her promptta aynı
+    // Sabit kuyruk. İki sürüm de tanınıyor: eski prompt "Three chalk colours only…" ile,
+    // yenisi "White and light-blue chalk…" ile bitiyor. Tanınmazsa yalnızca uzunluk kırpar.
+    .replace(/[.,]\s*(three chalk colours only|white and light-blue chalk)[\s\S]*$/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (s.length > OZET_SINIRI) s = s.slice(0, OZET_SINIRI).trimEnd() + "…";
+  return s;
+}
 
 export async function scenePlanUret(srtMetni, aktifPromptlar, gonderFn) {
   try {
@@ -35,7 +61,7 @@ export async function scenePlanUret(srtMetni, aktifPromptlar, gonderFn) {
     }
 
     const maxKlip = (idealSure * parsers.SCENE_MAX_KAT).toFixed(1);
-    const gorselListesi = aktifPromptlar.map((p, i) => `${i}: ${String(p).slice(0, 80)}`).join("\n");
+    const gorselListesi = aktifPromptlar.map((p, i) => `${i}: ${gorselOzeti(p)}`).join("\n");
     const cueListesi = cueler.map((c, i) => `${i}: ${c.start.toFixed(0)}s "${c.metin.slice(0, 30)}"`).join("\n");
 
     // Eşit dağılım TASLAĞI. Boş sayfa vermek, 85 kalemlik dağıtım aritmetiğini sıfırdan
@@ -48,6 +74,20 @@ export async function scenePlanUret(srtMetni, aktifPromptlar, gonderFn) {
       Math.round(((i + 1) * cueler.length) / gorselSayisi)
     ]);
     const ortCue = (cueler.length / gorselSayisi).toFixed(1);
+    // SAYISAL KAYMA BÜTÇESİ YOK — bilerek.
+    //
+    // Eskiden "taslaktan birkaç cue uzaklaşma" deniyordu. Gerçek bir üretimde ölçüldü: görsel
+    // promptları hook'a orantısız yığılmıştı ve sahne planının bunu düzeltmek için 34 cue
+    // kaydırması gerekiyordu. Bütçe 7 idi. Sonuç: her görsel anlatıdan giderek daha geç geldi,
+    // sonlara doğru 87 saniye. Yani leash, planlayıcının düzeltebileceği bir hatayı
+    // düzeltilemez hâle getiriyordu.
+    //
+    // Leash'i kaldırmak eski çökmeyi geri getirmiyor: o çökme BOŞ SAYFA verdiğimiz içindi ve
+    // taslak hâlâ duruyor. Gerçek koruma sayısal yakınlık değil, DOĞRULAYICILAR:
+    // parsers.scenePlanDogrula + helper'daki scenePlanGecerli (min 4.5s, max SCENE_MAX_KAT×,
+    // bitişik, eksiksiz, ilk 0'dan başlar, son cue'da biter). Aşırı kayan plan bozuk video
+    // üretmez — reddedilir, düzeltme turuna girer, o da tutmazsa V2a'ya düşer. En kötü ihtimal
+    // bugünkü davranış; kazanç ise planlayıcının doğru yeri gördüğünde oraya gidebilmesi.
 
     const anaIstek =
 `Assign ${gorselSayisi} images to subtitle cue ranges for a video.
@@ -61,8 +101,17 @@ ${cueListesi}
 There are ${cueler.length} cues and ${gorselSayisi} images — about ${ortCue} cues per image.
 
 START FROM THIS DRAFT (even split). Your job is to SHIFT the boundaries so each image
-covers the narration it depicts. Keep every boundary within a few cues of the draft:
+covers the narration it actually depicts:
 ${JSON.stringify(taslak)}
+
+The draft is only a starting point for the arithmetic — it is NOT a constraint. Move any
+boundary as far as the content requires, even by many cues. If image 4 depicts what is said
+at cue 13, its range starts at cue 13; do not leave it near the draft position out of caution.
+
+The images may be unevenly distributed over the narration — an earlier step sometimes writes
+several images for one short passage. When that happens, give those images short ranges and
+let later images take the long ones. Every cue must still be covered, and the duration rules
+below still apply.
 
 Rules:
 - Output a JSON array of [cueStart,cueEnd] pairs, one per image (EXCLUSIVE end: cueEnd = first cue of next image)

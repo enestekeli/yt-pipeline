@@ -176,6 +176,33 @@ export default async function calistir() {
       "düzeltme isteği anaIstek'i yeniden içermeli");
   });
 
+  await test("sahne planına giden görsel özeti kalıbı atıp DİYAGRAMI tutar", async () => {
+    // Eski hal ham promptu 80 karaktere kırpıyordu; o 80 karakterin çoğu her promptta AYNI
+    // olan iskeletti ("Worn dark chalkboard, <kadraj>."), yani model eşleştirmeyi neredeyse
+    // yalnızca etikete bakarak yapıyordu. Senkronu asıl sınırlayan yerlerden biri buydu.
+    const { gorselOzeti } = await import("../yt-extension/lib/sahneplan.js");
+    const ham = "[retina kesiti] Worn dark chalkboard, full-frame close-up of the board. "
+      + "Cross-section of the human eye in white chalk, the macula highlighted in light blue. "
+      + 'Bold block chalk capitals read "THE PART THAT FAILS FIRST". '
+      + "Three chalk colours only, clean confident linework, even classroom light, slight vignette.";
+    const ozet = gorselOzeti(ham);
+    dogru(ozet.startsWith("[retina kesiti]"), "etiket korunmalı");
+    dogru(ozet.includes("macula"), "diyagramın kendisi özete girmeli");
+    dogru(!/three chalk colours/i.test(ozet), "sabit kuyruk atılmalı");
+    dogru(!/worn dark chalkboard/i.test(ozet), "her promptta aynı olan zemin cümlesi atılmalı");
+    // Yeni prompt sürümünün kuyruğu farklı; ikisi de tanınmalı yoksa özet yine kalıpla dolar.
+    const yeni = "[mide kesiti] (B) Worn dark chalkboard, tight crop on one diagram. Labelled "
+      + "cross-section of the stomach wall, the inflamed lining marked in light blue. "
+      + 'Bold block chalk capitals read "THIS IS WHERE IT STARTS". '
+      + "White and light-blue chalk, clean confident linework with engraving-like hatching, even classroom light.";
+    const ozet2 = gorselOzeti(yeni);
+    dogru(ozet2.includes("stomach"), "yeni kalıpta da diyagram korunmalı");
+    dogru(!/white and light-blue chalk/i.test(ozet2), "yeni sabit kuyruk da atılmalı");
+    // Kalıp tutmazsa (operatör promptu değiştirmiş olabilir) hiçbir şey silinmez.
+    const yabanci = "x".repeat(400);
+    dogru(gorselOzeti(yabanci).length <= 201, "tanınmayan prompt yalnızca uzunluktan kırpılmalı");
+  });
+
   await test("prompt hedefi yönlendirmeden okunur, statik metadata'dan değil", () => {
     dogru(!/hedef:\s*"(Claude|Gemini)"/.test(oku("lib", "promptlar.js")),
       "prompt şablonlarında statik hedef kalmamalı");

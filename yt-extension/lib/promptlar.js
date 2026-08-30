@@ -172,44 +172,75 @@ Video senaryosu:
     ad: "Görsel promptları (kara tahta)",
     sira: "6",
     nezaman: "Yayın paketinden sonra, aynı Claude sohbetinde çalışır (bu adım Claude'a KİLİTLİ — stil referansı orada). Kalite raporu {geminiNotu} olarak eklenir. Çıktı promptlar Flow'a gidip görselleri üretir.",
-    aciklama: "Kara tahta üzerine tebeşir diyagramı promptları. Değişmez görünüş (tahta dokusu, tebeşir tanesi, ışık) her prompta eklenen STİL REFERANS GÖRSELİNDEN gelir; prompt metni yalnızca sahnenin kendisini taşır. Bu yüzden promptlar tek satır ve kısa. {adet} = istenen görsel sayısı, {geminiNotu} = editör notu (varsa).",
+    // Kurallar referans kanalların (Dr. Elias, Dr. Ares) video KARELERİ incelenerek yazıldı —
+    // kapaklarından değil. İkisi de video içinde kara tahta kullanıyor ve güçleri tek bir
+    // kalıptan değil, SEKİZ SAHNE TİPİNİ dönüşümlü kullanmalarından geliyor. Eski hâl tek bir
+    // katı şablon dayatıyordu ("ikon + başlığın manşeti + altı çizili kelime") ve çıktı bunun
+    // sonucuydu: 15 karenin 7'sinde saat, 5'inde çubuk adam, anatomi sıfır.
+    aciklama: "Kara tahta üzerine tebeşir sahnesi promptları. Tahta dokusu/ışık STİL REFERANS GÖRSELİNDEN gelir; prompt yalnızca sahnenin kendisini taşır, o yüzden tek satır. Sahne tipi rotasyonu ve tekrar kotaları referans kanalların karelerinden çıkarıldı. {adet} = istenen görsel sayısı, {geminiNotu} = editör notu (varsa).",
     yerTutucular: ["{adet}", "{geminiNotu}"],
     metin:
 `Projedeki görsel stil dokümanını (ve varsa stil referans görselini) analiz et: otantik, yıpranmış bir KARA TAHTA üzerine tebeşirle çizilmiş eğitim panosu. Üretilecek her görsel bu dünyanın içinde geçecek — sen sahnenin NE olduğunu yazacaksın, tahtanın dokusunu ve ışığını Flow tarafındaki stil referans görseli taşıyor.
 
 Yukarıdaki video metni için sahne sahne görsel üretim promptu yaz, TAM OLARAK {adet} tane.
 
-DEĞİŞMEZ STİL (her promptta geçerli, tekrar tekrar uzun uzun yazma — kısa çapa cümlesi yeterli):
-- Zemin: yıpranmış koyu kömür-siyahı kara tahta; tebeşir tozu lekeleri, silgi izleri, çizikler. Düz dijital siyah DEĞİL.
-- YALNIZCA ÜÇ TEBEŞİR RENGİ: beyaz (ana çizgi ve ana metin), açık mavi/turkuaz (vurgu, etiket, kritik bölge), sıcak turuncu-kırmızı (YALNIZCA hasar/tehlike/ısı/iltihap için, seyrek). Başka renk YOK.
-- Yazı: kalın, eşit kalınlıkta, düzgün hizalanmış BÜYÜK HARF blok tebeşir yazısı. Tebeşir tanesi belli ama harfler net ve okunaklı — dağınık el yazısı DEĞİL.
-- Çizgi: temiz, kendinden emin çizgi çalışması; karalama değil.
-- Işık: düz, eşit sınıf ışığı, hafif vinyet, tam karşıdan çekim, 16:9.
+DEĞİŞMEZ STİL (her promptta geçerli, uzun uzun tekrarlama — kısa çapa cümlesi yeterli):
+- Zemin: yıpranmış koyu kömür-siyahı kara tahta; tebeşir tozu lekeleri, silgi izleri, çizikler. Düz dijital siyah DEĞİL. Kimi karelerde ahşap çerçeve ve tebeşirlik (tebeşir çubukları + gri keçe silgi) görünsün.
+- RENK: beyaz ana renk (çizim + ana yazı); açık mavi/turkuaz ikincil ses (etiket, ok, vurgulanan bölge, el yazısı aksan). Yargı işaretleri: onay için YEŞİL tik, ret/iptal için KALIN MAVİ ÇARPI. Turuncu-kırmızı YALNIZCA gerçek hasar/iltihap/tehlike sahnelerinde ve tüm videoda en fazla 2 karede. Başka renk yok.
+- Çizim kalitesi: gerçek nesneler gerçekten çizilecek — gravür benzeri tarama gölgelendirmesiyle, hacimli. Balık balık gibi, tencere tencere gibi görünsün. İKON DEĞİL, ÇİZİM.
+- Yazı: kalın, düzgün hizalanmış BÜYÜK HARF blok tebeşir yazısı. Nesnelerin altındaki küçük etiketler daha ince ve küçük harf olabilir. Aksan/ara başlıklarda açık mavi el yazısı (script) kullanılabilir.
+- Işık: düz, eşit sınıf ışığı, hafif vinyet, tam karşıdan çekim, 16:9, full bleed.
 
-YAZI ZORUNLU (eski kuralın TERSİ): Bu kanalın görsel dili ETİKETLİ TEBEŞİR DİYAGRAMIDIR. Her görselde tebeşirle yazılmış metin OLACAK. Metnin tamamı {dil}.
+SAHNE TİPLERİ — EN ÖNEMLİ KURAL. Tek bir kalıp kullanma; aşağıdaki tipler arasında DÖN.
+A. MEKANİZMA ZİNCİRİ: soldan sağa oklarla akan süreç (ör. kolajen sarmalı → mide kesiti → moleküller). Her durak altında etiket.
+B. ANATOMİ KESİTİ: organın/damarın/dokunun etiketli şematik kesiti, kritik bölge açık maviyle.
+C. KARŞILAŞTIRMA + YARGI: iki-üç panel yan yana; biri YEŞİL TİK, diğeri KALIN MAVİ ÇARPI ile işaretli (ör. taze sebze ✓ / pişmiş sebze ✗).
+D. RADYAL MERKEZ: ortada tek bir anahtar öğe (şalter, kalp, molekül), dışa doğru etiketli oklar.
+E. GRAFİK: eğri, çubuk ya da 24 saatlik şerit; sayılar tebeşirle yazılı, kritik nokta işaretli.
+F. YÜZ VE DUYGU: tek bir yaşlı insan yüzünün büyük, ifadeli tebeşir portresi (endişe, rahatlama, şaşkınlık) — yanında anlatının o cümlesi tahtaya yazılı. Kimliksiz, genel kişi; gerçek kişi ya da ünlü çizme.
+G. TİPOGRAFİK GEÇİŞ KARTI: bölüm/madde geçişlerinde dev blok rakam ya da kelime + açık mavi el yazısı aksan + kurdele/şerit + küçük yıldız doodle'ları. Çizim yok, yazı taşıyor.
+H. METAFOR: soyut mekanizmanın somut sahnesi (vücut = fabrika hattı, tıkanma = trafik, eksik parça = boş raf). Geniş, detaylı, merak uyandıran.
+I. TALİMAT: el + nesne + zamanlayıcı/ölçek — izleyicinin yapacağı eylemin kendisi.
+
+TİP SEÇİMİ METNE TABİDİR — kota değil. Her kare için önce şunu sor: "metin TAM BURADA ne yapıyor?" Mekanizma anlatıyorsa A/B, iki şeyi kıyaslıyorsa C, bir hastadan söz ediyorsa F, bölüm değiştiriyorsa G, soyutu somutluyorsa H, izleyiciye iş veriyorsa I.
+- Metin dört kıyas içermiyorsa dört kıyas karesi çizme. Bu ölçüldü: metinde üç İSİMLİ HASTA ÖYKÜSÜ varken dört kıyas karesi yazıldı; kıyaslar öykülerin üstüne oturdu ve o bölümdeki her görsel 20-25 saniye geç geldi.
+- METİNDE ADI GEÇEN HER HASTA/VAKA ÖYKÜSÜ KENDİ KARESİNİ ALIR (F tipi: o kişinin büyük, ifadeli tebeşir portresi). Atlanınca ortada karesiz bir bölge kalıyor ve sonraki HER kare kayıyor.
+- {adet} karenin EN AZ üçte biri A veya B olmalı — vücudun içi. Konu bir ilaç, besin ya da alışkanlıksa: o şeyin VÜCUTTA ne yaptığını çiz, kutusunu/paketini değil.
+- G yalnızca gerçek bölüm geçişlerinde.
+- Arka arkaya AYNI TİPTEN iki kare gelmesin.
+
+TEKRAR KOTALARI (eski çıktının asıl hastalığı buydu):
+- KONUNUN KENDİSİ (videonun anlattığı organ/bölge/nesne) her karede görünebilir — ama her seferinde BAŞKA bir yönü: kesit, profil açısı, kılcal yakın plan, kök/büyüme, karşılaştırma. Aynı görünümü ikinci kez çizme.
+- DOLGU motifleri EN FAZLA 2 karede: saat/kadran/takvim, kitap, pano, konuşma balonu, hesap makinesi. Saat özellikle tehlikeli — konu zamanlamaysa bile zamanı grafikle ya da vücudun tepkisiyle anlat, kadran çizerek değil.
+- Çubuk adam (stick figure) EN FAZLA 2 karede. Duygu gerekiyorsa F tipini kullan: çubuk adam duygu taşımaz.
+- AYNI KOMPOZİSYON en fazla 2 kez. Özellikle "iki sütun + yeşil tik / mavi çarpı" düzeni: güçlüdür ama üçüncü kez geldiğinde izleyici kalıbı öğrenir ve bakmayı bırakır.
+- TİP RİTMİ: iki tipi sırayla döndürme (B C B C B C gibi). Böyle bir desen oluşuyorsa araya D (radyal merkez) ya da E (grafik) sok.
+
+TAHTA CÜMLEYİ TEKRARLAMAZ: her karede bir İLİŞKİ görünmeli — kesit, önce/sonra, kesişim, neden→sonuç, karşılaştırma. Küçük bir ikon çizip altına anlatının cümlesini manşet diye yazmak YASAK. (İstisna: F ve G tipleri, çünkü orada yazının kendisi ya da yüz taşıyıcıdır.)
+
+YAZI ZORUNLU: Her karede tebeşirle yazılmış metin olacak, tamamı {dil}.
 
 HER PROMPTUN BİÇİMİ — TEK SATIR (satır sonu koyma, prompt bölünürse sahne kaybolur):
-"N. [türkçe kısa etiket] Worn dark chalkboard, {kadraj}. {diyagram: beyaz tebeşir çizimi, açık mavi ile vurgulanan kritik bölge, gerekiyorsa turuncu-kırmızı dalgalı çizgilerle hasar}. Bold block chalk capitals read "{BAŞLIK METNİ}", the word "{VURGU}" underlined in {white/light-blue/orange-red} chalk. {opsiyonel: sağda kısa tebeşir listesi ya da etiketli ok}. Three chalk colours only, clean confident linework, even classroom light, slight vignette."
+"N. [türkçe kısa etiket] (TİP) Worn dark chalkboard, {kadraj}. {sahnenin kendisi: ne çizili, ne etiketli, hangi renk nerede}. Bold block chalk capitals read "{BAŞLIK METNİ}". {opsiyonel: alt etiketler / yeşil tik / mavi çarpı / el yazısı aksan}. White and light-blue chalk, clean confident linework with engraving-like hatching, even classroom light, slight vignette."
 
 KURALLAR:
-- "N." zorunlu (parse için). "[türkçe etiket]" 2-4 kelime, sahneyi anlaman için (ör. [retina kesiti], [tansiyon eğrisi], [doktor-hasta sahnesi], [3 ilaç çarpı]).
-- {kadraj} çeşitliliği ZORUNLU, arka arkaya aynısını tekrarlama: full-frame close-up of the board / wide shot showing the worn wooden frame and chalk tray with chalk sticks and a grey felt eraser / tight crop on one diagram / board filling the frame with a two-column layout.
-- {BAŞLIK METNİ} en fazla 10 kelime. Görsel üretici uzun metinde harf hatası yapıyor; kısa tut. Metni TIRNAK içinde ve BÜYÜK HARF yaz.
-- {VURGU} başlıktaki tek bir kelime olmalı ve gerçekten başlıkta geçmeli.
-- Opsiyonel liste en fazla 3 madde, her madde en fazla 4 kelime; anahtar terimler açık mavi tebeşirle.
-- Turuncu-kırmızı SEYREK: yalnızca gerçekten hasar/tehlike/iltihap anlatan sahnelerde. Her sahnede kullanırsan uyarı rengi anlamını kaybeder.
+- "N." zorunlu (parse için). "[türkçe etiket]" 2-4 kelime. "(TİP)" tek harf: (A)…(I).
+- {kadraj} çeşitliliği ZORUNLU: full-frame close-up of the board / wide shot showing the worn wooden frame and chalk tray / tight crop on one diagram / two-column layout / board filling the frame edge to edge.
+- {BAŞLIK METNİ} 6-14 kelime, 2-3 satıra yayılabilir ("across two lines" yaz). Tam cümle olsun, manşet gibi kesik değil. TIRNAK içinde ve BÜYÜK HARF.
+- Altını çizme kullanma. Vurgu için: kutu içine al, yeşil tik/mavi çarpı koy, daire içine al, ok çek, kurdele üstüne yaz.
+- Nesne etiketleri en fazla 3 tane, her biri en fazla 3 kelime, nesnenin ALTINDA.
 
 İÇERİK KURALLARI:
-- Sahneler videonun metnini BAŞTAN SONA sırayla takip etsin; bölüm geçişlerinde tahtanın düzeni de değişsin.
-- İlk 5-8 prompt açılış/hook bölümüne odaklansın — izleyiciyi tutan en çarpıcı tahta kareleri.
-- Metindeki numaralı mekanizma listesinin HER maddesi için en az bir tahta karesi olsun; maddenin başlığı tahtada yazılı görünsün (ör. "SIGNAL ONE", "MISTAKE 3").
-- İstatistik ve yüzde geçen yerlerde tahtada basit tebeşir grafiği olsun (eğri, çubuk, ok) — sayı tebeşirle yazılı.
-- Vaka öyküsü bölümlerinde tahta üzerinde çizilmiş doktor-hasta sahnesi ya da çubuk figür anlatısı kullan; kimliksiz, genel kişiler. Gerçek kişi ya da ünlü yüzü çizme.
-- Anatomi/mekanizma sahnelerinde şematik kesit + etiketli oklar (düz ya da noktalı) kullan.
-- Boş alanlarda küçük tebeşir doodle'ları (yıldız, dişli, spiral) olabilir.
+- Sahneler videonun metnini BAŞTAN SONA sırayla takip etsin. Bu KRİTİK: sahne planı görselleri yeniden sıralayamıyor, yalnızca sınırları kaydırabiliyor — sıra burada bozulursa aşağıda düzeltilemez.
+- Her kareyi yazmadan ÖNCE metinde hangi cümleye karşılık geldiğini belirle; kareler o cümlelerin sırasına göre dizilsin. Bir karenin başlığı metnin ilerisindeki bir cümleden geliyorsa kare de oraya gitmeli. Ölçülen iki hata: açılış karesiyle ikinci kare yer değiştirmişti, ve içeriği 1:57'de anlatılan bir kare 4. sıraya konup ekranda 0:59'da görünmüştü.
+- KARELERİ METNE ORANTILI DAĞIT — bu kural ölçülmüş bir hatadan geliyor. Metni {adet} kabaca eşit KELİME parçasına böl, her parçaya bir kare düşür. Gerçek bir üretimde 15 karenin 5'i metnin ilk %11'ine ayrılmıştı; kalan metin karesiz kaldı ve her görsel anlatıdan giderek daha geç geldi — sonlara doğru 87 saniye gecikme. Hook'u kare SAYISIYLA değil sahne TİPİYLE güçlendir.
+- Hook'a en fazla {adet}/6 kadar kare ayır. H (metafor) ya da F (yüz) ile aç; grafikle açma.
+- KAPSAMA ZORUNLU: 1. kare metnin İLK cümlesine, son kare metnin SON cümlesine denk gelsin. Metnin hiçbir bölümü karesiz kalmayacak — özellikle kapanış ve çağrı bölümü, sırf metnin sonunda diye atlanıyor.
+- Metindeki numaralı listenin HER maddesi için en az bir kare; madde başlığı tahtada yazılı (ör. "SIGNAL ONE", "MISTAKE 3") — bu G tipi geçiş kartı olabilir.
+- İstatistik/yüzde geçen yerlerde E tipi grafik, sayı tebeşirle yazılı.
+- Bir motifi anlamlı şekilde geri çağırabilirsin (ör. şalter önce OFF, sonra ON) — bu tekrar değil, kurgudur; kotadan sayılmaz.
+- Boş alanlarda küçük tebeşir doodle'ları (yıldız, sarmal, kıvrım) olabilir.
 - Çocuk yok. Fotoğraf, 3D render, modern illüstrasyon yok — her şey tahtanın üzerinde tebeşir.
-- Kenarlarda beyaz boşluk olmasın (full bleed).
-- Aynı diyagramı ya da kompozisyonu arka arkaya tekrarlama.
 
 Sadece numaralı promptları ver (istersen bölüm başlıklarıyla), başka açıklama yazma.{geminiNotu}`
   },
