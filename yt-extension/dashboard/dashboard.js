@@ -964,7 +964,10 @@ async function render() {
   $("jobIndex").textContent = `YAYIN ${String(index).padStart(2, "0")}`;
   $("jobId").textContent = job.id.slice(-10);
   $("jobTitle").textContent = job.baslik || job.konu || (job.konu_onerileri ? "Yeni konu masada" : "Başlık hazırlanıyor");
-  $("jobSummary").textContent = job.hata || (job.secilen_konu && job.secilen_konu.aciklama) || status[1];
+  // Test işi GÖRÜNÜR olmalı: başlık ve açıklama üretilmediği için yayına hazır sanılıp
+  // yüklenmesi kolay bir hata olurdu.
+  const testEk = job.test_modu ? "⚙ TEST İŞİ (başlık/açıklama/kalite atlandı) — " : "";
+  $("jobSummary").textContent = testEk + (job.hata || (job.secilen_konu && job.secilen_konu.aciklama) || status[1]);
   $("progressValue").textContent = pct + "%"; document.querySelector(".status-orbit").style.setProperty("--progress", `${pct * 3.6}deg`);
   $("statusLabel").textContent = status[0]; $("statusDetail").textContent = status[1];
   const { duraksatildi = false, montajDurum = null } = await chrome.storage.local.get(["duraksatildi", "montajDurum"]);
@@ -1068,7 +1071,14 @@ function newJob() {
   action({ tip: "konuEkle", konu: "" }, "Yeni yayın kuyruğa eklendi.");
 }
 
+// Test işi: yayın için gereken adımlar (başlık paketi, açıklama, kalite raporu) atlanır.
+// Bayrak İŞ ÜZERİNDE saklanır, ayarda değil — akış ortasında mod değişmesin.
+function newTestJob() {
+  action({ tip: "konuEkle", konu: "", testModu: true }, "Test işi eklendi — başlık/açıklama/kalite adımları atlanacak.");
+}
+
 $("newJob").addEventListener("click", newJob); $("emptyNewJob").addEventListener("click", newJob);
+$("newTestJob")?.addEventListener("click", newTestJob);
 // --- Sağlayıcı canary'leri ------------------------------------------------
 // Sonuçlar DOM'a yazılır ama panel render() döngüsünün dışında: kontrol dakikalarca
 // sürebilir ve arada gelen storage değişimi sonucu silmemeli.
