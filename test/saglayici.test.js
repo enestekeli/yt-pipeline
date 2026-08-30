@@ -203,6 +203,40 @@ export default async function calistir() {
     dogru(gorselOzeti(yabanci).length <= 201, "tanınmayan prompt yalnızca uzunluktan kırpılmalı");
   });
 
+  await test("çapa ve LLM yolu AYNI plan biçimini döndürür", async () => {
+    // Gerçek hata: çapa yolu düz [[bas,son]] dizisi döndürüyordu. Helper scenePlanGecerli()
+    // içinde scenePlan.plan'ın dizi olmasına ve her kalemde imageIndex bulunmasına bakıyor;
+    // düz dizide .plan yok → plan SESSİZCE reddedilip V2a'ya düşüyordu. Çapa doğru
+    // hesaplanıyor ama hiç uygulanmıyordu ve hiçbir yerde hata görünmüyordu.
+    const { scenePlanUret } = await import("../yt-extension/lib/sahneplan.js");
+    const srt = Array.from({ length: 12 }, (_, i) => {
+      const z = (s) => new Date(s * 1000).toISOString().substr(11, 12).replace(".", ",");
+      return `${i + 1}\n${z(i * 8)} --> ${z(i * 8 + 7)}\nbolum ${i} burada anlatiliyor\n`;
+    }).join("\n");
+    const promptlar = Array.from({ length: 4 }, (_, i) => `[s${i}] (B) Worn dark chalkboard, close-up. ${"d".repeat(40)}.`);
+    const capalar = ["bolum 0 burada anlatiliyor", "bolum 3 burada anlatiliyor", "bolum 6 burada anlatiliyor", "bolum 9 burada anlatiliyor"];
+
+    const bicimDogrula = (r, etiket) => {
+      dogru(!!r.plan, `${etiket}: plan üretilmeli`);
+      esit(r.plan.scenePlanVersion, 1, `${etiket}: scenePlanVersion 1 olmalı`);
+      dogru(Array.isArray(r.plan.plan), `${etiket}: plan.plan dizi olmalı`);
+      esit(r.plan.plan.length, 4, `${etiket}: dört kalem`);
+      r.plan.plan.forEach((p, i) => {
+        esit(p.imageIndex, i, `${etiket}: imageIndex ${i}`);
+        dogru(Number.isInteger(p.cueStart) && Number.isInteger(p.cueEnd), `${etiket}: cueStart/cueEnd tamsayı`);
+      });
+    };
+
+    const capaSonuc = await scenePlanUret(srt, promptlar, async () => { throw new Error("çapa varken LLM'e sorulmamalı"); }, capalar);
+    esit(capaSonuc.kaynak, "capa", "çapa yolu kullanılmalı");
+    bicimDogrula(capaSonuc, "çapa");
+    esit(capaSonuc.plan.plan[1].cueStart, 3, "çapa gösterdiği cue'ya oturmalı");
+
+    const llmSonuc = await scenePlanUret(srt, promptlar, async () => ({ metin: "[[0,3],[3,6],[6,9],[9,12]]", oturum: null }));
+    esit(llmSonuc.kaynak, "llm", "çapa yokken LLM yoluna düşmeli");
+    bicimDogrula(llmSonuc, "llm");
+  });
+
   await test("prompt hedefi yönlendirmeden okunur, statik metadata'dan değil", () => {
     dogru(!/hedef:\s*"(Claude|Gemini)"/.test(oku("lib", "promptlar.js")),
       "prompt şablonlarında statik hedef kalmamalı");

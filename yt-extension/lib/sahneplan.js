@@ -44,6 +44,15 @@ export function gorselOzeti(ham) {
   return s;
 }
 
+// [[bas,son]] çiftlerini helper'ın beklediği sözleşmeye çevirir. TEK yer olmalı: iki
+// üretim yolu (çapa ve LLM) aynı biçimi döndürmezse biri sessizce reddedilir.
+function capaPlaniBicimle(ciftler) {
+  return {
+    scenePlanVersion: 1,
+    plan: ciftler.map((p, i) => ({ imageIndex: i, cueStart: p[0], cueEnd: p[1] })),
+  };
+}
+
 export async function scenePlanUret(srtMetni, aktifPromptlar, gonderFn, aktifCapalar) {
   try {
     const gorselSayisi = aktifPromptlar.length;
@@ -72,7 +81,11 @@ export async function scenePlanUret(srtMetni, aktifPromptlar, gonderFn, aktifCap
       const capaPlan = parsers.capaPlaniKur(aktifCapalar, cueler, gorselSayisi);
       if (capaPlan) {
         return {
-          plan: capaPlan.plan,
+          // LLM yoluyla AYNI biçim: helper scenePlanGecerli() içinde scenePlan.plan'ın dizi
+          // olmasına ve her kalemde imageIndex bulunmasına bakıyor. Düz [[bas,son]] dizisi
+          // döndürmek planı sessizce reddettirip V2a'ya düşürüyordu — çapa doğru hesaplanıp
+          // hiç uygulanmıyordu, üstelik hiçbir yerde hata görünmeden.
+          plan: capaPlaniBicimle(capaPlan.plan),
           onarildi: capaPlan.onarildi,
           hata: null,
           kaynak: "capa",
@@ -212,14 +225,7 @@ Apply the rules above and output ONLY the corrected JSON array:`;
     }
 
     if (onarildi) console.log("[scenePlan] süre ihlalleri onarıldı — sahne sınırları en yakın uygun cue'ya kaydırıldı");
-    return {
-      plan: {
-        scenePlanVersion: 1,
-        plan: sonucArr.map((p, i) => ({ imageIndex: i, cueStart: p[0], cueEnd: p[1] }))
-      },
-      onarildi,
-      hata: null
-    };
+    return { plan: capaPlaniBicimle(sonucArr), onarildi, hata: null, kaynak: "llm" };
   } catch (e) {
     // Buraya düşmek beklenmedik bir çökme demek; sebebi yutulmasın, çağıran loglayabilsin.
     return { plan: null, onarildi: false, hata: "beklenmedik hata: " + (e?.message || String(e)) };
