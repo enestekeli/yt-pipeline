@@ -168,6 +168,24 @@ async function nvencVarMi() {
   return nvencCache;
 }
 
+// Python'u yalnızca test seslendirmesi için çalıştırır. Uzun-form metin 4000 kelimeye
+// çıkabildiği için 10 dakika pay bırakıldı; edge-tts akış hâlinde yazıyor, bellek sorunu yok.
+function pythonCalistir(args) {
+  return new Promise((resolve, reject) => {
+    const p = spawn("python", args, { windowsHide: true });
+    let out = "", err = "";
+    const zamanlayici = setTimeout(() => { try { p.kill(); } catch (e) {} reject(new Error("tts: 10 dakikada tamamlanmadı")); }, 10 * 60 * 1000);
+    p.stdout.on("data", (d) => { out += d; });
+    p.stderr.on("data", (d) => { err += d; });
+    p.on("error", () => { clearTimeout(zamanlayici); reject(new Error("tts: python çalıştırılamadı — PATH'te python var mı?")); });
+    p.on("close", (kod) => {
+      clearTimeout(zamanlayici);
+      if (kod === 0) resolve(out);
+      else reject(new Error("tts: python çıkış kodu " + kod + " — " + (err || out).slice(0, 300)));
+    });
+  });
+}
+
 function ffmpegCalistir(args, workdir, onIlerleme, isId) {
   return new Promise((resolve, reject) => {
     let bitti = false;
@@ -1511,9 +1529,60 @@ const sunucu = http.createServer(async (req, res) => {
       cevap(res, 200, { ok: true, token: TOKEN });
       return;
     }
-    if (url.startsWith("/montaj/") || url.startsWith("/capcut/")) {
+    if (url.startsWith("/montaj/") || url.startsWith("/capcut/") || url.startsWith("/tts")) {
       if (req.headers.origin && !origin) { cevap(res, 403, { ok: false, hata: "origin reddedildi" }); return; }
       if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
+    }
+
+    // --- Yerel test seslendirmesi ---------------------------------------
+    //
+    // YALNIZCA test işleri için. GenAIPro uzun-formda video başına ~25 bin karakter yiyor;
+    // senkron denemelerinde bu maliyet üretime hiç dönüşmüyor. edge-tts ücretsiz ve
+    // KELİME DÜZEYİ zaman veriyor — GenAIPro'nun mikro-SRT'siyle aynı şekil, yani
+    // pipeline'ın ayrıştırıcıları (kelimeZamanlariSrtden / mikroSrtToNormalSrt) değişmeden
+    // çalışıyor ve active_word altyazı modu da test edilebiliyor.
+    if (req.method === "POST" && url === "/tts") {
+      const veri = await jsonOku(req);
+      const metin = String(veri.metin || "").trim();
+      const sesAdi = String(veri.ses || "tr-TR-AhmetNeural").trim();
+      if (!metin) throw new Error("tts: metin boş");
+      if (!/^[a-zA-Z]{2}-[a-zA-Z]{2,3}-[A-Za-z]+$/.test(sesAdi)) throw new Error("tts: ses adı geçersiz");
+      const id = crypto.randomBytes(16).toString("hex");
+      const dizin = path.join(YUKLEME_DIR, "tts");
+      fs.mkdirSync(dizin, { recursive: true });
+      const metinYolu = path.join(dizin, id + ".txt");
+      const sesYolu = path.join(dizin, id + ".mp3");
+      const srtYolu = path.join(dizin, id + ".srt");
+      fs.writeFileSync(metinYolu, metin, "utf8");
+      const cikti = await pythonCalistir([path.join(__dirname, "tts_yerel.py"), metinYolu, sesYolu, srtYolu, sesAdi]);
+      let ozet;
+      // Script tek satirlik JSON basiyor; kacis dizisi kullanmadan son { isaretinden
+      // itibaren okumak hem basit hem de olasi uyari satirlarina dayanikli.
+      const ham = String(cikti).trim();
+      try { ozet = JSON.parse(ham.slice(ham.lastIndexOf("{"))); }
+      catch (e) { throw new Error("tts: script çıktısı okunamadı — " + String(cikti).slice(0, 200)); }
+      if (!ozet.ok) throw new Error("tts: " + (ozet.hata || "bilinmeyen hata"));
+      try { fs.unlinkSync(metinYolu); } catch (e) {}
+      cevap(res, 200, {
+        ok: true,
+        url: "http://127.0.0.1:" + PORT + "/tts/" + id + ".mp3",
+        srt: fs.readFileSync(srtYolu, "utf8"),
+        sure: ozet.sure,
+        kelime: ozet.kelime,
+      });
+      return;
+    }
+    // Ses dosyası ayrı uçtan servis ediliyor: eklenti onu mevcut blobIndir yoluyla çekip
+    // IndexedDB'ye yazıyor, yani montaj tarafında hiçbir şey değişmiyor.
+    {
+      const t = url.match(/^\/tts\/([a-f0-9]{32})\.mp3$/);
+      if (req.method === "GET" && t) {
+        const yol = path.join(YUKLEME_DIR, "tts", t[1] + ".mp3");
+        if (!fs.existsSync(yol)) { cevap(res, 404, { ok: false, hata: "ses bulunamadı" }); return; }
+        res.writeHead(200, { "Content-Type": "audio/mpeg", "Cache-Control": "no-store" });
+        fs.createReadStream(yol).pipe(res);
+        return;
+      }
     }
 
     // --- CapCut uçları ---------------------------------------------------
