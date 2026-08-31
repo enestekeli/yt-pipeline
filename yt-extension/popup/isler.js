@@ -25,6 +25,8 @@ async function jobBul(id) {
   return jobs.find((x) => x.id === id) || null;
 }
 
+// Format ayarları (sorumluluk reddi metni burada). isler.js bir modül değil, o yüzden
+// format.js import edilemiyor; ayar doğrudan storage'dan okunuyor.
 async function formatAyariOku() {
   try {
     const { ayarlar = {} } = await chrome.storage.local.get("ayarlar");

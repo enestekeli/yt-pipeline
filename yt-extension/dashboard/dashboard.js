@@ -1433,6 +1433,8 @@ $("promptFormatSave").addEventListener("click", async () => {
     gorselAdet: parseInt($("promptGorselAdet").value, 10) || FORMAT_VARSAYILAN.gorselAdet,
     kelimeMin: parseInt($("promptKelimeMin").value, 10) || FORMAT_VARSAYILAN.kelimeMin,
     kelimeMax: parseInt($("promptKelimeMax").value, 10) || FORMAT_VARSAYILAN.kelimeMax,
+    // 0 gecerli bir deger: "kapali" demek, o yuzden || ile varsayilana dusurulmez.
+    // Kutu isareti carpana cevrilir: acik = 2 varyant, kapali = tek uretim.
     flowCarpan: $("promptFlowX2").checked ? 2 : 1,
     kelimeBasinaKare: $("promptGorselOtomatik").checked ? promptKelimeBasinaKare : 0,
     persona: $("promptPersona").value.trim(),
