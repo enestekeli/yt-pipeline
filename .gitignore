@@ -19,6 +19,7 @@ dist/
 build/
 coverage/
 dist/
+.tmp_subtitle_probe/
 
 # CapCut stil ölçüm çalışması (draft-diff anlık görüntüleri)
 ffmpeg-helper/capcut/.anlik/

@@ -74,8 +74,6 @@ export async function aciklamaUret(senaryo, geminiNotu, baslik, srt) {
     zamanCizelgesi: zamanCizelgesi || "(altyazı alınamadı — bölüm üretme, sadece açıklama yaz)"
   });
   const metin = await gonder(istek);
-  // Ayrıştırma ORTAK: gemini kendi kopyasını tutuyordu ve ###KAYNAKCA### eklenince
-  // sessizce eski davranışta kalırdı (altyazı presetlerinde yaşadığımız duplikasyon sınıfı).
   const { aciklama, kaynakca, bolumler } = parsers.aciklamaAyristir(metin);
   if (!aciklama) throw new Error("gemini: açıklama boş döndü");
   return { aciklama, kaynakca, bolumler };
@@ -134,8 +132,6 @@ export async function senaryoYaz(secim) {
 }
 
 export async function gorselPromptYaz(senaryo, geminiNotu, adet) {
-  // Kare sayısı metnin uzunluğundan türüyor; çağıran hesaplayıp geçiyor (bkz.
-  // format.kareSayisiHesapla). Geçmezse eski davranış: sabit ayar.
   const f = await formatOku();
   const kare = Number(adet) > 0 ? Number(adet) : f.gorselAdet;
   // Claude'da bu prompt sohbetteki metne yaslanıyor; Gemini'de metni başa koymak şart.

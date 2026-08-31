@@ -204,8 +204,6 @@ export async function aciklamaUret(senaryo, geminiNotu, baslik, srt) {
 
 export async function gorselPromptYaz(guncelSenaryo, geminiNotu, oturum, adet) {
   const f = await formatOku();
-  // Kare sayısı metnin uzunluğundan türüyor (bkz. format.kareSayisiHesapla); çağıran onu
-  // hesaplayıp geçiyor. Geçmezse eski davranış: sabit ayar.
   const kare = Number(adet) > 0 ? Number(adet) : f.gorselAdet;
   const istek = guncelMetinBloku(guncelSenaryo) + promptlar.doldur(await promptlar.al("gorsel"), {
     adet: kare,

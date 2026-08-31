@@ -25,14 +25,32 @@ kullanılmaz, senin verdiklerin kullanılır.
 ## Bu kanal için ZORUNLU
 
 `gorsel` promptu bilerek kısa yazıldı (satır başına tek prompt sınırı — bkz. MIMARI §12.3):
-tahta dokusunu, tebeşir tanesini, üç renk kuralını ve ışığı **bu dosya taşıyor**. Referans
-yoksa 45 kare 45 farklı yorumda çıkar.
+kağıt dokusunu, suluboyanın ıslak kenarını, sıcak toprak paletini ve kenarların kağıda
+solmasını **bu dosya taşıyor**. Referans yoksa 45 kare 45 farklı yorumda çıkar.
 
-Referans görseli üretmek için Sonnet'in onayladığı tam promptu kullan (retina örneği):
-kara tahta + beyaz/açık mavi/turuncu-kırmızı tebeşir + kalın blok büyük harf yazı + ahşap
-çerçeve ve tebeşirlik. Çıkan kareyi `stil-referansi.png` olarak buraya koy.
+Referans görselini üretmek için kullanılacak prompt:
+
+> Loose watercolor illustration on a pure white background, two robed biblical figures in
+> a sunlit stone street, ochre, sand, burnt sienna and pale olive washes with fine brown
+> ink linework over them, muted grey-blue in the shadows, background architecture left
+> faint and atmospheric, the painting ending in ragged torn-paper edges that dissolve into
+> the white with no frame and no box, warm directional golden light, and above the painting
+> a short line of bold condensed navy sans-serif capitals, 16:9.
+
+Kare ORTA YOĞUNLUKTA olmalı: ne kalabalık kitle sahnesi ne bomboş kart. İçinde hem boyanmış
+alan hem beyaz boşluk hem de bir satır lacivert yazı bulunsun — üçü de referansta yoksa
+o öğe her karede farklı yorumlanıyor.
+
+Çıkan kareyi `stil-referansi.png` olarak buraya koy.
 
 ## Şu an
 
-Boş. Eski kanalın referansı (`A1A.png`) **Dr. Ernest Clyde** geçişinde silindi; yeni
-kanalın stil referansı henüz konmadı, üretim referanssız çalışıyor.
+⚠️ **UYUMSUZ.** Buradaki `stil-referansi.png` hâlâ ESKİ kanalın kara tahta karesi.
+`gorsel` promptu ise suluboya/krem kağıt istiyor. Bu ikisi çelişiyor ve çelişki
+**hiçbir yerde hata olarak görünmez** — Flow ikisini harmanlar, çıktı tutarsız olur.
+Yukarıdaki promptla yeni referansı üretip bu dosyayı değiştirene kadar görsel adımı
+güvenilir değil.
+
+Kök dizindeki `referans foto/` ve `referans flow/` klasörleri de aynı durumda: içindeki
+kareler eski kanalın (kara tahta, göz/makula) kareleri. Yeni kanalın referansları
+@discernmentmadeclear ve @deepmadesimple videolarından alınmalı.

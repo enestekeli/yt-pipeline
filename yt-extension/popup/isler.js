@@ -25,17 +25,13 @@ async function jobBul(id) {
   return jobs.find((x) => x.id === id) || null;
 }
 
-// Format ayarları (sorumluluk reddi metni burada). isler.js bir modül değil, o yüzden
-// format.js import edilemiyor; ayar doğrudan storage'dan okunuyor. Varsayılan, format.js'teki
-// VARSAYILAN ile aynı olmalı — ikisi ayrışırsa kopyalanan açıklamada yanlış metin çıkar.
-const SORUMLULUK_VARSAYILAN = "Disclaimer: This video is for educational and informational purposes only and is not a substitute for professional medical advice, diagnosis, or treatment. Always consult a qualified healthcare provider before making any health-related decisions.";
 async function formatAyariOku() {
   try {
     const { ayarlar = {} } = await chrome.storage.local.get("ayarlar");
     const f = (ayarlar && ayarlar.format) || {};
-    return { sorumlulukReddi: f.sorumlulukReddi !== undefined ? f.sorumlulukReddi : SORUMLULUK_VARSAYILAN };
-  } catch (e) {
-    return { sorumlulukReddi: SORUMLULUK_VARSAYILAN };
+    return { sorumlulukReddi: f.sorumlulukReddi !== undefined ? String(f.sorumlulukReddi || "") : "" };
+  } catch {
+    return { sorumlulukReddi: "" };
   }
 }
 
@@ -196,8 +192,9 @@ function aciklamaKart() {
   const kart = el("div", { class: "kart" });
   kart.appendChild(el("h2", null, "Video açıklaması + bölümler"));
   const bolumSayisi = String(j.bolumler || "").split("\n").filter(Boolean).length;
+  const kaynakSayisi = String(j.kaynakca || "").split("\n").filter(Boolean).length;
   kart.appendChild(el("p", { class: "meta" }, j.aciklama
-    ? `${String(j.aciklama).length} karakter · ${bolumSayisi} bölüm · YouTube açıklama alanına yapıştırılır`
+    ? `${String(j.aciklama).length} karakter · ${bolumSayisi} bölüm · ${kaynakSayisi} kaynak · YouTube açıklama alanına yapıştırılır`
     : "Seslendirme bittikten sonra altyazıdan üretilir"));
 
   const yerel = { aciklama: String(j.aciklama || ""), kaynakca: String(j.kaynakca || ""), bolumler: String(j.bolumler || "") };
@@ -218,19 +215,18 @@ function aciklamaKart() {
     kart.appendChild(sar);
   };
   alan("Açıklama", "aciklama", 160, "Henüz üretilmedi — elle de yazabilirsin.");
-  alan("Kaynakça", "kaynakca", 110, "Oe M et al. Oral hyaluronan relieves wrinkles. Clin Cosmet Investig Dermatol. 2017;10:267-273.");
+  alan("Kaynakça", "kaynakca", 110, "Kaynak satırları varsa burada tutulur.");
   alan("Bölümler (kapitel)", "bolumler", 110, "00:00 Einleitung");
 
   const satir = el("div", { class: "satir" });
-  // YouTube'da bölümlerin çalışması için açıklamanın İÇİNDE olmaları gerekir; alanlar ayrı
-  // tutuluyor ki düzenlenebilsinler, kopyalarken tek metinde birleştiriliyor.
-  // Sıra referans kanallarınkiyle aynı: açıklama → kaynakça → bölümler → sorumluluk reddi.
+  // YouTube'da bölümlerin çalışması için açıklamanın İÇİNDE olmaları gerekir; iki alan ayrı
+  // tutuluyor ki düzenlenebilsinler, kopyalarken birleştirilir.
   const tumu = el("button", { class: "sade" }, "Açıklama + kaynakça + bölümler kopyala");
   kopyalayici(tumu, () => [
     yerel.aciklama.trim(),
     yerel.kaynakca.trim() ? "Kaynaklar:\n" + yerel.kaynakca.trim() : "",
     yerel.bolumler.trim(),
-    String((window.__format && window.__format.sorumlulukReddi) || "").trim(),
+    String((window.__format && window.__format.sorumlulukReddi) || "").trim()
   ].filter(Boolean).join("\n\n"));
   const kaydet = el("button", { class: "birincil" }, "Kaydet");
   const durum = el("span", { class: "durum" }, "kaydedildi ✓");

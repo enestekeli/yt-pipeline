@@ -1,3 +1,13 @@
+// Kanal varsayılanları TEK KAYNAKTAN okunuyor. Burada kopyasını tutmak, format.js
+// değişince ayar ekranının eski değeri göstermesi demekti — ve boş görünen bir alan
+// Kaydet'e basıldığında varsayılanı boş string'le eziyordu.
+import { VARSAYILAN as FORMAT_VARSAYILAN } from "../lib/format.js";
+
+// Kanalı kanal yapan serbest metin alanları. Hepsi aynı biçimde yüklenip kaydediliyor;
+// tek tek yazmak, yeni bir alan eklenince kaydetme tarafının unutulması demekti.
+// Alan adı = ayar anahtarı = <textarea id> — üçü aynı, eşleme tablosu yok.
+const KANAL_KIMLIGI_ALANLARI = ["kanalStil", "gorselStil", "sahneTipleri", "kapakFormulu"];
+
 const DURUM_BILGI = {
   SIRADA:               ["Sırada", "gri"],
   KONU_BULMA:           ["Konu", "mavi"],
@@ -433,6 +443,15 @@ async function ayarlariYukle() {
   const fm = ayarlar.format || {};
   document.getElementById("gorselAdet").value = fm.gorselAdet || "";
   document.getElementById("kelimeMin").value = fm.kelimeMin || "";
+  // ?? kullanılıyor, || değil: kullanıcı alanı bilerek boşaltıp kaydettiyse boş KALMALI.
+  // || olsaydı boşaltma her açılışta sessizce varsayılana geri dönerdi.
+  document.getElementById("personaAktif").checked =
+    (fm.personaAktif ?? FORMAT_VARSAYILAN.personaAktif) === true;
+  document.getElementById("personaAd").value = fm.persona ?? FORMAT_VARSAYILAN.persona;
+  for (const alan of KANAL_KIMLIGI_ALANLARI) {
+    document.getElementById(alan).value = fm[alan] ?? FORMAT_VARSAYILAN[alan];
+  }
+  personaAlaniGuncelle();
 
   formatOzetGuncelle();
 }
@@ -561,8 +580,13 @@ document.getElementById("kaydetBtn").addEventListener("click", async () => {
     },
     format: {
       ...(eski.format || {}),
-      gorselAdet: Number(document.getElementById("gorselAdet").value) || 45,
-      kelimeMin: Number(document.getElementById("kelimeMin").value) || 3400
+      gorselAdet: Number(document.getElementById("gorselAdet").value) || FORMAT_VARSAYILAN.gorselAdet,
+      kelimeMin: Number(document.getElementById("kelimeMin").value) || FORMAT_VARSAYILAN.kelimeMin,
+      personaAktif: document.getElementById("personaAktif").checked,
+      persona: document.getElementById("personaAd").value.trim() || FORMAT_VARSAYILAN.persona,
+      ...Object.fromEntries(
+        KANAL_KIMLIGI_ALANLARI.map((alan) => [alan, document.getElementById(alan).value.trim()])
+      )
     }
   };
   await chrome.storage.local.set({ ayarlar });
@@ -570,6 +594,12 @@ document.getElementById("kaydetBtn").addEventListener("click", async () => {
   not.textContent = "Kaydedildi ✓";
   setTimeout(() => (not.textContent = ""), 2000);
 });
+
+function personaAlaniGuncelle() {
+  const aktif = document.getElementById("personaAktif").checked;
+  document.getElementById("personaAlani").style.display = aktif ? "block" : "none";
+}
+document.getElementById("personaAktif").addEventListener("change", personaAlaniGuncelle);
 
 // Format ayarlarının ne anlama geldiğini canlı göster (Almanca ~140 kelime/dk konuşma hızı).
 function formatOzetGuncelle() {

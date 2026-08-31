@@ -1,10 +1,9 @@
 // Prompt editörü sayfası: format verileri + tüm prompt şablonlarını düzenle/kaydet/sıfırla.
 import * as promptlar from "../lib/promptlar.js";
-
-const FORMAT_VARSAYILAN = { dil: "Almanca", kelimeMin: 3400, kelimeMax: 4000, gorselAdet: 45 };
+import { VARSAYILAN as FORMAT_VARSAYILAN } from "../lib/format.js";
 
 const ayarlariAl = async () => (await chrome.storage.local.get("ayarlar")).ayarlar || {};
-const ayarlariYaz = async (a) => chrome.storage.local.set({ ayarlar: a });
+const ayarPatch = async (yama) => chrome.runtime.sendMessage({ tip: "ayarPatch", yama });
 const durumGoster = (el, metin) => { if (metin) el.textContent = metin; el.classList.add("gor"); setTimeout(() => el.classList.remove("gor"), 1600); };
 
 // --- Format verileri ---
@@ -18,14 +17,12 @@ async function formatYukle() {
 }
 
 document.getElementById("formatKaydet").addEventListener("click", async () => {
-  const a = await ayarlariAl();
-  a.format = Object.assign({}, a.format, {
-    dil: document.getElementById("fDil").value.trim() || "Almanca",
-    gorselAdet: parseInt(document.getElementById("fGorsel").value, 10) || 45,
-    kelimeMin: parseInt(document.getElementById("fKelimeMin").value, 10) || 3400,
-    kelimeMax: parseInt(document.getElementById("fKelimeMax").value, 10) || 4000
-  });
-  await ayarlariYaz(a);
+  await ayarPatch({ format: {
+    dil: document.getElementById("fDil").value.trim() || FORMAT_VARSAYILAN.dil,
+    gorselAdet: parseInt(document.getElementById("fGorsel").value, 10) || FORMAT_VARSAYILAN.gorselAdet,
+    kelimeMin: parseInt(document.getElementById("fKelimeMin").value, 10) || FORMAT_VARSAYILAN.kelimeMin,
+    kelimeMax: parseInt(document.getElementById("fKelimeMax").value, 10) || FORMAT_VARSAYILAN.kelimeMax
+  } });
   durumGoster(document.getElementById("formatDurum"), "kaydedildi ✓");
 });
 
@@ -97,24 +94,19 @@ async function promptlariYukle() {
     liste.appendChild(kart);
 
     kaydet.addEventListener("click", async () => {
-      const a = await ayarlariAl();
-      a.promptlar = a.promptlar || {};
       const deger = ta.value;
       if (!deger.trim() || deger === p.varsayilan) {
-        delete a.promptlar[k]; // varsayılana eşit ya da boş → override tutma
+        await ayarPatch({ promptlar: { [k]: null } }); // null → varsayılanı kullan
         rozet.style.display = "none";
       } else {
-        a.promptlar[k] = deger;
+        await ayarPatch({ promptlar: { [k]: deger } });
         rozet.style.display = "";
       }
-      await ayarlariYaz(a);
       durumGoster(durum, "kaydedildi ✓");
     });
 
     sifirla.addEventListener("click", async () => {
-      const a = await ayarlariAl();
-      if (a.promptlar) delete a.promptlar[k];
-      await ayarlariYaz(a);
+      await ayarPatch({ promptlar: { [k]: null } });
       ta.value = p.varsayilan;
       rozet.style.display = "none";
       durumGoster(durum, "varsayılana döndü ✓");

@@ -310,7 +310,9 @@
             <label>Min. kelime<input id="promptKelimeMin" type="number" min="0"></label>
             <label>Maks. kelime<input id="promptKelimeMax" type="number" min="0"></label>
             <label title="Kaç kelimede bir görsel. Kare sayısı metnin uzunluğundan türer; 0 yazarsan sabit görsel adedine döner.">Kelime/kare<input id="promptKelimeBasinaKare" type="number" min="0"></label>
+            <label class="onay-satir" title="Her prompt kaç kez üretilsin. Açık = 2 varyant üretilir, storyboard'da birini elersin: kare seçimi iyileşir ama Flow kredisi ve eleme emeği ikiye katlanır. Test işlerinde her zaman kapalıdır."><input id="promptFlowX2" type="checkbox"> x2 varyant üret</label>
             <label>Anlatıcı kimliği (persona)<input id="promptPersona" type="text" placeholder="Dr. Ernest Clyde"></label>
+            <label class="wide">Sorumluluk / kapanış metni<textarea id="promptSorumlulukReddi" rows="2" placeholder="Boşsa açıklama sonuna eklenmez."></textarea></label>
           </div>
           <p class="format-note">Persona HER videoda sabit kalır — senaryo promptu bu ismi zorunlu kılar, projedeki referans kanalların isimlerini (ör. başka bir "Doktor Soyadı") kullanmaz.</p>
         </article>
