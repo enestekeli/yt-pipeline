@@ -86,6 +86,34 @@ export default async function calistir() {
     dogru(p.indexOf("REHOOK") < p.indexOf("BÖLÜM BAŞLIĞI YAZMA"), "yasak REHOOK kuralindan sonra gelmeli");
   });
 
+  await test("kare sayisi METINDEN turer, sabit ayardan degil", async () => {
+    const { kareSayisiHesapla, kelimeSay, KARE_ALT, KARE_UST } = await import("../yt-extension/lib/format.js");
+    const f = { kelimeBasinaKare: 45, gorselAdet: 60 };
+    // Olculen vaka: kelimeMin 3400->4200 olunca video 28 dk'dan 37 dk'ya cikti ama gorselAdet
+    // 60'ta kaldi; kare basina sure 28 sn'den 37 sn'ye firladi, en uzun kare 73 saniye oldu.
+    esit(kareSayisiHesapla(4231, f), 94, "37 dakikalik metin daha cok kare almali");
+    esit(kareSayisiHesapla(3133, f), 70, "28 dakikalik metin daha az");
+    // Oran 0 = KAPALI demek; sabit ayara donmeli (0 gecerli bir deger, eksik deger degil).
+    esit(kareSayisiHesapla(4231, { kelimeBasinaKare: 0, gorselAdet: 60 }), 60, "kapaliysa sabit ayar");
+    esit(kareSayisiHesapla(0, f), 60, "metin yoksa sabit ayar");
+    // Ust sinir promptun TEK cevapta uretebilecegi satir sayisi; alt sinir sahne cesitliligi.
+    esit(kareSayisiHesapla(999999, f), KARE_UST, "tavan uygulanmali");
+    esit(kareSayisiHesapla(10, f), KARE_ALT, "taban uygulanmali");
+    esit(kelimeSay("  bir  iki   uc "), 3, "kelime sayimi bosluklara dayanikli");
+  });
+
+  await test("gorsel adimi hesaplanan kare sayisini adapterlere gecirir", async () => {
+    const fs = await import("node:fs");
+    const bg = fs.readFileSync("yt-extension/background.js", "utf8");
+    dogru(bg.includes("format.kareSayisiHesapla(kelimeSayisi, fmtGorsel)"), "hesap cagrilmali");
+    dogru(bg.includes("gemini.gorselPromptYaz(job.senaryo, job.gemini_notu, kareAdedi)"), "gemini'ye gecmeli");
+    dogru(bg.includes("claude.gorselPromptYaz(bayatGorsel, job.gemini_notu, job.claudeOturum, kareAdedi)"), "claude'a gecmeli");
+    // Ayristirici esigi de ayni sayiya baglanmali; sabit ayara bakarsa yanlis esikte durur.
+    const cl = fs.readFileSync("yt-extension/adapters/claude.js", "utf8");
+    dogru(cl.includes("gorselPromptlariAyristir(r.metin, kare)"), "ayristirici esigi hesaplanan sayiyi kullanmali");
+    dogru(!cl.includes("gorselPromptlariAyristir(r.metin, f.gorselAdet)"), "sabit ayara bakan cagri kalmamali");
+  });
+
   await test("gorsel promptu FONT degil EL YAZISI tarif eder", async () => {
     const fs = await import("node:fs");
     const p = fs.readFileSync("yt-extension/lib/promptlar.js", "utf8");

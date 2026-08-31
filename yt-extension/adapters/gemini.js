@@ -140,8 +140,11 @@ export async function senaryoYaz(secim) {
   return { metin: temiz, oturum: null };
 }
 
-export async function gorselPromptYaz(senaryo, geminiNotu) {
+export async function gorselPromptYaz(senaryo, geminiNotu, adet) {
+  // Kare sayısı metnin uzunluğundan türüyor; çağıran hesaplayıp geçiyor (bkz.
+  // format.kareSayisiHesapla). Geçmezse eski davranış: sabit ayar.
   const f = await formatOku();
+  const kare = Number(adet) > 0 ? Number(adet) : f.gorselAdet;
   // Claude'da bu prompt sohbetteki metne yaslanıyor; Gemini'de metni başa koymak şart.
   const istek =
 `Aşağıdaki video metni için görsel promptları yazacaksın.
@@ -151,11 +154,11 @@ ${String(senaryo || "").slice(0, 24000)}
 ###BITIS###
 
 ` + promptlar.doldur(await promptlar.al("gorsel"), {
-    adet: f.gorselAdet,
+    adet: kare,
     geminiNotu: geminiNotu ? `\n\nEditör notu (dikkate al): ${geminiNotu}` : ""
   });
   const metin = await gonder(istek);
-  const liste = parsers.gorselPromptlariAyristir(metin, f.gorselAdet);
+  const liste = parsers.gorselPromptlariAyristir(metin, kare);
   if (!liste.length) throw new Error("gemini: görsel promptu listesi boş döndü");
   return { promptlar: liste, capalar: parsers.gorselCapalariAyristir(metin), oturum: null };
 }
