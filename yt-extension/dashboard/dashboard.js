@@ -1331,7 +1331,9 @@ async function promptFormatYukle() {
   $("promptKelimeMin").value = f.kelimeMin;
   $("promptKelimeMax").value = f.kelimeMax;
   $("promptKelimeBasinaKare").value = f.kelimeBasinaKare;
+  $("promptFlowX2").checked = Number(f.flowCarpan) > 1;
   $("promptPersona").value = f.persona;
+  $("promptSorumlulukReddi").value = f.sorumlulukReddi || "";
 }
 
 function promptDurum(el, metin) {
@@ -1417,8 +1419,11 @@ $("promptFormatSave").addEventListener("click", async () => {
     kelimeMin: parseInt($("promptKelimeMin").value, 10) || FORMAT_VARSAYILAN.kelimeMin,
     kelimeMax: parseInt($("promptKelimeMax").value, 10) || FORMAT_VARSAYILAN.kelimeMax,
     // 0 gecerli bir deger: "kapali" demek, o yuzden || ile varsayilana dusurulmez.
+    // Kutu isareti carpana cevrilir: acik = 2 varyant, kapali = tek uretim.
+    flowCarpan: $("promptFlowX2").checked ? 2 : 1,
     kelimeBasinaKare: (() => { const v = parseInt($("promptKelimeBasinaKare").value, 10); return Number.isFinite(v) && v >= 0 ? v : FORMAT_VARSAYILAN.kelimeBasinaKare; })(),
-    persona: $("promptPersona").value.trim() || FORMAT_VARSAYILAN.persona
+    persona: $("promptPersona").value.trim() || FORMAT_VARSAYILAN.persona,
+    sorumlulukReddi: $("promptSorumlulukReddi").value.trim()
   } } });
   await ayarlariYukle();
   toast("Prompt formatı kaydedildi.");

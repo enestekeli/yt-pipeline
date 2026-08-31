@@ -20,6 +20,11 @@ export const VARSAYILAN = {
   // kare başına süre 28 saniyeden 37'ye çıktı, en uzun kare 73 saniye oldu. Sabit sayı, süresi
   // değişen bir videoda her seferinde elle ayar gerektiriyordu. 0 yazılırsa devre dışı kalır.
   kelimeBasinaKare: 45,
+  // Flow çarpanı: her prompt kaç kez üretilsin. 2 = iki varyant üret, operatör birini eler.
+  // Kare seçimini iyileştiriyor ama Flow kredisini ve eleme emeğini İKİYE KATLIYOR — 93 karelik
+  // uzun-formda 186 üretim ve 93 elle eleme demek. Bu yüzden ayardan kapatılabilir olmalı.
+  // Test işlerinde bu ayara BAKILMAZ, çarpan her zaman 1'dir (bkz. promptCarpani).
+  flowCarpan: 2,
   // Sorumluluk reddi — her açıklamanın sonuna eklenir. LLM'e yazdırılmıyor: her videoda
   // AYNI ve kararlı olması gerekiyor, model her seferinde biraz farklı yazardı.
   // Referans kanalların ikisi de açıklamalarında bunu taşıyor.

@@ -233,15 +233,21 @@ export default async function calistir() {
     dogru(cl.includes('promptlar.al("konuTest")'), "ayri prompt kullanilmali");
   });
 
-  await test("test isinde x2 carpani 1'e duser, yayin isinde 2 kalir", async () => {
+  await test("x2 carpani ayardan gelir, ise SABITLENIR, testte her zaman 1", async () => {
     const fs = await import("node:fs");
     const kaynak = fs.readFileSync("yt-extension/background.js", "utf8");
-    // x2 iki varyant uretip birini eletmek icin var; deneme turunda yalnizca Flow kredisini
-    // ikiye katliyor. Carpan artik ISTEN okunuyor, sabitten degil.
-    dogru(kaynak.includes("function promptCarpani(job)"), "promptCarpani tanimli olmali");
-    dogru(kaynak.includes("job.test_modu ? 1 : FLOW_PROMPT_CARPAN"), "test isinde carpan 1 olmali");
-    dogru(kaynak.includes("flowPromptlariniCogalt(job.gorsel_promptlar, carpan)"), "cogaltma carpani acikca gecmeli");
-    dogru(kaynak.includes("flowPromptlariniCogalt(r.capalar || [], carpan)"), "capalar da ayni carpandan gecmeli");
+    const { VARSAYILAN } = await import("../yt-extension/lib/format.js");
+    esit(VARSAYILAN.flowCarpan, 2, "varsayilan iki varyant");
+    // Carpan GORSEL_PROMPT'ta ayardan okunup ISE yaziliyor; sonraki adimlar pinli degeri okur.
+    // Akis ortasinda ayar degisirse yarisi x2 yarisi x1 uretilmis bir kuyruk kalirdi ve
+    // capa/prompt indeks hizasi bozulurdu (motor sabitlemesiyle ayni gerekce).
+    dogru(kaynak.includes("job.flow_prompt_carpan = carpan;"), "carpan ise sabitlenmeli");
+    dogru(kaynak.includes("Number(fmtGorsel.flowCarpan)"), "carpan ayardan okunmali");
+    dogru(kaynak.includes("if (job && job.test_modu) return 1;"), "test isinde her zaman 1");
+    // Capalar promptlarla AYNI carpandan gecmeli, yoksa her gorsel yanlis cumleye baglanir.
+    dogru(kaynak.includes("flowPromptlariniCogalt(r.capalar || [], carpan)"), "capalar da ayni carpandan");
+    const d = fs.readFileSync("yt-extension/dashboard/dashboard.js", "utf8");
+    dogru(d.includes('flowCarpan: $("promptFlowX2").checked ? 2 : 1'), "kutu carpana cevrilmeli");
   });
 
   await test("test isinde onay kapilari kendiliginden acilir", async () => {
