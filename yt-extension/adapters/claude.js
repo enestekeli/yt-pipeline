@@ -106,6 +106,9 @@ export async function senaryoYaz(secim, oturum) {
 // senaryoyu düzelt" diyeceği bir metin bulamadan düzeltme yazmaya çalışıyordu.
 export async function senaryoDuzelt(geminiNotu, oturum, guncelSenaryo) {
   const f = await formatOku();
+  const personaTalimat = f.personaAktif && String(f.persona || "").trim()
+    ? ` Metinde anlatıcı kendini tanıtıyorsa isim YALNIZCA "${f.persona}" olmalı — başka bir isim geçiyorsa onu "${f.persona}" ile değiştir.`
+    : "";
   const metinBloku = guncelSenaryo
     ? `Düzeltilecek metin AŞAĞIDADIR (bu sohbetteki başka bir sürüm varsa GEÇERSİZDİR):
 
@@ -116,7 +119,7 @@ ${String(guncelSenaryo).trim()}
 `
     : "";
   const istek = metinBloku +
-`Editörümüz senaryoda bazı sorunlar tespit etti. Lütfen AŞAĞIDAKİ RAPORU dikkate alarak senaryoyu düzelt ve tam metni yeniden yaz. Düzeltmeler dışında metni değiştirme, kelime sayısını koru (minimum ${f.kelimeMin} kelime). Seslendirme karakterleri (tire, yıldız, köşeli parantez vb.) kullanma. Metinde anlatıcı kendini tanıtıyorsa isim YALNIZCA "${f.persona}" olmalı — başka bir isim geçiyorsa (ör. farklı bir "Doktor Soyadı") onu "${f.persona}" ile değiştir.
+`Editörümüz senaryoda bazı sorunlar tespit etti. Lütfen AŞAĞIDAKİ RAPORU dikkate alarak senaryoyu düzelt ve tam metni yeniden yaz. Düzeltmeler dışında metni değiştirme, kelime sayısını koru (minimum ${f.kelimeMin} kelime). Seslendirme karakterleri (tire, yıldız, köşeli parantez vb.) kullanma.${personaTalimat}
 
 Gemini Raporu:
 ${geminiNotu}

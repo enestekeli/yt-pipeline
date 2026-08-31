@@ -22,17 +22,14 @@ paleti büyük ölçüde bu tek dosyadan gelir.
 Ayarlarda `Flow referans ID` alanına `-` yaz. Elle media ID(leri) girersen bu dosya hiç
 kullanılmaz, senin verdiklerin kullanılır.
 
-## Bu kanal için ZORUNLU
+## Kanal kurulumu
 
-`gorsel` promptu bilerek kısa yazıldı (satır başına tek prompt sınırı — bkz. MIMARI §12.3):
-tahta dokusunu, tebeşir tanesini, üç renk kuralını ve ışığı **bu dosya taşıyor**. Referans
-yoksa 45 kare 45 farklı yorumda çıkar.
+Bu dosya Git tarafından izlenmez. Yeni bir PC'ye repo clone edildiğinde klasör boş gelir;
+operatör aktif kanalın stil referansını yerelde `stil-referansi.png` adıyla koyar.
 
-Referans görseli üretmek için Sonnet'in onayladığı tam promptu kullan (retina örneği):
-kara tahta + beyaz/açık mavi/turuncu-kırmızı tebeşir + kalın blok büyük harf yazı + ahşap
-çerçeve ve tebeşirlik. Çıkan kareyi `stil-referansi.png` olarak buraya koy.
+Referans görselinin içeriği kanalın kendi ayarlarındaki `gorselStil` ve `sahneTipleri`
+metinleriyle uyumlu olmalı. Prompt bir estetik isterken bu dosya başka kanalın estetiğini
+taşırsa çıktı karışır ve bu çelişki teknik hata olarak görünmez.
 
-## Şu an
-
-Boş. Eski kanalın referansı (`A1A.png`) **Dr. Ernest Clyde** geçişinde silindi; yeni
-kanalın stil referansı henüz konmadı, üretim referanssız çalışıyor.
+Kök dizindeki `referans foto/`, `referans flow/`, `Video metinleri/`, `Banner.png`,
+`Logo.png` ve `Logovideo.png` de yerel kanal varlığıdır; repoya girmez.

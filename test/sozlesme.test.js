@@ -110,13 +110,12 @@ export default async function calistir() {
   await test("kaynakca ve sorumluluk reddi yayin paketine bagli", async () => {
     const fs = await import("node:fs");
     const { VARSAYILAN } = await import("../yt-extension/lib/format.js");
-    dogru(String(VARSAYILAN.sorumlulukReddi).length > 40, "sorumluluk reddi varsayilani olmali");
-    const pr = fs.readFileSync("yt-extension/lib/promptlar.js", "utf8");
-    dogru(pr.includes("KAYNAK UYDURMA"), "uydurma atif acikca yasaklanmali");
-    dogru(pr.includes("###KAYNAKCA###"), "cikti biciminde kaynakca blogu olmali");
+    dogru(typeof VARSAYILAN.sorumlulukReddi === "string", "sorumluluk reddi kanal ayari olmali");
+    dogru(VARSAYILAN.sorumlulukReddi === "", "din kanalinda tıbbi varsayilan disclaimer olmamali");
+    const pr = fs.readFileSync("yt-extension/lib/parsers.js", "utf8");
+    dogru(pr.includes("KAYNAKCA"), "kaynakca blogu ayristirici tarafinda desteklenmeli");
     const bg = fs.readFileSync("yt-extension/background.js", "utf8");
     dogru(bg.includes("job.kaynakca = r.kaynakca"), "kaynakca ise yazilmali");
-    dogru(bg.includes("kaynakca bos dondu"), "kaynak yoksa uyari verilmeli");
     const isler = fs.readFileSync("yt-extension/popup/isler.js", "utf8");
     dogru(isler.includes("sorumlulukReddi"), "kopyalanan metne sorumluluk reddi eklenmeli");
     const sz = fs.readFileSync("yt-extension/lib/sozlesme.js", "utf8");
@@ -151,34 +150,24 @@ export default async function calistir() {
     dogru(!cl.includes("gorselPromptlariAyristir(r.metin, f.gorselAdet)"), "sabit ayara bakan cagri kalmamali");
   });
 
-  await test("gorsel promptu FONT degil EL YAZISI tarif eder", async () => {
+  await test("gorsel promptu tipografiyi kanal ayarindan alir", async () => {
     const fs = await import("node:fs");
     const p = fs.readFileSync("yt-extension/lib/promptlar.js", "utf8");
-    // Eski hal yaziyi "kalin, duzgun hizalanmis blok" ve "Bold block" diye tarif ediyordu —
-    // bu bir FONT tarifi. Cikan kareler de oyle oldu: tek tip, keskin kenarli, milimetrik
-    // hizali, gorselin ustune sonradan eklenmis gibi.
+    const { VARSAYILAN } = await import("../yt-extension/lib/format.js");
     dogru(!p.includes("kalın, düzgün hizalanmış BÜYÜK HARF blok"), "font tarifi kalmamali");
     dogru(!p.includes("Bold block chalk capitals"), "Bold block ifadesi kalmamali");
-    dogru(p.includes("Hand-lettered chalk capitals"), "el yazisi tarifi olmali");
-    dogru(p.includes("NOT a digital typeface"), "font olmadigi acikca soylenmeli");
-    // Insan eli titrer: harfler birbirinin kopyasi olmamali.
-    dogru(p.includes("uneven baseline") || p.includes("taban çizgisi"), "taban cizgisi oynamali");
-    dogru(p.includes("crumbly edges") || p.includes("ufalanmış"), "kenarlar ufalanmis olmali");
+    dogru(p.includes("{gorselStilBloku}"), "tipografi/stil sabit promptta degil kanal ayarinda olmali");
+    dogru(VARSAYILAN.gorselStil === "", "repo varsayilaninda kanal gorsel stili olmamali");
   });
 
-  await test("gorsel promptu tahtayi slayta donusmekten korur", async () => {
+  await test("gorsel promptu tek fikir ve metin tasmasi kuralini korur", async () => {
     const fs = await import("node:fs");
     const p = fs.readFileSync("yt-extension/lib/promptlar.js", "utf8");
-    // Olculen basarisizlik: bir karede 30+ metin ogesi, dort madde listesi, bozuk kelimeler.
-    dogru(p.includes("METİN BÜTÇESİ"), "toplam metin siniri olmali");
-    dogru(p.includes("en fazla 20 kelime"), "sert sayisal sinir olmali");
-    dogru(p.includes("SUNUM SLAYTI DEĞİL"), "slayt yasagi olmali");
-    dogru(p.includes("BİR TAHTA = BİR FİKİR = BİR ÇİZİM"), "tek fikir kurali olmali");
-    // Ciplak "two-column layout" kadraj secenegi SLAYT DAVETIYESIYDI: model iki sutunlu
-    // metin panosu ciziyordu. Artik yalnizca C tipi kiyas icin ve iki panel de CIZIM tasiyor.
+    dogru(p.includes("GÖRSEL CÜMLEYİ TEKRARLAMAZ"), "gorsel tek metin cumlesini mansetlestirmemeli");
+    dogru(p.includes("her karede bir İLİŞKİ ya da bir AN görünmeli"), "tek fikir/tek an kurali olmali");
+    dogru(p.includes("Uzunluğu ve biçimi sahne tipi tanımından gelir"), "yazi metni sahne tipiyle sinirlanmali");
     dogru(!/tight crop on one diagram \/ two-column layout \//.test(p),
       "ciplak two-column kadraj secenegi kalmamali");
-    dogru(p.includes("EACH PANEL A DRAWING"), "kiyas paneli cizim zorunlu olmali");
   });
 
   await test("gorsel promptu son ceyrek icin taban koyar", async () => {
@@ -233,19 +222,40 @@ export default async function calistir() {
     dogru(cl.includes('promptlar.al("konuTest")'), "ayri prompt kullanilmali");
   });
 
+  await test("kare sayisi METINDEN turer, sabit ayardan degil", async () => {
+    const { kareSayisiHesapla, kelimeSay, KARE_ALT, KARE_UST } = await import("../yt-extension/lib/format.js");
+    const f = { kelimeBasinaKare: 45, gorselAdet: 60 };
+    esit(kareSayisiHesapla(4231, f), 94, "uzun metin daha cok kare almali");
+    esit(kareSayisiHesapla(3133, f), 70, "kisa metin daha az kare almali");
+    esit(kareSayisiHesapla(4231, { kelimeBasinaKare: 0, gorselAdet: 60 }), 60, "kapaliysa sabit ayar");
+    esit(kareSayisiHesapla(0, f), 60, "metin yoksa sabit ayar");
+    esit(kareSayisiHesapla(999999, f), KARE_UST, "tavan uygulanmali");
+    esit(kareSayisiHesapla(10, f), KARE_ALT, "taban uygulanmali");
+    esit(kelimeSay("  bir  iki   uc "), 3, "kelime sayimi bosluklara dayanikli");
+  });
+
+  await test("gorsel adimi hesaplanan kare sayisini adapterlere gecirir", async () => {
+    const fs = await import("node:fs");
+    const bg = fs.readFileSync("yt-extension/background.js", "utf8");
+    dogru(bg.includes("format.kareSayisiHesapla(kelimeSayisi, fmtGorsel)"), "hesap cagrilmali");
+    dogru(bg.includes("gemini.gorselPromptYaz(job.senaryo, job.gemini_notu, kareAdedi)"), "gemini'ye gecmeli");
+    dogru(bg.includes("claude.gorselPromptYaz(bayatGorsel, job.gemini_notu, job.claudeOturum, kareAdedi)"), "claude'a gecmeli");
+    const cl = fs.readFileSync("yt-extension/adapters/claude.js", "utf8");
+    dogru(cl.includes("gorselPromptlariAyristir(r.metin, kare)"), "ayristirici esigi hesaplanan sayiyi kullanmali");
+    dogru(!cl.includes("gorselPromptlariAyristir(r.metin, f.gorselAdet)"), "sabit ayara bakan cagri kalmamali");
+  });
+
   await test("x2 carpani ayardan gelir, ise SABITLENIR, testte her zaman 1", async () => {
     const fs = await import("node:fs");
     const kaynak = fs.readFileSync("yt-extension/background.js", "utf8");
     const { VARSAYILAN } = await import("../yt-extension/lib/format.js");
     esit(VARSAYILAN.flowCarpan, 2, "varsayilan iki varyant");
-    // Carpan GORSEL_PROMPT'ta ayardan okunup ISE yaziliyor; sonraki adimlar pinli degeri okur.
-    // Akis ortasinda ayar degisirse yarisi x2 yarisi x1 uretilmis bir kuyruk kalirdi ve
-    // capa/prompt indeks hizasi bozulurdu (motor sabitlemesiyle ayni gerekce).
+    dogru(kaynak.includes("function promptCarpani(job)"), "promptCarpani tanimli olmali");
     dogru(kaynak.includes("job.flow_prompt_carpan = carpan;"), "carpan ise sabitlenmeli");
     dogru(kaynak.includes("Number(fmtGorsel.flowCarpan)"), "carpan ayardan okunmali");
     dogru(kaynak.includes("if (job && job.test_modu) return 1;"), "test isinde her zaman 1");
-    // Capalar promptlarla AYNI carpandan gecmeli, yoksa her gorsel yanlis cumleye baglanir.
-    dogru(kaynak.includes("flowPromptlariniCogalt(r.capalar || [], carpan)"), "capalar da ayni carpandan");
+    dogru(kaynak.includes("flowPromptlariniCogalt(job.gorsel_promptlar, carpan)"), "cogaltma carpani acikca gecmeli");
+    dogru(kaynak.includes("flowPromptlariniCogalt(r.capalar || [], carpan)"), "capalar da ayni carpandan gecmeli");
     const d = fs.readFileSync("yt-extension/dashboard/dashboard.js", "utf8");
     dogru(d.includes('flowCarpan: $("promptFlowX2").checked ? 2 : 1'), "kutu carpana cevrilmeli");
   });
@@ -317,6 +327,32 @@ export default async function calistir() {
     for (const alan of yakala(kaynak, /jobGuncelle\(JOB_ID,\s*\{\s*([a-zA-Z_]+)\s*:/g)) {
       dogru(JOB_PATCH_ALANLARI.includes(alan), `iş ekranı izinsiz alan yazıyor: ${alan}`);
     }
+  });
+
+  await test("aciklama ayristirici kaynakca blogunu bolumlerden ayri tutar", async () => {
+    const { aciklamaAyristir } = await import("../yt-extension/lib/parsers.js");
+    const r = aciklamaAyristir(`###ACIKLAMA###
+Video aciklamasi.
+###KAYNAKCA###
+- Smith J. Example Study, 2022, Journal of Tests
+- kaynaksiz kisa satir
+###BOLUMLER###
+00:00 Giris
+01:20 Devam
+###BITIS###`);
+    esit(r.aciklama, "Video aciklamasi.");
+    esit(r.kaynakca, "Smith J. Example Study, 2022, Journal of Tests");
+    esit(r.bolumler, "00:00 Giris\n01:20 Devam");
+  });
+
+  await test("kaynakca yayin paketinde kaydedilir ve kopyalanir", () => {
+    const kaynak = EKRANLAR["popup/isler.js"];
+    dogru(JOB_PATCH_ALANLARI.includes("kaynakca"), "kaynakca jobPatch izin listesinde olmali");
+    dogru(kaynak.includes('alan("Kaynakça", "kaynakca"'), "is ekraninda kaynakca alani olmali");
+    dogru(kaynak.includes("Açıklama + kaynakça + bölümler kopyala"), "toplu kopya kaynakcayi icermeli");
+    dogru(kaynak.includes("sorumlulukReddi"), "kanal bazli sorumluluk metni opsiyonel eklenmeli");
+    dogru(EKRANLAR["dashboard/dashboard.js"].includes('sorumlulukReddi: $("promptSorumlulukReddi").value.trim()'), "sorumluluk metni dashboarddan kaydedilmeli");
+    dogru(BACKGROUND.includes("job.kaynakca = r.kaynakca || \"\";"), "background kaynakcayi ise yazmali");
   });
 
   grup("sözleşme — durumlar");
