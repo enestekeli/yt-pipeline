@@ -86,6 +86,21 @@ export default async function calistir() {
     dogru(p.indexOf("REHOOK") < p.indexOf("BÖLÜM BAŞLIĞI YAZMA"), "yasak REHOOK kuralindan sonra gelmeli");
   });
 
+  await test("gorsel promptu FONT degil EL YAZISI tarif eder", async () => {
+    const fs = await import("node:fs");
+    const p = fs.readFileSync("yt-extension/lib/promptlar.js", "utf8");
+    // Eski hal yaziyi "kalin, duzgun hizalanmis blok" ve "Bold block" diye tarif ediyordu —
+    // bu bir FONT tarifi. Cikan kareler de oyle oldu: tek tip, keskin kenarli, milimetrik
+    // hizali, gorselin ustune sonradan eklenmis gibi.
+    dogru(!p.includes("kalın, düzgün hizalanmış BÜYÜK HARF blok"), "font tarifi kalmamali");
+    dogru(!p.includes("Bold block chalk capitals"), "Bold block ifadesi kalmamali");
+    dogru(p.includes("Hand-lettered chalk capitals"), "el yazisi tarifi olmali");
+    dogru(p.includes("NOT a digital typeface"), "font olmadigi acikca soylenmeli");
+    // Insan eli titrer: harfler birbirinin kopyasi olmamali.
+    dogru(p.includes("uneven baseline") || p.includes("taban çizgisi"), "taban cizgisi oynamali");
+    dogru(p.includes("crumbly edges") || p.includes("ufalanmış"), "kenarlar ufalanmis olmali");
+  });
+
   await test("gorsel promptu tahtayi slayta donusmekten korur", async () => {
     const fs = await import("node:fs");
     const p = fs.readFileSync("yt-extension/lib/promptlar.js", "utf8");
