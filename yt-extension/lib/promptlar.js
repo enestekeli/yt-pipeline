@@ -212,7 +212,12 @@ DEĞİŞMEZ STİL (her promptta geçerli, uzun uzun tekrarlama — kısa çapa c
 - Zemin: yıpranmış koyu kömür-siyahı kara tahta; tebeşir tozu lekeleri, silgi izleri, çizikler. Düz dijital siyah DEĞİL. Kimi karelerde ahşap çerçeve ve tebeşirlik (tebeşir çubukları + gri keçe silgi) görünsün.
 - RENK: beyaz ana renk (çizim + ana yazı); açık mavi/turkuaz ikincil ses (etiket, ok, vurgulanan bölge, el yazısı aksan). Yargı işaretleri: onay için YEŞİL tik, ret/iptal için KALIN MAVİ ÇARPI. Turuncu-kırmızı YALNIZCA gerçek hasar/iltihap/tehlike sahnelerinde ve tüm videoda en fazla 2 karede. Başka renk yok.
 - Çizim kalitesi: gerçek nesneler gerçekten çizilecek — gravür benzeri tarama gölgelendirmesiyle, hacimli. Balık balık gibi, tencere tencere gibi görünsün. İKON DEĞİL, ÇİZİM.
-- Yazı: kalın, düzgün hizalanmış BÜYÜK HARF blok tebeşir yazısı. Nesnelerin altındaki küçük etiketler daha ince ve küçük harf olabilir. Aksan/ara başlıklarda açık mavi el yazısı (script) kullanılabilir.
+- YAZI — EN ÇOK YANLIŞ GİDEN YER. Tahtaya ELLE yazılmış büyük harfler istiyoruz, dijital font DEĞİL.
+  * Her harfin içinde tebeşir tozu, gözenek ve boşluk görünsün; kenarlar hafif ufalanmış olsun. Hiçbir kenar keskin ve temiz olmayacak.
+  * Harfler birbirinin kopyası OLMASIN: genişlik, aralık, kalınlık ve taban çizgisi harften harfe hafifçe oynasın. İnsan eli titrer, font titremez.
+  * Kalınlık ORTA olsun. Afiş kalınlığında, içi tamamen dolu blok harf değil — tebeşir zaten o kadar dolduramaz.
+  * YASAK: dijital yazı tipi görüntüsü, düz ve tam dolu dolgu, keskin anti-aliased kenar, milimetrik hizalanmış satırlar, birebir aynı harfler. Bunlar yazıyı 'görselin üstüne sonradan eklenmiş' gösteriyor ve tahtanın gerçekliğini bozuyor.
+- Nesnelerin altındaki küçük etiketler daha ince ve küçük harf olabilir. Aksan/ara başlıklarda açık mavi el yazısı (script) kullanılabilir.
 - Işık: düz, eşit sınıf ışığı, hafif vinyet, tam karşıdan çekim, 16:9, full bleed.
 
 SAHNE TİPLERİ — EN ÖNEMLİ KURAL. Tek bir kalıp kullanma; aşağıdaki tipler arasında DÖN.
@@ -245,7 +250,7 @@ TAHTA CÜMLEYİ TEKRARLAMAZ: her karede bir İLİŞKİ görünmeli — kesit, ö
 YAZI ZORUNLU: Her karede tebeşirle yazılmış metin olacak, tamamı {dil}.
 
 HER PROMPTUN BİÇİMİ — TEK SATIR (satır sonu koyma, prompt bölünürse sahne kaybolur):
-"N. [türkçe kısa etiket] (TİP) Worn dark chalkboard, {kadraj}. {sahnenin kendisi: ne çizili, ne etiketli, hangi renk nerede}. Bold block chalk capitals read "{BAŞLIK METNİ}". {opsiyonel: alt etiketler / yeşil tik / mavi çarpı / el yazısı aksan}. White and light-blue chalk, clean confident linework with engraving-like hatching, even classroom light, slight vignette. ‖ {ÇAPA}"
+"N. [türkçe kısa etiket] (TİP) Worn dark chalkboard, {kadraj}. {sahnenin kendisi: ne çizili, ne etiketli, hangi renk nerede}. Hand-lettered chalk capitals with visible chalk grain, crumbly edges and a slightly uneven baseline read "{BAŞLIK METNİ}" (written by hand on the board, letters varying in width and spacing, NOT a digital typeface). {opsiyonel: alt etiketler / yeşil tik / mavi çarpı / el yazısı aksan}. White and light-blue chalk, all lettering hand-drawn with chalk texture, clean confident linework with engraving-like hatching, even classroom light, slight vignette. ‖ {ÇAPA}"
 
 ÇAPA — HER SATIRDA ZORUNLU, satırın en sonunda "‖" işaretinden sonra:
 - {ÇAPA} = bu karenin anlattığı yerdeki METİNDEN BİREBİR KOPYALANMIŞ 5-8 kelimelik alıntı. Kendi cümleni yazma, özetleme, çevirme — metinde geçtiği gibi kopyala.
