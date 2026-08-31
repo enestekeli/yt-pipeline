@@ -256,10 +256,13 @@ HER PROMPTUN BİÇİMİ — TEK SATIR (satır sonu koyma, prompt bölünürse sa
 
 KURALLAR:
 - "N." zorunlu (parse için). "[türkçe etiket]" 2-4 kelime. "(TİP)" tek harf: (A)…(I).
-- {kadraj} çeşitliliği ZORUNLU: full-frame close-up of the board / wide shot showing the worn wooden frame and chalk tray / tight crop on one diagram / two-column layout / board filling the frame edge to edge.
+- {kadraj} çeşitliliği ZORUNLU: full-frame close-up of the board / wide shot showing the worn wooden frame and chalk tray / tight crop on one diagram / board filling the frame edge to edge / two panels side by side, EACH PANEL A DRAWING with one label under it. Son seçenek YALNIZCA C tipi kıyas içindir ve iki panel de ÇİZİM taşır — metin sütunu değil.
 - {BAŞLIK METNİ} 6-14 kelime, 2-3 satıra yayılabilir ("across two lines" yaz). Tam cümle olsun, manşet gibi kesik değil. TIRNAK içinde ve BÜYÜK HARF.
 - Altını çizme kullanma. Vurgu için: kutu içine al, yeşil tik/mavi çarpı koy, daire içine al, ok çek, kurdele üstüne yaz.
 - Nesne etiketleri en fazla 3 tane, her biri en fazla 3 kelime, nesnenin ALTINDA.
+- METİN BÜTÇESİ: tahtadaki TÜM yazı toplamı en fazla 20 kelime (başlık + etiketler dahil). Bu sert bir sınır. Görsel üretici çok metinde harf bozuyor ve video boyutunda küçük yazı zaten okunmuyor.
+- TAHTA SUNUM SLAYTI DEĞİL. Şunlar YASAK: alt başlık ve iki nokta üst üste ile bölüm açmak ("SONUÇLAR:", "STRATEJİ:", "KONTEKST:"), madde işaretli listeler, aynı satır kalıbının tekrarı ("az su → artan baskı" dört kez), tahtayı bölümlere ayıran çerçeveler. Ölçüldü: bir karede 30'dan fazla metin öğesi ve bozuk kelimeler ("VARSA YIMS LAR") çıktı — okunmaz bir slayt oldu.
+- BİR TAHTA = BİR FİKİR = BİR ÇİZİM. Kare bir cümlenin görselidir, bir bölümün özeti değil. Anlatacak çok şey varsa iki ayrı kare yaz, bir kareye iki fikir sığdırma.
 
 İÇERİK KURALLARI:
 - Sahneler videonun metnini BAŞTAN SONA sırayla takip etsin. Bu KRİTİK: sahne planı görselleri yeniden sıralayamıyor, yalnızca sınırları kaydırabiliyor — sıra burada bozulursa aşağıda düzeltilemez.
