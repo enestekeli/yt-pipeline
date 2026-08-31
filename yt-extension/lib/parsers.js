@@ -45,6 +45,26 @@ export function gorselCapalariAyristir(metin) {
   return gorselSatirlari(metin).map((x) => x.capa);
 }
 
+
+// --- Senaryoda bölüm başlığı avı ------------------------------------------
+//
+// Uzun-formda ölçülen sorun: 3400 kelimelik metinde Claude bölüm başlıklarını METNE yazıyor
+// ("Özet ve Kapanış", "Bu Bilgiyi Neden Şimdi Paylaşıyorum") ve seslendirme onları da okuyor.
+// İzleyici cümlenin ortasında "Özet ve Kapanış" duyuyor. Kısa metinlerde hiç olmuyor: model
+// 3400 kelimeyi takip edebilmek için iskele kuruyor ve iskeleyi metinde bırakıyor.
+//
+// Ayırt edici işaret: GERÇEK başlık bir cümle bittikten SONRA gelir, kendi içinde noktalama
+// taşımaz ve peşinden yeni bir cümle başlar. Özel ad (ör. "Amerikan Diş Hekimleri Birliği")
+// cümlenin İÇİNDE geçtiği için yakalanmaz.
+//
+// Beş gerçek senaryo üzerinde ölçüldü: 30 dakikalık metinde 14 aday, dört kısa metinde SIFIR.
+// Birkaç yanlış pozitif olabildiği için bu bir HATA değil UYARI: eşik 3.
+const RE_BOLUM_BASLIGI = /[.!?]\s+((?:[A-ZÇĞİÖŞÜ][\wçğıöşüÇĞİÖŞÜ']*\s+){3,10}?)(?=[A-ZÇĞİÖŞÜ][a-zçğıöşü])/g;
+
+export function bolumBasliklariBul(metin) {
+  return [...String(metin || "").matchAll(RE_BOLUM_BASLIGI)].map((m) => m[1].trim());
+}
+
 // --- Flow: sonuçları isteğe eşleştirme -------------------------------------
 // Orkestratör dönen URL'leri sırayla sahne indekslerine yazar. Flow sonuçları farklı sırada
 // dönerse yanlış görsel yanlış sahneye bağlanır.
