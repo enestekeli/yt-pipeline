@@ -74,18 +74,11 @@ export async function aciklamaUret(senaryo, geminiNotu, baslik, srt) {
     zamanCizelgesi: zamanCizelgesi || "(altyazı alınamadı — bölüm üretme, sadece açıklama yaz)"
   });
   const metin = await gonder(istek);
-  const aciklamaM = metin.match(/###\s*ACIKLAMA\s*###([\s\S]*?)(?=###\s*BOLUMLER\s*###|###\s*BITIS\s*###|$)/i);
-  const bolumM = metin.match(/###\s*BOLUMLER\s*###([\s\S]*?)(?=###\s*BITIS\s*###|$)/i);
-  const aciklama = aciklamaM ? aciklamaM[1].trim() : temizle(metin).slice(0, 4000);
-  // Yalnızca "MM:SS Ad" kalıbına uyan satırları al — model araya açıklama cümlesi karıştırabiliyor.
-  const bolumler = bolumM
-    ? bolumM[1].split("\n")
-        .map((s) => s.trim().replace(/^[-*•\s]+/, ""))
-        .filter((s) => /^\d{1,2}:\d{2}(:\d{2})?\s+\S/.test(s))
-        .join("\n")
-    : "";
+  // Ayrıştırma ORTAK: gemini kendi kopyasını tutuyordu ve ###KAYNAKCA### eklenince
+  // sessizce eski davranışta kalırdı (altyazı presetlerinde yaşadığımız duplikasyon sınıfı).
+  const { aciklama, kaynakca, bolumler } = parsers.aciklamaAyristir(metin);
   if (!aciklama) throw new Error("gemini: açıklama boş döndü");
-  return { aciklama, bolumler };
+  return { aciklama, kaynakca, bolumler };
 }
 
 // Config: ayarlardan gemini seçimlerini oku.

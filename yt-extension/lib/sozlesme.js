@@ -189,7 +189,7 @@ export const ILERLETEN_MESAJLAR = [
 // yok sayılır — ekranda "kaydedildi" görünüp hiçbir şey yazılmaması bu yüzden oluyordu.
 // altyazi_stili BURADA YOK: onayVer mesajıyla atomik yönetiliyor (background.js).
 // montaj_revizyon ve final_video da yok: sistem invariant'ı, UI doğrudan yazamaz.
-export const JOB_PATCH_ALANLARI = ["senaryo", "baslik", "gemini_notu", "gorsel_promptlar", "baslik_paketleri", "aciklama", "bolumler"];
+export const JOB_PATCH_ALANLARI = ["senaryo", "baslik", "gemini_notu", "gorsel_promptlar", "baslik_paketleri", "aciklama", "kaynakca", "bolumler"];
 
 // Altyazı preset, animasyon ve mod listesi — TEK KAYNAK.
 // background.js (onayVer validasyonu) ve dashboard.js (kart UI) buradan okur.

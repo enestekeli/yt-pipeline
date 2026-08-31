@@ -25,6 +25,20 @@ async function jobBul(id) {
   return jobs.find((x) => x.id === id) || null;
 }
 
+// Format ayarları (sorumluluk reddi metni burada). isler.js bir modül değil, o yüzden
+// format.js import edilemiyor; ayar doğrudan storage'dan okunuyor. Varsayılan, format.js'teki
+// VARSAYILAN ile aynı olmalı — ikisi ayrışırsa kopyalanan açıklamada yanlış metin çıkar.
+const SORUMLULUK_VARSAYILAN = "Disclaimer: This video is for educational and informational purposes only and is not a substitute for professional medical advice, diagnosis, or treatment. Always consult a qualified healthcare provider before making any health-related decisions.";
+async function formatAyariOku() {
+  try {
+    const { ayarlar = {} } = await chrome.storage.local.get("ayarlar");
+    const f = (ayarlar && ayarlar.format) || {};
+    return { sorumlulukReddi: f.sorumlulukReddi !== undefined ? f.sorumlulukReddi : SORUMLULUK_VARSAYILAN };
+  } catch (e) {
+    return { sorumlulukReddi: SORUMLULUK_VARSAYILAN };
+  }
+}
+
 // Storage'a DOĞRUDAN yazma yok. Burada tüm `jobs` dizisini geri yazmak, arka planın bu ekran
 // açıkken kaydettiği alanları (flow_index, ses_task_id, durum...) sessizce ezerdi. Bunun yerine
 // yalnızca değişen alanlar background'a gönderilir; o da state.kaydet() birleştirmesini kullanır.
@@ -186,7 +200,7 @@ function aciklamaKart() {
     ? `${String(j.aciklama).length} karakter · ${bolumSayisi} bölüm · YouTube açıklama alanına yapıştırılır`
     : "Seslendirme bittikten sonra altyazıdan üretilir"));
 
-  const yerel = { aciklama: String(j.aciklama || ""), bolumler: String(j.bolumler || "") };
+  const yerel = { aciklama: String(j.aciklama || ""), kaynakca: String(j.kaynakca || ""), bolumler: String(j.bolumler || "") };
   const alan = (etiket, anahtar, minH, ipucu) => {
     const sar = el("div", { class: "alan" });
     sar.appendChild(el("label", null, etiket));
@@ -204,20 +218,25 @@ function aciklamaKart() {
     kart.appendChild(sar);
   };
   alan("Açıklama", "aciklama", 160, "Henüz üretilmedi — elle de yazabilirsin.");
+  alan("Kaynakça", "kaynakca", 110, "Oe M et al. Oral hyaluronan relieves wrinkles. Clin Cosmet Investig Dermatol. 2017;10:267-273.");
   alan("Bölümler (kapitel)", "bolumler", 110, "00:00 Einleitung");
 
   const satir = el("div", { class: "satir" });
-  // YouTube'da bölümlerin çalışması için açıklamanın İÇİNDE olmaları gerekir; iki alan ayrı
-  // tutuluyor ki düzenlenebilsinler, kopyalarken birleştirilir.
-  const tumu = el("button", { class: "sade" }, "Açıklama + bölümler kopyala");
-  kopyalayici(tumu, () => yerel.bolumler.trim()
-    ? `${yerel.aciklama.trim()}\n\n${yerel.bolumler.trim()}`
-    : yerel.aciklama.trim());
+  // YouTube'da bölümlerin çalışması için açıklamanın İÇİNDE olmaları gerekir; alanlar ayrı
+  // tutuluyor ki düzenlenebilsinler, kopyalarken tek metinde birleştiriliyor.
+  // Sıra referans kanallarınkiyle aynı: açıklama → kaynakça → bölümler → sorumluluk reddi.
+  const tumu = el("button", { class: "sade" }, "Açıklama + kaynakça + bölümler kopyala");
+  kopyalayici(tumu, () => [
+    yerel.aciklama.trim(),
+    yerel.kaynakca.trim() ? "Kaynaklar:\n" + yerel.kaynakca.trim() : "",
+    yerel.bolumler.trim(),
+    String((window.__format && window.__format.sorumlulukReddi) || "").trim(),
+  ].filter(Boolean).join("\n\n"));
   const kaydet = el("button", { class: "birincil" }, "Kaydet");
   const durum = el("span", { class: "durum" }, "kaydedildi ✓");
   kaydet.addEventListener("click", async () => {
     try {
-      const temiz = { aciklama: yerel.aciklama.trim(), bolumler: yerel.bolumler.trim() };
+      const temiz = { aciklama: yerel.aciklama.trim(), kaynakca: yerel.kaynakca.trim(), bolumler: yerel.bolumler.trim() };
       await jobGuncelle(JOB_ID, temiz);
       Object.assign(window.__job, temiz);
       durum.textContent = "kaydedildi ✓";
@@ -335,6 +354,7 @@ async function render() {
     return;
   }
   window.__job = j;
+  window.__format = await formatAyariOku();
   document.getElementById("baslik").textContent = j.baslik || j.konu || "(başlıksız)";
   const [etiket, renk] = DURUM_ROZET[j.durum] || [j.durum, "gri"];
   const alt = document.getElementById("altBilgi");

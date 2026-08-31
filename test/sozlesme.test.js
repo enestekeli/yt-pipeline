@@ -86,6 +86,43 @@ export default async function calistir() {
     dogru(p.indexOf("REHOOK") < p.indexOf("BÖLÜM BAŞLIĞI YAZMA"), "yasak REHOOK kuralindan sonra gelmeli");
   });
 
+  await test("aciklama ayristirici KAYNAKCA blogunu ayirir, basligi eler", async () => {
+    const { aciklamaAyristir } = await import("../yt-extension/lib/parsers.js");
+    const r = aciklamaAyristir([
+      "###ACIKLAMA###", "Bu videoda tirnak degisiklikleri anlatiliyor.",
+      "###KAYNAKCA###",
+      "Scientific References:",
+      "Oe M et al. Oral hyaluronan relieves wrinkles. Clin Cosmet Investig Dermatol. 2017;10:267-273.",
+      "Proksch E et al. Oral collagen peptides improve skin. Skin Pharmacol Physiol. 2014;27(1):47-55.",
+      "###BOLUMLER###", "00:00 Giris", "02:10 Birinci belirti", "###BITIS###",
+    ].join("\n"));
+    esit(r.aciklama, "Bu videoda tirnak degisiklikleri anlatiliyor.");
+    // Yil icermeyen / cok kisa satirlar elenir: model araya baslik veya yorum karistirabiliyor.
+    esit(r.kaynakca.split("\n").length, 2, "iki gercek kaynak kalmali");
+    dogru(!r.kaynakca.includes("Scientific References"), "baslik satiri elenmeli");
+    esit(r.bolumler.split("\n").length, 2, "bolumler bozulmamali");
+    // KAYNAKCA yokken eski cikti da calismali (geriye uyumluluk).
+    const eski = aciklamaAyristir("###ACIKLAMA###\nMetin.\n###BOLUMLER###\n00:00 Giris\n###BITIS###");
+    esit(eski.kaynakca, "", "kaynakca yoksa bos string");
+    esit(eski.aciklama, "Metin.");
+  });
+
+  await test("kaynakca ve sorumluluk reddi yayin paketine bagli", async () => {
+    const fs = await import("node:fs");
+    const { VARSAYILAN } = await import("../yt-extension/lib/format.js");
+    dogru(String(VARSAYILAN.sorumlulukReddi).length > 40, "sorumluluk reddi varsayilani olmali");
+    const pr = fs.readFileSync("yt-extension/lib/promptlar.js", "utf8");
+    dogru(pr.includes("KAYNAK UYDURMA"), "uydurma atif acikca yasaklanmali");
+    dogru(pr.includes("###KAYNAKCA###"), "cikti biciminde kaynakca blogu olmali");
+    const bg = fs.readFileSync("yt-extension/background.js", "utf8");
+    dogru(bg.includes("job.kaynakca = r.kaynakca"), "kaynakca ise yazilmali");
+    dogru(bg.includes("kaynakca bos dondu"), "kaynak yoksa uyari verilmeli");
+    const isler = fs.readFileSync("yt-extension/popup/isler.js", "utf8");
+    dogru(isler.includes("sorumlulukReddi"), "kopyalanan metne sorumluluk reddi eklenmeli");
+    const sz = fs.readFileSync("yt-extension/lib/sozlesme.js", "utf8");
+    dogru(sz.includes('"kaynakca"'), "kaynakca duzenlenebilir alan olmali");
+  });
+
   await test("kare sayisi METINDEN turer, sabit ayardan degil", async () => {
     const { kareSayisiHesapla, kelimeSay, KARE_ALT, KARE_UST } = await import("../yt-extension/lib/format.js");
     const f = { kelimeBasinaKare: 45, gorselAdet: 60 };
