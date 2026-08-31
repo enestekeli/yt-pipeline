@@ -202,16 +202,19 @@ export async function aciklamaUret(senaryo, geminiNotu, baslik, srt) {
   return parsers.aciklamaAyristir(r.metin);
 }
 
-export async function gorselPromptYaz(guncelSenaryo, geminiNotu, oturum) {
+export async function gorselPromptYaz(guncelSenaryo, geminiNotu, oturum, adet) {
   const f = await formatOku();
+  // Kare sayısı metnin uzunluğundan türüyor (bkz. format.kareSayisiHesapla); çağıran onu
+  // hesaplayıp geçiyor. Geçmezse eski davranış: sabit ayar.
+  const kare = Number(adet) > 0 ? Number(adet) : f.gorselAdet;
   const istek = guncelMetinBloku(guncelSenaryo) + promptlar.doldur(await promptlar.al("gorsel"), {
-    adet: f.gorselAdet,
+    adet: kare,
     geminiNotu: geminiNotu ? `\n\nEditör notu (dikkate al): ${geminiNotu}` : ""
   });
   const r = await gonder(istek, oturum);
   // capalar prompt listesiyle İNDEKS İNDEKS hizalı (aynı ayrıştırma, aynı filtre).
   return {
-    promptlar: parsers.gorselPromptlariAyristir(r.metin, f.gorselAdet),
+    promptlar: parsers.gorselPromptlariAyristir(r.metin, kare),
     capalar: parsers.gorselCapalariAyristir(r.metin),
     oturum: r.oturum,
   };

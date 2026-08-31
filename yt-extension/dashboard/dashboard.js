@@ -1330,6 +1330,7 @@ async function promptFormatYukle() {
   $("promptGorselAdet").value = f.gorselAdet;
   $("promptKelimeMin").value = f.kelimeMin;
   $("promptKelimeMax").value = f.kelimeMax;
+  $("promptKelimeBasinaKare").value = f.kelimeBasinaKare;
   $("promptPersona").value = f.persona;
 }
 
@@ -1415,6 +1416,8 @@ $("promptFormatSave").addEventListener("click", async () => {
     gorselAdet: parseInt($("promptGorselAdet").value, 10) || FORMAT_VARSAYILAN.gorselAdet,
     kelimeMin: parseInt($("promptKelimeMin").value, 10) || FORMAT_VARSAYILAN.kelimeMin,
     kelimeMax: parseInt($("promptKelimeMax").value, 10) || FORMAT_VARSAYILAN.kelimeMax,
+    // 0 gecerli bir deger: "kapali" demek, o yuzden || ile varsayilana dusurulmez.
+    kelimeBasinaKare: (() => { const v = parseInt($("promptKelimeBasinaKare").value, 10); return Number.isFinite(v) && v >= 0 ? v : FORMAT_VARSAYILAN.kelimeBasinaKare; })(),
     persona: $("promptPersona").value.trim() || FORMAT_VARSAYILAN.persona
   } } });
   await ayarlariYukle();

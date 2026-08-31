@@ -14,7 +14,12 @@ export const VARSAYILAN = {
   dil: "İngilizce",
   kelimeMin: 3400,
   kelimeMax: 4000,
-  gorselAdet: 45, // ~24 dk metin için: her görsel ~30-35 sn ekranda
+  gorselAdet: 45, // YEDEK: yalnızca kelimeBasinaKare kapalıysa ya da metin yoksa kullanılır
+  // Görsel sayısı metnin UZUNLUĞUNDAN türer, sabit sayıdan değil. Ölçülen sorun: kelimeMin
+  // 3400'den 4200'e çıkınca video 28 dakikadan 37 dakikaya uzadı ama gorselAdet 60'ta kaldı;
+  // kare başına süre 28 saniyeden 37'ye çıktı, en uzun kare 73 saniye oldu. Sabit sayı, süresi
+  // değişen bir videoda her seferinde elle ayar gerektiriyordu. 0 yazılırsa devre dışı kalır.
+  kelimeBasinaKare: 45,
   // Anlatıcı kimliği — SABİT ve tek kaynak. Senaryo promptu Claude'a "kendini tanıt" demiyor
   // ama proje bağlamında (referans kanalların stil analizi) örnek persona adları duruyor;
   // isim verilmezse model oradan bir isim ödünç alıyor. v0.52'de tam bu yüzden bir video
@@ -26,4 +31,25 @@ export const VARSAYILAN = {
 export async function formatOku() {
   const a = await state.ayarlar();
   return Object.assign({}, VARSAYILAN, (a.format || {}));
+}
+
+// Metnin kelime sayısından kare sayısı. Saf fonksiyon — testler bunu doğrudan çağırır.
+//
+// Alt sınır 12: daha azında sahne tipi çeşitliliği ve min-klip kuralı anlamını yitiriyor.
+// Üst sınır 120: promptun TEK cevapta üretebileceği satır sayısı asıl kısıt; ayrıştırıcı
+// %80 eşiğinin altında durur (sessiz kalmaz) ama tur boşa gider.
+export const KARE_ALT = 12;
+export const KARE_UST = 120;
+
+export function kareSayisiHesapla(kelimeSayisi, f) {
+  const oran = Number(f && f.kelimeBasinaKare);
+  const yedek = Math.max(1, Number((f && f.gorselAdet) || VARSAYILAN.gorselAdet));
+  const kelime = Number(kelimeSayisi);
+  // Oran kapalıysa (0/boş) ya da metin yoksa sabit ayara düş.
+  if (!Number.isFinite(oran) || oran <= 0 || !Number.isFinite(kelime) || kelime < 1) return yedek;
+  return Math.min(KARE_UST, Math.max(KARE_ALT, Math.round(kelime / oran)));
+}
+
+export function kelimeSay(metin) {
+  return String(metin || "").trim().split(/\s+/).filter(Boolean).length;
 }
