@@ -36,6 +36,8 @@
     .fld label { font-size: 11px; color: var(--muted); }
     .fld input { background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 5px; padding: 7px 9px; font-family: var(--mono); font-size: 12px; }
     .fld input:focus { outline: none; border-color: var(--run); }
+    .check { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 12px; margin: 4px 0 8px; }
+    .check input { width: auto; }
     .akis-ozet { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--run); border-radius: 8px; padding: 14px 16px 12px; margin-bottom: 18px; }
     .akis-ozet h2 { font-size: 13px; margin: 0 0 9px; }
     .akis-ozet ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 5px; }
@@ -80,10 +82,12 @@
       <p class="ac">Promptlardaki {dil}, {kelimeMin}, {adet} bu değerlerden gelir.</p>
       <div class="format-grid">
         <div class="fld"><label>Dil</label><input id="fDil" type="text" placeholder="Almanca" /></div>
-        <div class="fld"><label>Görsel adedi ({adet})</label><input id="fGorsel" type="number" min="1" /></div>
+        <div class="fld"><label>Sabit görsel adedi ({adet})</label><input id="fGorsel" type="number" min="1" /></div>
+        <div class="fld"><label>Otomatik kelime/kare</label><input id="fKelimeBasinaKare" type="number" min="1" /></div>
         <div class="fld"><label>Min. kelime ({kelimeMin})</label><input id="fKelimeMin" type="number" min="0" /></div>
         <div class="fld"><label>Maks. kelime</label><input id="fKelimeMax" type="number" min="0" /></div>
       </div>
+      <label class="check"><input type="checkbox" id="fGorselOtomatik"> Görsel sayısını sisteme bırak</label>
       <div class="satir">
         <button class="birincil" id="formatKaydet">Format kaydet</button>
         <span class="durum" id="formatDurum">kaydedildi ✓</span>

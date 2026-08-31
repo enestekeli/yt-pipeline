@@ -22,35 +22,14 @@ paleti büyük ölçüde bu tek dosyadan gelir.
 Ayarlarda `Flow referans ID` alanına `-` yaz. Elle media ID(leri) girersen bu dosya hiç
 kullanılmaz, senin verdiklerin kullanılır.
 
-## Bu kanal için ZORUNLU
+## Kanal kurulumu
 
-`gorsel` promptu bilerek kısa yazıldı (satır başına tek prompt sınırı — bkz. MIMARI §12.3):
-kağıt dokusunu, suluboyanın ıslak kenarını, sıcak toprak paletini ve kenarların kağıda
-solmasını **bu dosya taşıyor**. Referans yoksa 45 kare 45 farklı yorumda çıkar.
+Bu dosya Git tarafından izlenmez. Yeni bir PC'ye repo clone edildiğinde klasör boş gelir;
+operatör aktif kanalın stil referansını yerelde `stil-referansi.png` adıyla koyar.
 
-Referans görselini üretmek için kullanılacak prompt:
+Referans görselinin içeriği kanalın kendi ayarlarındaki `gorselStil` ve `sahneTipleri`
+metinleriyle uyumlu olmalı. Prompt bir estetik isterken bu dosya başka kanalın estetiğini
+taşırsa çıktı karışır ve bu çelişki teknik hata olarak görünmez.
 
-> Loose watercolor illustration on a pure white background, two robed biblical figures in
-> a sunlit stone street, ochre, sand, burnt sienna and pale olive washes with fine brown
-> ink linework over them, muted grey-blue in the shadows, background architecture left
-> faint and atmospheric, the painting ending in ragged torn-paper edges that dissolve into
-> the white with no frame and no box, warm directional golden light, and above the painting
-> a short line of bold condensed navy sans-serif capitals, 16:9.
-
-Kare ORTA YOĞUNLUKTA olmalı: ne kalabalık kitle sahnesi ne bomboş kart. İçinde hem boyanmış
-alan hem beyaz boşluk hem de bir satır lacivert yazı bulunsun — üçü de referansta yoksa
-o öğe her karede farklı yorumlanıyor.
-
-Çıkan kareyi `stil-referansi.png` olarak buraya koy.
-
-## Şu an
-
-⚠️ **UYUMSUZ.** Buradaki `stil-referansi.png` hâlâ ESKİ kanalın kara tahta karesi.
-`gorsel` promptu ise suluboya/krem kağıt istiyor. Bu ikisi çelişiyor ve çelişki
-**hiçbir yerde hata olarak görünmez** — Flow ikisini harmanlar, çıktı tutarsız olur.
-Yukarıdaki promptla yeni referansı üretip bu dosyayı değiştirene kadar görsel adımı
-güvenilir değil.
-
-Kök dizindeki `referans foto/` ve `referans flow/` klasörleri de aynı durumda: içindeki
-kareler eski kanalın (kara tahta, göz/makula) kareleri. Yeni kanalın referansları
-@discernmentmadeclear ve @deepmadesimple videolarından alınmalı.
+Kök dizindeki `referans foto/`, `referans flow/`, `Video metinleri/`, `Banner.png`,
+`Logo.png` ve `Logovideo.png` de yerel kanal varlığıdır; repoya girmez.

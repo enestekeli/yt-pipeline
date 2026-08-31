@@ -189,7 +189,7 @@ Video senaryosu:
   },
 
   gorsel: {
-    ad: "Görsel promptları (suluboya İncil sahnesi)",
+    ad: "Görsel promptları",
     sira: "6",
     nezaman: "Yayın paketinden sonra, aynı Claude sohbetinde çalışır (bu adım Claude'a KİLİTLİ — stil referansı orada). Kalite raporu {geminiNotu} olarak eklenir. Çıktı promptlar Flow'a gidip görselleri üretir.",
     // Bu şablon artık yalnızca MEKANİĞİ tutuyor: çapa sistemi, sıralama, metne orantılı
@@ -281,8 +281,8 @@ async function kanalDegerleri() {
   // Varsayılanlar format.js'ten okunuyor, burada TEKRARLANMIYOR: o dosya tam olarak
   // "iki adapter ayrı varsayılan tutunca biri eskide kalıyor" sorunu için yazılmıştı.
   const f = await format.formatOku();
-  const personaBloku = f.personaAktif
-    ? `\n\nANLATICI KİMLİĞİ (SABİT — her videoda AYNI): Metinde kendini tanıtırken YALNIZCA "${f.persona}" adını kullan. Projede referans olarak duran başka kanalların metinlerinde geçen başka isimler (ör. farklı bir "Doktor Soyadı") varsa onları ASLA kullanma — onlar başka, gerçek kanallara ait kimlikler; kullanmak taklit sayılır. Uzmanlık alanı ve deneyim yılı konuya göre değişebilir, ama isim hep "${f.persona}" kalır.`
+  const personaBloku = f.personaAktif && String(f.persona || "").trim()
+    ? `\n\nANLATICI KİMLİĞİ (SABİT — her videoda AYNI): Metinde kendini tanıtırken YALNIZCA "${f.persona}" adını kullan. Projede referans olarak duran başka kanalların metinlerinde geçen başka persona isimleri varsa onları ASLA kullanma — onlar başka kanallara ait kimliklerdir. Uzmanlık alanı ve deneyim yılı konuya göre değişebilir, ama isim hep "${f.persona}" kalır.`
     : "";
   // Kanala özgü metinler ayarlardan gelir; her biri kendi başlığıyla sarılır. Boş alan
   // prompta HİÇBİR ŞEY eklemez — yarım kalmış bir başlık modele boş bölüm doldurtuyordu.

@@ -442,6 +442,9 @@ async function ayarlariYukle() {
 
   const fm = ayarlar.format || {};
   document.getElementById("gorselAdet").value = fm.gorselAdet || "";
+  document.getElementById("kelimeBasinaKare").value = fm.kelimeBasinaKare || FORMAT_VARSAYILAN.kelimeBasinaKare;
+  document.getElementById("gorselOtomatik").checked =
+    Number(fm.kelimeBasinaKare ?? FORMAT_VARSAYILAN.kelimeBasinaKare) > 0;
   document.getElementById("kelimeMin").value = fm.kelimeMin || "";
   // ?? kullanılıyor, || değil: kullanıcı alanı bilerek boşaltıp kaydettiyse boş KALMALI.
   // || olsaydı boşaltma her açılışta sessizce varsayılana geri dönerdi.
@@ -581,9 +584,12 @@ document.getElementById("kaydetBtn").addEventListener("click", async () => {
     format: {
       ...(eski.format || {}),
       gorselAdet: Number(document.getElementById("gorselAdet").value) || FORMAT_VARSAYILAN.gorselAdet,
+      kelimeBasinaKare: document.getElementById("gorselOtomatik").checked
+        ? (Number(document.getElementById("kelimeBasinaKare").value) || FORMAT_VARSAYILAN.kelimeBasinaKare)
+        : 0,
       kelimeMin: Number(document.getElementById("kelimeMin").value) || FORMAT_VARSAYILAN.kelimeMin,
       personaAktif: document.getElementById("personaAktif").checked,
-      persona: document.getElementById("personaAd").value.trim() || FORMAT_VARSAYILAN.persona,
+      persona: document.getElementById("personaAd").value.trim(),
       ...Object.fromEntries(
         KANAL_KIMLIGI_ALANLARI.map((alan) => [alan, document.getElementById(alan).value.trim()])
       )
@@ -606,15 +612,19 @@ function formatOzetGuncelle() {
   const el = document.getElementById("formatOzet");
   if (!el) return;
   const kelime = Number(document.getElementById("kelimeMin").value) || 3400;
-  const gorsel = Number(document.getElementById("gorselAdet").value) || 45;
+  const sabit = Number(document.getElementById("gorselAdet").value) || FORMAT_VARSAYILAN.gorselAdet;
+  const oran = Number(document.getElementById("kelimeBasinaKare").value) || FORMAT_VARSAYILAN.kelimeBasinaKare;
+  const otomatik = document.getElementById("gorselOtomatik").checked;
+  const gorsel = otomatik ? Math.min(120, Math.max(12, Math.round(kelime / Math.max(1, oran)))) : sabit;
   const dakika = kelime / 140;
   const sahneSn = Math.round((dakika * 60) / gorsel);
-  el.textContent = `≈ ${Math.round(dakika)} dk video · her görsel ~${sahneSn} sn ekranda · ~${Math.round(kelime * 5.9 / 1000)}k kredi`;
+  el.textContent = `≈ ${Math.round(dakika)} dk video · ${otomatik ? "sistem" : "sabit"} ${gorsel} görsel · her görsel ~${sahneSn} sn ekranda · ~${Math.round(kelime * 5.9 / 1000)}k kredi`;
 }
-["gorselAdet", "kelimeMin"].forEach((id) => {
+["gorselAdet", "kelimeMin", "kelimeBasinaKare"].forEach((id) => {
   const el = document.getElementById(id);
   if (el) el.addEventListener("input", formatOzetGuncelle);
 });
+document.getElementById("gorselOtomatik").addEventListener("change", formatOzetGuncelle);
 
 document.getElementById("krediBtn").addEventListener("click", async (e) => {
   e.preventDefault();

@@ -12,6 +12,10 @@ async function formatYukle() {
   const f = Object.assign({}, FORMAT_VARSAYILAN, a.format || {});
   document.getElementById("fDil").value = f.dil;
   document.getElementById("fGorsel").value = f.gorselAdet;
+  document.getElementById("fGorselOtomatik").checked = Number(f.kelimeBasinaKare) > 0;
+  document.getElementById("fKelimeBasinaKare").value = Number(f.kelimeBasinaKare) > 0
+    ? f.kelimeBasinaKare
+    : FORMAT_VARSAYILAN.kelimeBasinaKare;
   document.getElementById("fKelimeMin").value = f.kelimeMin;
   document.getElementById("fKelimeMax").value = f.kelimeMax;
 }
@@ -20,6 +24,9 @@ document.getElementById("formatKaydet").addEventListener("click", async () => {
   await ayarPatch({ format: {
     dil: document.getElementById("fDil").value.trim() || FORMAT_VARSAYILAN.dil,
     gorselAdet: parseInt(document.getElementById("fGorsel").value, 10) || FORMAT_VARSAYILAN.gorselAdet,
+    kelimeBasinaKare: document.getElementById("fGorselOtomatik").checked
+      ? (parseInt(document.getElementById("fKelimeBasinaKare").value, 10) || FORMAT_VARSAYILAN.kelimeBasinaKare)
+      : 0,
     kelimeMin: parseInt(document.getElementById("fKelimeMin").value, 10) || FORMAT_VARSAYILAN.kelimeMin,
     kelimeMax: parseInt(document.getElementById("fKelimeMax").value, 10) || FORMAT_VARSAYILAN.kelimeMax
   } });

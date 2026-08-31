@@ -157,7 +157,7 @@ export default async function calistir() {
     dogru(!p.includes("kalın, düzgün hizalanmış BÜYÜK HARF blok"), "font tarifi kalmamali");
     dogru(!p.includes("Bold block chalk capitals"), "Bold block ifadesi kalmamali");
     dogru(p.includes("{gorselStilBloku}"), "tipografi/stil sabit promptta degil kanal ayarinda olmali");
-    dogru(String(VARSAYILAN.gorselStil || "").includes("EL YAZISI"), "din kanalinin tipografi tarifi formatta olmali");
+    dogru(VARSAYILAN.gorselStil === "", "repo varsayilaninda kanal gorsel stili olmamali");
   });
 
   await test("gorsel promptu tek fikir ve metin tasmasi kuralini korur", async () => {

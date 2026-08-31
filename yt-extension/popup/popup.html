@@ -284,10 +284,16 @@
             <span class="birim">kelime</span>
           </div>
           <div class="satir">
-            <label for="gorselAdet">Görsel sayısı</label>
+            <label for="gorselAdet">Sabit görsel sayısı</label>
             <input type="number" id="gorselAdet" placeholder="45" min="5" max="120">
             <span class="birim">adet</span>
           </div>
+          <div class="satir">
+            <label for="kelimeBasinaKare">Otomatik kelime/kare</label>
+            <input type="number" id="kelimeBasinaKare" placeholder="45" min="1" max="500">
+            <span class="birim">kelime</span>
+          </div>
+          <label class="check"><input type="checkbox" id="gorselOtomatik"> Görsel sayısını sisteme bırak</label>
           <div class="hint" id="formatOzet">—</div>
 
           <div class="ayrac">Kanal kimliği</div>
@@ -312,7 +318,7 @@
           <div class="ayrac">Anlatıcı</div>
           <label class="check"><input type="checkbox" id="personaAktif"> Anlatıcı kimliği (persona) kullan</label>
           <div id="personaAlani" style="display:none;margin-top:6px">
-            <input type="text" id="personaAd" placeholder="Anlatıcı adı (ör. Dr. Ernest Clyde)">
+            <input type="text" id="personaAd" placeholder="Anlatıcı adı">
           </div>
         </div>
       </details>

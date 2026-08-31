@@ -46,10 +46,10 @@ export default async function calistir() {
     dogru(!p.includes("{personaBloku}"), "yer tutucu doldurulmamış kalmamalı");
   });
 
-  await test("persona AÇIK ama isim yoksa varsayılan format.js'ten gelir", async () => {
+  await test("persona AÇIK ama isim yoksa prompta kimlik girmez", async () => {
     chromeKur({ ayarlar: { format: { personaAktif: true } } });
     const p = await promptlar.al("senaryo");
-    dogru(p.includes(FORMAT_VARSAYILAN.persona), "varsayılan persona uygulanmalı");
+    dogru(!p.includes("ANLATICI KİMLİĞİ"), "boş persona talimat üretmemeli");
   });
 
   await test("persona KAPALIYKEN prompta hiçbir anlatıcı kimliği girmez", async () => {
@@ -96,6 +96,22 @@ export default async function calistir() {
     const g = await promptlar.al("gorsel");
     dogru(g.includes("‖"), "çapa mekaniği kanal ayarından bağımsız durmalı");
     dogru(g.includes("SON ÇEYREK TABANI"), "dağıtım kuralı kanal ayarından bağımsız durmalı");
+  });
+
+  await test("repo varsayilanlari kanal kimligi tasimaz", async () => {
+    esit(FORMAT_VARSAYILAN.persona, "", "varsayilan persona bos olmali");
+    esit(FORMAT_VARSAYILAN.kanalStil, "", "varsayilan kanal stili bos olmali");
+    esit(FORMAT_VARSAYILAN.gorselStil, "", "varsayilan gorsel stili bos olmali");
+    esit(FORMAT_VARSAYILAN.sahneTipleri, "", "varsayilan sahne tipleri bos olmali");
+    esit(FORMAT_VARSAYILAN.kapakFormulu, "", "varsayilan kapak formulu bos olmali");
+    esit(FORMAT_VARSAYILAN.sorumlulukReddi, "", "varsayilan sorumluluk metni bos olmali");
+  });
+
+  await test("kanal varliklari repoya degil yerel klasore aittir", async () => {
+    const gitignore = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", ".gitignore"), "utf8");
+    for (const satir of ["Video metinleri/", "referans foto/", "referans flow/", "Banner.png", "Logo.png", "Logovideo.png", "yt-extension/referans/stil-referansi.png"]) {
+      dogru(gitignore.includes(satir), satir + " .gitignore icinde olmali");
+    }
   });
 
   // TAŞINABİLİRLİK SAPMASI: kanal kimliği koddan çıkarıldı (v0.51.x) ama popup.js ayar
