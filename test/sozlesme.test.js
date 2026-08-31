@@ -60,6 +60,30 @@ export default async function calistir() {
     esit(yuru("ACIKLAMA_YAZILIYOR"), "ONAY_BEKLIYOR_VIDEO");
   });
 
+  await test("yerel TTS sesi DEPOYA yazar — url yazmak yetmez", async () => {
+    const fs = await import("node:fs");
+    const bg = fs.readFileSync("yt-extension/background.js", "utf8");
+    const i = bg.indexOf('case "SESLENDIRME"');
+    const blok = bg.slice(i, i + 2600);
+    // Montaj sesi job.ses_url'den DEGIL IndexedDB'den okuyor (gorseldb.montajMedyaSeti).
+    // Yalnizca URL yazmak "capcut: ses dosyasi yok" demek — uretimde tam bu hata cikti.
+    const indir = blok.indexOf("blobIndir(y.url");
+    const yaz = blok.indexOf("gorseldb.sesEkle(job.id");
+    const url = blok.indexOf("job.ses_url = y.url");
+    dogru(indir > 0, "yerel ses indirilmeli");
+    dogru(yaz > indir, "indirilen blob depoya yazilmali");
+    dogru(url > yaz, "ses_url ancak blob saklandiktan sonra yazilmali");
+  });
+
+  await test("montaj ses deposu bossa kayitli URL'den onarir", async () => {
+    const fs = await import("node:fs");
+    const bg = fs.readFileSync("yt-extension/background.js", "utf8");
+    const i = bg.indexOf('case "FFMPEG_MONTAJ"');
+    const blok = bg.slice(i, i + 1800);
+    dogru(blok.includes('x.tur === "ses"'), "depoda ses var mi diye bakilmali");
+    dogru(blok.includes("gorseldb.sesEkle(job.id, b)"), "eksikse yeniden indirilip yazilmali");
+  });
+
   await test("test isinde konu bulma TEK fikir ister, yasak listesi gondermez", async () => {
     const fs = await import("node:fs");
     const bg = fs.readFileSync("yt-extension/background.js", "utf8");
