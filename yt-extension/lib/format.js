@@ -20,6 +20,11 @@ export const VARSAYILAN = {
   // kare başına süre 28 saniyeden 37'ye çıktı, en uzun kare 73 saniye oldu. Sabit sayı, süresi
   // değişen bir videoda her seferinde elle ayar gerektiriyordu. 0 yazılırsa devre dışı kalır.
   kelimeBasinaKare: 45,
+  // Sorumluluk reddi — her açıklamanın sonuna eklenir. LLM'e yazdırılmıyor: her videoda
+  // AYNI ve kararlı olması gerekiyor, model her seferinde biraz farklı yazardı.
+  // Referans kanalların ikisi de açıklamalarında bunu taşıyor.
+  // Kanal dili değişirse bu metin de ayarlardan değiştirilmeli; boş bırakılırsa eklenmez.
+  sorumlulukReddi: "Disclaimer: This video is for educational and informational purposes only and is not a substitute for professional medical advice, diagnosis, or treatment. Always consult a qualified healthcare provider before making any health-related decisions.",
   // Anlatıcı kimliği — SABİT ve tek kaynak. Senaryo promptu Claude'a "kendini tanıt" demiyor
   // ama proje bağlamında (referans kanalların stil analizi) örnek persona adları duruyor;
   // isim verilmezse model oradan bir isim ödünç alıyor. v0.52'de tam bu yüzden bir video

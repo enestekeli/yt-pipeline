@@ -242,10 +242,17 @@ export function zamanCizelgesiKur(srt, azamiSatir = 160) {
   return satirlar.join("\n");
 }
 
-// ###ACIKLAMA### / ###BOLUMLER### bloklarını ayırır. Döner: { aciklama, bolumler }
+// ###ACIKLAMA### / ###KAYNAKCA### / ###BOLUMLER### bloklarını ayırır.
+// Döner: { aciklama, kaynakca, bolumler }
+//
+// Kaynakça referans kanalların yaptığı ama bizde hiç olmayan şeydi: açıklamalarında
+// yazar-dergi-yıl-cilt-sayfa ile 10 gerçek çalışma listeliyorlar. Prompt uydurma atıfı
+// açıkça yasaklıyor ve kaynak bulunamazsa tek satır "-" yazdırıyor — o "-" bir sinyaldir,
+// metindeki iddiaların dayanağı zayıf demektir.
 export function aciklamaAyristir(metin) {
   const ham = String(metin || "");
-  const aciklamaM = ham.match(/###\s*ACIKLAMA\s*###([\s\S]*?)(?=###\s*BOLUMLER\s*###|###\s*BITIS\s*###|$)/i);
+  const aciklamaM = ham.match(/###\s*ACIKLAMA\s*###([\s\S]*?)(?=###\s*KAYNAKCA\s*###|###\s*BOLUMLER\s*###|###\s*BITIS\s*###|$)/i);
+  const kaynakM = ham.match(/###\s*KAYNAKCA\s*###([\s\S]*?)(?=###\s*BOLUMLER\s*###|###\s*BITIS\s*###|$)/i);
   const bolumM = ham.match(/###\s*BOLUMLER\s*###([\s\S]*?)(?=###\s*BITIS\s*###|$)/i);
   const aciklama = aciklamaM ? aciklamaM[1].trim() : ham.trim().slice(0, 4000);
   // Yalnızca "MM:SS Ad" kalıbına uyan satırlar — model araya açıklama cümlesi karıştırabiliyor.
@@ -255,8 +262,16 @@ export function aciklamaAyristir(metin) {
         .filter((s) => /^\d{1,2}:\d{2}(:\d{2})?\s+\S/.test(s))
         .join("\n")
     : "";
+  // Kaynak satırları: yıl içermeyen ya da çok kısa satırlar atılır — model araya başlık
+  // ("Scientific References:") veya yorum cümlesi karıştırabiliyor.
+  const kaynakca = kaynakM
+    ? kaynakM[1].split(/\r?\n/)
+        .map((x) => x.trim().replace(/^[-*•\s]+/, ""))
+        .filter((x) => x.length > 20 && /(19|20)\d{2}/.test(x))
+        .join("\n")
+    : "";
   if (!aciklama) throw new Error("açıklama boş döndü");
-  return { aciklama, bolumler };
+  return { aciklama, kaynakca, bolumler };
 }
 
 export const BASLIK_HEDEF = 20;

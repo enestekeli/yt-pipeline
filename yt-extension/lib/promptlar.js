@@ -164,6 +164,12 @@ ACIKLAMA KURALLARI:
 - Sonunda izleyiciyi yoruma ve abone olmaya davet et.
 - Emoji kullanma. Tire ve uzun çizgi kullanma.
 
+KAYNAKÇA KURALLARI:
+- Videoda geçen her bilimsel iddia için GERÇEK bir çalışma ver: yazar soyadı + et al., çalışmanın adı, dergi, yıl, cilt ve sayfa. Örnek biçim: "Oe M et al. Oral hyaluronan relieves wrinkles: 12-week placebo-controlled study. Clin Cosmet Investig Dermatol. 2017;10:267-273."
+- KAYNAK UYDURMA. Bir iddiayı gerçekten destekleyen çalışmayı hatırlamıyorsan o iddiayı kaynakçaya HİÇ YAZMA. Uydurma atıf, kaynaksız iddiadan daha kötüdür: doğrulanabilir göründüğü için izleyiciyi yanıltır.
+- En az 3, en fazla 12 kaynak. Hepsi videoda gerçekten geçen bir konuya ait olsun; alakasız dolgu kaynak ekleme.
+- Kaynak bulunamıyorsa bölümü boş bırakma, "###KAYNAKCA###" başlığının altına tek satır "-" yaz. Bu bir sinyaldir: metindeki iddiaların dayanağı zayıf demektir.
+
 BÖLÜMLER (Kapitel) KURALLARI:
 - Aşağıdaki ZAMAN ÇİZELGESİ videonun altyazısından üretildi: her satır "dakika:saniye — o anda söylenen söz" biçiminde.
 - Bu çizelgeyi okuyup videonun konu değiştirdiği gerçek anları bul ve bölümleri O ANLARA göre yerleştir. Zaman damgalarını uydurma, çizelgedeki gerçek zamanları kullan.
@@ -178,6 +184,8 @@ Video başlığı: {baslik}
 (Arayüz için: tam olarak aşağıdaki biçimi kullan, başka hiçbir şey yazma.)
 ###ACIKLAMA###
 ({dil} video açıklaması)
+###KAYNAKCA###
+(her satırda bir akademik kaynak — yazar, çalışma adı, dergi, yıl, cilt, sayfa)
 ###BOLUMLER###
 00:00 (ilk bölüm adı)
 (MM:SS bölüm adı — her satırda bir bölüm)
