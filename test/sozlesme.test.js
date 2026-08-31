@@ -60,6 +60,39 @@ export default async function calistir() {
     esit(yuru("ACIKLAMA_YAZILIYOR"), "ONAY_BEKLIYOR_VIDEO");
   });
 
+  await test("bolum basligi dedektoru: yigilmayi yakalar, tek ozel ad esigi gecmez", async () => {
+    const { bolumBasliklariBul } = await import("../yt-extension/lib/parsers.js");
+    // Dedektor MUKEMMEL DEGIL: ozel ad da aday uretebiliyor ("Amerikan Dis Hekimleri").
+    // Bu yuzden uyari esigi 3 — tek tuk yanlis pozitif gurultu yapmasin, YIGILMA yakalansin.
+    const ozelAd = "Bir arastirma var. Amerikan Dis Hekimleri Birligi bu konuda net konusuyor.";
+    dogru(bolumBasliklariBul(ozelAd).length < 3, "tek ozel ad esigin altinda kalmali");
+
+    // Bolum basligi yigilmasi: her biri cumle bitiminden sonra, pesinde yeni cumle.
+    const basliklar = [
+      "Ilk bolum bitti. Rontgende Gorulen Golge Nedir diye sormustuk.",
+      "Cevap net. Dis Hekimleri Neden Sessiz kaliyor anlatalim.",
+      "Devam edelim. Adim Adim Eylem Plani soyle isliyor.",
+    ].join(" ");
+    dogru(bolumBasliklariBul(basliklar).length >= 3, "yigilma esigi gecmeli");
+    esit(bolumBasliklariBul("").length, 0, "bos metin sorun cikarmamali");
+  });
+
+  await test("senaryo promptu bolum basligini ACIKCA yasaklar", async () => {
+    const fs = await import("node:fs");
+    const p = fs.readFileSync("yt-extension/lib/promptlar.js", "utf8");
+    dogru(p.includes("BÖLÜM BAŞLIĞI YAZMA"), "yasak kurali olmali");
+    // Yasak, sebebi olan REHOOK kuralindan SONRA gelmeli: model once bolumlere ayirmayi
+    // okuyup sonra "ama yazma" gormeli.
+    dogru(p.indexOf("REHOOK") < p.indexOf("BÖLÜM BAŞLIĞI YAZMA"), "yasak REHOOK kuralindan sonra gelmeli");
+  });
+
+  await test("gorsel promptu son ceyrek icin taban koyar", async () => {
+    const fs = await import("node:fs");
+    const p = fs.readFileSync("yt-extension/lib/promptlar.js", "utf8");
+    dogru(p.includes("SON ÇEYREK TABANI"), "son ceyrek kurali olmali");
+    dogru(p.includes("dörtte biri"), "somut oran verilmeli");
+  });
+
   await test("yerel TTS sesi DEPOYA yazar — url yazmak yetmez", async () => {
     const fs = await import("node:fs");
     const bg = fs.readFileSync("yt-extension/background.js", "utf8");
