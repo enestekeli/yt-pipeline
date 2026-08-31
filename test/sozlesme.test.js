@@ -67,11 +67,12 @@ export default async function calistir() {
     const blok = bg.slice(i, i + 2600);
     // Montaj sesi job.ses_url'den DEGIL IndexedDB'den okuyor (gorseldb.montajMedyaSeti).
     // Yalnizca URL yazmak "capcut: ses dosyasi yok" demek — uretimde tam bu hata cikti.
-    const indir = blok.indexOf("blobIndir(y.url");
-    const yaz = blok.indexOf("gorseldb.sesEkle(job.id");
+    // Ses GOVDEDE geliyor, ayri bir .mp3 istegi YOK: indirme yoneticileri (IDM vb.) o istegi
+    // kapiyor ve ses eklentiye hic ulasmiyordu. Uretimde tam bu oldu.
+    dogru(!blok.includes("blobIndir(y.url"), "yerel ses ayrica indirilmemeli");
+    const yaz = blok.indexOf("gorseldb.sesEkle(job.id, y.blob)");
     const url = blok.indexOf("job.ses_url = y.url");
-    dogru(indir > 0, "yerel ses indirilmeli");
-    dogru(yaz > indir, "indirilen blob depoya yazilmali");
+    dogru(yaz > 0, "gelen blob dogrudan depoya yazilmali");
     dogru(url > yaz, "ses_url ancak blob saklandiktan sonra yazilmali");
   });
 
@@ -79,9 +80,11 @@ export default async function calistir() {
     const fs = await import("node:fs");
     const bg = fs.readFileSync("yt-extension/background.js", "utf8");
     const i = bg.indexOf('case "FFMPEG_MONTAJ"');
-    const blok = bg.slice(i, i + 1800);
+    const blok = bg.slice(i, i + 3000);
     dogru(blok.includes('x.tur === "ses"'), "depoda ses var mi diye bakilmali");
-    dogru(blok.includes("gorseldb.sesEkle(job.id, b)"), "eksikse yeniden indirilip yazilmali");
+    // Test isinde yeniden URETMEK bedava ve indirmeden guvenli; yayin isinde URL'den indirilir.
+    dogru(blok.includes("ffmpeg.yerelSes(job.anlatim, sesAdi2)"), "test isinde yeniden uretilmeli");
+    dogru(blok.includes("gorseldb.sesEkle(job.id, b)"), "yayin isinde URLden indirilip yazilmali");
   });
 
   await test("test isinde konu bulma TEK fikir ister, yasak listesi gondermez", async () => {

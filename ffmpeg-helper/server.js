@@ -1563,9 +1563,14 @@ const sunucu = http.createServer(async (req, res) => {
       catch (e) { throw new Error("tts: script çıktısı okunamadı — " + String(cikti).slice(0, 200)); }
       if (!ozet.ok) throw new Error("tts: " + (ozet.hata || "bilinmeyen hata"));
       try { fs.unlinkSync(metinYolu); } catch (e) {}
+      // Ses GÖVDEDE base64 olarak dönüyor, ayrı bir .mp3 URL'i olarak DEĞİL. Sebebi somut:
+      // indirme yöneticileri (IDM vb.) tarayıcının .mp3 isteklerini kapıyor ve eklentinin
+      // fetch'i sesi hiç alamıyor — üretimde tam bu oldu. Gövdede taşımak o katmanı
+      // tamamen aradan çıkarıyor. URL ucu yine duruyor (elle dinlemek/onarım için).
       cevap(res, 200, {
         ok: true,
         url: "http://127.0.0.1:" + PORT + "/tts/" + id + ".mp3",
+        sesB64: fs.readFileSync(sesYolu).toString("base64"),
         srt: fs.readFileSync(srtYolu, "utf8"),
         sure: ozet.sure,
         kelime: ozet.kelime,

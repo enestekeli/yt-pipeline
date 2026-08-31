@@ -207,6 +207,13 @@ export async function yerelSes(metin, sesAdi) {
     body: JSON.stringify({ metin, ses: sesAdi }),
   }, 10 * 60 * 1000);
   if (!r || !r.ok) throw new Error("ffmpeg: yerel TTS başarısız — " + ((r && r.hata) || "bilinmeyen"));
-  if (!r.url || !r.srt) throw new Error("ffmpeg: yerel TTS eksik döndü (url/srt yok)");
-  return { url: r.url, srt: r.srt, sure: r.sure, kelime: r.kelime };
+  if (!r.sesB64 || !r.srt) throw new Error("ffmpeg: yerel TTS eksik döndü (ses/srt yok)");
+  // base64 → Blob. Ayrı bir .mp3 isteği YAPILMIYOR: indirme yöneticileri (IDM vb.) o isteği
+  // kapıyor ve ses eklentiye hiç ulaşmıyordu.
+  const ham = atob(r.sesB64);
+  const bayt = new Uint8Array(ham.length);
+  for (let i = 0; i < ham.length; i++) bayt[i] = ham.charCodeAt(i);
+  const blob = new Blob([bayt], { type: "audio/mpeg" });
+  if (!blob.size) throw new Error("ffmpeg: yerel TTS boş ses döndü");
+  return { blob, url: r.url, srt: r.srt, sure: r.sure, kelime: r.kelime };
 }
