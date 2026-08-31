@@ -86,6 +86,21 @@ export default async function calistir() {
     dogru(p.indexOf("REHOOK") < p.indexOf("BÖLÜM BAŞLIĞI YAZMA"), "yasak REHOOK kuralindan sonra gelmeli");
   });
 
+  await test("gorsel promptu tahtayi slayta donusmekten korur", async () => {
+    const fs = await import("node:fs");
+    const p = fs.readFileSync("yt-extension/lib/promptlar.js", "utf8");
+    // Olculen basarisizlik: bir karede 30+ metin ogesi, dort madde listesi, bozuk kelimeler.
+    dogru(p.includes("METİN BÜTÇESİ"), "toplam metin siniri olmali");
+    dogru(p.includes("en fazla 20 kelime"), "sert sayisal sinir olmali");
+    dogru(p.includes("SUNUM SLAYTI DEĞİL"), "slayt yasagi olmali");
+    dogru(p.includes("BİR TAHTA = BİR FİKİR = BİR ÇİZİM"), "tek fikir kurali olmali");
+    // Ciplak "two-column layout" kadraj secenegi SLAYT DAVETIYESIYDI: model iki sutunlu
+    // metin panosu ciziyordu. Artik yalnizca C tipi kiyas icin ve iki panel de CIZIM tasiyor.
+    dogru(!/tight crop on one diagram \/ two-column layout \//.test(p),
+      "ciplak two-column kadraj secenegi kalmamali");
+    dogru(p.includes("EACH PANEL A DRAWING"), "kiyas paneli cizim zorunlu olmali");
+  });
+
   await test("gorsel promptu son ceyrek icin taban koyar", async () => {
     const fs = await import("node:fs");
     const p = fs.readFileSync("yt-extension/lib/promptlar.js", "utf8");
