@@ -86,19 +86,23 @@ NEDEN: (neden kanala uyduğu — TÜRKÇE)
     aciklama: "Seçilen konu için tam metin (müşterinin birebir promptu). {konuBasi} = seçilen başlık+açıklama. {dil}, {kelimeMin}, {personaBloku} ve {kanalStilBloku} kullanılabilir.",
     yerTutucular: ["{konuBasi}", "{dil}", "{kelimeMin}", "{personaBloku}", "{kanalStilBloku}"],
     metin:
-`{kanalStilBloku}{konuBasi} senden MİNİMUM {kelimeMin} kelime yazmanı istiyorum — bu alt sınır, bunun altında teslim etme. NASIL KURGULAYACAKSIN ?YAZMA METNİ HEMEN. senden istediklerim şu. ilk 30 saniye özellikle çok önemli. insanlara sonuna kadar izletmemiz lazım. bütün psikolojik teknikleri gözden geçir ve kullanmak istediğini kullan. bir yandan da metin boş ve kendini tekrar eden bir metin olmayacak. sadece kapağı değil içeriği de güzel dolu olan bir içerik olması şart!
+`{kanalStilBloku}VIDEO LANGUAGE: {dil}. The entire script must be written in {dil} — no exceptions, no mixed language.
+
+{konuBasi}
+
+Write MINIMUM {kelimeMin} words — this is a hard lower limit, do not finish before reaching it. Write the full script NOW. The first 30 seconds are critical: hook the viewer so they stay until the end. Use psychological retention techniques throughout. The content must be substantive and dense — not filler, not repetition.
 
 {personaBloku}
 
-REHOOK (bölüm bölüm yeniden kancalama): Metni mantıksal bölümlere ayır ve HER bölümün sonunda izleyiciyi bir sonraki bölüme bağlayan bir kanca bırak — cevaplanmamış bir soru, yarım kalan bir bilgi, gelecek bir açıklamanın vaadi. Böylece izleyici her bölüm geçişinde videoyu kapatmak yerine devam etsin. AMA bunu zorlama: kanca yapay, ucuz ya da tekrarlayan bir kalıba dönüşüyorsa ("birazdan anlatacağım", "buna birazdan geleceğiz" gibi klişeler art arda geliyorsa) o bölümü kancasız bırak. Doğal akış her zaman zorlama kancadan iyidir. Kancalar birbirinin aynısı olmasın, her biri farklı bir teknikle kursun.
+REHOOK (section-by-section re-engagement): Structure the script in logical sections. At the end of each section, leave a hook that pulls the viewer into the next — an unanswered question, a cliffhanger, the promise of a reveal. But never force it: if a natural hook does not exist for a section, end it cleanly. Forced or clichéd hooks ("coming up next", "we'll get to that soon" repeated back to back) are worse than no hook. Each hook must use a different technique.
 
-BÖLÜM BAŞLIĞI YAZMA. Yukarıdaki bölümlere ayırma kuralı senin KAFANDAKİ yapıdır, metne yazılmaz. Metinde başlık, ara başlık, numaralandırma, etiket ya da "Bölüm 1" / "Özet ve Kapanış" gibi satırlar OLMAYACAK. Bu metin doğrudan seslendiriliyor: yazdığın her şey sesli okunur, yani bir başlık yazarsan anlatıcı cümlenin ortasında onu bağırır. Bölümden bölüme geçişi başlıkla değil CÜMLEYLE yap. (Ölçüldü: 3400 kelimelik bir metinde 14 yerde bu oldu; kısa metinlerde hiç olmuyor, uzun metinde model kendine iskele kurup iskeleyi metinde bırakıyor.)
+NO SECTION TITLES IN THE TEXT. The section structure exists only in your head — never write it out. No headings, no subheadings, no numbering, no labels, no "Section 1" or "Summary and Close" lines. This script goes directly to text-to-speech: everything you write will be spoken aloud. Transition between sections with a sentence, not a title.
 
-tamamdır metin MİNİMUM {kelimeMin} kelime olacak. Bu kesin alt sınır — {kelimeMin} kelimeyi doldurmadan metni bitirme, gerekirse bölümleri derinleştir. yazım hatası yapma. yazım kurallarına dikkat et. yazım hatası yapma. ve bu metin direkt seslendirme yapay zekasına verilecek. bu yüzden çizgiler ya da saçma sapan karakterler kullanma metinde. yazım hatası sakın ama sakın yapma. Artikellere dikkat et. Metinde çocuk, çocuk örneği vs. geçmesin. Sayıları yazı olarak değil sayı olarak yaz. Youtube politikalarına uymayan kelimeleri ve ifadeleri kesinlikle kullanma!
+MINIMUM {kelimeMin} words — hard lower limit. Do not finish before reaching it; deepen sections if needed. No spelling errors. No grammar errors. No special characters, dashes used as decoration, or symbols — this goes straight to a voice synthesizer. No references to children or child-based examples. Write numbers as numerals (not spelled out). Do not use words or claims that violate YouTube policies.
 
-(Metni AYNEN şu iki işaretin arasına yaz, dışına hiçbir şey yazma; sadece seslendirilecek düz metin olsun.)
+(Write the script EXACTLY between the two markers below — nothing outside them; plain spoken text only.)
 ###METIN###
-(seslendirilecek tam metin)
+(full script)
 ###BITIS###`
   },
 

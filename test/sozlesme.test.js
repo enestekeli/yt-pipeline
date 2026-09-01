@@ -80,10 +80,11 @@ export default async function calistir() {
   await test("senaryo promptu bolum basligini ACIKCA yasaklar", async () => {
     const fs = await import("node:fs");
     const p = fs.readFileSync("yt-extension/lib/promptlar.js", "utf8");
-    dogru(p.includes("BÖLÜM BAŞLIĞI YAZMA"), "yasak kurali olmali");
+    dogru(p.includes("NO SECTION TITLES") || p.includes("BÖLÜM BAŞLIĞI YAZMA"), "yasak kurali olmali");
     // Yasak, sebebi olan REHOOK kuralindan SONRA gelmeli: model once bolumlere ayirmayi
     // okuyup sonra "ama yazma" gormeli.
-    dogru(p.indexOf("REHOOK") < p.indexOf("BÖLÜM BAŞLIĞI YAZMA"), "yasak REHOOK kuralindan sonra gelmeli");
+    const yasakIfade = p.includes("NO SECTION TITLES") ? "NO SECTION TITLES" : "BÖLÜM BAŞLIĞI YAZMA";
+    dogru(p.indexOf("REHOOK") < p.indexOf(yasakIfade), "yasak REHOOK kuralindan sonra gelmeli");
   });
 
   await test("aciklama ayristirici KAYNAKCA blogunu ayirir, basligi eler", async () => {
