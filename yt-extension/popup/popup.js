@@ -451,6 +451,8 @@ async function ayarlariYukle() {
   document.getElementById("personaAktif").checked =
     (fm.personaAktif ?? FORMAT_VARSAYILAN.personaAktif) === true;
   document.getElementById("personaAd").value = fm.persona ?? FORMAT_VARSAYILAN.persona;
+  document.getElementById("sahneTipleriAktif").checked =
+    (fm.sahneTipleriAktif ?? FORMAT_VARSAYILAN.sahneTipleriAktif) === true;
   for (const alan of KANAL_KIMLIGI_ALANLARI) {
     document.getElementById(alan).value = fm[alan] ?? FORMAT_VARSAYILAN[alan];
   }
@@ -590,6 +592,7 @@ document.getElementById("kaydetBtn").addEventListener("click", async () => {
       kelimeMin: Number(document.getElementById("kelimeMin").value) || FORMAT_VARSAYILAN.kelimeMin,
       personaAktif: document.getElementById("personaAktif").checked,
       persona: document.getElementById("personaAd").value.trim(),
+      sahneTipleriAktif: document.getElementById("sahneTipleriAktif").checked,
       ...Object.fromEntries(
         KANAL_KIMLIGI_ALANLARI.map((alan) => [alan, document.getElementById(alan).value.trim()])
       )

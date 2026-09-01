@@ -308,8 +308,10 @@
           <div class="hint">Görsel promptuna eklenir. Buradaki tarif her satırın sonundaki stil cümlesine dönüşür. Doku ve ışık ayrıca <code>referans/stil-referansi.png</code> dosyasından gelir; ikisi uyumlu olmalı.</div>
 
           <label class="check-baslik" for="sahneTipleri">Sahne tipleri ve seçimi</label>
+          <label class="check"><input type="checkbox" id="sahneTipleriAktif"> A/B/C sahne harf sistemini kullan</label>
+          <div class="hint">Açıkken aşağıdaki metin görsel promptuna eklenir ve her kareden bir tip harfi istenir. Kapalıyken bu alan saklanır ama prompta gönderilmez; model yalnız doğal görsel çeşitlilik kurar.</div>
           <textarea id="sahneTipleri" rows="6" placeholder="Kare çeşitleri (A, B, C…) ve hangisinin ne zaman kullanılacağı."></textarea>
-          <div class="hint">Görsel promptuna eklenir. Harf etiketleri yalnızca burada tanımlı, tipleri tamamen değiştirebilirsin — seçim ve tekrar kuralları da bu metnin içinde durmalı.</div>
+          <div class="hint">A/B/C harfleri kanal kimliği değildir; storyboard ritmi içindir. Örneğin A hook, B yakın plan, C geniş sahne, D sembolik obje, E diyagram gibi tanımlanabilir. Tipleri tamamen değiştirebilirsin.</div>
 
           <label class="check-baslik" for="kapakFormulu">Kapak yazısı formülü</label>
           <textarea id="kapakFormulu" rows="5" placeholder="Thumbnail'deki iki bloğun kalıbı ve örnekleri."></textarea>

@@ -194,11 +194,11 @@ Video senaryosu:
     nezaman: "Yayın paketinden sonra, aynı Claude sohbetinde çalışır (bu adım Claude'a KİLİTLİ — stil referansı orada). Kalite raporu {geminiNotu} olarak eklenir. Çıktı promptlar Flow'a gidip görselleri üretir.",
     // Bu şablon artık yalnızca MEKANİĞİ tutuyor: çapa sistemi, sıralama, metne orantılı
     // dağıtım, kapsama ve parse biçimi. Hepsi ölçülmüş hatalardan çıktı ve kanaldan
-    // kanala değişmez. Kanalın görünüşü ({gorselStilBloku}) ve kare çeşitleri
-    // ({sahneTipleriBloku}) ayarlardan geliyor — kanal değiştirmek için bu promptu
+    // kanala değişmez. Kanalın görünüşü ({gorselStilBloku}) ayarlardan geliyor; sahne
+    // harf sistemi açıksa ({sahneTipleriBloku}) ayrıca ekleniyor — kanal değiştirmek için bu promptu
     // ellemek gerekmiyor, ki elleyince yukarıdaki kazanımlar sessizce kayboluyordu.
-    aciklama: "Sahne sahne görsel promptları. Görselin dünyası ve sahne tipleri AYARLARDAN gelir (Kanal & format → görsel stil / sahne tipleri); bu şablon yalnızca zamanlama çapasını, sıralamayı ve çıktı biçimini tutar. Doku/ışık ayrıca STİL REFERANS GÖRSELİNDEN gelir. {adet} = istenen görsel sayısı, {geminiNotu} = editör notu (varsa).",
-    yerTutucular: ["{adet}", "{geminiNotu}", "{kanalStilBloku}", "{gorselStilBloku}", "{sahneTipleriBloku}"],
+    aciklama: "Sahne sahne görsel promptları. Görselin dünyası AYARLARDAN gelir (Kanal & format → görsel stil). Sahne harf sistemi açıksa A/B/C gibi kare tipleri de ayarlardan eklenir; kapalıysa model doğal çeşitlilik kurar. Bu şablon zamanlama çapasını, sıralamayı ve çıktı biçimini tutar. Doku/ışık ayrıca STİL REFERANS GÖRSELİNDEN gelir. {adet} = istenen görsel sayısı, {geminiNotu} = editör notu (varsa).",
+    yerTutucular: ["{adet}", "{geminiNotu}", "{kanalStilBloku}", "{gorselStilBloku}", "{sahneTipleriBloku}", "{sahneTipiEtiketBloku}", "{sahneTipiKuralBloku}"],
     metin:
 `{kanalStilBloku}Projedeki görsel stil dokümanını (ve varsa stil referans görselini) analiz et. Sen sahnenin NE olduğunu yazacaksın; dokuyu ve ışığı Flow tarafındaki stil referans görseli taşıyor. Aşağıda bir GÖRSEL STİL bölümü varsa her kare onun dünyasında geçecek; yoksa stili proje dokümanından ve stil referans görselinden çıkar ve baştan sona TUTARLI tut.
 
@@ -211,7 +211,7 @@ GÖRSEL CÜMLEYİ TEKRARLAMAZ: her karede bir İLİŞKİ ya da bir AN görünmel
 YAZI DİLİ: Görselde yazı varsa tamamı {dil}. (İstisna: sahne tipi tanımı özgün alfabede bir şey istiyorsa o kalır.)
 
 HER PROMPTUN BİÇİMİ — TEK SATIR (satır sonu koyma, prompt bölünürse sahne kaybolur):
-"N. [türkçe kısa etiket] (TİP) {kadraj}. {sahnenin kendisi: kim/ne var, ne yapıyor, hangi renk nerede}. {tipi yazı gerektiriyorsa: lettering reads "{YAZILACAK METİN}"}. {STİL ÇAPASI} ‖ {ÇAPA}"
+"N. [türkçe kısa etiket] {sahneTipiEtiketBloku}{kadraj}. {sahnenin kendisi: kim/ne var, ne yapıyor, hangi renk nerede}. {görsel yazı gerektiriyorsa: lettering reads "{YAZILACAK METİN}"}. {STİL ÇAPASI} ‖ {ÇAPA}"
 
 {STİL ÇAPASI} — ortamı, paleti ve ışığı özetleyen tek İngilizce cümle; varsa GÖRSEL STİL bölümünden, yoksa proje dokümanından türet. Kendin yaz, ama HER SATIRDA BİREBİR AYNI cümleyi kullan: satırdan satıra değişirse kareler aynı videodan gelmiyormuş gibi durur. Stil tarifinin tamamını her satıra kopyalama, özet cümle yeterli.
 
@@ -223,7 +223,7 @@ HER PROMPTUN BİÇİMİ — TEK SATIR (satır sonu koyma, prompt bölünürse sa
 - Çapa Flow'a gönderilmez, yalnızca zamanlama için kullanılır. Görsel açıklamasının içine karıştırma.
 
 KURALLAR:
-- "N." zorunlu (parse için). "[türkçe etiket]" 2-4 kelime. "(TİP)" tek harf: (A)…(I).
+- "N." zorunlu (parse için). "[türkçe etiket]" 2-4 kelime.{sahneTipiKuralBloku}
 - {kadraj} ÇEŞİTLİLİĞİ ZORUNLU: her satırda aynı kadrajı yazma. Geniş kuruluş planı, tek yüze sıkı yakın plan, ortada tek nesne, yan yana küçük panolar, kuşbakışı, bolca boşluklu seyrek düzen — sahne tipine uygun olanı seç.
 - {YAZILACAK METİN} TIRNAK içinde ve İNGİLİZCE değil {dil} olacak. Uzunluğu ve biçimi sahne tipi tanımından gelir.
 
@@ -298,7 +298,11 @@ async function kanalDegerleri() {
     personaBloku,
     kanalStilBloku: blok(f.kanalStil, "KANAL NİŞİ VE STİL"),
     gorselStilBloku: blok(f.gorselStil, "GÖRSEL STİL (her karede geçerli)"),
-    sahneTipleriBloku: blok(f.sahneTipleri, "SAHNE TİPLERİ VE SEÇİMİ"),
+    sahneTipleriBloku: f.sahneTipleriAktif ? blok(f.sahneTipleri, "SAHNE TİPLERİ VE SEÇİMİ") : "",
+    sahneTipiEtiketBloku: f.sahneTipleriAktif ? "(TİP) " : "",
+    sahneTipiKuralBloku: f.sahneTipleriAktif
+      ? " (TİP) tek harf: sahne tipleri bölümünde tanımlı A/B/C... harflerinden biri."
+      : " Sahne harfi yazma; prompt doğal etiket + kadrajla başlasın.",
     kapakFormuluBloku: blok(f.kapakFormulu, "KAPAK YAZISI KURALLARI")
   };
 }

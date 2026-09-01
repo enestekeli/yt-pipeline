@@ -67,6 +67,7 @@ export default async function calistir() {
   const KIMLIK = {
     kanalStil: "NIS_IMZASI",
     gorselStil: "GORSEL_IMZASI",
+    sahneTipleriAktif: true,
     sahneTipleri: "SAHNE_IMZASI",
     kapakFormulu: "KAPAK_IMZASI"
   };
@@ -98,10 +99,26 @@ export default async function calistir() {
     dogru(g.includes("SON ÇEYREK TABANI"), "dağıtım kuralı kanal ayarından bağımsız durmalı");
   });
 
+  await test("sahne harf sistemi kapalıyken prompta tip bloğu girmez", async () => {
+    chromeKur({ ayarlar: { format: { sahneTipleriAktif: false, sahneTipleri: "A: HOOK_IMZASI" } } });
+    const g = await promptlar.al("gorsel");
+    dogru(!g.includes("HOOK_IMZASI"), "kapalıyken sahne tipleri prompta geçmemeli");
+    dogru(!g.includes("(TİP) tek harf"), "kapalıyken tip harfi zorunluluğu olmamalı");
+    dogru(g.includes("Sahne harfi yazma"), "kapalı durum modele açık anlatılmalı");
+  });
+
+  await test("sahne harf sistemi açıkken prompta tip bloğu girer", async () => {
+    chromeKur({ ayarlar: { format: { sahneTipleriAktif: true, sahneTipleri: "A: HOOK_IMZASI" } } });
+    const g = await promptlar.al("gorsel");
+    dogru(g.includes("HOOK_IMZASI"), "açıkken sahne tipleri prompta geçmeli");
+    dogru(g.includes("(TİP) tek harf"), "açıkken tip harfi kuralı olmalı");
+  });
+
   await test("repo varsayilanlari kanal kimligi tasimaz", async () => {
     esit(FORMAT_VARSAYILAN.persona, "", "varsayilan persona bos olmali");
     esit(FORMAT_VARSAYILAN.kanalStil, "", "varsayilan kanal stili bos olmali");
     esit(FORMAT_VARSAYILAN.gorselStil, "", "varsayilan gorsel stili bos olmali");
+    esit(FORMAT_VARSAYILAN.sahneTipleriAktif, false, "varsayilan sahne harf sistemi kapali olmali");
     esit(FORMAT_VARSAYILAN.sahneTipleri, "", "varsayilan sahne tipleri bos olmali");
     esit(FORMAT_VARSAYILAN.kapakFormulu, "", "varsayilan kapak formulu bos olmali");
     esit(FORMAT_VARSAYILAN.sorumlulukReddi, "", "varsayilan sorumluluk metni bos olmali");

@@ -32,6 +32,9 @@ export const VARSAYILAN = {
   personaAktif: false,
   kanalStil: "",
   gorselStil: "",
+  // Sahne harf sistemi (A/B/C...) kanal ayarıdır. Kapalıyken sahneTipleri metni saklanır
+  // ama görsel promptuna enjekte edilmez; yeni kurulum temiz başlar.
+  sahneTipleriAktif: false,
   sahneTipleri: "",
   kapakFormulu: ""
 };
