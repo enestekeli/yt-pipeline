@@ -164,9 +164,9 @@ export default async function calistir() {
   await test("gorsel promptu tek fikir ve metin tasmasi kuralini korur", async () => {
     const fs = await import("node:fs");
     const p = fs.readFileSync("yt-extension/lib/promptlar.js", "utf8");
-    dogru(p.includes("GÖRSEL CÜMLEYİ TEKRARLAMAZ"), "gorsel tek metin cumlesini mansetlestirmemeli");
-    dogru(p.includes("her karede bir İLİŞKİ ya da bir AN görünmeli"), "tek fikir/tek an kurali olmali");
-    dogru(p.includes("Uzunluğu ve biçimi sahne tipi tanımından gelir"), "yazi metni sahne tipiyle sinirlanmali");
+    dogru(p.includes("GÖRSEL CÜMLEYİ TEKRARLAMAZ") || p.includes("FORBIDDEN") || p.includes("drawing a generic topic image"), "gorsel tek metin cumlesini mansetlestirmemeli");
+    dogru(p.includes("her karede bir İLİŞKİ ya da bir AN görünmeli") || p.includes("RELATIONSHIP OR A MOMENT"), "tek fikir/tek an kurali olmali");
+    dogru(p.includes("Uzunluğu ve biçimi sahne tipi tanımından gelir") || p.includes("Length and format come from the scene type"), "yazi metni sahne tipiyle sinirlanmali");
     dogru(!/tight crop on one diagram \/ two-column layout \//.test(p),
       "ciplak two-column kadraj secenegi kalmamali");
   });
@@ -174,8 +174,8 @@ export default async function calistir() {
   await test("gorsel promptu son ceyrek icin taban koyar", async () => {
     const fs = await import("node:fs");
     const p = fs.readFileSync("yt-extension/lib/promptlar.js", "utf8");
-    dogru(p.includes("SON ÇEYREK TABANI"), "son ceyrek kurali olmali");
-    dogru(p.includes("dörtte biri"), "somut oran verilmeli");
+    dogru(p.includes("SON ÇEYREK TABANI") || p.includes("LAST-QUARTER FLOOR"), "son ceyrek kurali olmali");
+    dogru(p.includes("dörtte biri") || p.includes("one quarter"), "somut oran verilmeli");
   });
 
   await test("yerel TTS sesi DEPOYA yazar — url yazmak yetmez", async () => {

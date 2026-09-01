@@ -204,47 +204,49 @@ Video senaryosu:
     aciklama: "Sahne sahne görsel promptları. Görselin dünyası AYARLARDAN gelir (Kanal & format → görsel stil). Sahne harf sistemi açıksa A/B/C gibi kare tipleri de ayarlardan eklenir; kapalıysa model doğal çeşitlilik kurar. Bu şablon zamanlama çapasını, sıralamayı ve çıktı biçimini tutar. Doku/ışık ayrıca STİL REFERANS GÖRSELİNDEN gelir. {adet} = istenen görsel sayısı, {geminiNotu} = editör notu (varsa).",
     yerTutucular: ["{adet}", "{geminiNotu}", "{kanalStilBloku}", "{gorselStilBloku}", "{sahneTipleriBloku}", "{sahneTipiEtiketBloku}", "{sahneTipiKuralBloku}"],
     metin:
-`{kanalStilBloku}Projedeki görsel stil dokümanını (ve varsa stil referans görselini) analiz et. Sen sahnenin NE olduğunu yazacaksın; dokuyu ve ışığı Flow tarafındaki stil referans görseli taşıyor. Aşağıda bir GÖRSEL STİL bölümü varsa her kare onun dünyasında geçecek; yoksa stili proje dokümanından ve stil referans görselinden çıkar ve baştan sona TUTARLI tut.
+`{kanalStilBloku}Analyze the visual style document in the project (and the style reference image if present). You write WHAT each scene shows; texture and lighting are carried by the Flow-side style reference image. If a VISUAL STYLE section exists below, every frame must live in that world; otherwise derive the style from the project document and style reference image and keep it CONSISTENT throughout.
 
-Yukarıdaki video metni için sahne sahne görsel üretim promptu yaz, TAM OLARAK {adet} tane.
+Write scene-by-scene image generation prompts for the video script above — EXACTLY {adet} prompts.
 
-{gorselStilBloku}{sahneTipleriBloku}TEK BİR KALIBA KİLİTLENME: {adet} karenin hepsi aynı kurguda olmazsa video izlenir. Yukarıda sahne çeşitleri tanımlıysa aralarında DÖN; tanımlı değilse kendi çeşitliliğini kur (geniş sahne, yakın plan, tek nesne, kıyas, diyagram, mekan) ve arka arkaya aynı kurguyu iki kez kullanma.
+IMPORTANT: Write every prompt in English. Image generation models perform significantly better with English-language prompts regardless of the channel's spoken language.
 
-GÖRSEL CÜMLEYİ TEKRARLAMAZ: her karede bir İLİŞKİ ya da bir AN görünmeli. Genel bir konu resmi çizip altına anlatının cümlesini manşet diye yazmak YASAK — kare metnin O ANDA söylediği şeyi göstermeli.
+{gorselStilBloku}{sahneTipleriBloku}DO NOT LOCK INTO ONE TEMPLATE: all {adet} frames in the same composition makes the video unwatchable. If scene types are defined above, rotate through them; if not, build your own variety (wide establishing, tight close-up, single object, comparison, diagram, location) and never use the same composition twice in a row.
 
-YAZI DİLİ: Görselde yazı varsa tamamı {dil}. (İstisna: sahne tipi tanımı özgün alfabede bir şey istiyorsa o kalır.)
+EACH FRAME SHOWS A RELATIONSHIP OR A MOMENT: drawing a generic topic image and writing the narration sentence as a headline caption is FORBIDDEN — the frame must show what the script is saying AT THAT EXACT MOMENT.
 
-HER PROMPTUN BİÇİMİ — TEK SATIR (satır sonu koyma, prompt bölünürse sahne kaybolur):
-"N. [türkçe kısa etiket] {sahneTipiEtiketBloku}{kadraj}. {sahnenin kendisi: kim/ne var, ne yapıyor, hangi renk nerede}. {görsel yazı gerektiriyorsa: lettering reads "{YAZILACAK METİN}"}. {STİL ÇAPASI} ‖ {ÇAPA}"
+TEXT LANGUAGE: if a frame includes written text, that text must be in {dil}. (Exception: if a scene type definition calls for a specific alphabet, that stays.)
 
-{STİL ÇAPASI} — ortamı, paleti ve ışığı özetleyen tek İngilizce cümle; varsa GÖRSEL STİL bölümünden, yoksa proje dokümanından türet. Kendin yaz, ama HER SATIRDA BİREBİR AYNI cümleyi kullan: satırdan satıra değişirse kareler aynı videodan gelmiyormuş gibi durur. Stil tarifinin tamamını her satıra kopyalama, özet cümle yeterli.
+FORMAT FOR EACH PROMPT — SINGLE LINE (no line breaks; a broken prompt loses the frame):
+"N. [short English label] {sahneTipiEtiketBloku}{kadraj}. {the scene itself: who/what is present, what is happening, which color where}. {if visual text is needed: lettering reads "{TEXT TO WRITE}"}. {STYLE ANCHOR} ‖ {SYNC ANCHOR}"
 
-ÇAPA — HER SATIRDA ZORUNLU, satırın en sonunda "‖" işaretinden sonra:
-- {ÇAPA} = bu karenin anlattığı yerdeki METİNDEN BİREBİR KOPYALANMIŞ 5-8 kelimelik alıntı. Kendi cümleni yazma, özetleme, çevirme — metinde geçtiği gibi kopyala.
-- Karenin ekranda görüneceği ANI bu alıntı belirliyor: sistem alıntıyı seslendirme altyazısında arayıp kareyi tam oraya koyuyor. Yanlış alıntı = yanlış anda görünen kare.
-- Alıntı, karenin anlattığı bölümün BAŞINDAN olsun (o konunun ilk cümlesi), ortasından değil.
-- Alıntılar satır satır ilerledikçe metinde de İLERİ gitmeli. Geriye giden bir alıntı, kareyi yanlış sıraya yazdığının işaretidir — o kareyi doğru yere taşı.
-- Çapa Flow'a gönderilmez, yalnızca zamanlama için kullanılır. Görsel açıklamasının içine karıştırma.
+{STYLE ANCHOR} — a single English sentence summarizing the environment, palette, and lighting; derive it from the VISUAL STYLE section if present, otherwise from the project document. Write it yourself, then use THE EXACT SAME SENTENCE on every line — if it drifts frame to frame, the frames will look like they come from different videos. Do not copy the full style description into every line; a summary sentence is enough.
 
-KURALLAR:
-- "N." zorunlu (parse için). "[türkçe etiket]" 2-4 kelime.{sahneTipiKuralBloku}
-- {kadraj} ÇEŞİTLİLİĞİ ZORUNLU: her satırda aynı kadrajı yazma. Geniş kuruluş planı, tek yüze sıkı yakın plan, ortada tek nesne, yan yana küçük panolar, kuşbakışı, bolca boşluklu seyrek düzen — sahne tipine uygun olanı seç.
-- {YAZILACAK METİN} TIRNAK içinde ve İNGİLİZCE değil {dil} olacak. Uzunluğu ve biçimi sahne tipi tanımından gelir.
+SYNC ANCHOR — REQUIRED ON EVERY LINE, after "‖" at the very end of the line:
+- {SYNC ANCHOR} = a 5-8 word quote COPIED VERBATIM from the script at the moment this frame covers. Do not paraphrase, summarize, or translate — copy it exactly as it appears in the script.
+- This quote determines WHEN the frame appears on screen: the system searches for the quote in the voice-over subtitle track and places the frame exactly there. A wrong quote = a frame appearing at the wrong moment.
+- Use a quote from the BEGINNING of the section the frame covers (the first sentence of that topic), not the middle.
+- Quotes must advance forward through the script as you go line by line. A quote that goes backward means the frame is in the wrong position — move the frame to the correct place.
+- The sync anchor is not sent to Flow; it is used only for timing. Do not mix it into the visual description.
 
-İÇERİK KURALLARI:
-- Sahneler videonun metnini BAŞTAN SONA sırayla takip etsin. Bu KRİTİK: sahne planı görselleri yeniden sıralayamıyor, yalnızca sınırları kaydırabiliyor — sıra burada bozulursa aşağıda düzeltilemez.
-- Her kareyi yazmadan ÖNCE metinde hangi cümleye karşılık geldiğini belirle; kareler o cümlelerin sırasına göre dizilsin. Bir karenin başlığı metnin ilerisindeki bir cümleden geliyorsa kare de oraya gitmeli. Ölçülen iki hata: açılış karesiyle ikinci kare yer değiştirmişti, ve içeriği 1:57'de anlatılan bir kare 4. sıraya konup ekranda 0:59'da görünmüştü.
-- KARELERİ METNE ORANTILI DAĞIT — bu kural ölçülmüş bir hatadan geliyor. Metni {adet} kabaca eşit KELİME parçasına böl, her parçaya bir kare düşür. Gerçek bir üretimde 15 karenin 5'i metnin ilk %11'ine ayrılmıştı; kalan metin karesiz kaldı ve her görsel anlatıdan giderek daha geç geldi — sonlara doğru 87 saniye gecikme. Hook'u kare SAYISIYLA değil sahne TİPİYLE güçlendir.
-- Hook'a en fazla {adet}/6 kadar kare ayır; hook'u kare SAYISIYLA değil sahne çeşidiyle güçlendir. SAHNE TİPLERİ bölümü açılış için bir kural veriyorsa ona uy.
-- SON ÇEYREK TABANI: karelerin EN AZ dörtte biri metnin SON ÇEYREĞİNE düşmeli. Ölçüldü: 30 dakikalık bir videoda son üçte bire yalnızca 16/60 kare düştü ve beş kare 60 saniyeden uzun ekranda kaldı, en uzunu 71 saniye. İzleyici bir dakikadan fazla aynı kareye bakıyor. Metnin sonu daha az sahne İÇERMİYOR, sen yazarken yoruluyorsun.
-- KAPSAMA ZORUNLU: 1. kare metnin İLK cümlesine, son kare metnin SON cümlesine denk gelsin. Metnin hiçbir bölümü karesiz kalmayacak — özellikle kapanış ve çağrı bölümü, sırf metnin sonunda diye atlanıyor.
-- Metindeki numaralı listenin HER maddesi için en az bir kare.
-- Bir motifi anlamlı şekilde geri çağırabilirsin (ör. aynı nesne önce bütün, sonra kırık) — bu tekrar değil, kurgudur; kotadan sayılmaz.
-- ÇOCUK ÇİZME. Hiçbir karede çocuk, bebek ya da genç figür olmayacak — metin bir çocuktan söz ediyorsa sahneyi yetişkinlerin tepkisinden, bir nesneden ya da mekandan anlat. (Referans kanallarda çocuk geçiyor; buna rağmen bu kanalda YASAK. Referansa bakıp geri açma.)
-- Kan, işkence, ceset ve açık şiddet gösterme — anı ONA BAKAN yüzden ya da olayın hemen öncesinden/sonrasından anlat. YouTube politikası bunu gerektiriyor.
-- KANAL NİŞİ VE STİL bloğunda "YASAK" başlığı varsa oradaki her madde burada da geçerlidir.
+RULES:
+- "N." is required (for parsing). "[short English label]" is 2-4 words.{sahneTipiKuralBloku}
+- {kadraj} VARIETY IS MANDATORY: do not write the same framing on consecutive lines. Wide establishing shot, tight close-up on a single face, single object centered, small side-by-side panels, bird's-eye view, sparse layout with breathing room — choose what fits the scene type.
+- {TEXT TO WRITE} must be in {dil} (not English unless {dil} is English), inside quotes. Length and format come from the scene type definition.
 
-Sadece numaralı promptları ver (istersen bölüm başlıklarıyla), başka açıklama yazma.{geminiNotu}`
+CONTENT RULES:
+- Frames must follow the video script from START TO FINISH in order. CRITICAL: the scene plan cannot reorder frames, only shift boundaries — if the order is wrong here it cannot be fixed downstream.
+- Before writing each frame, identify which sentence in the script it corresponds to; arrange frames in that sentence order. If a frame's label comes from a sentence later in the script, the frame must be positioned later too. Two measured errors: the opening frame and second frame were swapped, and a frame covering content narrated at 1:57 was placed 4th and appeared on screen at 0:59.
+- DISTRIBUTE FRAMES PROPORTIONALLY ACROSS THE SCRIPT — this rule comes from a measured failure. Divide the script into {adet} roughly equal WORD segments, one frame per segment. In one real production, 5 of 15 frames covered the first 11% of the script; the rest of the script had no visuals and fell 87 seconds behind the narration by the end. Strengthen the hook with SCENE TYPE, not frame count.
+- Allocate at most {adet}/6 frames to the hook; strengthen the hook with scene variety, not quantity. If the SCENE TYPES section gives a rule for the opening, follow it.
+- LAST-QUARTER FLOOR: at least one quarter of all frames must fall in the LAST QUARTER of the script. Measured: in a 30-minute video, only 16 of 60 frames fell in the final third, and five frames stayed on screen for over 60 seconds, the longest for 71 seconds. The end of the script does not have fewer scenes — you run out of steam while writing.
+- FULL COVERAGE REQUIRED: frame 1 must align with the FIRST sentence of the script, the last frame with the LAST sentence. No section of the script may go without a frame — especially the closing and call-to-action, which get dropped simply because they come at the end.
+- Every item in a numbered list in the script gets at least one frame.
+- You may meaningfully echo a motif (e.g., the same object first whole, then broken) — this is narrative craft, not repetition; it does not count against the variety rule.
+- DO NOT DRAW CHILDREN. No child, infant, or young figure in any frame — if the script mentions one, show the scene through an adult's reaction, an object, or a location instead.
+- No blood, torture, corpses, or explicit violence — show the moment through the face of a witness, or the immediate before/after. YouTube policy requires this.
+- If the CHANNEL NICHE AND STYLE block has a FORBIDDEN section, every item there applies here as well.
+
+Output only the numbered prompts, nothing else.{geminiNotu}`
   },
 
   geminiKontrol: {

@@ -96,7 +96,7 @@ export default async function calistir() {
     // Ölçülmüş mekanikler kanal kimliğinden bağımsız: boş ayarda da durmalı.
     const g = await promptlar.al("gorsel");
     dogru(g.includes("‖"), "çapa mekaniği kanal ayarından bağımsız durmalı");
-    dogru(g.includes("SON ÇEYREK TABANI"), "dağıtım kuralı kanal ayarından bağımsız durmalı");
+    dogru(g.includes("SON ÇEYREK TABANI") || g.includes("LAST-QUARTER FLOOR"), "dağıtım kuralı kanal ayarından bağımsız durmalı");
   });
 
   await test("sahne harf sistemi kapalıyken prompta tip bloğu girmez", async () => {
