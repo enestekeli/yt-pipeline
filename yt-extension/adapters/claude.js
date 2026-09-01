@@ -97,6 +97,22 @@ export async function senaryoYaz(secim, oturum) {
   return { metin: temizle(m ? m[1] : r.metin), oturum: r.oturum };
 }
 
+// Senaryo çok kısa geldiğinde AYNI sohbette devam mesajı gönderir.
+// Önceki metnin sonuna ekleme yapar; ###METIN### işareti olmadan düz devam da kabul edilir.
+export async function senaryoDevamEt(mevcutMetin, kelime, hedefKelime, oturum) {
+  const eksik = Math.max(0, hedefKelime - kelime);
+  const istek =
+`The script you just wrote is ${kelime} words, but the minimum is ${hedefKelime} words. It is approximately ${eksik} words short. Please continue from exactly where you left off and write the remaining content — do not repeat what you already wrote. Output ONLY the continuation (no intro, no "here is the rest"), wrapped between the markers below.
+
+###METIN###
+(continuation text only — will be appended to what you already wrote)
+###BITIS###`;
+  const r = await gonder(istek, oturum);
+  const m = r.metin.match(/###\s*METIN\s*###([\s\S]*?)(?:###\s*BITIS\s*###|$)/i);
+  const devam = temizle(m ? m[1] : r.metin);
+  return { metin: mevcutMetin.trimEnd() + "\n\n" + devam, oturum: r.oturum };
+}
+
 // Editör raporundaki hataları düzelttirir.
 //
 // guncelSenaryo: sohbette metin YOKSA (senaryoyu Gemini yazdıysa ya da operatör
