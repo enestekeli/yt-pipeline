@@ -36,7 +36,10 @@ export const VARSAYILAN = {
   // ama görsel promptuna enjekte edilmez; yeni kurulum temiz başlar.
   sahneTipleriAktif: false,
   sahneTipleri: "",
-  kapakFormulu: ""
+  kapakFormulu: "",
+  // Görsel zoom: her karede başlangıç → bitiş ölçeği (1.0 = %100).
+  // 0 veya boş bırakılırsa server dinamik formula kullanır (süreye orantılı, maks 1.4).
+  zoomSon: 1.1
 };
 
 export async function formatOku() {

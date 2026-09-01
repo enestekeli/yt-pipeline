@@ -23,6 +23,9 @@ export function aktifIndeksler(job) {
 // Motor seçimi burada YOK — plan motora bağlı değil.
 function ciktiAyari(job, ayarlar) {
   const ff = (ayarlar && ayarlar.ffmpeg && ayarlar.ffmpeg.ayar) || {};
+  const fmt = (ayarlar && ayarlar.format) || {};
+  const zoomSon = Number(fmt.zoomSon);
+  if (Number.isFinite(zoomSon) && zoomSon > 1) ff.zoomSon = zoomSon;
   const stil = job.altyazi_stili || {};
   const preset = ALTYAZI_PRESETLERI.includes(stil.preset) ? stil.preset : "classic";
   return {

@@ -1324,6 +1324,7 @@ async function ayarlariYukle() {
   $("kelimeBasinaKare").value = fm.kelimeBasinaKare || FORMAT_VARSAYILAN.kelimeBasinaKare;
   $("gorselOtomatik").checked = Number(fm.kelimeBasinaKare ?? FORMAT_VARSAYILAN.kelimeBasinaKare) > 0;
   $("kelimeMin").value = fm.kelimeMin || "";
+  $("zoomSon").value = fm.zoomSon != null ? fm.zoomSon : FORMAT_VARSAYILAN.zoomSon;
   gemModelModGuncelle();
   formatOzetGuncelle();
 }
@@ -1413,7 +1414,8 @@ gemini: { modelHeader: modelOzel ? $("gemModelHeader").value.trim() : "", gemUrl
     format: {
       gorselAdet: Number($("gorselAdet").value) || FORMAT_VARSAYILAN.gorselAdet,
       kelimeBasinaKare: $("gorselOtomatik").checked ? (Number($("kelimeBasinaKare").value) || FORMAT_VARSAYILAN.kelimeBasinaKare) : 0,
-      kelimeMin: Number($("kelimeMin").value) || FORMAT_VARSAYILAN.kelimeMin
+      kelimeMin: Number($("kelimeMin").value) || FORMAT_VARSAYILAN.kelimeMin,
+      zoomSon: Number($("zoomSon").value) || FORMAT_VARSAYILAN.zoomSon
     }
   };
   const c = await chrome.runtime.sendMessage({ tip: "ayarPatch", yama });

@@ -556,6 +556,8 @@ function capcutSahneleri(srt, gorselSayisi, sesSn, ayar, scenePlan) {
     ? timingPlani(srt, gorselSayisi, sesSn, gecisHedef, scenePlan || null)
     : { gecerli: false };
   const zoomHedef = a.zoom === false ? 1 : (Number(a.zoomHedef) || 1.4);
+  // zoomSon: sabit bitiş değeri varsa dinamik formülü atla (tüm karelere aynı zoom uygulanır).
+  const zoomSonSabit = (a.zoom !== false && Number(a.zoomSon) > 1) ? Number(a.zoomSon) : null;
   const esitSure = sesSn / gorselSayisi;
 
   return Array.from({ length: gorselSayisi }, (_, i) => {
@@ -563,8 +565,7 @@ function capcutSahneleri(srt, gorselSayisi, sesSn, ayar, scenePlan) {
     const sonGecis = plan.gecerli ? plan.gecisler[i + 1] : gecisHedef;
     return {
       sure,
-      // Zoom hedefi FFmpeg'dekiyle aynı kural: saniye başına sabit artış, tavanla sınırlı.
-      zoom: a.zoom === false ? null : { bas: 1, son: Math.min(zoomHedef, 1 + sure * ZOOM_HIZI) },
+      zoom: a.zoom === false ? null : { bas: 1, son: zoomSonSabit !== null ? zoomSonSabit : Math.min(zoomHedef, 1 + sure * ZOOM_HIZI) },
       gecis: (gecisAcik && i < gorselSayisi - 1) ? { sure: Number(sonGecis) || gecisHedef } : null,
     };
   });
