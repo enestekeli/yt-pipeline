@@ -17,14 +17,5 @@ rem MAX_RENDER: ayni anda calisacak azami ffmpeg montaji (varsayilan 1).
 rem set MAX_RENDER=1
 
 echo YT Pipeline FFmpeg yardimcisi baslatiliyor...
-if not exist "%~dp0node_modules\exceljs" (
-    echo Node paketleri bulunamadi, kuruluyor...
-    call npm install --omit=dev
-    if %errorlevel% neq 0 (
-        echo Node paketleri kurulamadi. Internet baglantisini ve npm kurulumunu kontrol et.
-        pause
-        exit /b 1
-    )
-)
 node server.js
 pause

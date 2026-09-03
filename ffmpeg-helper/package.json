@@ -2,14 +2,11 @@
   "name": "yt-pipeline-ffmpeg-helper",
   "version": "1.0.1",
   "private": true,
-  "description": "Yerel FFmpeg montaj ve Excel içe aktarma yardımcısı.",
+  "description": "Yerel FFmpeg montaj yardımcısı. Harici bağımlılık yok; yalnızca Node stdlib + sistemde kurulu ffmpeg/ffprobe.",
   "//": "Kök package.json 'type: module' — server.js CommonJS (require) kullandığı için burada açıkça commonjs deniyor.",
   "type": "commonjs",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"
-  },
-  "dependencies": {
-    "exceljs": "^4.4.0"
   }
 }

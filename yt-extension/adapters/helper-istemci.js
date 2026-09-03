@@ -60,28 +60,6 @@ export async function api(c, yol, secenekler = {}, timeoutMs = 60000, etiket = "
   throw new Error(on + "yardımcı yetkilendirmesi yenilenemedi");
 }
 
-export async function ham(c, yol, secenekler = {}, timeoutMs = 60000, etiket = "") {
-  const on = etiket ? etiket + ": " : "";
-  for (let deneme = 0; deneme < 2; deneme++) {
-    const token = yetkiToken || await tokenAl(c);
-    const headers = new Headers(secenekler.headers || {});
-    headers.set("Authorization", "Bearer " + token);
-    let r;
-    try { r = await zamanliFetch(taban(c) + yol, { ...secenekler, headers }, timeoutMs); }
-    catch (e) {
-      if (e && e.name === "AbortError") throw new Error(on + "yardımcı isteği zaman aşımı");
-      throw new Error("oturum: " + on + "yardımcıya bağlantı koptu — " + String((e && e.message) || e));
-    }
-    if (r.status === 401 && deneme === 0) { yetkiToken = null; continue; }
-    if (!r.ok) {
-      const j = await r.json().catch(() => ({}));
-      throw new Error(on + (j.hata || ("HTTP " + r.status)));
-    }
-    return r;
-  }
-  throw new Error(on + "yardımcı yetkilendirmesi yenilenemedi");
-}
-
 // Tek Blob gövdesi: toplu base64/JSON kopyası oluşmuyor.
 export async function blobYukle(c, yol, blob, timeoutMs = 120000, etiket = "") {
   return api(c, yol, {

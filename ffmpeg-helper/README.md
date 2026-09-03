@@ -18,10 +18,6 @@ Görselleri Ken Burns zoom + gömülü altyazı + ses ile birleştirip MP4 üret
 2. **FFmpeg** kurulu ve PATH'te olsun:
    - Windows: PowerShell'de `winget install Gyan.FFmpeg` (ya da https://ffmpeg.org/download.html → bin klasörünü PATH'e ekle)
    - Doğrula: yeni bir terminalde `ffmpeg -version` çalışıyor mu.
-3. Helper bağımlılıklarını kur:
-   ```bash
-   npm install --omit=dev
-   ```
 
 ## Çalıştırma
 
@@ -73,5 +69,3 @@ düzeyinde aynıdır (SSIM 1,000000).
 - `POST /montaj/:isId/gorsel/:indeks` → tek ham görsel akışı
 - `POST /montaj/:isId/ses` → ham ses akışı
 - `POST /montaj/:isId/tamamla` → kilitli/idempotent render ve doğrulanmış MP4 yolu
-- `GET /ogrenci-kayit/sablon` → boş öğrenci kayıt Excel şablonu
-- `POST /ogrenci-kayit/yukle` → doldurulan Excel'i doğrular ve öğrenci kayıtlarını JSON döndürür
