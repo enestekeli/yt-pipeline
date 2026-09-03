@@ -221,21 +221,27 @@ export async function aciklamaUret(senaryo, geminiNotu, baslik, srt) {
   return parsers.aciklamaAyristir(r.metin);
 }
 
-export async function gorselPromptYaz(guncelSenaryo, geminiNotu, oturum, adet) {
+export async function gorselPromptYaz(guncelSenaryo, geminiNotu, oturum, adet, formatHata = false) {
   const f = await formatOku();
   const kare = Number(adet) > 0 ? Number(adet) : f.gorselAdet;
-  const istek = guncelMetinBloku(guncelSenaryo) + promptlar.doldur(await promptlar.al("gorsel"), {
-    adet: kare,
-    geminiNotu: geminiNotu ? `\n\nEditör notu (dikkate al): ${geminiNotu}` : ""
-  });
-  let r = await gonder(istek, oturum);
-  // Cevap numaralı liste içermiyorsa aynı sohbette format düzeltme isteği gönder.
-  if (!(r.metin.match(/^\d+[.)]/gm) || []).length) {
-    const duzelt =
-      `Your response was not formatted as a numbered list. ` +
-      `Please rewrite ALL ${kare} visual prompts as a plain numbered list — nothing else, no intro, no commentary. ` +
-      `Each line must start with a number followed by a period: "1. [prompt]", "2. [prompt]", etc.`;
-    r = await gonder(duzelt, r.oturum);
+  const duzeltMesaji =
+    `Your previous visual prompt response was not formatted as a numbered list. ` +
+    `Please rewrite ALL ${kare} visual prompts as a plain numbered list — nothing else, no intro, no commentary. ` +
+    `Each line must start with a number followed by a period: "1. [prompt]", "2. [prompt]", etc.`;
+  // Retry'da (önceki deneme format hatası verdiyse) tam prompt yerine düzeltme mesajı gönder.
+  let r;
+  if (formatHata && oturum) {
+    r = await gonder(duzeltMesaji, oturum);
+  } else {
+    const istek = guncelMetinBloku(guncelSenaryo) + promptlar.doldur(await promptlar.al("gorsel"), {
+      adet: kare,
+      geminiNotu: geminiNotu ? `\n\nEditör notu (dikkate al): ${geminiNotu}` : ""
+    });
+    r = await gonder(istek, oturum);
+    // İlk denemede de numaralı liste yoksa hemen aynı sohbette düzelt.
+    if (!(r.metin.match(/^\d+[.)]/gm) || []).length) {
+      r = await gonder(duzeltMesaji, r.oturum);
+    }
   }
   // capalar prompt listesiyle İNDEKS İNDEKS hizalı (aynı ayrıştırma, aynı filtre).
   return {
