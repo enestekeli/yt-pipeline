@@ -8,6 +8,7 @@ const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 const { spawn } = require("child_process");
+const ExcelJS = require("exceljs");
 
 const PORT = parseInt(process.env.PORT || "8765", 10);
 const FFMPEG = process.env.FFMPEG || "ffmpeg";
@@ -809,6 +810,174 @@ function jsonOku(req, limit = MAKS_JSON) {
   });
 }
 
+function govdeBufferOku(req, limit = MAKS_DOSYA) {
+  return new Promise((resolve, reject) => {
+    const parcalar = [];
+    let boyut = 0, bitti = false;
+    const hata = (e) => { if (!bitti) { bitti = true; reject(e); } };
+    req.on("data", (c) => {
+      boyut += c.length;
+      if (boyut > limit) { hata(new Error("dosya çok büyük (>64 MB)")); req.destroy(); return; }
+      parcalar.push(c);
+    });
+    req.on("end", () => {
+      if (bitti) return;
+      bitti = true;
+      resolve(Buffer.concat(parcalar));
+    });
+    req.on("error", hata);
+    req.on("aborted", () => hata(new Error("istek yarıda kesildi")));
+  });
+}
+
+const OGRENCI_KOLONLARI = [
+  { key: "ogrenciNo", label: "Öğrenci No", width: 14 },
+  { key: "ad", label: "Ad", width: 18, required: true },
+  { key: "soyad", label: "Soyad", width: 18, required: true },
+  { key: "sinif", label: "Sınıf", width: 12, required: true },
+  { key: "sube", label: "Şube", width: 10 },
+  { key: "tcKimlikNo", label: "T.C. Kimlik No", width: 16 },
+  { key: "dogumTarihi", label: "Doğum Tarihi", width: 15, type: "date" },
+  { key: "telefon", label: "Telefon", width: 16 },
+  { key: "veliAdSoyad", label: "Veli Adı Soyadı", width: 24 },
+  { key: "veliTelefon", label: "Veli Telefon", width: 16 },
+  { key: "eposta", label: "E-posta", width: 26 },
+  { key: "adres", label: "Adres", width: 36 },
+  { key: "kayitDurumu", label: "Kayıt Durumu", width: 16 },
+  { key: "notlar", label: "Notlar", width: 32 }
+];
+
+function excelHucreMetni(deger) {
+  if (deger == null) return "";
+  if (deger instanceof Date) return deger.toISOString().slice(0, 10);
+  if (typeof deger === "object") {
+    if (deger.text) return String(deger.text).trim();
+    if (deger.result != null) return excelHucreMetni(deger.result);
+    if (Array.isArray(deger.richText)) return deger.richText.map((x) => x.text || "").join("").trim();
+  }
+  return String(deger).trim();
+}
+
+function baslikNormalize(s) {
+  return String(s || "")
+    .toLocaleLowerCase("tr-TR")
+    .replace(/\./g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+async function ogrenciKayitSablonuOlustur() {
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = "YT Pipeline";
+  workbook.created = new Date();
+  workbook.modified = new Date();
+
+  const ws = workbook.addWorksheet("Öğrenci Kayıt", {
+    views: [{ state: "frozen", ySplit: 4 }]
+  });
+  ws.mergeCells("A1:N1");
+  ws.getCell("A1").value = "Öğrenci Kayıt Excel Şablonu";
+  ws.getCell("A1").font = { bold: true, size: 16, color: { argb: "FFFFFFFF" } };
+  ws.getCell("A1").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF1F4E79" } };
+  ws.getCell("A1").alignment = { vertical: "middle" };
+  ws.getRow(1).height = 28;
+
+  ws.mergeCells("A2:N2");
+  ws.getCell("A2").value = "Boş satırları doldurup dosyayı kaydedin. Zorunlu alanlar: Ad, Soyad, Sınıf. Başlık satırını değiştirmeyin.";
+  ws.getCell("A2").font = { color: { argb: "FF374151" } };
+  ws.getCell("A2").fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFEAF2F8" } };
+
+  const baslikSatiri = ws.getRow(4);
+  OGRENCI_KOLONLARI.forEach((kolon, i) => {
+    const col = ws.getColumn(i + 1);
+    col.width = kolon.width;
+    const cell = baslikSatiri.getCell(i + 1);
+    cell.value = kolon.label + (kolon.required ? " *" : "");
+    cell.font = { bold: true, color: { argb: "FFFFFFFF" } };
+    cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: kolon.required ? "FF9F1239" : "FF2563EB" } };
+    cell.alignment = { vertical: "middle", horizontal: "center", wrapText: true };
+    cell.border = { top: { style: "thin" }, left: { style: "thin" }, bottom: { style: "thin" }, right: { style: "thin" } };
+  });
+  baslikSatiri.height = 24;
+
+  for (let r = 5; r <= 104; r++) {
+    const row = ws.getRow(r);
+    row.height = 20;
+    OGRENCI_KOLONLARI.forEach((kolon, i) => {
+      const cell = row.getCell(i + 1);
+      cell.border = { top: { style: "thin", color: { argb: "FFE5E7EB" } }, bottom: { style: "thin", color: { argb: "FFE5E7EB" } } };
+      if (r % 2 === 0) cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFF8FAFC" } };
+      if (kolon.type === "date") cell.numFmt = "yyyy-mm-dd";
+    });
+    row.getCell(4).dataValidation = { type: "list", allowBlank: false, formulae: ['"Hazırlık,1,2,3,4,5,6,7,8,9,10,11,12"'] };
+    row.getCell(13).dataValidation = { type: "list", allowBlank: true, formulae: ['"Aktif,Beklemede,Nakil,Mezun"'] };
+  }
+  ws.autoFilter = { from: "A4", to: "N104" };
+
+  const info = workbook.addWorksheet("Yönerge");
+  info.columns = [{ width: 28 }, { width: 80 }];
+  [
+    ["Amaç", "Bu dosya toplu öğrenci kaydı içindir. Boş şablonu doldurup uygulamadaki yükleme alanından geri yükleyin."],
+    ["Zorunlu alanlar", "Ad, Soyad, Sınıf."],
+    ["Başlık satırı", "Öğrenci Kayıt sayfasındaki 4. satırı değiştirmeyin; sistem kolonları başlıktan tanır."],
+    ["Doğum Tarihi", "Tarih olarak girin. Önerilen biçim: 2026-09-03."],
+    ["Kayıt Durumu", "Boş bırakılabilir. Doluysa Aktif, Beklemede, Nakil veya Mezun kullanın."]
+  ].forEach((r) => info.addRow(r));
+  info.getRow(1).font = { bold: true };
+  info.eachRow((row) => row.eachCell((cell) => {
+    cell.alignment = { vertical: "top", wrapText: true };
+    cell.border = { bottom: { style: "thin", color: { argb: "FFE5E7EB" } } };
+  }));
+
+  return Buffer.from(await workbook.xlsx.writeBuffer());
+}
+
+async function ogrenciKayitExcelOku(buffer) {
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(buffer);
+  const ws = workbook.getWorksheet("Öğrenci Kayıt") || workbook.worksheets[0];
+  if (!ws) throw new Error("Excel içinde sayfa bulunamadı");
+
+  let baslikSatiriNo = 0;
+  let baslikHaritasi = new Map();
+  for (let r = 1; r <= Math.min(12, ws.rowCount); r++) {
+    const gecici = new Map();
+    ws.getRow(r).eachCell({ includeEmpty: false }, (cell, colNumber) => {
+      const temiz = baslikNormalize(excelHucreMetni(cell.value).replace(/\*$/, ""));
+      const kolon = OGRENCI_KOLONLARI.find((k) => baslikNormalize(k.label) === temiz);
+      if (kolon) gecici.set(kolon.key, colNumber);
+    });
+    if (gecici.has("ad") && gecici.has("soyad") && gecici.has("sinif")) {
+      baslikSatiriNo = r;
+      baslikHaritasi = gecici;
+      break;
+    }
+  }
+  if (!baslikSatiriNo) throw new Error("Başlık satırı bulunamadı. Şablondaki kolon adlarını değiştirmeyin.");
+
+  const kayitlar = [];
+  const hatalar = [];
+  for (let r = baslikSatiriNo + 1; r <= ws.rowCount; r++) {
+    const row = ws.getRow(r);
+    const kayit = {};
+    let dolu = false;
+    for (const kolon of OGRENCI_KOLONLARI) {
+      const col = baslikHaritasi.get(kolon.key);
+      const deger = col ? excelHucreMetni(row.getCell(col).value) : "";
+      if (deger) dolu = true;
+      kayit[kolon.key] = deger;
+    }
+    if (!dolu) continue;
+    const eksik = OGRENCI_KOLONLARI.filter((k) => k.required && !kayit[k.key]).map((k) => k.label);
+    if (eksik.length) {
+      hatalar.push({ satir: r, hata: "Zorunlu alan eksik: " + eksik.join(", ") });
+      continue;
+    }
+    kayitlar.push(kayit);
+  }
+  return { kayitlar, hatalar, baslikSatiri: baslikSatiriNo };
+}
+
 // İstek gövdesini bellekte toplamadan doğrudan geçici dosyaya aktarır ve atomik olarak yerine koyar.
 function akisiDosyayaYaz(req, hedef, limit = MAKS_DOSYA) {
   return new Promise((resolve, reject) => {
@@ -1529,9 +1698,28 @@ const sunucu = http.createServer(async (req, res) => {
       cevap(res, 200, { ok: true, token: TOKEN });
       return;
     }
-    if (url.startsWith("/montaj/") || url.startsWith("/capcut/") || url.startsWith("/tts")) {
+    if (url.startsWith("/montaj/") || url.startsWith("/capcut/") || url.startsWith("/tts") || url.startsWith("/ogrenci-kayit/")) {
       if (req.headers.origin && !origin) { cevap(res, 403, { ok: false, hata: "origin reddedildi" }); return; }
       if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
+    }
+
+    if (req.method === "GET" && url === "/ogrenci-kayit/sablon") {
+      const buf = await ogrenciKayitSablonuOlustur();
+      res.writeHead(200, {
+        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition": 'attachment; filename="ogrenci-kayit-sablonu.xlsx"',
+        "Cache-Control": "no-store"
+      });
+      res.end(buf);
+      return;
+    }
+
+    if (req.method === "POST" && url === "/ogrenci-kayit/yukle") {
+      const buf = await govdeBufferOku(req, MAKS_DOSYA);
+      if (!buf.length) throw new Error("Excel dosyası boş");
+      const sonuc = await ogrenciKayitExcelOku(buf);
+      cevap(res, 200, { ok: true, ...sonuc, sayi: sonuc.kayitlar.length, hataSayisi: sonuc.hatalar.length });
+      return;
     }
 
     // --- Yerel test seslendirmesi ---------------------------------------
@@ -1949,6 +2137,7 @@ if (require.main === module) {
 
 module.exports = {
   sayiSinirla, ayarlariSinirla, kararliJson, parmakIzi, presetSec, vtKalite,
+  ogrenciKayitSablonuOlustur, ogrenciKayitExcelOku,
   altyaziStilDegerleri,
   izinliOrigin, tokenGecerli, hostGecerli,
   _test: {

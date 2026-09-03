@@ -2,11 +2,14 @@
 // değişince ayar ekranının eski değeri göstermesi demekti — ve boş görünen bir alan
 // Kaydet'e basıldığında varsayılanı boş string'le eziyordu.
 import { VARSAYILAN as FORMAT_VARSAYILAN } from "../lib/format.js";
+import * as helper from "../adapters/helper-istemci.js";
 
 // Kanalı kanal yapan serbest metin alanları. Hepsi aynı biçimde yüklenip kaydediliyor;
 // tek tek yazmak, yeni bir alan eklenince kaydetme tarafının unutulması demekti.
 // Alan adı = ayar anahtarı = <textarea id> — üçü aynı, eşleme tablosu yok.
 const KANAL_KIMLIGI_ALANLARI = ["kanalStil", "gorselStil", "sahneTipleri", "kapakFormulu"];
+
+const OGRENCI_KAYIT_DOSYA_ADI = "ogrenci-kayit-sablonu.xlsx";
 
 const DURUM_BILGI = {
   SIRADA:               ["Sırada", "gri"],
@@ -602,6 +605,56 @@ document.getElementById("kaydetBtn").addEventListener("click", async () => {
   const not = document.getElementById("kayitNotu");
   not.textContent = "Kaydedildi ✓";
   setTimeout(() => (not.textContent = ""), 2000);
+});
+
+async function ogrenciDurumYaz(metin, hata = false) {
+  const el = document.getElementById("ogrenciExcelDurum");
+  if (!el) return;
+  el.textContent = metin;
+  el.classList.toggle("err", !!hata);
+}
+
+document.getElementById("ogrenciSablonIndir")?.addEventListener("click", async () => {
+  try {
+    await ogrenciDurumYaz("Şablon hazırlanıyor...");
+    const c = await helper.cfg();
+    const r = await helper.ham(c, "/ogrenci-kayit/sablon", { method: "GET" }, 30000, "öğrenci excel");
+    const blob = await r.blob();
+    const url = URL.createObjectURL(blob);
+    await chrome.downloads.download({ url, filename: OGRENCI_KAYIT_DOSYA_ADI, saveAs: true });
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    await ogrenciDurumYaz("Boş Excel şablonu indirildi.");
+  } catch (e) {
+    await ogrenciDurumYaz("Şablon indirilemedi: " + ((e && e.message) || e), true);
+  }
+});
+
+document.getElementById("ogrenciExcelYukle")?.addEventListener("change", async (e) => {
+  const dosya = e.target.files && e.target.files[0];
+  if (!dosya) return;
+  try {
+    await ogrenciDurumYaz("Excel okunuyor...");
+    const c = await helper.cfg();
+    const r = await helper.ham(c, "/ogrenci-kayit/yukle", {
+      method: "POST",
+      headers: { "Content-Type": dosya.type || "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+      body: dosya
+    }, 60000, "öğrenci excel");
+    const sonuc = await r.json();
+    const { ogrenciler: eski = [] } = await chrome.storage.local.get("ogrenciler");
+    const onceki = Array.isArray(eski) ? eski : [];
+    const gelen = Array.isArray(sonuc.kayitlar) ? sonuc.kayitlar : [];
+    await chrome.storage.local.set({ ogrenciler: gelen });
+    const hataNotu = sonuc.hataSayisi ? ` · ${sonuc.hataSayisi} satır atlandı` : "";
+    const ilkHatalar = Array.isArray(sonuc.hatalar)
+      ? sonuc.hatalar.slice(0, 3).map((h) => `${h.satir}. satır: ${h.hata}`).join(" · ")
+      : "";
+    await ogrenciDurumYaz(`${gelen.length} öğrenci yüklendi${hataNotu}. Önceki kayıt: ${onceki.length}.${ilkHatalar ? " " + ilkHatalar : ""}`, !!sonuc.hataSayisi && !gelen.length);
+  } catch (err) {
+    await ogrenciDurumYaz("Excel yüklenemedi: " + ((err && err.message) || err), true);
+  } finally {
+    e.target.value = "";
+  }
 });
 
 function personaAlaniGuncelle() {

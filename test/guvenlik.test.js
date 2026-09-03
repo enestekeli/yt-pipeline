@@ -105,4 +105,44 @@ export default async function calistir() {
   await test("donanım encoder'ı platforma göre seçilir", () => {
     esit(S._test.hwEncoder(), process.platform === "darwin" ? "h264_videotoolbox" : "h264_nvenc");
   });
+
+  grup("helper — öğrenci kayıt Excel");
+
+  await test("boş şablon xlsx üretilir ve doldurulan satır okunur", async () => {
+    const ExcelJS = req("../ffmpeg-helper/node_modules/exceljs");
+    const sablon = await S.ogrenciKayitSablonuOlustur();
+    dogru(Buffer.isBuffer(sablon), "şablon Buffer dönmeli");
+    dogru(sablon.length > 5000, "xlsx şablon boş olmamalı");
+
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(sablon);
+    const ws = wb.getWorksheet("Öğrenci Kayıt");
+    ws.getCell("A5").value = "1001";
+    ws.getCell("B5").value = "Ayşe";
+    ws.getCell("C5").value = "Yılmaz";
+    ws.getCell("D5").value = "5";
+    ws.getCell("E5").value = "A";
+    ws.getCell("I5").value = "Mehmet Yılmaz";
+    ws.getCell("M5").value = "Aktif";
+
+    const dolu = Buffer.from(await wb.xlsx.writeBuffer());
+    const sonuc = await S.ogrenciKayitExcelOku(dolu);
+    esit(sonuc.kayitlar.length, 1, "bir öğrenci okunmalı");
+    esit(sonuc.kayitlar[0].ad, "Ayşe");
+    esit(sonuc.kayitlar[0].soyad, "Yılmaz");
+    esit(sonuc.kayitlar[0].sinif, "5");
+  });
+
+  await test("zorunlu alan eksikse satır içe alınmaz", async () => {
+    const ExcelJS = req("../ffmpeg-helper/node_modules/exceljs");
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await S.ogrenciKayitSablonuOlustur());
+    const ws = wb.getWorksheet("Öğrenci Kayıt");
+    ws.getCell("B5").value = "Eksik";
+    ws.getCell("D5").value = "3";
+    const sonuc = await S.ogrenciKayitExcelOku(Buffer.from(await wb.xlsx.writeBuffer()));
+    esit(sonuc.kayitlar.length, 0, "eksik satır kayıt olmamalı");
+    esit(sonuc.hatalar.length, 1, "eksik satır raporlanmalı");
+    dogru(/Soyad/.test(sonuc.hatalar[0].hata), "eksik kolon adı raporda olmalı");
+  });
 }
