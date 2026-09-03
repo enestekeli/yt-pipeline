@@ -228,7 +228,15 @@ export async function gorselPromptYaz(guncelSenaryo, geminiNotu, oturum, adet) {
     adet: kare,
     geminiNotu: geminiNotu ? `\n\nEditör notu (dikkate al): ${geminiNotu}` : ""
   });
-  const r = await gonder(istek, oturum);
+  let r = await gonder(istek, oturum);
+  // Cevap numaralı liste içermiyorsa aynı sohbette format düzeltme isteği gönder.
+  if (!(r.metin.match(/^\d+[.)]/gm) || []).length) {
+    const duzelt =
+      `Your response was not formatted as a numbered list. ` +
+      `Please rewrite ALL ${kare} visual prompts as a plain numbered list — nothing else, no intro, no commentary. ` +
+      `Each line must start with a number followed by a period: "1. [prompt]", "2. [prompt]", etc.`;
+    r = await gonder(duzelt, r.oturum);
+  }
   // capalar prompt listesiyle İNDEKS İNDEKS hizalı (aynı ayrıştırma, aynı filtre).
   return {
     promptlar: parsers.gorselPromptlariAyristir(r.metin, kare),
