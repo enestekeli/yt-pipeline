@@ -162,6 +162,15 @@
     details.grp[open] > summary::after { transform: rotate(-135deg); margin-top: 2px; }
     .grp-body { padding: 2px 16px 16px; display: flex; flex-direction: column; gap: 8px; }
     .hint { font-family: var(--mono); font-size: 10px; letter-spacing: .3px; color: var(--faint); line-height: 1.4; }
+    .hint.err { color: var(--accent); }
+    .row-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .file-btn {
+      display: inline-flex; align-items: center; justify-content: center;
+      font-family: var(--mono); font-size: 11px; letter-spacing: 1px; text-transform: uppercase;
+      border: 1px solid var(--line); background: var(--surface-2); color: var(--muted);
+      border-radius: 6px; padding: 8px 12px; cursor: pointer;
+    }
+    .file-btn:hover { color: var(--text); border-color: #3a3a42; }
     label.check { display: flex; align-items: center; gap: 9px; font-size: 12px; color: var(--muted); cursor: pointer; }
     /* Kanal kimliği alanları: dört textarea üst üste gelince hangisinin ne olduğu
        placeholder'dan anlaşılmıyordu — alan doluyken placeholder zaten görünmez. */
@@ -331,6 +340,19 @@
           <input type="password" id="botToken" placeholder="Bot token">
           <input type="text" id="chatId" placeholder="Chat id">
           <label class="check"><input type="checkbox" id="otoOnay"> Telegram yoksa onayları otomatik geç</label>
+        </div>
+      </details>
+
+      <details class="grp">
+        <summary>Öğrenci kayıt Excel</summary>
+        <div class="grp-body">
+          <div class="hint">Boş Excel şablonunu indir, öğrencileri Excel'de doldur, sonra aynı dosyayı buradan yükle. Başlık satırını değiştirme; zorunlu alanlar Ad, Soyad ve Sınıf.</div>
+          <div class="row-actions">
+            <button id="ogrenciSablonIndir" type="button">Boş şablonu indir</button>
+            <label class="file-btn" for="ogrenciExcelYukle">Dolu Excel yükle</label>
+            <input id="ogrenciExcelYukle" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" style="display:none">
+          </div>
+          <div class="hint" id="ogrenciExcelDurum">Henüz öğrenci Excel'i yüklenmedi.</div>
         </div>
       </details>
     </div>

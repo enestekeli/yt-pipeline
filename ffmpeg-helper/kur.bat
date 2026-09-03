@@ -23,7 +23,7 @@ for /f "tokens=2*" %%A in ('reg query "HKCU\Environment" /v Path 2^>nul') do set
 set "PATH=%SYS_P%;%USR_P%;%SystemRoot%\system32;%SystemRoot%"
 
 echo.
-echo [1/4] Node.js kontrol ediliyor...
+echo [1/5] Node.js kontrol ediliyor...
 echo.
 
 where node >nul 2>&1
@@ -66,7 +66,7 @@ del /f "%NODE_MSI%" >nul 2>&1
 :nodeOK
 
 echo.
-echo [2/4] FFmpeg kontrol ediliyor...
+echo [2/5] FFmpeg kontrol ediliyor...
 echo.
 
 where ffmpeg >nul 2>&1
@@ -130,7 +130,19 @@ echo [OK] FFmpeg kuruldu
 :ffmpegOK
 
 echo.
-echo [3/4] Dosyalar kontrol ediliyor...
+echo [3/5] Node paketleri kuruluyor...
+echo.
+
+call npm install --omit=dev
+if %errorlevel% neq 0 (
+    echo [X] Node paketleri kurulamadi. Internet baglantisini ve npm kurulumunu kontrol et.
+    pause
+    exit /b 1
+)
+echo [OK] Node paketleri hazir
+
+echo.
+echo [4/5] Dosyalar kontrol ediliyor...
 echo.
 
 if not exist "%~dp0server.js" (
@@ -145,7 +157,7 @@ if not exist "%CIKTI%" mkdir "%CIKTI%"
 echo [OK] Videolar: %CIKTI%
 
 echo.
-echo [4/4] Masaustune kisayol olusturuluyor...
+echo [5/5] Masaustune kisayol olusturuluyor...
 echo.
 
 set "LNK=%USERPROFILE%\Desktop\YT Helper Baslat.lnk"
