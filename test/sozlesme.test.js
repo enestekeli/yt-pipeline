@@ -197,12 +197,14 @@ export default async function calistir() {
     dogru(VARSAYILAN.ekranMetni === "", "repo varsayilaninda kanal gorunumu olmamali");
     dogru(p.includes("{ekranMetniBloku}"), "blok yer tutucusu promptta olmali");
     dogru(p.includes("{ekranMetniAlani}"), "format satiri yer tutucuyu kullanmali");
-    // Konum rotasyonu MEKANIK: kanal ayarina birakilirsa tek kosede sabitlenir.
-    dogru(p.includes("ROTATE THE POSITION"), "konum rotasyonu promptta olmali");
+    // Konum ve uzunluk 11 referans karesinden OLCULDU (referans foto/): metin sagda
+    // dikey kolon, 8-20 kelime, anlatilan cumlenin kendisi. Tepede banner YOK.
+    dogru(p.includes("usually the RIGHT"), "metin kolonu yanda olmali");
+    dogru(p.includes("8-20 words"), "olculen uzunluk korunmali");
+    dogru(!p.includes("ROTATE THE POSITION"), "kose rotasyonu kaldirildi — karelerde yok");
     // Altyazi preseti HEPSINDE alignment 2 (alt orta). Ekran metni oraya inerse
     // ikisi ust uste biner ve ikisi de okunmaz olur.
-    dogru(p.includes("KEEP THE BOTTOM THIRD EMPTY"), "alt serit altyaziya birakilmali");
-    dogru(!/top-left, top-right, upper-centre, lower-left/.test(p), "rotasyonda alt kose kalmamali");
+    dogru(p.includes("KEEP THE BOTTOM STRIP EMPTY"), "alt serit altyaziya birakilmali");
   });
 
   await test("gorsel promptu son ceyrek icin taban koyar", async () => {

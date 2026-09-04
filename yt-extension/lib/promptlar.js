@@ -315,12 +315,14 @@ async function kanalDegerleri() {
     ekranMetniBloku: f.ekranMetniAktif
       ? blok(f.ekranMetni, "EKRAN METNİ GÖRÜNÜMÜ") +
 `ON-SCREEN TEXT — REQUIRED ON EVERY FRAME:
-- Every frame carries a short written phrase rendered INSIDE the image, drawn the way the EKRAN METNİ GÖRÜNÜMÜ section describes.
-- The phrase is 3-6 words taken from the script at the moment this frame covers, in ${f.dil}. Trim the sentence down to its core statement; do not invent a new headline.
-- ROTATE THE POSITION across frames: top-left, top-right, upper-centre, mid-left, mid-right. Never the same position on two consecutive frames — one fixed corner across every frame reads as a broken template.
-- KEEP THE BOTTOM THIRD EMPTY: the burned-in subtitle track sits bottom-centre at render time. Anything written low collides with it and both become unreadable.
-- The phrase must never cover a face or the focal object of the frame.
-- This is a SEPARATE thing from the sync anchor: the on-screen phrase is part of the image and goes to the image generator; the anchor after "‖" never does.
+- Every frame carries the sentence being narrated at that moment, written INSIDE the image, drawn the way the EKRAN METNİ GÖRÜNÜMÜ section describes.
+- LENGTH: 8-20 words, the sentence itself in ${f.dil} — not a summary, not an invented headline. Break it across 2-5 short lines set as a vertical column, the way someone writes on a board.
+- POSITION: the text column sits on ONE SIDE of the frame, usually the RIGHT, occupying roughly a third of the width; the drawing fills the rest. Move it to the left when the drawing reads better on the right. Do NOT place it as a banner across the top, and do NOT centre it over the artwork.
+- KEEP THE BOTTOM STRIP EMPTY: the burned-in subtitle track sits bottom-centre at render time. Text written low collides with it and both become unreadable.
+- EMPHASIS: the sentence is written in the primary chalk colour, with the ONE word that carries the point in the secondary colour — and optionally underlined. Emphasise one word per frame, never a whole line.
+- The text column must never overlap a face or the focal object.
+- Small caption labels naming drawn parts (an arrow with two or three words) are a separate, additional element and are always welcome.
+- This is a SEPARATE thing from the sync anchor: the on-screen sentence is part of the image and goes to the image generator; the anchor after "‖" never does.
 
 `
       : "",
