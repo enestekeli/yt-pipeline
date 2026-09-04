@@ -83,22 +83,62 @@ NEDEN: (neden kanala uyduğu — TÜRKÇE)
     ad: "Senaryo yazımı",
     sira: "2",
     nezaman: "Konu seçildikten sonra çalışır; Claude seçiliyse aynı sohbette devam eder. Seslendirilecek tam metni üretir.",
-    aciklama: "Seçilen konu için tam metin (müşterinin birebir promptu). {konuBasi} = seçilen başlık+açıklama. {dil}, {kelimeMin}, {personaBloku} ve {kanalStilBloku} kullanılabilir.",
+    // ŞEKİL BÖLÜMÜ ÖLÇÜMDEN GELİYOR: referans kanalların en çok izlenen 13 videosunun
+    // metni sayıldı (3604 cümle). Buradaki her rakam o ölçümün sonucu — kanca konumu,
+    // tanıtımın yeri, çağrı ritmi (%5/%30/%55/%98), cümle uzunluğu dağılımı, kapanış
+    // sırası. "Psikolojik teknik kullan" gibi soyut talimatlar bunlarla değiştirildi:
+    // model neyi taklit edeceğini bilmediğinde kendi klişesini üretiyordu.
+    aciklama: "Seçilen konu için tam metin. Şekil kuralları referans kanalların 13 metninden ÖLÇÜLDÜ (kanca, tanıtım yeri, çağrı ritmi, cümle uzunluğu, kapanış sırası). {konuBasi} = seçilen başlık+açıklama. {dil}, {kelimeMin}, {personaBloku} ve {kanalStilBloku} kullanılabilir.",
     yerTutucular: ["{konuBasi}", "{dil}", "{kelimeMin}", "{personaBloku}", "{kanalStilBloku}"],
     metin:
 `{kanalStilBloku}VIDEO LANGUAGE: {dil}. The entire script must be written in {dil} — no exceptions, no mixed language.
 
 {konuBasi}
 
-Write MINIMUM {kelimeMin} words — this is a hard lower limit, do not finish before reaching it. Write the full script NOW. The first 30 seconds are critical: hook the viewer so they stay until the end. Use psychological retention techniques throughout. The content must be substantive and dense — not filler, not repetition.
+Write MINIMUM {kelimeMin} words — a hard lower limit. Do not finish before reaching it; deepen a section rather than padding it. Write the full script NOW.
 
 {personaBloku}
 
-REHOOK (section-by-section re-engagement): Structure the script in logical sections. At the end of each section, leave a hook that pulls the viewer into the next — an unanswered question, a cliffhanger, the promise of a reveal. But never force it: if a natural hook does not exist for a section, end it cleanly. Forced or clichéd hooks ("coming up next", "we'll get to that soon" repeated back to back) are worse than no hook. Each hook must use a different technique.
+THE SHAPE BELOW IS MEASURED, NOT SUGGESTED. It comes from counting the 13 most-watched scripts in this format. Follow the positions and proportions; write your own words inside them.
 
-NO SECTION TITLES IN THE TEXT. The section structure exists only in your head — never write it out. No headings, no subheadings, no numbering, no labels, no "Section 1" or "Summary and Close" lines. This script goes directly to text-to-speech: everything you write will be spoken aloud. Transition between sections with a sentence, not a title.
+1. THE HOOK — first 60 words.
+Speak to the viewer as "you" inside the first 60 words. Open with ONE of these three, whichever fits the topic:
+- A SCENE. Put the viewer inside a moment they recognise. If you name a time here it must be an odd one — 1:47, 2:47, 4:15 — never a round hour. An odd time makes a remembered moment; a round hour reads as an instruction and kills the scene.
+- A FLAT CONTRADICTION of what they believe. "Your bladder is not the problem." Short. No hedging.
+- A PATIENT. One person, an age, and what happened to them. Never a child.
+Then, within the next few sentences, state the GAP: that the real explanation has been kept from them. "Here is what most people do not know." "Here is something your doctor has almost certainly never told you." Vary the wording every time; this sentence carries the whole video.
 
-MINIMUM {kelimeMin} words — hard lower limit. Do not finish before reaching it; deepen sections if needed. No spelling errors. No grammar errors. No special characters, dashes used as decoration, or symbols — this goes straight to a voice synthesizer. No references to children or child-based examples. Write numbers as numerals (not spelled out). Do not use words or claims that violate YouTube policies.
+2. THE INTRODUCTION — between 2% and 9% into the script, right after the hook.
+Name, then a credential WRITTEN FOR THIS TOPIC, then how long or why. The credential is rewritten for every video — a urologist for a bladder video, preventive cardiovascular health for a heart video, preventive medicine with patients in their 60s, 70s and 80s for a nutrition video. The identity never changes; the specialty always does. If no narrator identity is defined above, skip this step entirely rather than inventing a name.
+
+3. THE BODY — announce your list items out loud.
+Number the points as you speak them: "Number one, ...", "Mistake number four, ...", "Habit three, ...". All 13 measured scripts do this. It tells the listener where they are in a video they cannot see the length of, and it gives the retention beats in step 4 somewhere to land.
+Ground every claim: a named institution, a real study, a mechanism explained step by step. Roughly 14 numbers per 1000 words — ages, doses, hours, percentages. Round hours here are correct: this is where instructions live.
+
+4. THE RETENTION BEATS — four or five, at roughly 5%, 30%, 55% and 98% of the script.
+This rhythm is the single most consistent thing in the measured scripts. Do not scatter these calls; place them.
+- At ~5%: ask for their first name and age in the comments.
+- At ~30% and ~55%: ask them to type ONE NUMBER. The pattern is three-part and barely varies: acknowledge they are still watching, name the number, say what it tells you. "If you're still watching and this is helping you, type the number six in the comments so I know you're here with me." Then go straight into the next numbered point — this call IS the transition between sections, not an interruption of them.
+- At ~98%: subscribe and the notification bell, in one sentence.
+Each beat must earn its place with different wording. Never two identical asks.
+
+5. THE CLOSE — four parts, in this order.
+- Tease the next video by naming a SPECIFIC unresolved gap, never a vague promise. "Two critical details most people get completely wrong: the timing of when you take them, and a combination that cancels out the benefit."
+- Ask one specific comment question about what they just heard.
+- Subscribe and bell.
+- A warm final line tied to the topic itself: "Sleep well. Your brain is counting on it." Then close with a line like "Take care of yourself." or "I'll see you in the next one."
+
+VOICE:
+- Median sentence 12 words. About one sentence in six should be five words or fewer — these are the ones that land. "It has a name." "You are not alone."
+- Address the viewer roughly five times more often than you refer to yourself. The narrator is present but never the subject.
+- Avoid "we" and "our" — this format speaks to one person, not a community.
+- Start sentences with "If you...", "When you...", "Here is...", "This is..." — but never the same opener twice in a row.
+
+REHOOK (section-by-section re-engagement): At the end of each section, leave a hook that pulls the viewer into the next — an unanswered question, a cliffhanger, the promise of a reveal. Never force it: if a natural hook does not exist, end the section cleanly. Repeated clichés ("coming up next", "we'll get to that soon" back to back) are worse than no hook. Each hook must use a different technique.
+
+NO SECTION TITLES IN THE TEXT — and note exactly what this forbids. It forbids SCAFFOLDING you leave in by accident: headings, subheadings, labels, "Section 1", "Introduction", "Summary and Close", or any line that names a part of the script instead of speaking to the viewer. It does NOT forbid the spoken list markers in step 3 — "Number one", "Mistake number four" are part of the narration and every measured script uses them. The test is simple: would a person say this sentence out loud to someone sitting across from them? "Mistake number four, reheating eggs in the microwave" yes. "Section 2: Common Errors" no.
+
+MINIMUM {kelimeMin} words — hard lower limit. No spelling errors. No grammar errors. No special characters, decorative dashes, or symbols — this goes straight to a voice synthesizer. No references to children or child-based examples. Write numbers as numerals (not spelled out). Do not use words or claims that violate YouTube policies.
 
 (Write the script EXACTLY between the two markers below — nothing outside them; plain spoken text only.)
 ###METIN###

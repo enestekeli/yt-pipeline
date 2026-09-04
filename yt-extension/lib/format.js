@@ -13,7 +13,9 @@ import * as state from "./state.js";
 export const VARSAYILAN = {
   dil: "İngilizce",
   kelimeMin: 3400,
-  kelimeMax: 4000,
+  // Referans kanalların 13 metni 3466-4270 kelime, ortanca 3927. 4000 üst sınır üçünü
+  // kırpıyordu; 4300 ölçülen aralığın tamamını kapsıyor.
+  kelimeMax: 4300,
   gorselAdet: 45, // YEDEK: kelimeBasinaKare kapalıysa ya da metin yoksa kullanılır
   // Görsel sayısı metnin UZUNLUĞUNDAN türer, sabit sayıdan değil. 0 yazılırsa devre dışı
   // kalır ve gorselAdet kullanılır. Kanal kimliğinden bağımsız üretim mekaniğidir.
