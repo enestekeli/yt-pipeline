@@ -171,6 +171,23 @@ export default async function calistir() {
       "ciplak two-column kadraj secenegi kalmamali");
   });
 
+  // Dashboard'da kullanilan her sinif dashboard.css'te TANIMLI olmali. Tanimsiz sinif
+  // hata vermez, sessizce hicbir sey yapmaz: "onay-satir" popup.html'in inline CSS'inden
+  // kopyalanmisti, dashboard'da karsiligi yoktu ve checkbox'lar .settings-grid input'tan
+  // width:100%/min-height:34px miras alip devasa gorunuyordu.
+  await test("dashboard'daki her sinif css'te tanimli", async () => {
+    const fs = await import("node:fs");
+    const html = fs.readFileSync("yt-extension/dashboard/index.html", "utf8");
+    const css = fs.readFileSync("yt-extension/dashboard/dashboard.css", "utf8");
+    const kullanilan = new Set();
+    for (const m of html.matchAll(/class="([^"]+)"/g)) {
+      for (const c of m[1].split(/\s+/)) if (c) kullanilan.add(c);
+    }
+    const tanimli = new Set([...css.matchAll(/\.([A-Za-z][\w-]*)/g)].map((m) => m[1]));
+    const eksik = [...kullanilan].filter((c) => !tanimli.has(c));
+    dogru(eksik.length === 0, `css'te tanimsiz sinif: ${eksik.join(", ")}`);
+  });
+
   // Alti kanal alani (kanalStil, gorselStil, sahneTipleri...) storage'da ve promptta
   // vardi ama dashboard'da HIC arayuzu yoktu: yalnizca konsoldan doldurulabiliyorlardi.
   // persona bunun en pahali hali oldu — kutu doluydu, personaAktif false oldugu icin
