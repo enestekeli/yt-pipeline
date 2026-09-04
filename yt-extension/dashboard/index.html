@@ -315,12 +315,18 @@
             <label title="Kaç kelimede bir görsel. Otomatik kapalıysa sabit görsel adedi kullanılır.">Kelime/kare<input id="promptKelimeBasinaKare" type="number" min="1"></label>
             <label class="check-row"><input id="promptGorselOtomatik" type="checkbox"> Görsel sayısını sisteme bırak</label>
             <label class="onay-satir" title="Her prompt kaç kez üretilsin. Açık = 2 varyant üretilir, storyboard'da birini elersin: kare seçimi iyileşir ama Flow kredisi ve eleme emeği ikiye katlanır. Test işlerinde her zaman kapalıdır."><input id="promptFlowX2" type="checkbox"> x2 varyant üret</label>
-            <label>Anlatıcı kimliği (persona)<input id="promptPersona" type="text" placeholder="Boş = persona yok"></label>
+            <label class="onay-satir" title="Kapalıyken persona metni prompta HİÇ girmez (anonim anlatıcı). Açmadan alttaki isim kutusunu doldurmak işe yaramaz."><input id="promptPersonaAktif" type="checkbox"> Anlatıcı kimliği kullan</label>
+            <label>Anlatıcı kimliği (persona)<input id="promptPersona" type="text" placeholder="Örn: Dr. Ernest Clyde"></label>
             <label class="wide">Sorumluluk / kapanış metni<textarea id="promptSorumlulukReddi" rows="2" placeholder="Boşsa açıklama sonuna eklenmez."></textarea></label>
+            <label class="wide" title="Kanalın nişi, hedef kitlesi, üslubu. Fikir önerme ve senaryo promptlarına KANAL NİŞİ VE STİL başlığıyla girer. Boşsa hiçbir şey eklenmez.">Kanal nişi ve stili<textarea id="promptKanalStil" rows="4" placeholder="Kimlere, hangi konuda, nasıl bir tonla sesleniyorsun. Yasaklı konular varsa FORBIDDEN başlığıyla burada yaz."></textarea></label>
+            <label class="wide" title="Her karede geçerli görsel dünya. Görsel prompt adımına GÖRSEL STİL başlığıyla girer.">Görsel stil<textarea id="promptGorselStil" rows="4" placeholder="Karelerin yaşayacağı dünya: palet, ışık, doku, çizim dili. Flow'daki stil referans görseliyle birlikte çalışır."></textarea></label>
+            <label class="onay-satir" title="A/B/C gibi sahne tipi harfleri. Kapalıyken model kendi çeşitliliğini kurar."><input id="promptSahneTipleriAktif" type="checkbox"> Sahne tipi sistemi (A/B/C)</label>
+            <label class="wide">Sahne tipleri<textarea id="promptSahneTipleri" rows="4" placeholder="Örn: A = geniş kuruluş planı, B = tek yüze yakın plan, C = tek nesne... Her prompt satırı bir tip harfiyle başlar."></textarea></label>
+            <label class="wide" title="Başlık/paket adımına KAPAK YAZISI KURALLARI başlığıyla girer.">Kapak yazısı formülü<textarea id="promptKapakFormulu" rows="3" placeholder="Thumbnail yazısının kalıbı: kaç kelime, hangi ton, neyi vurgulasın."></textarea></label>
             <label class="onay-satir" title="Her karede o an seslendirilen 3-6 kelimelik ifade görselin İÇİNE yazılır. Konum kareden kareye döner (sol üst, sağ üst, alt sağ...)."><input id="promptEkranMetniAktif" type="checkbox"> Ekran metni (görsel içi yazı)</label>
             <label class="wide">Ekran metni görünümü<textarea id="promptEkranMetni" rows="3" placeholder="Yazının NASIL göründüğü. Örn: on a rustic wooden chalkboard propped in the scene, chalk-white hand lettering, slightly worn edges."></textarea></label>
           </div>
-          <p class="format-note">Persona boşsa prompta anlatıcı kimliği girmez; doluysa her videoda aynı kalır ve başka kanal kimliği kullanılmaz. Ekran metni açıkken görünüm alanı yazının nasıl çizileceğini anlatır; ne yazacağı ve nereye konacağı prompt şablonundan gelir.</p>
+          <p class="format-note">Bu bölüm kanaldan kanala değişen her şeyi tutar; prompt şablonları yalnızca mekaniği taşır. Kutusu kapalı olan alan (persona, sahne tipleri, ekran metni) metni dolu olsa da prompta GİRMEZ. Boş bırakılan metin alanı prompta hiçbir şey eklemez.</p>
         </article>
         <div class="prompt-list" id="promptList"></div>
       </section>

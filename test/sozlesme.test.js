@@ -171,6 +171,24 @@ export default async function calistir() {
       "ciplak two-column kadraj secenegi kalmamali");
   });
 
+  // Alti kanal alani (kanalStil, gorselStil, sahneTipleri...) storage'da ve promptta
+  // vardi ama dashboard'da HIC arayuzu yoktu: yalnizca konsoldan doldurulabiliyorlardi.
+  // persona bunun en pahali hali oldu — kutu doluydu, personaAktif false oldugu icin
+  // prompta hic girmiyordu ve acacak arayuz yoktu.
+  await test("her kanal kimligi alaninin dashboard arayuzu var", async () => {
+    const fs = await import("node:fs");
+    const html = fs.readFileSync("yt-extension/dashboard/index.html", "utf8");
+    const js = fs.readFileSync("yt-extension/dashboard/dashboard.js", "utf8");
+    const alanlar = ["persona", "personaAktif", "kanalStil", "gorselStil",
+      "sahneTipleri", "sahneTipleriAktif", "kapakFormulu", "sorumlulukReddi",
+      "ekranMetni", "ekranMetniAktif", "dil"];
+    for (const alan of alanlar) {
+      const id = "prompt" + alan[0].toUpperCase() + alan.slice(1);
+      dogru(html.includes(`id="${id}"`), `${alan} icin arayuz alani olmali (${id})`);
+      dogru(js.includes(`$("${id}")`), `${alan} okunup yazilmali (${id})`);
+    }
+  });
+
   await test("ekran metni kapaliyken gorsel prompta hicbir sey eklenmez", async () => {
     const fs = await import("node:fs");
     const p = fs.readFileSync("yt-extension/lib/promptlar.js", "utf8");

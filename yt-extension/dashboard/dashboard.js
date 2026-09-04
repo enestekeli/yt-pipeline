@@ -1341,6 +1341,12 @@ async function promptFormatYukle() {
   $("promptFlowX2").checked = Number(f.flowCarpan) > 1;
   $("promptPersona").value = f.persona;
   $("promptSorumlulukReddi").value = f.sorumlulukReddi || "";
+  $("promptPersonaAktif").checked = !!f.personaAktif;
+  $("promptKanalStil").value = f.kanalStil || "";
+  $("promptGorselStil").value = f.gorselStil || "";
+  $("promptSahneTipleriAktif").checked = !!f.sahneTipleriAktif;
+  $("promptSahneTipleri").value = f.sahneTipleri || "";
+  $("promptKapakFormulu").value = f.kapakFormulu || "";
   $("promptEkranMetniAktif").checked = !!f.ekranMetniAktif;
   $("promptEkranMetni").value = f.ekranMetni || "";
 }
@@ -1442,7 +1448,13 @@ $("promptFormatSave").addEventListener("click", async () => {
     flowCarpan: $("promptFlowX2").checked ? 2 : 1,
     kelimeBasinaKare: $("promptGorselOtomatik").checked ? promptKelimeBasinaKare : 0,
     persona: $("promptPersona").value.trim(),
+    personaAktif: $("promptPersonaAktif").checked,
     sorumlulukReddi: $("promptSorumlulukReddi").value.trim(),
+    kanalStil: $("promptKanalStil").value.trim(),
+    gorselStil: $("promptGorselStil").value.trim(),
+    sahneTipleriAktif: $("promptSahneTipleriAktif").checked,
+    sahneTipleri: $("promptSahneTipleri").value.trim(),
+    kapakFormulu: $("promptKapakFormulu").value.trim(),
     ekranMetniAktif: $("promptEkranMetniAktif").checked,
     ekranMetni: $("promptEkranMetni").value.trim()
   } } });
