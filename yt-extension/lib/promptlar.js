@@ -201,8 +201,8 @@ Video senaryosu:
     // kanala değişmez. Kanalın görünüşü ({gorselStilBloku}) ayarlardan geliyor; sahne
     // harf sistemi açıksa ({sahneTipleriBloku}) ayrıca ekleniyor — kanal değiştirmek için bu promptu
     // ellemek gerekmiyor, ki elleyince yukarıdaki kazanımlar sessizce kayboluyordu.
-    aciklama: "Sahne sahne görsel promptları. Görselin dünyası AYARLARDAN gelir (Kanal & format → görsel stil). Sahne harf sistemi açıksa A/B/C gibi kare tipleri de ayarlardan eklenir; kapalıysa model doğal çeşitlilik kurar. Bu şablon zamanlama çapasını, sıralamayı ve çıktı biçimini tutar. Doku/ışık ayrıca STİL REFERANS GÖRSELİNDEN gelir. {adet} = istenen görsel sayısı, {geminiNotu} = editör notu (varsa).",
-    yerTutucular: ["{adet}", "{geminiNotu}", "{kanalStilBloku}", "{gorselStilBloku}", "{sahneTipleriBloku}", "{sahneTipiEtiketBloku}", "{sahneTipiKuralBloku}"],
+    aciklama: "Sahne sahne görsel promptları. Görselin dünyası AYARLARDAN gelir (Kanal & format → görsel stil). Sahne harf sistemi açıksa A/B/C gibi kare tipleri de ayarlardan eklenir; kapalıysa model doğal çeşitlilik kurar. Ekran metni açıksa her karede o an seslendirilen kısa ifade görselin içine yazdırılır (görünümü ayardan, konum rotasyonu bu şablondan). Bu şablon zamanlama çapasını, sıralamayı ve çıktı biçimini tutar. Doku/ışık ayrıca STİL REFERANS GÖRSELİNDEN gelir. {adet} = istenen görsel sayısı, {geminiNotu} = editör notu (varsa).",
+    yerTutucular: ["{adet}", "{geminiNotu}", "{kanalStilBloku}", "{gorselStilBloku}", "{sahneTipleriBloku}", "{sahneTipiEtiketBloku}", "{sahneTipiKuralBloku}", "{ekranMetniBloku}", "{ekranMetniAlani}"],
     metin:
 `{kanalStilBloku}Analyze the visual style document in the project (and the style reference image if present). You write WHAT each scene shows; texture and lighting are carried by the Flow-side style reference image. If a VISUAL STYLE section exists below, every frame must live in that world; otherwise derive the style from the project document and style reference image and keep it CONSISTENT throughout.
 
@@ -212,12 +212,12 @@ IMPORTANT: Write every prompt in English. Image generation models perform signif
 
 {gorselStilBloku}{sahneTipleriBloku}DO NOT LOCK INTO ONE TEMPLATE: all {adet} frames in the same composition makes the video unwatchable. If scene types are defined above, rotate through them; if not, build your own variety (wide establishing, tight close-up, single object, comparison, diagram, location) and never use the same composition twice in a row.
 
-EACH FRAME SHOWS A RELATIONSHIP OR A MOMENT: drawing a generic topic image and writing the narration sentence as a headline caption is FORBIDDEN — the frame must show what the script is saying AT THAT EXACT MOMENT.
+EACH FRAME SHOWS A RELATIONSHIP OR A MOMENT: a generic topic illustration with the narration written across it as a headline is FORBIDDEN — the DRAWING ITSELF must show what the script is saying AT THAT EXACT MOMENT. Written text on a frame never substitutes for the imagery.
 
 TEXT LANGUAGE: if a frame includes written text, that text must be in {dil}. (Exception: if a scene type definition calls for a specific alphabet, that stays.)
 
-FORMAT FOR EACH PROMPT — SINGLE LINE (no line breaks; a broken prompt loses the frame):
-"N. [short English label] {sahneTipiEtiketBloku}{kadraj}. {the scene itself: who/what is present, what is happening, which color where}. {if visual text is needed: lettering reads "{TEXT TO WRITE}"}. {STYLE ANCHOR} ‖ {SYNC ANCHOR}"
+{ekranMetniBloku}FORMAT FOR EACH PROMPT — SINGLE LINE (no line breaks; a broken prompt loses the frame):
+"N. [short English label] {sahneTipiEtiketBloku}{kadraj}. {the scene itself: who/what is present, what is happening, which color where}. {ekranMetniAlani}. {STYLE ANCHOR} ‖ {SYNC ANCHOR}"
 
 {STYLE ANCHOR} — a single English sentence summarizing the environment, palette, and lighting; derive it from the VISUAL STYLE section if present, otherwise from the project document. Write it yourself, then use THE EXACT SAME SENTENCE on every line — if it drifts frame to frame, the frames will look like they come from different videos. Do not copy the full style description into every line; a summary sentence is enough.
 
@@ -231,7 +231,7 @@ SYNC ANCHOR — REQUIRED ON EVERY LINE, after "‖" at the very end of the line:
 RULES:
 - "N." is required (for parsing). "[short English label]" is 2-4 words.{sahneTipiKuralBloku}
 - {kadraj} VARIETY IS MANDATORY: do not write the same framing on consecutive lines. Wide establishing shot, tight close-up on a single face, single object centered, small side-by-side panels, bird's-eye view, sparse layout with breathing room — choose what fits the scene type.
-- {TEXT TO WRITE} must be in {dil} (not English unless {dil} is English), inside quotes. Length and format come from the scene type definition.
+- Any text drawn on the frame must be in {dil} (not English unless {dil} is English), inside quotes. Length and format come from the on-screen text rules above, or from the scene type definition.
 
 CONTENT RULES:
 - Frames must follow the video script from START TO FINISH in order. CRITICAL: the scene plan cannot reorder frames, only shift boundaries — if the order is wrong here it cannot be fixed downstream.
@@ -309,7 +309,23 @@ async function kanalDegerleri() {
     sahneTipiKuralBloku: f.sahneTipleriAktif
       ? " (TİP) tek harf: sahne tipleri bölümünde tanımlı A/B/C... harflerinden biri."
       : " Sahne harfi yazma; prompt doğal etiket + kadrajla başlasın.",
-    kapakFormuluBloku: blok(f.kapakFormulu, "KAPAK YAZISI KURALLARI")
+    kapakFormuluBloku: blok(f.kapakFormulu, "KAPAK YAZISI KURALLARI"),
+    // Ekran metni MEKANİĞİ burada, GÖRÜNÜŞÜ ayarda: konum rotasyonu ve "birebir kısa
+    // alıntı" kuralı kanaldan kanala değişmez, yazının nereye/nasıl çizildiği değişir.
+    ekranMetniBloku: f.ekranMetniAktif
+      ? blok(f.ekranMetni, "EKRAN METNİ GÖRÜNÜMÜ") +
+`ON-SCREEN TEXT — REQUIRED ON EVERY FRAME:
+- Every frame carries a short written phrase rendered INSIDE the image, drawn the way the EKRAN METNİ GÖRÜNÜMÜ section describes.
+- The phrase is 3-6 words taken from the script at the moment this frame covers, in ${f.dil}. Trim the sentence down to its core statement; do not invent a new headline.
+- ROTATE THE POSITION across frames: top-left, top-right, upper-centre, lower-left, lower-right. Never the same position on two consecutive frames — one fixed corner across every frame reads as a broken template.
+- The phrase must never cover a face or the focal object of the frame.
+- This is a SEPARATE thing from the sync anchor: the on-screen phrase is part of the image and goes to the image generator; the anchor after "‖" never does.
+
+`
+      : "",
+    ekranMetniAlani: f.ekranMetniAktif
+      ? `lettering reads "{ON-SCREEN TEXT}" placed {POSITION}`
+      : `{if visual text is needed: lettering reads "{TEXT TO WRITE}"}`
   };
 }
 

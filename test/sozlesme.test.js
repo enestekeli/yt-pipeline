@@ -144,7 +144,7 @@ export default async function calistir() {
     const bg = fs.readFileSync("yt-extension/background.js", "utf8");
     dogru(bg.includes("format.kareSayisiHesapla(kelimeSayisi, fmtGorsel)"), "hesap cagrilmali");
     dogru(bg.includes("gemini.gorselPromptYaz(job.senaryo, job.gemini_notu, kareAdedi)"), "gemini'ye gecmeli");
-    dogru(bg.includes("claude.gorselPromptYaz(bayatGorsel, job.gemini_notu, job.claudeOturum, kareAdedi)"), "claude'a gecmeli");
+    dogru(bg.includes("claude.gorselPromptYaz(bayatGorsel, job.gemini_notu, job.claudeOturum, kareAdedi"), "claude'a gecmeli");
     // Ayristirici esigi de ayni sayiya baglanmali; sabit ayara bakarsa yanlis esikte durur.
     const cl = fs.readFileSync("yt-extension/adapters/claude.js", "utf8");
     dogru(cl.includes("gorselPromptlariAyristir(r.metin, kare)"), "ayristirici esigi hesaplanan sayiyi kullanmali");
@@ -166,9 +166,21 @@ export default async function calistir() {
     const p = fs.readFileSync("yt-extension/lib/promptlar.js", "utf8");
     dogru(p.includes("GÖRSEL CÜMLEYİ TEKRARLAMAZ") || p.includes("FORBIDDEN") || p.includes("drawing a generic topic image"), "gorsel tek metin cumlesini mansetlestirmemeli");
     dogru(p.includes("her karede bir İLİŞKİ ya da bir AN görünmeli") || p.includes("RELATIONSHIP OR A MOMENT"), "tek fikir/tek an kurali olmali");
-    dogru(p.includes("Uzunluğu ve biçimi sahne tipi tanımından gelir") || p.includes("Length and format come from the scene type"), "yazi metni sahne tipiyle sinirlanmali");
+    dogru(p.includes("Uzunluğu ve biçimi sahne tipi tanımından gelir") || p.includes("Length and format come from the on-screen text rules above, or from the scene type"), "yazi metni tanimla sinirlanmali (ekran metni kurali ya da sahne tipi)");
     dogru(!/tight crop on one diagram \/ two-column layout \//.test(p),
       "ciplak two-column kadraj secenegi kalmamali");
+  });
+
+  await test("ekran metni kapaliyken gorsel prompta hicbir sey eklenmez", async () => {
+    const fs = await import("node:fs");
+    const p = fs.readFileSync("yt-extension/lib/promptlar.js", "utf8");
+    const { VARSAYILAN } = await import("../yt-extension/lib/format.js");
+    dogru(VARSAYILAN.ekranMetniAktif === false, "repo varsayilaninda ekran metni kapali olmali");
+    dogru(VARSAYILAN.ekranMetni === "", "repo varsayilaninda kanal gorunumu olmamali");
+    dogru(p.includes("{ekranMetniBloku}"), "blok yer tutucusu promptta olmali");
+    dogru(p.includes("{ekranMetniAlani}"), "format satiri yer tutucuyu kullanmali");
+    // Konum rotasyonu MEKANIK: kanal ayarina birakilirsa tek kosede sabitlenir.
+    dogru(p.includes("ROTATE THE POSITION"), "konum rotasyonu promptta olmali");
   });
 
   await test("gorsel promptu son ceyrek icin taban koyar", async () => {
@@ -240,7 +252,7 @@ export default async function calistir() {
     const bg = fs.readFileSync("yt-extension/background.js", "utf8");
     dogru(bg.includes("format.kareSayisiHesapla(kelimeSayisi, fmtGorsel)"), "hesap cagrilmali");
     dogru(bg.includes("gemini.gorselPromptYaz(job.senaryo, job.gemini_notu, kareAdedi)"), "gemini'ye gecmeli");
-    dogru(bg.includes("claude.gorselPromptYaz(bayatGorsel, job.gemini_notu, job.claudeOturum, kareAdedi)"), "claude'a gecmeli");
+    dogru(bg.includes("claude.gorselPromptYaz(bayatGorsel, job.gemini_notu, job.claudeOturum, kareAdedi"), "claude'a gecmeli");
     const cl = fs.readFileSync("yt-extension/adapters/claude.js", "utf8");
     dogru(cl.includes("gorselPromptlariAyristir(r.metin, kare)"), "ayristirici esigi hesaplanan sayiyi kullanmali");
     dogru(!cl.includes("gorselPromptlariAyristir(r.metin, f.gorselAdet)"), "sabit ayara bakan cagri kalmamali");

@@ -1341,6 +1341,8 @@ async function promptFormatYukle() {
   $("promptFlowX2").checked = Number(f.flowCarpan) > 1;
   $("promptPersona").value = f.persona;
   $("promptSorumlulukReddi").value = f.sorumlulukReddi || "";
+  $("promptEkranMetniAktif").checked = !!f.ekranMetniAktif;
+  $("promptEkranMetni").value = f.ekranMetni || "";
 }
 
 function promptDurum(el, metin) {
@@ -1440,7 +1442,9 @@ $("promptFormatSave").addEventListener("click", async () => {
     flowCarpan: $("promptFlowX2").checked ? 2 : 1,
     kelimeBasinaKare: $("promptGorselOtomatik").checked ? promptKelimeBasinaKare : 0,
     persona: $("promptPersona").value.trim(),
-    sorumlulukReddi: $("promptSorumlulukReddi").value.trim()
+    sorumlulukReddi: $("promptSorumlulukReddi").value.trim(),
+    ekranMetniAktif: $("promptEkranMetniAktif").checked,
+    ekranMetni: $("promptEkranMetni").value.trim()
   } } });
   await ayarlariYukle();
   toast("Prompt formatı kaydedildi.");

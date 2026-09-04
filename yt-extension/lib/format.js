@@ -37,6 +37,11 @@ export const VARSAYILAN = {
   sahneTipleriAktif: false,
   sahneTipleri: "",
   kapakFormulu: "",
+  // Ekran metni: o an seslendirilen kısa ifadenin GÖRSELİN İÇİNDE yazılı durması
+  // (tahta, pano, alt bant vb.). Kapalıyken görsel prompta hiçbir şey eklenmez —
+  // yazının nasıl göründüğü kanal kimliğidir, konum rotasyonu ve uzunluk mekaniktir.
+  ekranMetniAktif: false,
+  ekranMetni: "",
   // Görsel zoom: her karede başlangıç → bitiş ölçeği (1.0 = %100).
   // 0 veya boş bırakılırsa server dinamik formula kullanır (süreye orantılı, maks 1.4).
   zoomSon: 1.1

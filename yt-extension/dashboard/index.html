@@ -317,8 +317,10 @@
             <label class="onay-satir" title="Her prompt kaç kez üretilsin. Açık = 2 varyant üretilir, storyboard'da birini elersin: kare seçimi iyileşir ama Flow kredisi ve eleme emeği ikiye katlanır. Test işlerinde her zaman kapalıdır."><input id="promptFlowX2" type="checkbox"> x2 varyant üret</label>
             <label>Anlatıcı kimliği (persona)<input id="promptPersona" type="text" placeholder="Boş = persona yok"></label>
             <label class="wide">Sorumluluk / kapanış metni<textarea id="promptSorumlulukReddi" rows="2" placeholder="Boşsa açıklama sonuna eklenmez."></textarea></label>
+            <label class="onay-satir" title="Her karede o an seslendirilen 3-6 kelimelik ifade görselin İÇİNE yazılır. Konum kareden kareye döner (sol üst, sağ üst, alt sağ...)."><input id="promptEkranMetniAktif" type="checkbox"> Ekran metni (görsel içi yazı)</label>
+            <label class="wide">Ekran metni görünümü<textarea id="promptEkranMetni" rows="3" placeholder="Yazının NASIL göründüğü. Örn: on a rustic wooden chalkboard propped in the scene, chalk-white hand lettering, slightly worn edges."></textarea></label>
           </div>
-          <p class="format-note">Persona boşsa prompta anlatıcı kimliği girmez; doluysa her videoda aynı kalır ve başka kanal kimliği kullanılmaz.</p>
+          <p class="format-note">Persona boşsa prompta anlatıcı kimliği girmez; doluysa her videoda aynı kalır ve başka kanal kimliği kullanılmaz. Ekran metni açıkken görünüm alanı yazının nasıl çizileceğini anlatır; ne yazacağı ve nereye konacağı prompt şablonundan gelir.</p>
         </article>
         <div class="prompt-list" id="promptList"></div>
       </section>
