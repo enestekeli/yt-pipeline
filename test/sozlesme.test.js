@@ -199,6 +199,10 @@ export default async function calistir() {
     dogru(p.includes("{ekranMetniAlani}"), "format satiri yer tutucuyu kullanmali");
     // Konum rotasyonu MEKANIK: kanal ayarina birakilirsa tek kosede sabitlenir.
     dogru(p.includes("ROTATE THE POSITION"), "konum rotasyonu promptta olmali");
+    // Altyazi preseti HEPSINDE alignment 2 (alt orta). Ekran metni oraya inerse
+    // ikisi ust uste biner ve ikisi de okunmaz olur.
+    dogru(p.includes("KEEP THE BOTTOM THIRD EMPTY"), "alt serit altyaziya birakilmali");
+    dogru(!/top-left, top-right, upper-centre, lower-left/.test(p), "rotasyonda alt kose kalmamali");
   });
 
   await test("gorsel promptu son ceyrek icin taban koyar", async () => {

@@ -317,7 +317,8 @@ async function kanalDegerleri() {
 `ON-SCREEN TEXT — REQUIRED ON EVERY FRAME:
 - Every frame carries a short written phrase rendered INSIDE the image, drawn the way the EKRAN METNİ GÖRÜNÜMÜ section describes.
 - The phrase is 3-6 words taken from the script at the moment this frame covers, in ${f.dil}. Trim the sentence down to its core statement; do not invent a new headline.
-- ROTATE THE POSITION across frames: top-left, top-right, upper-centre, lower-left, lower-right. Never the same position on two consecutive frames — one fixed corner across every frame reads as a broken template.
+- ROTATE THE POSITION across frames: top-left, top-right, upper-centre, mid-left, mid-right. Never the same position on two consecutive frames — one fixed corner across every frame reads as a broken template.
+- KEEP THE BOTTOM THIRD EMPTY: the burned-in subtitle track sits bottom-centre at render time. Anything written low collides with it and both become unreadable.
 - The phrase must never cover a face or the focal object of the frame.
 - This is a SEPARATE thing from the sync anchor: the on-screen phrase is part of the image and goes to the image generator; the anchor after "‖" never does.
 
