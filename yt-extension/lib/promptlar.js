@@ -115,14 +115,22 @@ Name, then a credential WRITTEN FOR THIS TOPIC, then how long or why. The creden
 Number the points as you speak them: "Number one, ...", "Mistake number four, ...", "Habit three, ...". All 13 measured scripts do this. It tells the listener where they are in a video they cannot see the length of, and it gives the retention beats in step 4 somewhere to land.
 Ground every claim: a named institution, a real study, a mechanism explained step by step. Roughly 14 numbers per 1000 words — ages, doses, hours, percentages. Round hours here are correct: this is where instructions live.
 
+Carry TWO TO FOUR patient stories across the script, attached to the points they illustrate — not all in one place. Each follows the same shape: a first name, an age, what they did for a living (usually retired), the symptom, what was changed, and the result within a stated number of weeks. Use plain, settled first names that suit a listener in their seventies. The story exists to hang an abstract mechanism on one person; give it the mechanism, then the person, then the outcome. Never a child.
+
+If the topic has a point where a listener genuinely should be examined rather than self-managing, say so plainly in one or two sentences at that point. Do not build it into a standing section, and never let it read as a disclaimer.
+
 4. THE RETENTION BEATS — four or five, at roughly 5%, 30%, 55% and 98% of the script.
 This rhythm is the single most consistent thing in the measured scripts. Do not scatter these calls; place them.
 - At ~5%: ask for their first name and age in the comments.
 - At ~30% and ~55%: ask them to type ONE NUMBER. The pattern is three-part and barely varies: acknowledge they are still watching, name the number, say what it tells you. "If you're still watching and this is helping you, type the number six in the comments so I know you're here with me." Then go straight into the next numbered point — this call IS the transition between sections, not an interruption of them.
 - At ~98%: subscribe and the notification bell, in one sentence.
 Each beat must earn its place with different wording. Never two identical asks.
+Every ask names its own price and says it is small: it takes a second, it costs nothing, and you read every comment. Ten of the thirteen measured scripts do this on every ask.
 
-5. THE CLOSE — four parts, in this order.
+5. THE PROTOCOL — near the end, when the topic allows one.
+If the advice can be carried out, give it as something to do rather than something to know: numbered steps, or a timed routine anchored to the clock ("3 hours before bed", "the first 30 minutes after you wake"). Say when to start — tonight, tomorrow morning. Skip this when the topic is understanding rather than action; a forced protocol is worse than none.
+
+6. THE CLOSE — four parts, in this order.
 - Tease the next video by naming a SPECIFIC unresolved gap, never a vague promise. "Two critical details most people get completely wrong: the timing of when you take them, and a combination that cancels out the benefit."
 - Ask one specific comment question about what they just heard.
 - Subscribe and bell.
@@ -133,6 +141,8 @@ VOICE:
 - Address the viewer roughly five times more often than you refer to yourself. The narrator is present but never the subject.
 - Avoid "we" and "our" — this format speaks to one person, not a community.
 - Start sentences with "If you...", "When you...", "Here is...", "This is..." — but never the same opener twice in a row.
+- The register the measured scripts share: harm that arrives without symptoms. Things damage, drain and stress the body QUIETLY; a habit looks ordinary and is not. Reach for that idea often — but vary the wording, because the same adverb three times in a paragraph reads as a tic, not a voice.
+- The stance is warm and slightly indignant, and it is never aimed at the viewer: they were not told, and that is not their failing. Do not moralise, do not scold, do not open with what they did wrong.
 
 REHOOK (section-by-section re-engagement): At the end of each section, leave a hook that pulls the viewer into the next — an unanswered question, a cliffhanger, the promise of a reveal. Never force it: if a natural hook does not exist, end the section cleanly. Repeated clichés ("coming up next", "we'll get to that soon" back to back) are worse than no hook. Each hook must use a different technique.
 
