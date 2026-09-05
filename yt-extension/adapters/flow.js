@@ -321,7 +321,7 @@ export async function saglik() {
   }
 }
 
-export function sayfadaSayfaSondasi() {
+export function sayfadaSayfaSondasi(siteKey) {
   return (async () => {
     try {
       // Sayfadan tek beklentimiz kaldı: grecaptcha enterprise. Jeton artık arka planda
@@ -336,7 +336,21 @@ export function sayfadaSayfaSondasi() {
         else if (window.WIZ_global_data) tur = "BOQ/Angular";
       } catch (e) {}
       if (!rc) return { ok: false, tani: "grecaptcha yok · sayfa: " + location.href + " · uygulama: " + tur };
-      return { ok: true, tani: "grecaptcha hazır · " + tur };
+
+      // SİTE ANAHTARI KONTROLÜ — ücretsiz, çünkü alternatifi kredi harcayarak öğrenmek.
+      // grecaptcha.enterprise.execute, sayfanın YÜKLEDİĞİ anahtarla çağrılmak zorunda;
+      // yabancı bir anahtarla çağrı "Invalid site key" ile düşer. Ön yüz değiştiğinde
+      // anahtarın da değişmesi beklenir, ama bunu üretim isteği atarken öğrenmek pahalı.
+      // Anahtar genelde recaptcha script'inin ?render= parametresinde ya da sayfa
+      // gövdesinde geçer. Bulunamaması kesin kanıt DEĞİL (paket içinde gömülü olabilir),
+      // bu yüzden hata değil UYARI: canary yeşil kalır, tanıya not düşülür.
+      let anahtar = "?";
+      try {
+        const izler = [...document.querySelectorAll("script[src]")].map((x) => x.src).join(" ")
+          + " " + document.documentElement.innerHTML;
+        anahtar = izler.indexOf(siteKey) >= 0 ? "eşleşiyor" : "sayfada görünmüyor (değişmiş olabilir)";
+      } catch (e) {}
+      return { ok: true, tani: "grecaptcha hazır · " + tur + " · site anahtarı: " + anahtar };
     } catch (e) {
       return { ok: false, tani: String((e && e.message) || e) };
     }
@@ -406,7 +420,7 @@ async function flowSekmeHazirla(cfg) {
     let r;
     try {
       const [enj] = await chrome.scripting.executeScript({
-        target: { tabId }, world: "MAIN", func: sayfadaSayfaSondasi
+        target: { tabId }, world: "MAIN", args: [RECAPTCHA_SITE_KEY], func: sayfadaSayfaSondasi
       });
       r = (enj && enj.result) || { ok: false, tani: "enjeksiyon sonucu boş" };
     } catch (e) {
