@@ -82,6 +82,129 @@ export default async function calistir() {
     }
   });
 
+  // FLOW ADRESİ TAŞINDI (labs.google/fx/tools/flow → flow.google.com) ve sistem tamamen
+  // durdu. Sebep tek satırdı: manifest'te yeni alan adının host izni yoktu, izinsiz sekmeye
+  // chrome.scripting.executeScript enjekte EDEMEZ — hem canary hem üretim ilk adımda ölür.
+  // Kod içindeki adres ile manifest'in ayrı ayrı elle güncellenmesi gereken bu bağ,
+  // gözden kaçmaya en açık bağ: burada denetleniyor.
+  await test("Flow adresi kod ile manifest'te tutarlı (host izni yoksa enjeksiyon imkânsız)", async () => {
+    const kok = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "yt-extension");
+    const flow = fs.readFileSync(path.join(kok, "adapters", "flow.js"), "utf8");
+    const manifest = JSON.parse(fs.readFileSync(path.join(kok, "manifest.json"), "utf8"));
+    const izinler = manifest.host_permissions || [];
+
+    const dm = flow.match(/export const FLOW_SEKME_DESENLERI = (\[[^\]]*\]);/);
+    dogru(dm, "flow.js FLOW_SEKME_DESENLERI sabitini tanımlamalı");
+    for (const desen of JSON.parse(dm[1])) {
+      dogru(izinler.includes(desen),
+        "manifest host_permissions " + desen + " içermiyor — o sekmeye script enjekte edilemez");
+    }
+
+    // Adres artık TEK değil ADAY LİSTESİ: hangisinin oturum verdiği çalışma anında ölçülüyor.
+    // Listedeki HER adayın hem host izni hem sekme deseni olmalı — biri eksikse o aday
+    // denendiğinde enjeksiyon reddedilir ve "çalışan adres" hiç bulunamaz.
+    const lm = flow.match(/export const FLOW_PROJE_URLLERI = \(projectId\) => \[([\s\S]*?)\];/);
+    dogru(lm, "flow.js FLOW_PROJE_URLLERI aday listesini tanımlamalı");
+    const adaylar = (lm[1].match(/`[^`]+`/g) || []).map((s) => s.slice(1, -1).replace("${projectId}", "x"));
+    dogru(adaylar.length >= 2, "aday listesinde en az iki adres olmalı (tek adrese sabitlemek kırılmayı geri getirir)");
+    for (const aday of adaylar) {
+      const origin = new URL(aday).origin;
+      dogru(izinler.includes(origin + "/*"), "manifest " + origin + " için host izni vermiyor");
+      dogru(JSON.parse(dm[1]).includes(origin + "/*"), "sekme araması " + origin + " adayını kapsamıyor");
+    }
+
+    // Sekme yokken açılan varsayılan adres de listeden gelmeli (ayrı yazılırsa ayrışır).
+    dogru(/export const flowProjeUrl = \(projectId\) => FLOW_PROJE_URLLERI\(projectId\)\[0\];/.test(flow),
+      "flowProjeUrl aday listesinin ilkini döndürmeli — ikinci bir yere adres yazılmamalı");
+
+    // Jeton ucu ARKA PLANDAN çağrılıyor. Host izni yoksa o fetch sessizce düşer ve hata
+    // "oturum ucu bulunamadı" diye görünür — yani izin eksiği kendini ADRES sorunu gibi
+    // gösterir, tam da bizi günlerce yanlış yere baktıran kılık. Bu bağ da denetleniyor.
+    const om = flow.match(/export const OTURUM_UCLARI = \[([\s\S]*?)\];/);
+    dogru(om, "flow.js OTURUM_UCLARI sabitini tanımlamalı");
+    const ucler = (om[1].match(/"[^"]+"/g) || []).map((x) => x.slice(1, -1));
+    dogru(ucler.length >= 1, "en az bir oturum ucu tanımlı olmalı");
+    for (const uc of ucler) {
+      const o = new URL(uc).origin;
+      dogru(izinler.includes(o + "/*"), "manifest " + o + " için host izni vermiyor (jeton alınamaz)");
+    }
+
+    // Alan adı YALNIZCA bu sabitlerde geçsin: ikinci bir yere yazılan adres, taşınmada
+    // güncellenmeyi unutulan ve sistemi durduran satır oluyor.
+    const kalan = flow.replace(lm[0], "").replace(om[0], "").split("\n")
+      .filter((s) => !/^\s*(\/\/|\*)/.test(s) && /https:\/\/(flow|labs)\.google/.test(s) && !/FLOW_SEKME_DESENLERI/.test(s));
+    dogru(kalan.length === 0, "flow.js içinde sabitler dışında gömülü Flow adresi kalmış: " + kalan.join(" | "));
+
+    // Ekranlar operatöre hangi adresi yapıştıracağını söylüyor; eski adres kalırsa operatör
+    // çalışmayan bir adres girer ve hata çok sonra, akışın ortasında görünür.
+    const hostlar = adaylar.map((a) => new URL(a).host);
+    for (const ekran of [["dashboard", "index.html"], ["popup", "popup.html"]]) {
+      const kaynak = fs.readFileSync(path.join(kok, ...ekran), "utf8");
+      dogru(hostlar.some((h) => kaynak.includes(h)),
+        ekran.join("/") + " hiçbir aday Flow adresi göstermiyor (operatör ne yapıştıracağını bilemez)");
+      // Ekranda gösterilen her Flow adresi aday listesinden olmalı: operatöre aday olmayan
+      // bir adres göstermek, çalışmayan adresi yapıştırtıp hatayı akışın ortasına taşıyor.
+      for (const gosterilen of kaynak.match(/https:\/\/(?:flow|labs)\.google[^\s"'<]*/g) || []) {
+        const h = new URL(gosterilen).host;
+        dogru(hostlar.includes(h), ekran.join("/") + " aday olmayan Flow adresi gösteriyor: " + gosterilen);
+      }
+    }
+  });
+
+  // JETON SAYFADAN AYRILDI — kırılmanın kök sebebine verilen cevap bu. Sayfa bağlamında
+  // göreli fetch ile oturum aramak, jetonu "sekme hangi alan adına düşerse"ye bağlıyordu;
+  // Flow ikiye ayrılınca (biri NextAuth'lu, öteki BOQ/Angular) sistem tamamen durdu ve hata
+  // "oturum düşmüş" diye YANLIŞ yeri gösterdi. Jeton arama işi sayfaya geri sızarsa aynı
+  // kırılma da geri gelir; bu test o sızıntıyı yakalar.
+  await test("enjekte edilen kod jeton ARAMAZ, hazır bearer alır", async () => {
+    const kok = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "yt-extension");
+    const flow = fs.readFileSync(path.join(kok, "adapters", "flow.js"), "utf8");
+
+    for (const ad of ["sayfadaGorselUret", "sayfadaReferansYukle"]) {
+      const m = flow.match(new RegExp("function " + ad + "\\(([^)]*)\\)"));
+      dogru(m, ad + " tanımlı olmalı");
+      dogru(/\bbearer\b/.test(m[1]), ad + " bearer'ı ARGÜMAN olarak almalı (gövdesinde aramamalı): " + m[1]);
+    }
+
+    // Enjekte edilen hiçbir gövdede oturum ucuna gidilmemeli.
+    for (const ad of ["sayfadaGorselUret", "sayfadaReferansYukle", "sayfadaSayfaSondasi"]) {
+      const govde = flow.match(new RegExp("function " + ad + "\\([^)]*\\) \\{[\\s\\S]*?\\n\\}"));
+      dogru(govde, ad + " gövdesi bulunmalı");
+      dogru(!/auth\/session/.test(govde[0]), ad + " içinde oturum ucu araması kalmış — jeton sayfaya geri sızdı");
+    }
+
+    // İÇERİK TİPİ ŞARTI: hem yeni ön yüzün kabuğu hem eski sitenin yumuşak 404'ü 200 + HTML
+    // döndürüyor. Yalnızca HTTP durumuna bakan sürüm bunları "uç çalışıyor" sanıp gerçek
+    // sebebi gizliyordu; şart kalkarsa aynı sessiz kırılma geri gelir.
+    const arka = flow.match(/async function oturumBearerAl\(\) \{[\s\S]*?\n\}/);
+    dogru(arka, "oturumBearerAl arka planda tanımlı olmalı");
+    dogru(/content-type/i.test(arka[0]) && /json/i.test(arka[0]),
+      "oturumBearerAl yanıtın JSON olmasını şart koşmalı (200 + HTML uç sanılmamalı)");
+  });
+
+  // Proje kimliği adresten çıkarılıyor ve adres biçimi değişen bir şey. Çıkarıcı iki ekranda
+  // KOPYA duruyor (popup.js modül değil, ortak import edemiyor); testler üretim kaynağını
+  // okuyup çalıştırır — kopyaların ayrışması sessizce yalnızca bir ekranı bozardı.
+  await test("proje kimliği eski ve yeni adres biçimlerinden çıkar", async () => {
+    const kok = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "yt-extension");
+    const kaynaklar = [["popup", "popup.js"], ["dashboard", "dashboard.js"]].map((d) => {
+      const metin = fs.readFileSync(path.join(kok, ...d), "utf8");
+      const govde = metin.match(/function projeUuidCikar\(url\) \{[\s\S]*?\n\}/);
+      dogru(govde, d.join("/") + " projeUuidCikar tanımlamalı");
+      return { ad: d.join("/"), govde: govde[0] };
+    });
+    esit(kaynaklar[0].govde, kaynaklar[1].govde, "iki ekranın kimlik çıkarıcısı ayrışmış");
+
+    const cikar = new Function("return (" + kaynaklar[0].govde + ")")();
+    const ID = "4ede3853-f5c9-4abf-b29a-23ece8fe67d6";
+    esit(cikar("https://flow.google.com/project/" + ID), ID, "Flow'un YENİ adresi tanınmalı");
+    esit(cikar("https://labs.google/fx/tools/flow/project/" + ID), ID, "eski adres de tanınmalı");
+    esit(cikar("https://claude.ai/project/" + ID), ID, "Claude adresi aynı çıkarıcıyı kullanıyor");
+    esit(cikar(ID), ID, "çıplak kimlik yapıştırıldığında da çalışmalı");
+    esit(cikar("https://flow.google.com/"), "", "kimliksiz adres boş dönmeli");
+    esit(cikar(""), "", "boş girdi boş dönmeli");
+  });
+
   await test("operatörün kendi şablonu da doldurulur", async () => {
     // Override'da {dil} kullanan operatör aynı davranışı görmeli; sabit dil yazarsa o kalır.
     chromeKur({ ayarlar: { format: { dil: "Fransızca" }, promptlar: { aciklama: "Yaz: {dil} olsun" } } });

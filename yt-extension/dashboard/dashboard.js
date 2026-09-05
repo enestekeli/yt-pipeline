@@ -97,8 +97,17 @@ function toast(message, error = false) {
 
 const iki = (n) => String(n).padStart(2, "0");
 
+// Proje kimliğini yapıştırılan adresten çıkarır (Claude ve Flow aynı işlevi kullanır).
+// ADRES BİÇİMİ DEĞİŞEN BİR ŞEY: Flow `labs.google/fx/tools/flow/project/<id>` altından
+// `flow.google.com/project/<id>` adresine taşındı. Kural bu yüzden iki kademeli — önce
+// "project/<uuid>", tutmazsa metindeki ilk uuid. Böylece operatör ister tam adresi ister
+// çıplak kimliği yapıştırsın çalışır; yol bir daha değişse de kimlik yakalanır. Boş dönmek
+// SESSİZ bir tuzaktı: adaptör "proje seçilmedi" diyor, oysa operatör adresi girmişti.
+// (İki ekranda birebir aynı olması test/ayarlar.test.js'te denetleniyor.)
 function projeUuidCikar(url) {
-  return (String(url).match(/project\/([0-9a-f-]{36})/i) || [])[1] || "";
+  const s = String(url || "");
+  const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+  return (s.match(new RegExp("project/(" + uuid.source + ")", "i")) || [])[1] || (s.match(uuid) || [])[0] || "";
 }
 
 function formatOzetGuncelle() {
@@ -1404,8 +1413,18 @@ gemini: { modelHeader: modelOzel ? $("gemModelHeader").value.trim() : "", gemUrl
     youtube: { kanalUrl: $("kanalUrl").value.trim() },
     format: { gorselAdet: Number($("gorselAdet").value) || 45, kelimeMin: Number($("kelimeMin").value) || 3400 }
   };
+  // Adres girilmiş ama içinden proje kimliği ÇIKMAMIŞSA sessiz kalma. Eskiden kayıt "tamam"
+  // diyordu, kırılma ise saatler sonra akışın ortasında "proje seçilmedi" diye geliyordu —
+  // operatör adresi girdiğinden emin olduğu için yanlış yerde arıyordu. Servisler adres
+  // biçimini değiştirdikçe (Flow tam bunu yaptı) bu uyarı ilk savunma hattı.
+  const kimliksiz = [["Claude", yama.claude.projectUrl, yama.claude.projectUuid],
+                     ["Flow", yama.flow.projectUrl, yama.flow.projectId]]
+    .filter(([, url, id]) => url && !id).map(([ad]) => ad);
   const c = await chrome.runtime.sendMessage({ tip: "ayarPatch", yama });
-  toast(c && c.ok ? "Ayarlar kaydedildi." : "Ayarlar kaydedilemedi: " + ((c && c.hata) || "bilinmeyen"), !(c && c.ok));
+  if (!(c && c.ok)) return toast("Ayarlar kaydedilemedi: " + ((c && c.hata) || "bilinmeyen"), true);
+  toast(kimliksiz.length
+    ? "Kaydedildi — ama " + kimliksiz.join(" ve ") + " adresinden proje kimliği çıkmadı, adresi kontrol et."
+    : "Ayarlar kaydedildi.", kimliksiz.length > 0);
 });
 
 $("gemModelMod").addEventListener("change", gemModelModGuncelle);

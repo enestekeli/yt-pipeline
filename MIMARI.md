@@ -92,7 +92,7 @@ yt-extension/
 ├── adapters/
 │   ├── claude.js           # Senaryo, konu, başlık, görsel promptları (claude.ai iç API)
 │   ├── gemini.js           # Kalite kontrolü, açıklama
-│   ├── flow.js             # Görsel üretimi (Google Labs Flow)
+│   ├── flow.js             # Görsel üretimi (Google Flow — adres aday listesiyle ölçülür)
 │   ├── ses.js              # GenAIPro TTS + altyazı (VTT→SRT, kelime zamanları)
 │   ├── youtube.js          # Kanal başlıkları (konu tekrarını önlemek için)
 │   ├── helper-istemci.js   # Yerel yardımcı ortak istemcisi (port, token, 401, timeout)
@@ -384,7 +384,22 @@ Tamamlanan işlerin medyası **kasıtlı olarak otomatik silinmez** — "montaj�
 
 ### 11.1 Sağlık canary'leri (`lib/saglik.js`)
 
-Bu sistemin kodu sağlam olsa bile çalışması dört harici servisin iç API'sine bağlı (claude.ai, gemini.google.com, Google Labs Flow, GenAIPro). Onlar bir çerez adını, bir alan adını ya da bir ucu değiştirdiğinde biz ancak akışın ortasında — senaryo yazılmış, görseller üretilmiş, kredi harcanmış olarak — öğreniyoruz.
+Bu sistemin kodu sağlam olsa bile çalışması dört harici servisin iç API'sine bağlı (claude.ai, gemini.google.com, Google Flow, GenAIPro). Onlar bir çerez adını, bir alan adını ya da bir ucu değiştirdiğinde biz ancak akışın ortasında — senaryo yazılmış, görseller üretilmiş, kredi harcanmış olarak — öğreniyoruz.
+
+**Bu yaşandı: Flow'un adresi belirsizleşti ve görsel üretimi tamamen durdu.** Google, Flow için `flow.google.com` alan adını açtı; `labs.google/fx/tools/flow/project/<id>` de canlı kaldı. İlk düzeltme "adres taşındı" varsayıp sekmeyi `flow.google.com`'a sabitledi — ve kırılmayı derinleştirdi.
+
+Ölçüm (2026-09-05, oturumsuz tarayıcı):
+
+| Adres | `/api/auth/session` | `/fx/api/auth/session` |
+|---|---|---|
+| `labs.google/fx/tools/flow/project/<id>` | 200 + **HTML** (yumuşak 404) | 200 + **JSON** ✅ uygulama burada |
+| `flow.google.com/project/<id>` | 200 + **HTML** | 200 + **HTML** |
+
+Üç ders çıktı:
+
+1. **JETON SAYFADAN AYRILDI — asıl düzeltme bu.** Kök sebep adres tahmini değil, jetonun sayfa bağlamında göreli `fetch` ile aranmasıydı: bu, bearer'ı "sekme hangi alan adına düşerse"ye bağlıyordu. Artık bearer service worker'da, manifest host izniyle doğrudan hâlâ canlı olan oturum ucundan alınıyor (`OTURUM_UCLARI`); sayfaya yalnızca sayfada YAPILABİLECEK işler kaldı (grecaptcha ve XHR). Sekmenin alan adı jetonu artık **etkilemiyor**. Yan fayda: enjekte edilen fonksiyon dış kapsamı göremediği için üç yerde kopyalanmak zorunda olan `oturumAl` yardımcısı tamamen silindi. `test/ayarlar.test.js` jetonun sayfaya geri sızmasını engelliyor.
+2. **`flow.google.com` ile `labs.google/fx` AYNI uygulama değil.** Yeni ön yüz bir BOQ/Angular uygulaması (`boq-labs-ai-sandbox.AiSandboxAngularFrontend`, `WIZ_global_data`); eskisi Next.js + NextAuth. NextAuth'un `api/auth/session` ucu yeni ön yüzde **hiç yok** — sekme oraya düşünce jeton bulunamıyordu. Sekme adresi yine de bir aday listesi (`FLOW_PROJE_URLLERI`), ama artık yalnızca **grecaptcha'lı bir sayfa** aranıyor; canary hangi ön yüzde olduğumuzu adıyla yazıyor.
+3. **HTTP 200 "uç çalışıyor" demek değil.** Her iki tuzak da (yeni ön yüzün kabuğu ve labs'ın yumuşak 404'ü) 200 + `text/html` döndürüyor. Yalnızca duruma bakan kontrol bunları ayrıştırmaya kalkıyor ve gerçek sebebi gizliyordu; `oturumBearerAl` artık **JSON içerik tipi şart koşuyor**. Canary de jeton ile sayfayı AYRI AYRI raporluyor: "jeton ✓ ama sayfa ✗" ile "giriş düşmüş" bir daha aynı cümleye sıkışmasın.
 
 **Kural: hiçbir canary kredi harcamaz ve içerik üretmez.** Yalnızca kimlik/şekil doğrular: Flow'da görsel üretilmez, Claude'a mesaj gönderilmez, TTS başlatılmaz.
 
@@ -497,6 +512,7 @@ Kapsam dışı (canlı oturum gerektirir): Claude, Gemini, Flow ve GenAIPro'nun 
 - **`flow_foto` medya stratejisi yarım.** `MEDYA_MODLARI` sözleşmede tanımlı, `MEDYA_PLAN` durumu ve şema göçü hazır, ama adım `flow_foto` seçilirse "medya araştırma adapteri henüz hazır değil" diye hata veriyor. Bugün yalnızca `full_flow` çalışır.
 - **Gömülü stil referansı şu an YOK — ve `gorsel` promptu ona bel bağlıyor.** `yt-extension/referans/stil-referansi.png` konmadığı sürece Flow üretimi referanssız yapılır: akış durmaz, akış kaydına uyarı düşer, ama **görsel tutarlılığı kaybolur**. Prompt metni bilerek yalnızca sahnenin kendisini taşıyor (tek satır, ~80 kelime); tahta dokusu, tebeşir tanesi ve ışık referans görselden geliyor. Referans yokken 45 kare 45 farklı yorumda çıkar. Bu, ayrıştırıcının satır başına tek prompt istemesinden doğan bilinçli bir takas (bkz. §12.3).
 - **Görsel promptunun metin üreticisine bağımlılığı.** Yeni `gorsel` şablonu her karede tebeşirle yazılmış metin istiyor. Görsel üreticisi uzun metinde harf hatası yapabilir; prompt bu yüzden başlığı 10 kelimeyle, liste maddelerini 4 kelimeyle sınırlıyor. Hatalı yazılan kareler operatörün storyboard'dan tek tek yenilemesini gerektirir (Flow kredisi harcar).
+- **Flow'un medya CDN'i ve API host'u doğrulanmadı.** Sayfa adresi artık çalışma anında ölçülüyor (§11.1), ama üretim ucu (`aisandbox-pa.googleapis.com/v1/projects/<id>/flowMedia:batchGenerateImages`) ile görsellerin indirildiği host (manifest'te `flow-content.google`) canlı oturumda **yeniden doğrulanmadı**. İkisi de taşınmış olabilir. Belirti ve nerede görüneceği: üretim ucu taşındıysa akış kaydında "Flow üretim ucu bulunamadı (HTTP 404)"; CDN taşındıysa üretim başarılı görünür ama indirme "3 deneme" ile düşer — o durumda kayda yazılan `cdn: <host>` değeri manifest'e eklenmelidir.
 - **Gemini adaptörü** web uygulamasının belgelenmemiş iç ucunu kullanır. Sekmenin doğru Gem sayfasında olması artık zorlanıyor, ama bağlamın istek gövdesine gerçekten yansıdığı canlı oturumda doğrulanmadı.
 - **GenAIPro API anahtarı** `chrome.storage.local`'da düz metin tutulur.
 - **CapCut efektleri makineye bağlı.** Katalogdan seçilen animasyon başka bilgisayarda indirilmemiş olabilir; helper şablondakine düşer ve akış kaydına uyarı yazar (operatör bunu görmezse "seçtim ama olmadı" der).
