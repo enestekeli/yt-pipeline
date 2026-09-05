@@ -1,15 +1,17 @@
 // Bölüm 4 — Google Flow üzerinden görsel üretimi (Nano Banana 2 / NARWHAL).
-// Saf API (DOM'suz): Flow sekmesine world:MAIN enjekte olur, sayfanın grecaptcha'sıyla
-// token üretir, session'dan bearer alır, XHR ile batchGenerateImages'e POST atar.
-// Canlı doğrulandı (status 200). Ayrıntı: memory/flow-image-api.md.
+// Saf API (DOM'suz): bearer ARKA PLANDA oturum ucundan alınır, Flow sekmesine world:MAIN
+// enjekte olup sayfanın grecaptcha'sıyla token üretilir, XHR ile batchGenerateImages'e POST
+// atılır. Canlı doğrulandı (status 200). Ayrıntı: memory/flow-image-api.md.
 //
-// ADRES İKİ ALAN ADINDA BİRDEN YAŞIYOR — ve hangisinin uygulamayı sunduğu TAHMİN EDİLMEZ.
-// `flow.google.com/project/<id>` ile `labs.google/fx/tools/flow/project/<id>` şu an ikisi de
-// canlı. Yanlış alan adına sabitlemek sessiz bir kalite kaybı değil TAM kırılmadır: sekme
-// oturum vermeyen adrese navige edilir, oradan access_token alınamaz, hem sağlık canary'si
-// hem üretim ilk adımda ölür. (Tanıtım kabuğu 404 bile dönmez; 200 + HTML döner, bu yüzden
-// "HTTP durumu iyi" diye bakan kontrol bunu göremez — JSON içerik tipi ŞART koşuluyor.)
-// Bu yüzden adres bir aday listesidir ve çalışan adres ölçülerek seçilir (flowOturumluTabHazirla).
+// İŞ BÖLÜMÜ — bu dosyanın en önemli kararı:
+//   · JETON  → arka plan (service worker). Host izniyle doğrudan oturum ucuna gider.
+//   · SAYFA  → yalnızca sayfada YAPILABİLECEK işler: grecaptcha jetonu ve XHR.
+// Eskiden jeton da sayfada aranıyordu ve sistem tamamen durdu: Flow iki alan adına ayrıldı
+// (`labs.google/fx/tools/flow/project/<id>` ve `flow.google.com/project/<id>`), bunlar AYNI
+// uygulama değil. Yeni ön yüz BOQ/Angular; NextAuth'un `api/auth/session` ucu orada HİÇ YOK,
+// her yola 200 + HTML kabuğu dönüyor. Sekme oraya düşünce jeton bulunamıyor, canary de üretim
+// de ilk adımda ölüyordu — üstelik hata "oturum düşmüş" diye yanlış yeri gösteriyordu.
+// Jeton sekmeden ayrılınca sekmenin hangi alan adında olduğu jetonu artık ETKİLEMİYOR.
 // Adrese dair ne varsa aşağıdaki sabitlerde toplandı (kod içinde ikinci bir yerde alan adı
 // YAZMASIN); manifest ile ekranların bunlarla tutarlı kaldığını test/ayarlar.test.js denetler.
 
@@ -22,18 +24,10 @@ import * as artifact from "../lib/artifact.js";
 // Flow sekmesi aranırken kullanılan desenler — iki alan adı da kapsanır.
 export const FLOW_SEKME_DESENLERI = ["https://flow.google.com/*", "https://labs.google/*"];
 
-// İKİ ADRES BİRDEN CANLI ve hangisinin uygulamayı sunduğu VARSAYILMAZ, ÖLÇÜLÜR.
-// Ölçüldü (2026-09-05, oturumsuz):
-//   · labs.google/fx/tools/flow          → uygulama ayakta; /fx/api/auth/session JSON döndürüyor
-//   · flow.google.com/project/<id>       → gerçek rota (giriş bağlantısı continue= ile bunu koruyor)
-//     ama oturumsuzken her yola 200 + HTML kabuğu döndürüyor; /api/auth/session JSON DEĞİL
-// Adresi tek bir alan adına sabitlemek, yanlış tahminde sistemi tamamen durduruyor: sekme
-// oturum vermeyen adrese navige ediliyor, canary de üretim de ilk adımda ölüyor. Bu yüzden
-// aday listesi var ve çalışan adres ÇALIŞMA ANINDA seçilip ayarlara yazılıyor.
-// SIRA ÖLÇÜME GÖRE: önce oturum ucu ÖLÇÜLEREK doğrulanan labs.google, sonra flow.google.com.
-// (Sıra yalnızca hızı etkiler — ilk başarılı adres ayarlara yazıldığı için sonraki çağrılar
-// zaten tek denemede biter. Yanlış sıra bir navigasyon kaybettirir, yanlış SABİT ise sistemi
-// durdurur; bu yüzden liste var.)
+// Sekmenin açılabileceği adresler. Sekmeden tek beklentimiz grecaptcha olduğu için hangisi
+// olduğu artık kritik değil; yine de aday listesi duruyor: biri kapanırsa öteki denensin.
+// Sıra ölçüme göre — grecaptcha'lı çalışan sayfa ölçülerek doğrulanmış olan önce.
+// Çalışan adres ayarlara yazılır (flow.calisanUrl), sonraki çağrılar tek denemede biter.
 export const FLOW_PROJE_URLLERI = (projectId) => [
   `https://labs.google/fx/tools/flow/project/${projectId}`,
   `https://flow.google.com/project/${projectId}`
@@ -41,11 +35,45 @@ export const FLOW_PROJE_URLLERI = (projectId) => [
 // Sekme yokken açılacak varsayılan adres (aday listesinin ilki).
 export const flowProjeUrl = (projectId) => FLOW_PROJE_URLLERI(projectId)[0];
 
-// Oturum ucu da sayfaya göre değişiyor: uygulama /fx altındayken `/fx/api/auth/session`,
-// kökteyken `/api/auth/session`. Adaylar SIRAYLA denenir; hangisi access_token döndürürse o
-// kullanılır. Yol adayları sayfanın KENDİ kaynağına görelidir — başka alan adına fetch
-// atmak CORS'a takılır, bu yüzden "adres deneme" işi sekme düzeyinde yapılır.
-const OTURUM_YOLLARI = ["/api/auth/session", "/fx/api/auth/session"];
+// JETON SEKMEDEN DEĞİL, ARKA PLANDAN ALINIR — ve bu kasıtlı bir mimari karar.
+//
+// Eskiden bearer, enjekte edilen kod sayfanın KENDİ kaynağına göreli `fetch` atarak
+// alınıyordu. Sekme hangi alan adına düşerse jeton oradan aranıyordu ve iki alan adı aynı
+// uygulamayı sunmadığı için bu tamamen kırıldı: yeni Flow ön yüzü (flow.google.com) bir
+// BOQ/Angular uygulaması, NextAuth'un `api/auth/session` ucu orada HİÇ YOK — her yola
+// 200 + HTML kabuğu dönüyor, kod da bunu "oturum ucu bulunamadı" diye raporluyordu.
+//
+// Oysa jetonu üreten ESKİ uç hâlâ canlı. Service worker, manifest'teki host izniyle ona
+// DOĞRUDAN (çerezlerle, CORS'a takılmadan) istek atabilir — sayfada durmaya mecbur değiliz.
+// Böylece sekmenin hangi alan adında olduğu jetonu etkilemiyor; sayfaya yalnızca sayfada
+// yapılabilecek işler kalıyor (grecaptcha ve XHR).
+//
+// Uçlar SIRAYLA denenir; hangisi access_token döndürürse o kullanılır. Her ucun host izni
+// bulunduğunu test/ayarlar.test.js denetler (izin yoksa arka plan fetch'i sessizce düşer).
+export const OTURUM_UCLARI = [
+  "https://labs.google/fx/api/auth/session",
+  "https://labs.google/api/auth/session"
+];
+
+// Bearer jetonu arka planda çöz. Dönüş: { bearer, uc } ya da { hata }.
+async function oturumBearerAl() {
+  const izler = [];
+  for (const uc of OTURUM_UCLARI) {
+    try {
+      const r = await fetch(uc, { credentials: "include" });
+      if (!r.ok) { izler.push(uc + " HTTP " + r.status); continue; }
+      // HTTP 200 "uç çalışıyor" demek DEĞİL: hem yeni ön yüzün kabuğu hem eski sitenin
+      // yumuşak 404'ü 200 + text/html döndürüyor. JSON içerik tipi ŞART.
+      if (!/json/i.test(String(r.headers.get("content-type") || ""))) { izler.push(uc + " HTML (uygulama değil)"); continue; }
+      const j = await r.json().catch(() => null);
+      if (j && j.access_token) return { bearer: j.access_token, uc, expires: j.expires };
+      // Doğru uç bulundu ama token yok: bu "giriş düşmüş" cevabıdır. Başka uç denemenin
+      // anlamı yok — aksi hâlde gerçek sebep "uç bulunamadı" diye yanlış raporlanır.
+      if (j) return { hata: "oturum: Flow girişi düşmüş (access_token yok · " + uc + ") — tarayıcıda Flow'a giriş yap" };
+    } catch (e) { izler.push(uc + " " + String((e && e.message) || e)); }
+  }
+  return { hata: "oturum ucu bulunamadı (" + izler.join(" · ") + ") — jeton ucu da taşınmış olabilir" };
+}
 
 const RECAPTCHA_SITE_KEY = "6LdsFiUsAAAAAIjVDZcuLhaHiDn5nnHVXVRQGeMV";
 const HAZIRLIK_TIMEOUT = 15000;
@@ -87,15 +115,21 @@ export async function uretCoklu(promptlar) {
   // olarak fırlatılıyor — orkestratör otomatik tekrarı durdurup operatörü çağırır.
   const sekmeHatasi = (msg) => /Frame|removed|No tab|No frame/i.test(msg);
 
+  // JETON ÖNCE. Arka planda çözülür ve sekmeden bağımsızdır; oturum yoksa sekmeyi
+  // hazırlamaya (navigasyon, yüklenme beklemesi) hiç girmeden anlaşılır.
+  const oturum = await oturumBearerAl();
+  if (oturum.hata) throw new Error("flow: " + oturum.hata);
+  const bearer = oturum.bearer;
+
   for (let deneme = 0; deneme < 2; deneme++) {
     let tabId, referanslar;
     try {
-      ({ tabId } = await flowOturumluTabHazirla(cfg));
+      ({ tabId } = await flowSekmeHazirla(cfg));
       // Referans görsel ID'leri (Flow media name'leri) — her prompta STİL referansı olarak eklenir.
       // DİNAMİK: manuel ID girilmediyse gömülü stil referansı seçili projeye yüklenir ve ID
       // proje başına cache'lenir. Böylece hangi projede olursa olsun otomatik çalışır.
       // Bu aşama üretim isteği ATMAZ: kredi harcanmadığı için güvenle tekrarlanabilir.
-      referanslar = await referanslariHazirla(tabId, cfg);
+      referanslar = await referanslariHazirla(tabId, cfg, bearer);
     } catch (e) {
       const msg = String((e && e.message) || e);
       if (deneme === 0 && sekmeHatasi(msg)) {
@@ -116,7 +150,7 @@ export async function uretCoklu(promptlar) {
       const [enjekte] = await chrome.scripting.executeScript({
         target: { tabId },
         world: "MAIN",
-        args: [promptlar, cfg.projectId, RECAPTCHA_SITE_KEY, referanslar, URETIM_TIMEOUT, OTURUM_YOLLARI],
+        args: [promptlar, cfg.projectId, RECAPTCHA_SITE_KEY, referanslar, URETIM_TIMEOUT, bearer],
         func: sayfadaGorselUret
       });
       const r = enjekte?.result;
@@ -167,7 +201,7 @@ export async function uret(gorselPromptlar) {
 // Cache artık dosyanın kimliğiyle (iz) etiketli: dosya değişince iz değişir, cache düşer
 // ve yenisi yüklenir. Yükleme üretim isteği ATMAZ — kredi harcamadığı için fazladan bir
 // yükleme, yanlış referansla üretim yapmaktan her zaman ucuzdur.
-async function referanslariHazirla(tabId, cfg) {
+async function referanslariHazirla(tabId, cfg, bearer) {
   const manuel = String(cfg.referansMediaId || "").trim();
   if (/^(-|yok|none|kapali|kapalı)$/i.test(manuel)) return []; // otomatik referans kapalı
   if (manuel) return manuel.split(/[\s,]+/).filter(Boolean); // elle verilen ID(ler) aynen kullanılır
@@ -186,7 +220,7 @@ async function referanslariHazirla(tabId, cfg) {
 
   const [r] = await chrome.scripting.executeScript({
     target: { tabId }, world: "MAIN",
-    args: [projectId, b64, "image/png", REFERANS_DOSYA_ADI, OTURUM_YOLLARI],
+    args: [projectId, b64, "image/png", REFERANS_DOSYA_ADI, bearer],
     func: sayfadaReferansYukle
   });
   const sonuc = r && r.result;
@@ -218,34 +252,9 @@ async function gomuluReferansB64() {
 }
 
 // Flow sayfa bağlamında referans görseli yükle → media.name döndür (canlı doğrulandı).
-function sayfadaReferansYukle(projectId, base64, mimeType, fileName, oturumYollari) {
+function sayfadaReferansYukle(projectId, base64, mimeType, fileName, bearer) {
   return (async () => {
     try {
-      // Not: enjekte edilen fonksiyon dış kapsamı GÖREMEZ (serialize edilip sayfada tek başına
-      // koşar), bu yüzden oturum arayan yardımcı üç enjekte fonksiyonda da ayrı ayrı durur.
-      // Ortak modüle çıkarmak mümkün değil; `new Function` ile kurmak sayfanın CSP'sine takılır.
-      const oturumAl = async (yollar) => {
-        const izler = [];
-        for (const yol of yollar || []) {
-          try {
-            const r = await fetch(yol, { credentials: "include" });
-            if (!r.ok) { izler.push(yol + " HTTP " + r.status); continue; }
-            // HTTP 200 + HTML = BU YOLDA API YOK. Hem flow.google.com'un tanıtım/giriş kabuğu
-            // hem labs.google'ın yumuşak 404'ü 200 + text/html döndürüyor; ikisini de JSON
-            // sanıp ayrıştırmaya kalkmak gerçek sebebi ("burası uygulama değil") gizliyordu.
-            if (!/json/i.test(String(r.headers.get("content-type") || ""))) { izler.push(yol + " HTML (uygulama değil)"); continue; }
-            const j = await r.json().catch(() => null);
-            if (j && j.access_token) return { bearer: j.access_token, yol, expires: j.expires };
-            // Doğru uç bulundu ama token yok: bu "giriş düşmüş" cevabıdır, başka yol denemenin
-            // anlamı yok — aksi hâlde gerçek sebep "uç bulunamadı" diye yanlış raporlanır.
-            if (j) return { hata: "oturum: Flow girişi düşmüş (access_token yok · " + yol + ")" };
-          } catch (e) { izler.push(yol + " " + String((e && e.message) || e)); }
-        }
-        return { hata: "oturum ucu bulunamadı (" + izler.join(" · ") + ") — bu alan adı Flow uygulamasını sunmuyor olabilir" };
-      };
-      const oturum = await oturumAl(oturumYollari);
-      if (oturum.hata) return { ok: false, hata: oturum.hata };
-      const bearer = oturum.bearer;
       const body = JSON.stringify({
         clientContext: { projectId, tool: "PINHOLE" },
         imageBytes: base64,
@@ -284,67 +293,50 @@ function sayfadaReferansYukle(projectId, base64, mimeType, fileName, oturumYolla
   })();
 }
 
-// Canary: KREDİ HARCAMAZ, hiçbir görsel üretmez. Oturumu ve bağımlı olduğumuz sözleşmeyi
-// doğrular: aday adreslerden biri hâlâ access_token döndürüyor mu, proje seçili mi.
-// Flow üretimi akışın en pahalı adımı; oturum düşmüşse bunu ÜRETİMDEN ÖNCE bilmek gerekir.
-// Üretimle AYNI yolu kullanır (aynı adres seçimi, aynı sonda) — yeşil yanıp üretimde
-// patlayan bir canary, canary olmaktan çıkar.
+// Canary: KREDİ HARCAMAZ, hiçbir görsel üretmez. Üretimin bağlı olduğu İKİ ayrı şeyi ayrı
+// ayrı doğrular ve hangisinin düştüğünü adıyla söyler:
+//   1) JETON — arka planda oturum ucundan alınabiliyor mu (sekmeden bağımsız)
+//   2) SAYFA — grecaptcha'yı çalıştırabileceğimiz bir Flow sekmesi var mı
+// İkisini tek cümlede toplayan eski canary, "oturum ucu bulunamadı" derken aslında sekmenin
+// yanlış alan adında olduğunu anlatıyordu; operatör de günlerce yanlış yere baktı.
 export async function saglik() {
   try {
     const cfg = await secim();
     if (!cfg.projectId) return { ok: false, tani: "Flow projesi seçilmemiş (ayarlardan proje adresini gir)" };
-    const s = await flowOturumluTabHazirla(cfg);
-    return { ok: true, tani: "proje " + String(cfg.projectId).slice(0, 12) + "… · " + s.host + " · " + s.tani };
+
+    const oturum = await oturumBearerAl();
+    if (oturum.hata) return { ok: false, tani: "jeton: " + oturum.hata };
+    const jeton = "jeton ✓ (" + oturum.uc + (oturum.expires ? " · bitiş " + String(oturum.expires).slice(0, 19) : "") + ")";
+
+    // Sayfa tarafı ayrı raporlanır: jeton sağlamken yalnızca sekme sorunluysa bu, üretimi
+    // durduran ama giriş yapmakla ilgisi OLMAYAN bir arıza — karıştırılmamalı.
+    try {
+      const s = await flowSekmeHazirla(cfg);
+      return { ok: true, tani: "proje " + String(cfg.projectId).slice(0, 12) + "… · " + jeton + " · sayfa ✓ " + s.host + " (" + s.tani + ")" };
+    } catch (e) {
+      return { ok: false, tani: jeton + " ama sayfa ✗ — " + String((e && e.message) || e) };
+    }
   } catch (e) {
     return { ok: false, tani: String((e && e.message) || e) };
   }
 }
 
-export function sayfadaFlowSaglik(oturumYollari) {
+export function sayfadaSayfaSondasi() {
   return (async () => {
     try {
-      // (Yardımcının neden burada kopya durduğu için bkz. sayfadaReferansYukle.)
-      const oturumAl = async (yollar) => {
-        const izler = [];
-        for (const yol of yollar || []) {
-          try {
-            const r = await fetch(yol, { credentials: "include" });
-            if (!r.ok) { izler.push(yol + " HTTP " + r.status); continue; }
-            // HTTP 200 + HTML = BU YOLDA API YOK. Hem flow.google.com'un tanıtım/giriş kabuğu
-            // hem labs.google'ın yumuşak 404'ü 200 + text/html döndürüyor; ikisini de JSON
-            // sanıp ayrıştırmaya kalkmak gerçek sebebi ("burası uygulama değil") gizliyordu.
-            if (!/json/i.test(String(r.headers.get("content-type") || ""))) { izler.push(yol + " HTML (uygulama değil)"); continue; }
-            const j = await r.json().catch(() => null);
-            if (j && j.access_token) return { bearer: j.access_token, yol, expires: j.expires };
-            // Doğru uç bulundu ama token yok: bu "giriş düşmüş" cevabıdır, başka yol denemenin
-            // anlamı yok — aksi hâlde gerçek sebep "uç bulunamadı" diye yanlış raporlanır.
-            if (j) return { hata: "oturum: Flow girişi düşmüş (access_token yok · " + yol + ")" };
-          } catch (e) { izler.push(yol + " " + String((e && e.message) || e)); }
-        }
-        return { hata: "oturum ucu bulunamadı (" + izler.join(" · ") + ") — bu alan adı Flow uygulamasını sunmuyor olabilir" };
-      };
-      const oturum = await oturumAl(oturumYollari);
-      if (oturum.hata) {
-        // BAŞARISIZLIK BAĞLAMI. "Oturum ucu bulunamadı" tek başına iki bambaşka durumu
-        // aynı cümleye sıkıştırıyor: (a) yanlış sayfadayız, (b) doğru sayfadayız ama uç
-        // başka yerde. Ayırt eden üç olgu:
-        //   · location.href — istediğimiz adrese gittik mi, yoksa sayfa bizi başka alan
-        //     adına mı attı (giriş sayfası, tanıtım sayfası, öteki aday)
-        //   · grecaptcha    — VARSA burası gerçekten Flow uygulaması; o hâlde sorun
-        //     adreste değil oturum ucunun YOLUNDA
-        //   · access_token  — sayfa gövdesinde token geçiyorsa uygulama onu fetch ile
-        //     değil kendi HTML'ine gömülü olarak alıyor demektir; aramamız gereken yer değişir
-        let ek = " · sayfa: " + location.href;
-        try { ek += " · grecaptcha: " + (window.grecaptcha && window.grecaptcha.enterprise ? "VAR" : "yok"); } catch (e) {}
-        try { ek += " · gövdede access_token: " + (/access_token/.test(document.documentElement.innerHTML) ? "VAR" : "yok"); } catch (e) {}
-        return { ok: false, tani: oturum.hata + ek };
-      }
-      // Tutan ucu YAZ: adres bir daha taşındığında canary "hangi uçtan konuşuyoruz"u
-      // söylemezse, kırılmayı yine akışın ortasında öğreniriz.
-      return {
-        ok: true,
-        tani: "oturum canlı · uç " + oturum.yol + (oturum.expires ? " · bitiş " + String(oturum.expires).slice(0, 19) : "")
-      };
+      // Sayfadan tek beklentimiz kaldı: grecaptcha enterprise. Jeton artık arka planda
+      // alındığı için sayfanın hangi alan adında olduğu ya da hangi ön yüzü (Next.js /
+      // BOQ-Angular) çalıştırdığı önemli DEĞİL — grecaptcha varsa üretim yapılabilir.
+      const rc = !!(window.grecaptcha && window.grecaptcha.enterprise);
+      // Uygulama türü tanıda kalsın: grecaptcha yoksa "hangi sayfadayız" sorusunun cevabı,
+      // bir dahaki kırılmada aramayı doğrudan doğru yere götürür.
+      let tur = "bilinmiyor";
+      try {
+        if (window.__NEXT_DATA__ || document.getElementById("__NEXT_DATA__")) tur = "Next.js";
+        else if (window.WIZ_global_data) tur = "BOQ/Angular";
+      } catch (e) {}
+      if (!rc) return { ok: false, tani: "grecaptcha yok · sayfa: " + location.href + " · uygulama: " + tur };
+      return { ok: true, tani: "grecaptcha hazır · " + tur };
     } catch (e) {
       return { ok: false, tani: String((e && e.message) || e) };
     }
@@ -378,7 +370,7 @@ function adayAdresler(cfg) {
 //
 // Sonda üretimden ÖNCE çalıştığı için, oturum düşmüşken 6'lı batch'e girip kredi yakma
 // ihtimali de kapanıyor.
-async function flowOturumluTabHazirla(cfg) {
+async function flowSekmeHazirla(cfg) {
   const adaylar = adayAdresler(cfg);
   const mevcut = await chrome.tabs.query({ url: FLOW_SEKME_DESENLERI });
   let tab = mevcut.find((t) => (t.url || "").includes(cfg.projectId)) || mevcut[0] || null;
@@ -414,7 +406,7 @@ async function flowOturumluTabHazirla(cfg) {
     let r;
     try {
       const [enj] = await chrome.scripting.executeScript({
-        target: { tabId }, world: "MAIN", args: [OTURUM_YOLLARI], func: sayfadaFlowSaglik
+        target: { tabId }, world: "MAIN", func: sayfadaSayfaSondasi
       });
       r = (enj && enj.result) || { ok: false, tani: "enjeksiyon sonucu boş" };
     } catch (e) {
@@ -430,7 +422,7 @@ async function flowOturumluTabHazirla(cfg) {
     }
     taniler.push(host + ": " + r.tani);
   }
-  throw new Error("hiçbir Flow adresinde oturum açılamadı — " + taniler.join(" | "));
+  throw new Error("hiçbir Flow adresinde grecaptcha'lı sayfa bulunamadı — " + taniler.join(" | "));
 }
 
 // Sekmeyi verilen adrese getirir; zaten aynı kaynakta ve aynı projedeyse dokunmaz.
@@ -466,38 +458,16 @@ function tamYuklenmeyiBekle(tabId, ekMs = 2500) {
 }
 
 // --- Flow sayfa bağlamında çalışır (MAIN world). ---
-function sayfadaGorselUret(promptlar, projectId, siteKey, referanslar, timeoutMs, oturumYollari) {
+function sayfadaGorselUret(promptlar, projectId, siteKey, referanslar, timeoutMs, bearer) {
   const liste = Array.isArray(promptlar) ? promptlar : [promptlar];
   const refler = Array.isArray(referanslar) ? referanslar : [];
   return (async () => {
     try {
-      // 1) Bearer token — (yardımcının neden kopya durduğu için bkz. sayfadaReferansYukle.)
-      const oturumAl = async (yollar) => {
-        const izler = [];
-        for (const yol of yollar || []) {
-          try {
-            const r = await fetch(yol, { credentials: "include" });
-            if (!r.ok) { izler.push(yol + " HTTP " + r.status); continue; }
-            // HTTP 200 + HTML = BU YOLDA API YOK. Hem flow.google.com'un tanıtım/giriş kabuğu
-            // hem labs.google'ın yumuşak 404'ü 200 + text/html döndürüyor; ikisini de JSON
-            // sanıp ayrıştırmaya kalkmak gerçek sebebi ("burası uygulama değil") gizliyordu.
-            if (!/json/i.test(String(r.headers.get("content-type") || ""))) { izler.push(yol + " HTML (uygulama değil)"); continue; }
-            const j = await r.json().catch(() => null);
-            if (j && j.access_token) return { bearer: j.access_token, yol, expires: j.expires };
-            // Doğru uç bulundu ama token yok: bu "giriş düşmüş" cevabıdır, başka yol denemenin
-            // anlamı yok — aksi hâlde gerçek sebep "uç bulunamadı" diye yanlış raporlanır.
-            if (j) return { hata: "oturum: Flow girişi düşmüş (access_token yok · " + yol + ")" };
-          } catch (e) { izler.push(yol + " " + String((e && e.message) || e)); }
-        }
-        return { hata: "oturum ucu bulunamadı (" + izler.join(" · ") + ") — bu alan adı Flow uygulamasını sunmuyor olabilir" };
-      };
-      const oturum = await oturumAl(oturumYollari);
-      // Oturum çözülemediyse ÜRETİM İSTEĞİ HİÇ GİTMEZ: kredi harcanmadığı için bu hata
-      // belirsiz değil, kesindir — orkestratör normal tekrar politikasını uygulayabilir.
-      if (oturum.hata) return { ok: false, hata: oturum.hata };
-      const bearer = oturum.bearer;
+      // Bearer ARKA PLANDA çözüldü (bkz. oturumBearerAl) ve argüman olarak geldi. Sayfada
+      // yalnızca sayfada yapılabilecek işler kaldı: grecaptcha jetonu ve XHR.
+      if (!bearer) return { ok: false, hata: "oturum jetonu boş geldi" };
 
-      // 2) reCAPTCHA token (sayfanın grecaptcha'sı)
+      // reCAPTCHA token (sayfanın grecaptcha'sı)
       if (!(window.grecaptcha && window.grecaptcha.enterprise)) return { ok: false, hata: "grecaptcha yüklü değil" };
       const rc = await window.grecaptcha.enterprise.execute(siteKey, { action: "IMAGE_GENERATION" });
       if (!rc) return { ok: false, hata: "recaptcha token üretilemedi" };

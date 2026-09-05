@@ -117,9 +117,21 @@ export default async function calistir() {
     dogru(/export const flowProjeUrl = \(projectId\) => FLOW_PROJE_URLLERI\(projectId\)\[0\];/.test(flow),
       "flowProjeUrl aday listesinin ilkini döndürmeli — ikinci bir yere adres yazılmamalı");
 
+    // Jeton ucu ARKA PLANDAN çağrılıyor. Host izni yoksa o fetch sessizce düşer ve hata
+    // "oturum ucu bulunamadı" diye görünür — yani izin eksiği kendini ADRES sorunu gibi
+    // gösterir, tam da bizi günlerce yanlış yere baktıran kılık. Bu bağ da denetleniyor.
+    const om = flow.match(/export const OTURUM_UCLARI = \[([\s\S]*?)\];/);
+    dogru(om, "flow.js OTURUM_UCLARI sabitini tanımlamalı");
+    const ucler = (om[1].match(/"[^"]+"/g) || []).map((x) => x.slice(1, -1));
+    dogru(ucler.length >= 1, "en az bir oturum ucu tanımlı olmalı");
+    for (const uc of ucler) {
+      const o = new URL(uc).origin;
+      dogru(izinler.includes(o + "/*"), "manifest " + o + " için host izni vermiyor (jeton alınamaz)");
+    }
+
     // Alan adı YALNIZCA bu sabitlerde geçsin: ikinci bir yere yazılan adres, taşınmada
     // güncellenmeyi unutulan ve sistemi durduran satır oluyor.
-    const kalan = flow.replace(lm[0], "").split("\n")
+    const kalan = flow.replace(lm[0], "").replace(om[0], "").split("\n")
       .filter((s) => !/^\s*(\/\/|\*)/.test(s) && /https:\/\/(flow|labs)\.google/.test(s) && !/FLOW_SEKME_DESENLERI/.test(s));
     dogru(kalan.length === 0, "flow.js içinde sabitler dışında gömülü Flow adresi kalmış: " + kalan.join(" | "));
 
@@ -139,21 +151,35 @@ export default async function calistir() {
     }
   });
 
-  // Oturum arayan yardımcı ÜÇ enjekte fonksiyonda KOPYA duruyor (enjekte edilen fonksiyon dış
-  // kapsamı göremez, ortak modüle çıkarılamıyor). Kopyaların ayrışması en sinsi hâl: canary
-  // yeşil yanarken üretim düşer, ya da tersi. Burada birebir aynı oldukları denetleniyor.
-  await test("oturum arayan yardımcının üç kopyası ayrışmamış", async () => {
+  // JETON SAYFADAN AYRILDI — kırılmanın kök sebebine verilen cevap bu. Sayfa bağlamında
+  // göreli fetch ile oturum aramak, jetonu "sekme hangi alan adına düşerse"ye bağlıyordu;
+  // Flow ikiye ayrılınca (biri NextAuth'lu, öteki BOQ/Angular) sistem tamamen durdu ve hata
+  // "oturum düşmüş" diye YANLIŞ yeri gösterdi. Jeton arama işi sayfaya geri sızarsa aynı
+  // kırılma da geri gelir; bu test o sızıntıyı yakalar.
+  await test("enjekte edilen kod jeton ARAMAZ, hazır bearer alır", async () => {
     const kok = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "yt-extension");
     const flow = fs.readFileSync(path.join(kok, "adapters", "flow.js"), "utf8");
-    const kopyalar = flow.match(/const oturumAl = async \(yollar\) => \{[\s\S]*?\n      \};/g) || [];
-    esit(kopyalar.length, 3, "flow.js üç oturumAl kopyası içermeli (sağlık, referans, üretim)");
-    for (const k of kopyalar) esit(k, kopyalar[0], "oturumAl kopyaları ayrışmış");
 
-    // İÇERİK TİPİ ŞARTI: Flow'un tanıtım kabuğu da labs'ın yumuşak 404'ü de 200 + HTML
+    for (const ad of ["sayfadaGorselUret", "sayfadaReferansYukle"]) {
+      const m = flow.match(new RegExp("function " + ad + "\\(([^)]*)\\)"));
+      dogru(m, ad + " tanımlı olmalı");
+      dogru(/\bbearer\b/.test(m[1]), ad + " bearer'ı ARGÜMAN olarak almalı (gövdesinde aramamalı): " + m[1]);
+    }
+
+    // Enjekte edilen hiçbir gövdede oturum ucuna gidilmemeli.
+    for (const ad of ["sayfadaGorselUret", "sayfadaReferansYukle", "sayfadaSayfaSondasi"]) {
+      const govde = flow.match(new RegExp("function " + ad + "\\([^)]*\\) \\{[\\s\\S]*?\\n\\}"));
+      dogru(govde, ad + " gövdesi bulunmalı");
+      dogru(!/auth\/session/.test(govde[0]), ad + " içinde oturum ucu araması kalmış — jeton sayfaya geri sızdı");
+    }
+
+    // İÇERİK TİPİ ŞARTI: hem yeni ön yüzün kabuğu hem eski sitenin yumuşak 404'ü 200 + HTML
     // döndürüyor. Yalnızca HTTP durumuna bakan sürüm bunları "uç çalışıyor" sanıp gerçek
     // sebebi gizliyordu; şart kalkarsa aynı sessiz kırılma geri gelir.
-    dogru(/content-type/i.test(kopyalar[0]) && /json/i.test(kopyalar[0]),
-      "oturumAl yanıtın JSON olmasını şart koşmalı (200 + HTML uç sanılmamalı)");
+    const arka = flow.match(/async function oturumBearerAl\(\) \{[\s\S]*?\n\}/);
+    dogru(arka, "oturumBearerAl arka planda tanımlı olmalı");
+    dogru(/content-type/i.test(arka[0]) && /json/i.test(arka[0]),
+      "oturumBearerAl yanıtın JSON olmasını şart koşmalı (200 + HTML uç sanılmamalı)");
   });
 
   // Proje kimliği adresten çıkarılıyor ve adres biçimi değişen bir şey. Çıkarıcı iki ekranda
