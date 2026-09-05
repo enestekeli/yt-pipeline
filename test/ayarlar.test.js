@@ -100,27 +100,60 @@ export default async function calistir() {
         "manifest host_permissions " + desen + " içermiyor — o sekmeye script enjekte edilemez");
     }
 
-    // Sekme yokken açılan adres de aynı izin kümesinin içinde kalmalı.
-    const um = flow.match(/export const flowProjeUrl = \(projectId\) => `([^`]+)`/);
-    dogru(um, "flow.js flowProjeUrl sabitini tanımlamalı");
-    const origin = new URL(um[1].replace("${projectId}", "x")).origin;
-    dogru(izinler.includes(origin + "/*"), "manifest " + origin + " için host izni vermiyor");
-    dogru(JSON.parse(dm[1]).includes(origin + "/*"), "sekme araması, açılan adresin alan adını kapsamıyor");
+    // Adres artık TEK değil ADAY LİSTESİ: hangisinin oturum verdiği çalışma anında ölçülüyor.
+    // Listedeki HER adayın hem host izni hem sekme deseni olmalı — biri eksikse o aday
+    // denendiğinde enjeksiyon reddedilir ve "çalışan adres" hiç bulunamaz.
+    const lm = flow.match(/export const FLOW_PROJE_URLLERI = \(projectId\) => \[([\s\S]*?)\];/);
+    dogru(lm, "flow.js FLOW_PROJE_URLLERI aday listesini tanımlamalı");
+    const adaylar = (lm[1].match(/`[^`]+`/g) || []).map((s) => s.slice(1, -1).replace("${projectId}", "x"));
+    dogru(adaylar.length >= 2, "aday listesinde en az iki adres olmalı (tek adrese sabitlemek kırılmayı geri getirir)");
+    for (const aday of adaylar) {
+      const origin = new URL(aday).origin;
+      dogru(izinler.includes(origin + "/*"), "manifest " + origin + " için host izni vermiyor");
+      dogru(JSON.parse(dm[1]).includes(origin + "/*"), "sekme araması " + origin + " adayını kapsamıyor");
+    }
+
+    // Sekme yokken açılan varsayılan adres de listeden gelmeli (ayrı yazılırsa ayrışır).
+    dogru(/export const flowProjeUrl = \(projectId\) => FLOW_PROJE_URLLERI\(projectId\)\[0\];/.test(flow),
+      "flowProjeUrl aday listesinin ilkini döndürmeli — ikinci bir yere adres yazılmamalı");
 
     // Alan adı YALNIZCA bu sabitlerde geçsin: ikinci bir yere yazılan adres, taşınmada
     // güncellenmeyi unutulan ve sistemi durduran satır oluyor.
-    const kalan = flow.split("\n")
-      .filter((s) => !/^\s*(\/\/|\*)/.test(s) && /https:\/\/(flow|labs)\.google/.test(s) && !/FLOW_SEKME_DESENLERI|flowProjeUrl/.test(s));
+    const kalan = flow.replace(lm[0], "").split("\n")
+      .filter((s) => !/^\s*(\/\/|\*)/.test(s) && /https:\/\/(flow|labs)\.google/.test(s) && !/FLOW_SEKME_DESENLERI/.test(s));
     dogru(kalan.length === 0, "flow.js içinde sabitler dışında gömülü Flow adresi kalmış: " + kalan.join(" | "));
 
     // Ekranlar operatöre hangi adresi yapıştıracağını söylüyor; eski adres kalırsa operatör
     // çalışmayan bir adres girer ve hata çok sonra, akışın ortasında görünür.
-    const host = new URL(origin).host;
+    const hostlar = adaylar.map((a) => new URL(a).host);
     for (const ekran of [["dashboard", "index.html"], ["popup", "popup.html"]]) {
       const kaynak = fs.readFileSync(path.join(kok, ...ekran), "utf8");
-      dogru(kaynak.includes(host), ekran.join("/") + " Flow adresi olarak " + host + " göstermiyor");
-      dogru(!/labs\.google\/fx\/tools\/flow/.test(kaynak), ekran.join("/") + " içinde Flow'un ESKİ adresi kalmış");
+      dogru(hostlar.some((h) => kaynak.includes(h)),
+        ekran.join("/") + " hiçbir aday Flow adresi göstermiyor (operatör ne yapıştıracağını bilemez)");
+      // Ekranda gösterilen her Flow adresi aday listesinden olmalı: operatöre aday olmayan
+      // bir adres göstermek, çalışmayan adresi yapıştırtıp hatayı akışın ortasına taşıyor.
+      for (const gosterilen of kaynak.match(/https:\/\/(?:flow|labs)\.google[^\s"'<]*/g) || []) {
+        const h = new URL(gosterilen).host;
+        dogru(hostlar.includes(h), ekran.join("/") + " aday olmayan Flow adresi gösteriyor: " + gosterilen);
+      }
     }
+  });
+
+  // Oturum arayan yardımcı ÜÇ enjekte fonksiyonda KOPYA duruyor (enjekte edilen fonksiyon dış
+  // kapsamı göremez, ortak modüle çıkarılamıyor). Kopyaların ayrışması en sinsi hâl: canary
+  // yeşil yanarken üretim düşer, ya da tersi. Burada birebir aynı oldukları denetleniyor.
+  await test("oturum arayan yardımcının üç kopyası ayrışmamış", async () => {
+    const kok = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "yt-extension");
+    const flow = fs.readFileSync(path.join(kok, "adapters", "flow.js"), "utf8");
+    const kopyalar = flow.match(/const oturumAl = async \(yollar\) => \{[\s\S]*?\n      \};/g) || [];
+    esit(kopyalar.length, 3, "flow.js üç oturumAl kopyası içermeli (sağlık, referans, üretim)");
+    for (const k of kopyalar) esit(k, kopyalar[0], "oturumAl kopyaları ayrışmış");
+
+    // İÇERİK TİPİ ŞARTI: Flow'un tanıtım kabuğu da labs'ın yumuşak 404'ü de 200 + HTML
+    // döndürüyor. Yalnızca HTTP durumuna bakan sürüm bunları "uç çalışıyor" sanıp gerçek
+    // sebebi gizliyordu; şart kalkarsa aynı sessiz kırılma geri gelir.
+    dogru(/content-type/i.test(kopyalar[0]) && /json/i.test(kopyalar[0]),
+      "oturumAl yanıtın JSON olmasını şart koşmalı (200 + HTML uç sanılmamalı)");
   });
 
   // Proje kimliği adresten çıkarılıyor ve adres biçimi değişen bir şey. Çıkarıcı iki ekranda
