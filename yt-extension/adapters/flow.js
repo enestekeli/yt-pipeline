@@ -8,6 +8,7 @@ import * as log from "../lib/log.js";
 import * as parsers from "../lib/parsers.js";
 // Gömülü referansın kimliği için: dosya değişince cache düşsün (bkz. referanslariHazirla).
 import * as artifact from "../lib/artifact.js";
+import { flowProjeCoz, flowUrlCoz, FLOW_SEKME_DESENLERI } from "../lib/flow-url.js";
 
 const RECAPTCHA_SITE_KEY = "6LdsFiUsAAAAAIjVDZcuLhaHiDn5nnHVXVRQGeMV";
 const HAZIRLIK_TIMEOUT = 15000;
@@ -16,7 +17,8 @@ const URETIM_TIMEOUT = 180000; // 6'lı batch için 3 dk; aşılırsa sonuç bel
 
 async function secim() {
   const a = await state.ayarlar();
-  return (a.flow) || {};
+  const cfg = a.flow || {};
+  return { ...cfg, ...flowProjeCoz(cfg.projectUrl, cfg.projectId) };
 }
 
 // TEK görsel üretir (geriye dönük uyumluluk için; orkestratör artık uretCoklu kullanıyor).
@@ -52,7 +54,7 @@ export async function uretCoklu(promptlar) {
   for (let deneme = 0; deneme < 2; deneme++) {
     let tabId, referanslar;
     try {
-      tabId = await flowTabHazirla(cfg.projectUrl, cfg.projectId);
+      tabId = await flowApiTabHazirla(cfg.projectUrl, cfg.projectId);
       // Referans görsel ID'leri (Flow media name'leri) — her prompta STİL referansı olarak eklenir.
       // DİNAMİK: manuel ID girilmediyse gömülü stil referansı seçili projeye yüklenir ve ID
       // proje başına cache'lenir. Böylece hangi projede olursa olsun otomatik çalışır.
@@ -223,7 +225,7 @@ export async function saglik() {
   try {
     const cfg = await secim();
     if (!cfg.projectId) return { ok: false, tani: "Flow projesi seçilmemiş (ayarlardan proje adresini gir)" };
-    const tabId = await flowTabHazirla(cfg.projectUrl, cfg.projectId);
+    const tabId = await flowApiTabHazirla(cfg.projectUrl, cfg.projectId);
     const [enj] = await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", func: sayfadaFlowSaglik });
     const r = enj?.result || { ok: false, tani: "enjeksiyon sonucu boş" };
     if (r.ok) r.tani = "proje " + String(cfg.projectId).slice(0, 12) + "… · " + r.tani;
@@ -248,33 +250,65 @@ export function sayfadaFlowSaglik() {
   })();
 }
 
-async function flowTabHazirla(projectUrl, projectId) {
-  const hedef = `https://labs.google/fx`;
-  const mevcut = await chrome.tabs.query({ url: "https://labs.google/*" });
-  let tab = mevcut.find((t) => (t.url || "").includes(projectId)) || mevcut[0];
-  let navige = false;
-  const url = projectUrl || `https://labs.google/fx/tools/flow/project/${projectId}`;
-  if (!tab) { tab = await chrome.tabs.create({ url, active: false }); navige = true; }
-  else if (!(tab.url || "").includes(projectId)) { await chrome.tabs.update(tab.id, { url }); navige = true; }
-  if (navige) await tamYuklenmeyiBekle(tab.id);
-  else await new Promise((r) => setTimeout(r, 500));
+export async function flowTabHazirla(projectUrl, projectId) {
+  const proje = flowProjeCoz(projectUrl, projectId);
+  if (!proje.projectId) throw new Error("Flow projesi seçilmemiş.");
+  const mevcut = await chrome.tabs.query({ url: FLOW_SEKME_DESENLERI });
+  let tab = mevcut.find((t) => flowUrlCoz(t.pendingUrl || t.url)?.projectId === proje.projectId);
+  if (!tab) tab = await chrome.tabs.create({ url: proje.projectUrl, active: false });
+  await tamYuklenmeyiBekle(tab.id);
+  const son = await chrome.tabs.get(tab.id);
+  if (flowUrlCoz(son.url)?.projectId !== proje.projectId) {
+    throw new Error("Flow seçili projeyi açmadı; Flow oturumunu ve proje bağlantısını kontrol et.");
+  }
   return tab.id;
 }
 
-function tamYuklenmeyiBekle(tabId, ekMs = 2500) {
+// Yeni Angular arayüzünde /fx/api/auth/session JSON yerine HTML döndürüyor.
+// Mevcut bearer/reCAPTCHA adaptörünü yeni sayfaya enjekte etme. Projeyi yeni
+// bağlantısıyla doğrula, API işlemleri için aynı projenin Labs bağlamını kullan.
+export async function flowApiTabHazirla(projectUrl, projectId) {
+  const tabId = await flowTabHazirla(projectUrl, projectId);
+  const tab = await chrome.tabs.get(tabId);
+  if (new URL(tab.url).hostname === "labs.google") return tabId;
+  const proje = flowProjeCoz(projectUrl, projectId);
+  const mevcut = await chrome.tabs.query({ url: "https://labs.google/*" });
+  let apiTab = mevcut.find((t) => flowUrlCoz(t.pendingUrl || t.url)?.projectId === proje.projectId);
+  if (!apiTab) apiTab = await chrome.tabs.create({
+    url: `https://labs.google/fx/tools/flow/project/${proje.projectId}`, active: false
+  });
+  await tamYuklenmeyiBekle(apiTab.id);
+  const son = await chrome.tabs.get(apiTab.id);
+  if (new URL(son.url).hostname !== "labs.google" || flowUrlCoz(son.url)?.projectId !== proje.projectId) {
+    throw new Error("Flow API uyumluluk sekmesi açılmadı. Labs oturumunu kontrol et; yeni Flow arayüzünün API desteği gerekli olabilir.");
+  }
+  return apiTab.id;
+}
+
+export function tamYuklenmeyiBekle(tabId, ekMs = 2500) {
   return new Promise((resolve, reject) => {
-    const t = setTimeout(() => {
+    let bitti = false;
+    function bitir(hata) {
+      if (bitti) return;
+      bitti = true;
+      clearTimeout(t);
       chrome.tabs.onUpdated.removeListener(dinle);
-      reject(new Error("flow sekmesi zamanında yüklenmedi (giriş yapılmamış olabilir)"));
+      if (hata) reject(hata);
+      else setTimeout(resolve, ekMs);
+    }
+    const t = setTimeout(() => {
+      bitir(new Error("flow sekmesi zamanında yüklenmedi (giriş yapılmamış olabilir)"));
     }, HAZIRLIK_TIMEOUT);
     function dinle(id, info) {
       if (id === tabId && info.status === "complete") {
-        clearTimeout(t);
-        chrome.tabs.onUpdated.removeListener(dinle);
-        setTimeout(resolve, ekMs); // grecaptcha + SPA yerleşsin
+        bitir(); // grecaptcha + SPA yerleşsin
       }
     }
     chrome.tabs.onUpdated.addListener(dinle);
+    // create() dönmeden tamamlanan yüklemeyi de yakala; önce dinleyiciyi kur.
+    chrome.tabs.get(tabId).then((tab) => {
+      if (tab.status === "complete" && !tab.pendingUrl) bitir();
+    }, bitir);
   });
 }
 

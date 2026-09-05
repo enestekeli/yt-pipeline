@@ -2,6 +2,7 @@
 // değişince ayar ekranının eski değeri göstermesi demekti — ve boş görünen bir alan
 // Kaydet'e basıldığında varsayılanı boş string'le eziyordu.
 import { VARSAYILAN as FORMAT_VARSAYILAN } from "../lib/format.js";
+import { flowProjeCoz } from "../lib/flow-url.js";
 
 // Kanalı kanal yapan serbest metin alanları. Hepsi aynı biçimde yüklenip kaydediliyor;
 // tek tek yazmak, yeni bir alan eklenince kaydetme tarafının unutulması demekti.
@@ -546,6 +547,9 @@ document.getElementById("ffmpegKontrolBtn").addEventListener("click", async () =
 });
 
 document.getElementById("kaydetBtn").addEventListener("click", async () => {
+  let flowProje;
+  try { flowProje = flowProjeCoz(document.getElementById("flowProjeUrl").value); }
+  catch (e) { alert(e.message); return; }
   const { ayarlar: eski = {} } = await chrome.storage.local.get("ayarlar");
   const modelOzel = document.getElementById("gemModelMod").value === "ozel";
   const ayarlar = {
@@ -565,8 +569,7 @@ document.getElementById("kaydetBtn").addEventListener("click", async () => {
     },
     flow: {
       ...(eski.flow || {}),
-      projectUrl: document.getElementById("flowProjeUrl").value.trim(),
-      projectId: projeUuidCikar(document.getElementById("flowProjeUrl").value.trim()),
+      ...flowProje,
       referansMediaId: document.getElementById("flowReferansId").value.trim()
     },
     genaipro: {

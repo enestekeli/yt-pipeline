@@ -1,4 +1,5 @@
 import * as gorseldb from "../lib/gorseldb.js";
+import { flowProjeCoz } from "../lib/flow-url.js";
 import * as promptlar from "../lib/promptlar.js";
 import { BASLIK_SECIM_ADEDI, BITMIS_DURUMLARI, MONTAJ_DURUMLARI, ARTIFACT_YENILE_DURUM, ALTYAZI_PRESETLERI, ALTYAZI_ANIMASYONLARI, ALTYAZI_MODLARI, MEDYA_MODLARI } from "../lib/sozlesme.js";
 import { REWIND_POLITIKASI } from "../lib/rewind.js";
@@ -1406,6 +1407,9 @@ async function promptSifirla(key, btn) {
 }
 
 $("saveSettings").addEventListener("click", async () => {
+  let flowProje;
+  try { flowProje = flowProjeCoz($("flowProjeUrl").value); }
+  catch (e) { toast(e.message, true); return; }
   const modelOzel = $("gemModelMod").value === "ozel";
   // Bu ekran yalnızca KENDİ alanlarını gönderir; background alan bazlı birleştirir ve
   // dokunulmayan her şeyi (özellikle ayarlar.promptlar) korur. Nesneyi burada sıfırdan kurmak
@@ -1416,7 +1420,7 @@ $("saveSettings").addEventListener("click", async () => {
     montajMotoru: $("montajMotoru").value === "capcut" ? "capcut" : "ffmpeg",
 gemini: { modelHeader: modelOzel ? $("gemModelHeader").value.trim() : "", gemUrl: $("gemProjeUrl").value.trim() },
     claude: { projectUrl: $("claudeProjeUrl").value.trim(), projectUuid: projeUuidCikar($("claudeProjeUrl").value.trim()), model: $("claudeModel").value.trim() || "claude-sonnet-5" },
-    flow: { projectUrl: $("flowProjeUrl").value.trim(), projectId: projeUuidCikar($("flowProjeUrl").value.trim()), referansMediaId: $("flowReferansId").value.trim() },
+    flow: { ...flowProje, referansMediaId: $("flowReferansId").value.trim() },
     genaipro: { apiKey: $("ttsApiKey").value.trim(), voiceId: $("ttsVoiceId").value.trim(), modelId: $("ttsModel").value.trim() || "eleven_multilingual_v2" },
     youtube: { kanalUrl: $("kanalUrl").value.trim() },
     format: {

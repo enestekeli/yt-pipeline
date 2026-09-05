@@ -9,6 +9,7 @@
     "https://claude.ai/*",
     "https://gemini.google.com/*",
     "https://labs.google/*",
+    "https://flow.google.com/*",
     "https://flow-content.google/*",
     "https://genaipro.io/*",
     "https://*.genaipro.io/*",
