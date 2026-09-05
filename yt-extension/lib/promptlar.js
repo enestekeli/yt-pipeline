@@ -113,7 +113,9 @@ Name, then a credential WRITTEN FOR THIS TOPIC, then how long or why. The creden
 
 3. THE BODY — announce your list items out loud.
 Number the points as you speak them: "Number one, ...", "Mistake number four, ...", "Habit three, ...". All 13 measured scripts do this. It tells the listener where they are in a video they cannot see the length of, and it gives the retention beats in step 4 somewhere to land.
-Ground every claim: a named institution, a real study, a mechanism explained step by step. Roughly 14 numbers per 1000 words — ages, doses, hours, percentages. Round hours here are correct: this is where instructions live.
+Ground every claim in MECHANISM, explained step by step: what happens in the body, in what order, and why it matters. That is what makes a claim land — not a name attached to it.
+Do NOT name institutions, universities, journals or studies, and do NOT state statistics as fact. You have no way to check them here, and an invented citation is worse than none: it is the part a listener repeats to their doctor. When a point genuinely needs a source or a figure, write the claim plainly WITHOUT the number and mark that sentence [KAYNAK?] at its end. Those marks are for the operator to fill in or remove before publishing; they never reach the viewer.
+Numbers that come from the topic itself are fine and expected — ages, hours, timings, durations the viewer will act on. Roughly 14 per 1000 words. Round hours here are correct: this is where instructions live.
 
 Carry TWO TO FOUR patient stories across the script, attached to the points they illustrate — not all in one place. Each follows the same shape: a first name, an age, what they did for a living (usually retired), the symptom, what was changed, and the result within a stated number of weeks. Use plain, settled first names that suit a listener in their seventies. The story exists to hang an abstract mechanism on one person; give it the mechanism, then the person, then the outcome. Never a child.
 
