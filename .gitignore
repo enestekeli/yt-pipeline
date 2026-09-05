@@ -25,3 +25,7 @@ ffmpeg-helper/capcut/.anlik/
 
 # CapCut sürüm onayı — MAKİNEYE ÖZEL, repoya girmez
 ffmpeg-helper/capcut/.onay.json
+
+# Yerel referans gorselleri
+/referans foto/
+/referans flow/
