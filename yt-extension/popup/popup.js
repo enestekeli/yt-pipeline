@@ -437,8 +437,17 @@ async function ayarlariYukle() {
   formatOzetGuncelle();
 }
 
+// Proje kimliğini yapıştırılan adresten çıkarır (Claude ve Flow aynı işlevi kullanır).
+// ADRES BİÇİMİ DEĞİŞEN BİR ŞEY: Flow `labs.google/fx/tools/flow/project/<id>` altından
+// `flow.google.com/project/<id>` adresine taşındı. Kural bu yüzden iki kademeli — önce
+// "project/<uuid>", tutmazsa metindeki ilk uuid. Böylece operatör ister tam adresi ister
+// çıplak kimliği yapıştırsın çalışır; yol bir daha değişse de kimlik yakalanır. Boş dönmek
+// SESSİZ bir tuzaktı: adaptör "proje seçilmedi" diyor, oysa operatör adresi girmişti.
+// (İki ekranda birebir aynı olması test/ayarlar.test.js'te denetleniyor.)
 function projeUuidCikar(url) {
-  return (String(url).match(/project\/([0-9a-f-]{36})/i) || [])[1] || "";
+  const s = String(url || "");
+  const uuid = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+  return (s.match(new RegExp("project/(" + uuid.source + ")", "i")) || [])[1] || (s.match(uuid) || [])[0] || "";
 }
 
 function modelModGuncelle() {
@@ -566,9 +575,17 @@ document.getElementById("kaydetBtn").addEventListener("click", async () => {
     }
   };
   await chrome.storage.local.set({ ayarlar });
+  // Adres girilmiş ama içinden proje kimliği ÇIKMAMIŞSA sessiz kalma (bkz. dashboard.js'teki
+  // aynı kontrol): kırılma aksi hâlde saatler sonra "proje seçilmedi" diye akışın ortasında
+  // görünüyor, operatör ise adresi girdiğinden emin oluyordu.
+  const kimliksiz = [["Claude", ayarlar.claude.projectUrl, ayarlar.claude.projectUuid],
+                     ["Flow", ayarlar.flow.projectUrl, ayarlar.flow.projectId]]
+    .filter(([, url, id]) => url && !id).map(([ad]) => ad);
   const not = document.getElementById("kayitNotu");
-  not.textContent = "Kaydedildi ✓";
-  setTimeout(() => (not.textContent = ""), 2000);
+  not.textContent = kimliksiz.length
+    ? "Kaydedildi — " + kimliksiz.join(" ve ") + " adresinden kimlik çıkmadı!"
+    : "Kaydedildi ✓";
+  setTimeout(() => (not.textContent = ""), kimliksiz.length ? 6000 : 2000);
 });
 
 // Format ayarlarının ne anlama geldiğini canlı göster (Almanca ~140 kelime/dk konuşma hızı).

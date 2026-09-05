@@ -1,7 +1,7 @@
 // Sağlayıcı canary'leri — üretime başlamadan canlı sözleşmeyi doğrular.
 //
 // Neden var: bu sistemin kodu sağlam olsa bile çalışması dört harici servisin İÇ API'sine
-// bağlı (claude.ai, gemini.google.com, Google Labs Flow, GenAIPro). Onlar bir çerez adını,
+// bağlı (claude.ai, gemini.google.com, Google Flow, GenAIPro). Onlar bir çerez adını,
 // bir alan adını ya da bir ucu değiştirdiğinde biz ancak akışın ortasında öğreniyoruz —
 // üstelik senaryo yazılmış, görseller üretilmiş, kredi harcanmış olarak.
 //

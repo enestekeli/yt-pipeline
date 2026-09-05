@@ -82,6 +82,70 @@ export default async function calistir() {
     }
   });
 
+  // FLOW ADRESİ TAŞINDI (labs.google/fx/tools/flow → flow.google.com) ve sistem tamamen
+  // durdu. Sebep tek satırdı: manifest'te yeni alan adının host izni yoktu, izinsiz sekmeye
+  // chrome.scripting.executeScript enjekte EDEMEZ — hem canary hem üretim ilk adımda ölür.
+  // Kod içindeki adres ile manifest'in ayrı ayrı elle güncellenmesi gereken bu bağ,
+  // gözden kaçmaya en açık bağ: burada denetleniyor.
+  await test("Flow adresi kod ile manifest'te tutarlı (host izni yoksa enjeksiyon imkânsız)", async () => {
+    const kok = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "yt-extension");
+    const flow = fs.readFileSync(path.join(kok, "adapters", "flow.js"), "utf8");
+    const manifest = JSON.parse(fs.readFileSync(path.join(kok, "manifest.json"), "utf8"));
+    const izinler = manifest.host_permissions || [];
+
+    const dm = flow.match(/export const FLOW_SEKME_DESENLERI = (\[[^\]]*\]);/);
+    dogru(dm, "flow.js FLOW_SEKME_DESENLERI sabitini tanımlamalı");
+    for (const desen of JSON.parse(dm[1])) {
+      dogru(izinler.includes(desen),
+        "manifest host_permissions " + desen + " içermiyor — o sekmeye script enjekte edilemez");
+    }
+
+    // Sekme yokken açılan adres de aynı izin kümesinin içinde kalmalı.
+    const um = flow.match(/export const flowProjeUrl = \(projectId\) => `([^`]+)`/);
+    dogru(um, "flow.js flowProjeUrl sabitini tanımlamalı");
+    const origin = new URL(um[1].replace("${projectId}", "x")).origin;
+    dogru(izinler.includes(origin + "/*"), "manifest " + origin + " için host izni vermiyor");
+    dogru(JSON.parse(dm[1]).includes(origin + "/*"), "sekme araması, açılan adresin alan adını kapsamıyor");
+
+    // Alan adı YALNIZCA bu sabitlerde geçsin: ikinci bir yere yazılan adres, taşınmada
+    // güncellenmeyi unutulan ve sistemi durduran satır oluyor.
+    const kalan = flow.split("\n")
+      .filter((s) => !/^\s*(\/\/|\*)/.test(s) && /https:\/\/(flow|labs)\.google/.test(s) && !/FLOW_SEKME_DESENLERI|flowProjeUrl/.test(s));
+    dogru(kalan.length === 0, "flow.js içinde sabitler dışında gömülü Flow adresi kalmış: " + kalan.join(" | "));
+
+    // Ekranlar operatöre hangi adresi yapıştıracağını söylüyor; eski adres kalırsa operatör
+    // çalışmayan bir adres girer ve hata çok sonra, akışın ortasında görünür.
+    const host = new URL(origin).host;
+    for (const ekran of [["dashboard", "index.html"], ["popup", "popup.html"]]) {
+      const kaynak = fs.readFileSync(path.join(kok, ...ekran), "utf8");
+      dogru(kaynak.includes(host), ekran.join("/") + " Flow adresi olarak " + host + " göstermiyor");
+      dogru(!/labs\.google\/fx\/tools\/flow/.test(kaynak), ekran.join("/") + " içinde Flow'un ESKİ adresi kalmış");
+    }
+  });
+
+  // Proje kimliği adresten çıkarılıyor ve adres biçimi değişen bir şey. Çıkarıcı iki ekranda
+  // KOPYA duruyor (popup.js modül değil, ortak import edemiyor); testler üretim kaynağını
+  // okuyup çalıştırır — kopyaların ayrışması sessizce yalnızca bir ekranı bozardı.
+  await test("proje kimliği eski ve yeni adres biçimlerinden çıkar", async () => {
+    const kok = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "yt-extension");
+    const kaynaklar = [["popup", "popup.js"], ["dashboard", "dashboard.js"]].map((d) => {
+      const metin = fs.readFileSync(path.join(kok, ...d), "utf8");
+      const govde = metin.match(/function projeUuidCikar\(url\) \{[\s\S]*?\n\}/);
+      dogru(govde, d.join("/") + " projeUuidCikar tanımlamalı");
+      return { ad: d.join("/"), govde: govde[0] };
+    });
+    esit(kaynaklar[0].govde, kaynaklar[1].govde, "iki ekranın kimlik çıkarıcısı ayrışmış");
+
+    const cikar = new Function("return (" + kaynaklar[0].govde + ")")();
+    const ID = "4ede3853-f5c9-4abf-b29a-23ece8fe67d6";
+    esit(cikar("https://flow.google.com/project/" + ID), ID, "Flow'un YENİ adresi tanınmalı");
+    esit(cikar("https://labs.google/fx/tools/flow/project/" + ID), ID, "eski adres de tanınmalı");
+    esit(cikar("https://claude.ai/project/" + ID), ID, "Claude adresi aynı çıkarıcıyı kullanıyor");
+    esit(cikar(ID), ID, "çıplak kimlik yapıştırıldığında da çalışmalı");
+    esit(cikar("https://flow.google.com/"), "", "kimliksiz adres boş dönmeli");
+    esit(cikar(""), "", "boş girdi boş dönmeli");
+  });
+
   await test("operatörün kendi şablonu da doldurulur", async () => {
     // Override'da {dil} kullanan operatör aynı davranışı görmeli; sabit dil yazarsa o kalır.
     chromeKur({ ayarlar: { format: { dil: "Fransızca" }, promptlar: { aciklama: "Yaz: {dil} olsun" } } });

@@ -92,7 +92,7 @@ yt-extension/
 ├── adapters/
 │   ├── claude.js           # Senaryo, konu, başlık, görsel promptları (claude.ai iç API)
 │   ├── gemini.js           # Kalite kontrolü, açıklama
-│   ├── flow.js             # Görsel üretimi (Google Labs Flow)
+│   ├── flow.js             # Görsel üretimi (Google Flow — flow.google.com)
 │   ├── ses.js              # GenAIPro TTS + altyazı (VTT→SRT, kelime zamanları)
 │   ├── youtube.js          # Kanal başlıkları (konu tekrarını önlemek için)
 │   ├── helper-istemci.js   # Yerel yardımcı ortak istemcisi (port, token, 401, timeout)
@@ -384,7 +384,9 @@ Tamamlanan işlerin medyası **kasıtlı olarak otomatik silinmez** — "montaj�
 
 ### 11.1 Sağlık canary'leri (`lib/saglik.js`)
 
-Bu sistemin kodu sağlam olsa bile çalışması dört harici servisin iç API'sine bağlı (claude.ai, gemini.google.com, Google Labs Flow, GenAIPro). Onlar bir çerez adını, bir alan adını ya da bir ucu değiştirdiğinde biz ancak akışın ortasında — senaryo yazılmış, görseller üretilmiş, kredi harcanmış olarak — öğreniyoruz.
+Bu sistemin kodu sağlam olsa bile çalışması dört harici servisin iç API'sine bağlı (claude.ai, gemini.google.com, Google Flow, GenAIPro). Onlar bir çerez adını, bir alan adını ya da bir ucu değiştirdiğinde biz ancak akışın ortasında — senaryo yazılmış, görseller üretilmiş, kredi harcanmış olarak — öğreniyoruz.
+
+**Bu yaşandı: Flow alan adını değiştirdi** (`labs.google/fx/tools/flow/project/<id>` → `flow.google.com/project/<id>`) ve görsel üretimi tamamen durdu. Kırılma noktası koddan çok **manifest**ti: host izni olmayan sekmeye `chrome.scripting.executeScript` enjekte edilemiyor, dolayısıyla canary de üretim de daha ilk adımda ölüyordu. Alınan ders adres bilgisinin tek yerde durması: adres artık `adapters/flow.js` içindeki `FLOW_SEKME_DESENLERI` ve `flowProjeUrl` sabitlerinde; manifest ile iki ekranın onlarla tutarlı kaldığını `test/ayarlar.test.js` denetliyor. Oturum ucu ise tek yol yerine aday listesiyle aranıyor (`/api/auth/session`, `/fx/api/auth/session`) — iki adres bir arada yaşarken de çalışsın diye. Canary artık hangi ucun tuttuğunu yazıyor; üretim sırasında gelen 404 "uç bulunamadı, adres yine değişmiş olabilir" diye açıkça raporlanıyor.
 
 **Kural: hiçbir canary kredi harcamaz ve içerik üretmez.** Yalnızca kimlik/şekil doğrular: Flow'da görsel üretilmez, Claude'a mesaj gönderilmez, TTS başlatılmaz.
 
@@ -497,6 +499,7 @@ Kapsam dışı (canlı oturum gerektirir): Claude, Gemini, Flow ve GenAIPro'nun 
 - **`flow_foto` medya stratejisi yarım.** `MEDYA_MODLARI` sözleşmede tanımlı, `MEDYA_PLAN` durumu ve şema göçü hazır, ama adım `flow_foto` seçilirse "medya araştırma adapteri henüz hazır değil" diye hata veriyor. Bugün yalnızca `full_flow` çalışır.
 - **Gömülü stil referansı şu an YOK — ve `gorsel` promptu ona bel bağlıyor.** `yt-extension/referans/stil-referansi.png` konmadığı sürece Flow üretimi referanssız yapılır: akış durmaz, akış kaydına uyarı düşer, ama **görsel tutarlılığı kaybolur**. Prompt metni bilerek yalnızca sahnenin kendisini taşıyor (tek satır, ~80 kelime); tahta dokusu, tebeşir tanesi ve ışık referans görselden geliyor. Referans yokken 45 kare 45 farklı yorumda çıkar. Bu, ayrıştırıcının satır başına tek prompt istemesinden doğan bilinçli bir takas (bkz. §12.3).
 - **Görsel promptunun metin üreticisine bağımlılığı.** Yeni `gorsel` şablonu her karede tebeşirle yazılmış metin istiyor. Görsel üreticisi uzun metinde harf hatası yapabilir; prompt bu yüzden başlığı 10 kelimeyle, liste maddelerini 4 kelimeyle sınırlıyor. Hatalı yazılan kareler operatörün storyboard'dan tek tek yenilemesini gerektirir (Flow kredisi harcar).
+- **Flow'un medya CDN'i ve API host'u doğrulanmadı.** Sayfa adresi `flow.google.com`'a taşındı; üretim ucu (`aisandbox-pa.googleapis.com/v1/projects/<id>/flowMedia:batchGenerateImages`) ile görsellerin indirildiği host (manifest'te `flow-content.google`) canlı oturumda **yeniden doğrulanmadı**. İkisi de taşınmış olabilir. Belirti ve nerede görüneceği: üretim ucu taşındıysa akış kaydında "Flow üretim ucu bulunamadı (HTTP 404)"; CDN taşındıysa üretim başarılı görünür ama indirme "3 deneme" ile düşer — o durumda kayda yazılan `cdn: <host>` değeri manifest'e eklenmelidir.
 - **Gemini adaptörü** web uygulamasının belgelenmemiş iç ucunu kullanır. Sekmenin doğru Gem sayfasında olması artık zorlanıyor, ama bağlamın istek gövdesine gerçekten yansıdığı canlı oturumda doğrulanmadı.
 - **GenAIPro API anahtarı** `chrome.storage.local`'da düz metin tutulur.
 - **CapCut efektleri makineye bağlı.** Katalogdan seçilen animasyon başka bilgisayarda indirilmemiş olabilir; helper şablondakine düşer ve akış kaydına uyarı yazar (operatör bunu görmezse "seçtim ama olmadı" der).

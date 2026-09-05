@@ -1,13 +1,32 @@
-// Bölüm 4 — Google Flow (labs.google) üzerinden görsel üretimi (Nano Banana 2 / NARWHAL).
+// Bölüm 4 — Google Flow üzerinden görsel üretimi (Nano Banana 2 / NARWHAL).
 // Saf API (DOM'suz): Flow sekmesine world:MAIN enjekte olur, sayfanın grecaptcha'sıyla
 // token üretir, session'dan bearer alır, XHR ile batchGenerateImages'e POST atar.
 // Canlı doğrulandı (status 200). Ayrıntı: memory/flow-image-api.md.
+//
+// ADRES TAŞINDI. Flow, `labs.google/fx/tools/flow/project/<id>` altından kendi alan adına
+// geçti: `flow.google.com/project/<id>`. Bu, uzantı için sessiz bir kalite kaybı değil TAM
+// kırılmadır — manifest'te host izni bulunmayan sekmeye chrome.scripting.executeScript
+// enjekte EDEMEZ, dolayısıyla hem sağlık canary'si hem üretim daha ilk adımda ölür.
+// Adrese dair ne varsa aşağıdaki sabitlerde toplandı (kod içinde ikinci bir yerde alan adı
+// YAZMASIN); manifest ile ekranların bunlarla tutarlı kaldığını test/ayarlar.test.js denetler.
 
 import * as state from "../lib/state.js";
 import * as log from "../lib/log.js";
 import * as parsers from "../lib/parsers.js";
 // Gömülü referansın kimliği için: dosya değişince cache düşsün (bkz. referanslariHazirla).
 import * as artifact from "../lib/artifact.js";
+
+// Flow sekmesi aranırken kullanılan desenler — YENİSİ ÖNCE. Eski adres listede kalıyor:
+// bir süre daha yönlendirebilir ve operatörün açık eski sekmesi bulunabilir; bulunan sekme
+// zaten seçili projeye navige ediliyor, yanlış sayfada kalma riski yok.
+export const FLOW_SEKME_DESENLERI = ["https://flow.google.com/*", "https://labs.google/*"];
+export const flowProjeUrl = (projectId) => `https://flow.google.com/project/${projectId}`;
+
+// Oturum ucu da taşındı: uygulama /fx altındayken `/fx/api/auth/session`'dı, kökteyken
+// `/api/auth/session`. Tek yol yazmak yerine adaylar SIRAYLA denenir; hangisi access_token
+// döndürürse o kullanılır. Böylece iki adres bir arada yaşarken de çalışır, uç bir daha
+// taşındığında da hata mesajı "hangi yollar denendi"yi söyler (körlemesine 404 değil).
+const OTURUM_YOLLARI = ["/api/auth/session", "/fx/api/auth/session"];
 
 const RECAPTCHA_SITE_KEY = "6LdsFiUsAAAAAIjVDZcuLhaHiDn5nnHVXVRQGeMV";
 const HAZIRLIK_TIMEOUT = 15000;
@@ -78,7 +97,7 @@ export async function uretCoklu(promptlar) {
       const [enjekte] = await chrome.scripting.executeScript({
         target: { tabId },
         world: "MAIN",
-        args: [promptlar, cfg.projectId, RECAPTCHA_SITE_KEY, referanslar, URETIM_TIMEOUT],
+        args: [promptlar, cfg.projectId, RECAPTCHA_SITE_KEY, referanslar, URETIM_TIMEOUT, OTURUM_YOLLARI],
         func: sayfadaGorselUret
       });
       const r = enjekte?.result;
@@ -87,10 +106,15 @@ export async function uretCoklu(promptlar) {
       // Eşleşme başarısızsa parsers HATA fırlatır (fail-closed) — yanlış görsel yanlış sahneye
       // bağlanmasın. Hangi yolun kullanıldığı loglanır ki sıraya güvenildiği görünür olsun.
       const eslesen = parsers.flowSonuclariniEslestir(promptlar, r.kalemler);
+      // Üretilen görselleri service worker indiriyor ve bu indirme yalnızca medya host'u
+      // manifest'te yazılıysa çalışır. Host'u kayda düş: Flow medyayı başka bir alan adına
+      // taşırsa, "indirme başarısız" hatasının SEBEBİ akış kaydında görünür olsun.
+      let cdn = "";
+      try { cdn = " · cdn: " + new URL(eslesen.urller[0]).host; } catch (e) {}
       if (eslesen.eslesme === "sira") {
-        await log.uyari("FLOW_URETIM", `Flow cevabında prompt bilgisi yok → sonuçlar CEVAP SIRASINA göre sahnelere bağlandı (${eslesen.urller.length} görsel)`);
+        await log.uyari("FLOW_URETIM", `Flow cevabında prompt bilgisi yok → sonuçlar CEVAP SIRASINA göre sahnelere bağlandı (${eslesen.urller.length} görsel${cdn})`);
       } else {
-        await log.bilgi("FLOW_URETIM", `Flow sonuçları prompt eşleşmesiyle sıralandı (${eslesen.urller.length} görsel)`);
+        await log.bilgi("FLOW_URETIM", `Flow sonuçları prompt eşleşmesiyle sıralandı (${eslesen.urller.length} görsel${cdn})`);
       }
       return eslesen.urller;
     } catch (e) {
@@ -143,7 +167,7 @@ async function referanslariHazirla(tabId, cfg) {
 
   const [r] = await chrome.scripting.executeScript({
     target: { tabId }, world: "MAIN",
-    args: [projectId, b64, "image/png", REFERANS_DOSYA_ADI],
+    args: [projectId, b64, "image/png", REFERANS_DOSYA_ADI, OTURUM_YOLLARI],
     func: sayfadaReferansYukle
   });
   const sonuc = r && r.result;
@@ -175,12 +199,31 @@ async function gomuluReferansB64() {
 }
 
 // Flow sayfa bağlamında referans görseli yükle → media.name döndür (canlı doğrulandı).
-function sayfadaReferansYukle(projectId, base64, mimeType, fileName) {
+function sayfadaReferansYukle(projectId, base64, mimeType, fileName, oturumYollari) {
   return (async () => {
     try {
-      const sess = await fetch("/fx/api/auth/session", { credentials: "include" }).then((r) => r.json());
-      const bearer = sess && sess.access_token;
-      if (!bearer) return { ok: false, hata: "oturum: Flow girişi düşmüş (access_token yok)" };
+      // Not: enjekte edilen fonksiyon dış kapsamı GÖREMEZ (serialize edilip sayfada tek başına
+      // koşar), bu yüzden oturum arayan yardımcı üç enjekte fonksiyonda da ayrı ayrı durur.
+      // Ortak modüle çıkarmak mümkün değil; `new Function` ile kurmak sayfanın CSP'sine takılır.
+      const oturumAl = async (yollar) => {
+        let sonDurum = "yok";
+        for (const yol of yollar || []) {
+          try {
+            const r = await fetch(yol, { credentials: "include" });
+            sonDurum = String(r.status);
+            if (!r.ok) continue;
+            const j = await r.json().catch(() => null);
+            if (j && j.access_token) return { bearer: j.access_token, yol, expires: j.expires };
+            // Doğru uç bulundu ama token yok: bu "giriş düşmüş" cevabıdır, başka yol denemenin
+            // anlamı yok — aksi hâlde gerçek sebep "uç bulunamadı" diye yanlış raporlanır.
+            if (j) return { hata: "oturum: Flow girişi düşmüş (access_token yok · " + yol + ")" };
+          } catch (e) { /* aday tutmadı, sonrakine geç */ }
+        }
+        return { hata: "oturum ucu bulunamadı (denenen: " + (yollar || []).join(", ") + " · son HTTP " + sonDurum + ") — Flow adresi yine değişmiş olabilir" };
+      };
+      const oturum = await oturumAl(oturumYollari);
+      if (oturum.hata) return { ok: false, hata: oturum.hata };
+      const bearer = oturum.bearer;
       const body = JSON.stringify({
         clientContext: { projectId, tool: "PINHOLE" },
         imageBytes: base64,
@@ -204,6 +247,9 @@ function sayfadaReferansYukle(projectId, base64, mimeType, fileName) {
       if (cevap.zamanAsimi) return { ok: false, hata: "referans yükleme zaman aşımı (60 sn) — istek iptal edildi" };
       if (cevap.status !== 200) {
         if (cevap.status === 401 || cevap.status === 403) return { ok: false, hata: "oturum: Flow yetki hatası (" + cevap.status + ")" };
+        // 404 burada "dosya yok" değil "UÇ yok" demektir: sayfa adresi taşındıysa API ucu da
+        // taşınmış olabilir. Çıplak "HTTP 404" operatörü yanlış yere baktırıyordu.
+        if (cevap.status === 404) return { ok: false, hata: "referans yükleme ucu bulunamadı (HTTP 404) — Flow API adresi değişmiş olabilir" };
         return { ok: false, hata: "HTTP " + cevap.status };
       }
       const j = JSON.parse(cevap.text);
@@ -224,7 +270,7 @@ export async function saglik() {
     const cfg = await secim();
     if (!cfg.projectId) return { ok: false, tani: "Flow projesi seçilmemiş (ayarlardan proje adresini gir)" };
     const tabId = await flowTabHazirla(cfg.projectUrl, cfg.projectId);
-    const [enj] = await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", func: sayfadaFlowSaglik });
+    const [enj] = await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", args: [OTURUM_YOLLARI], func: sayfadaFlowSaglik });
     const r = enj?.result || { ok: false, tani: "enjeksiyon sonucu boş" };
     if (r.ok) r.tani = "proje " + String(cfg.projectId).slice(0, 12) + "… · " + r.tani;
     return r;
@@ -233,15 +279,32 @@ export async function saglik() {
   }
 }
 
-export function sayfadaFlowSaglik() {
+export function sayfadaFlowSaglik(oturumYollari) {
   return (async () => {
     try {
-      const r = await fetch("/fx/api/auth/session", { credentials: "include" });
-      if (!r.ok) return { ok: false, tani: "auth/session HTTP " + r.status };
-      const j = await r.json().catch(() => null);
-      if (!j) return { ok: false, tani: "auth/session JSON döndürmedi" };
-      if (!j.access_token) return { ok: false, tani: "oturum: Flow girişi düşmüş (access_token yok)" };
-      return { ok: true, tani: "oturum canlı" + (j.expires ? " · bitiş " + String(j.expires).slice(0, 19) : "") };
+      // (Yardımcının neden burada kopya durduğu için bkz. sayfadaReferansYukle.)
+      const oturumAl = async (yollar) => {
+        let sonDurum = "yok";
+        for (const yol of yollar || []) {
+          try {
+            const r = await fetch(yol, { credentials: "include" });
+            sonDurum = String(r.status);
+            if (!r.ok) continue;
+            const j = await r.json().catch(() => null);
+            if (j && j.access_token) return { bearer: j.access_token, yol, expires: j.expires };
+            if (j) return { hata: "oturum: Flow girişi düşmüş (access_token yok · " + yol + ")" };
+          } catch (e) { /* aday tutmadı, sonrakine geç */ }
+        }
+        return { hata: "oturum ucu bulunamadı (denenen: " + (yollar || []).join(", ") + " · son HTTP " + sonDurum + ") — Flow adresi yine değişmiş olabilir" };
+      };
+      const oturum = await oturumAl(oturumYollari);
+      if (oturum.hata) return { ok: false, tani: oturum.hata };
+      // Tutan ucu YAZ: adres bir daha taşındığında canary "hangi uçtan konuşuyoruz"u
+      // söylemezse, kırılmayı yine akışın ortasında öğreniriz.
+      return {
+        ok: true,
+        tani: "oturum canlı · uç " + oturum.yol + (oturum.expires ? " · bitiş " + String(oturum.expires).slice(0, 19) : "")
+      };
     } catch (e) {
       return { ok: false, tani: String((e && e.message) || e) };
     }
@@ -249,11 +312,16 @@ export function sayfadaFlowSaglik() {
 }
 
 async function flowTabHazirla(projectUrl, projectId) {
-  const hedef = `https://labs.google/fx`;
-  const mevcut = await chrome.tabs.query({ url: "https://labs.google/*" });
-  let tab = mevcut.find((t) => (t.url || "").includes(projectId)) || mevcut[0];
+  const mevcut = await chrome.tabs.query({ url: FLOW_SEKME_DESENLERI });
+  // Sıra: (1) zaten bu projede olan sekme, (2) yeni alan adındaki herhangi bir Flow sekmesi,
+  // (3) eşleşen ilk sekme. tabs.query desen sırasına göre dönmüyor; ikinci basamak olmadan
+  // eski adresteki bir Labs sekmesi, yenisi açıkken bile kapılıp navige edilebiliyordu.
+  const yeniHost = new URL(flowProjeUrl("x")).host;
+  let tab = mevcut.find((t) => (t.url || "").includes(projectId))
+    || mevcut.find((t) => (t.url || "").includes(yeniHost))
+    || mevcut[0];
   let navige = false;
-  const url = projectUrl || `https://labs.google/fx/tools/flow/project/${projectId}`;
+  const url = projectUrl || flowProjeUrl(projectId);
   if (!tab) { tab = await chrome.tabs.create({ url, active: false }); navige = true; }
   else if (!(tab.url || "").includes(projectId)) { await chrome.tabs.update(tab.id, { url }); navige = true; }
   if (navige) await tamYuklenmeyiBekle(tab.id);
@@ -279,15 +347,31 @@ function tamYuklenmeyiBekle(tabId, ekMs = 2500) {
 }
 
 // --- Flow sayfa bağlamında çalışır (MAIN world). ---
-function sayfadaGorselUret(promptlar, projectId, siteKey, referanslar, timeoutMs) {
+function sayfadaGorselUret(promptlar, projectId, siteKey, referanslar, timeoutMs, oturumYollari) {
   const liste = Array.isArray(promptlar) ? promptlar : [promptlar];
   const refler = Array.isArray(referanslar) ? referanslar : [];
   return (async () => {
     try {
-      // 1) Bearer token
-      const sess = await fetch("/fx/api/auth/session", { credentials: "include" }).then((r) => r.json());
-      const bearer = sess && sess.access_token;
-      if (!bearer) return { ok: false, hata: "oturum: Flow girişi düşmüş (access_token yok)" };
+      // 1) Bearer token — (yardımcının neden kopya durduğu için bkz. sayfadaReferansYukle.)
+      const oturumAl = async (yollar) => {
+        let sonDurum = "yok";
+        for (const yol of yollar || []) {
+          try {
+            const r = await fetch(yol, { credentials: "include" });
+            sonDurum = String(r.status);
+            if (!r.ok) continue;
+            const j = await r.json().catch(() => null);
+            if (j && j.access_token) return { bearer: j.access_token, yol, expires: j.expires };
+            if (j) return { hata: "oturum: Flow girişi düşmüş (access_token yok · " + yol + ")" };
+          } catch (e) { /* aday tutmadı, sonrakine geç */ }
+        }
+        return { hata: "oturum ucu bulunamadı (denenen: " + (yollar || []).join(", ") + " · son HTTP " + sonDurum + ") — Flow adresi yine değişmiş olabilir" };
+      };
+      const oturum = await oturumAl(oturumYollari);
+      // Oturum çözülemediyse ÜRETİM İSTEĞİ HİÇ GİTMEZ: kredi harcanmadığı için bu hata
+      // belirsiz değil, kesindir — orkestratör normal tekrar politikasını uygulayabilir.
+      if (oturum.hata) return { ok: false, hata: oturum.hata };
+      const bearer = oturum.bearer;
 
       // 2) reCAPTCHA token (sayfanın grecaptcha'sı)
       if (!(window.grecaptcha && window.grecaptcha.enterprise)) return { ok: false, hata: "grecaptcha yüklü değil" };
@@ -361,6 +445,12 @@ function sayfadaGorselUret(promptlar, projectId, siteKey, referanslar, timeoutMs
       if (cevap.status !== 200) {
         if (cevap.status === 401 || cevap.status === 403)
           return { ok: false, hata: "oturum: Flow yetki hatası (" + cevap.status + ")" };
+        // Sayfa adresi taşındıysa API ucunun da taşınmış olması beklenir; 404'ü açıkça
+        // söyle ki operatör krediyi/promptu değil ADRESİ kontrol etsin.
+        if (cevap.status === 404) {
+          const ek = (cevap.text.match(/"message"\s*:\s*"([^"]{0,140})"/) || [])[1];
+          return { ok: false, hata: "Flow üretim ucu bulunamadı (HTTP 404) — API adresi değişmiş olabilir" + (ek ? " · " + ek : "") };
+        }
         const msg = (cevap.text.match(/"message"\s*:\s*"([^"]{0,140})"/) || [])[1] || `HTTP ${cevap.status}`;
         return { ok: false, hata: msg };
       }
