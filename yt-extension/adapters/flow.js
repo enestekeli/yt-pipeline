@@ -324,7 +324,21 @@ export function sayfadaFlowSaglik(oturumYollari) {
         return { hata: "oturum ucu bulunamadı (" + izler.join(" · ") + ") — bu alan adı Flow uygulamasını sunmuyor olabilir" };
       };
       const oturum = await oturumAl(oturumYollari);
-      if (oturum.hata) return { ok: false, tani: oturum.hata };
+      if (oturum.hata) {
+        // BAŞARISIZLIK BAĞLAMI. "Oturum ucu bulunamadı" tek başına iki bambaşka durumu
+        // aynı cümleye sıkıştırıyor: (a) yanlış sayfadayız, (b) doğru sayfadayız ama uç
+        // başka yerde. Ayırt eden üç olgu:
+        //   · location.href — istediğimiz adrese gittik mi, yoksa sayfa bizi başka alan
+        //     adına mı attı (giriş sayfası, tanıtım sayfası, öteki aday)
+        //   · grecaptcha    — VARSA burası gerçekten Flow uygulaması; o hâlde sorun
+        //     adreste değil oturum ucunun YOLUNDA
+        //   · access_token  — sayfa gövdesinde token geçiyorsa uygulama onu fetch ile
+        //     değil kendi HTML'ine gömülü olarak alıyor demektir; aramamız gereken yer değişir
+        let ek = " · sayfa: " + location.href;
+        try { ek += " · grecaptcha: " + (window.grecaptcha && window.grecaptcha.enterprise ? "VAR" : "yok"); } catch (e) {}
+        try { ek += " · gövdede access_token: " + (/access_token/.test(document.documentElement.innerHTML) ? "VAR" : "yok"); } catch (e) {}
+        return { ok: false, tani: oturum.hata + ek };
+      }
       // Tutan ucu YAZ: adres bir daha taşındığında canary "hangi uçtan konuşuyoruz"u
       // söylemezse, kırılmayı yine akışın ortasında öğreniriz.
       return {
@@ -369,9 +383,14 @@ async function flowOturumluTabHazirla(cfg) {
   const mevcut = await chrome.tabs.query({ url: FLOW_SEKME_DESENLERI });
   let tab = mevcut.find((t) => (t.url || "").includes(cfg.projectId)) || mevcut[0] || null;
   const taniler = [];
+  // Hangi KAYNAKLARI gerçekten ölçtüğümüz. Aday adresine gittiğimizi sanmak yetmez: Flow
+  // adayları birbirine yönlendiriyor olabilir, o zaman iki ayrı adres AYNI yerde ölçülür ve
+  // "iki adres de aynı hatayı verdi" gibi yanıltıcı bir tablo çıkar — sanki iki bağımsız
+  // kanıt varmış gibi. Yönlendirme görünür olsun diye sekmenin GERÇEK adresine bakılıyor.
+  const olculen = new Set();
 
   for (const url of adaylar) {
-    const host = new URL(url).host;
+    let host = new URL(url).host;
     let tabId;
     try {
       tabId = await tabaGetir(tab, url, cfg.projectId);
@@ -380,6 +399,18 @@ async function flowOturumluTabHazirla(cfg) {
       taniler.push(host + ": " + String((e && e.message) || e));
       continue;
     }
+    // Sekmenin gerçekte nereye düştüğü (yönlendirme sonrası).
+    let gercek = url;
+    try { const t = await chrome.tabs.get(tabId); if (t && t.url) gercek = t.url; } catch (e) {}
+    tab = { id: tabId, url: gercek }; // sonraki aday "zaten oradayım" kararını GERÇEK adrese göre versin
+    let gercekOrigin;
+    try { gercekOrigin = new URL(gercek).origin; } catch (e) { gercekOrigin = url; }
+    if (gercekOrigin !== new URL(url).origin) host += " → " + new URL(gercekOrigin).host;
+    if (olculen.has(gercekOrigin)) {
+      taniler.push(host + ": yönlendirdi, o kaynak zaten ölçüldü");
+      continue;
+    }
+    olculen.add(gercekOrigin);
     let r;
     try {
       const [enj] = await chrome.scripting.executeScript({
@@ -391,8 +422,11 @@ async function flowOturumluTabHazirla(cfg) {
       r = { ok: false, tani: String((e && e.message) || e) };
     }
     if (r.ok) {
-      if (String(cfg.calisanUrl || "") !== url) await state.ayarPatch({ flow: { calisanUrl: url } });
-      return { tabId, url, host, tani: r.tani };
+      // Yönlendirme varsa ÇALIŞAN adres gidilen değil DÜŞÜLEN adrestir; bir sonraki sefer
+      // doğrudan oraya gidilsin (yönlendirme bir tur daha yüklenme demek).
+      const kazanan = String(gercek).includes(cfg.projectId) ? String(gercek) : url;
+      if (String(cfg.calisanUrl || "") !== kazanan) await state.ayarPatch({ flow: { calisanUrl: kazanan } });
+      return { tabId, url: kazanan, host, tani: r.tani };
     }
     taniler.push(host + ": " + r.tani);
   }
