@@ -244,11 +244,6 @@ export function zamanCizelgesiKur(srt, azamiSatir = 160) {
 
 // ###ACIKLAMA### / ###KAYNAKCA### / ###BOLUMLER### bloklarını ayırır.
 // Döner: { aciklama, kaynakca, bolumler }
-//
-// Kaynakça referans kanalların yaptığı ama bizde hiç olmayan şeydi: açıklamalarında
-// yazar-dergi-yıl-cilt-sayfa ile 10 gerçek çalışma listeliyorlar. Prompt uydurma atıfı
-// açıkça yasaklıyor ve kaynak bulunamazsa tek satır "-" yazdırıyor — o "-" bir sinyaldir,
-// metindeki iddiaların dayanağı zayıf demektir.
 export function aciklamaAyristir(metin) {
   const ham = String(metin || "");
   const aciklamaM = ham.match(/###\s*ACIKLAMA\s*###([\s\S]*?)(?=###\s*KAYNAKCA\s*###|###\s*BOLUMLER\s*###|###\s*BITIS\s*###|$)/i);
@@ -262,8 +257,6 @@ export function aciklamaAyristir(metin) {
         .filter((s) => /^\d{1,2}:\d{2}(:\d{2})?\s+\S/.test(s))
         .join("\n")
     : "";
-  // Kaynak satırları: yıl içermeyen ya da çok kısa satırlar atılır — model araya başlık
-  // ("Scientific References:") veya yorum cümlesi karıştırabiliyor.
   const kaynakca = kaynakM
     ? kaynakM[1].split(/\r?\n/)
         .map((x) => x.trim().replace(/^[-*•\s]+/, ""))

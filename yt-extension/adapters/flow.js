@@ -20,20 +20,13 @@ import * as log from "../lib/log.js";
 import * as parsers from "../lib/parsers.js";
 // Gömülü referansın kimliği için: dosya değişince cache düşsün (bkz. referanslariHazirla).
 import * as artifact from "../lib/artifact.js";
+// Proje adresi/kimligi cozumu ve sekme desenleri - TEK KAYNAK. Iki ayar ekrani, adapter ve
+// testler ayni kurali kullanir; Flow iki alan adina ayrildiginda ayni kurali uc ayri yerde
+// guncellemek zorunda kalmak kirilmanin kendisiydi.
+import { flowProjeCoz, flowUrlCoz, FLOW_SEKME_DESENLERI } from "../lib/flow-url.js";
 
 // Flow sekmesi aranırken kullanılan desenler — iki alan adı da kapsanır.
-export const FLOW_SEKME_DESENLERI = ["https://flow.google.com/*", "https://labs.google/*"];
-
-// Sekmenin açılabileceği adresler. Sekmeden tek beklentimiz grecaptcha olduğu için hangisi
-// olduğu artık kritik değil; yine de aday listesi duruyor: biri kapanırsa öteki denensin.
-// Sıra ölçüme göre — grecaptcha'lı çalışan sayfa ölçülerek doğrulanmış olan önce.
-// Çalışan adres ayarlara yazılır (flow.calisanUrl), sonraki çağrılar tek denemede biter.
-export const FLOW_PROJE_URLLERI = (projectId) => [
-  `https://labs.google/fx/tools/flow/project/${projectId}`,
-  `https://flow.google.com/project/${projectId}`
-];
-// Sekme yokken açılacak varsayılan adres (aday listesinin ilki).
-export const flowProjeUrl = (projectId) => FLOW_PROJE_URLLERI(projectId)[0];
+// Adres kurallari tek yerde: lib/flow-url.js (asagida import ediliyor).
 
 // JETON SEKMEDEN DEĞİL, ARKA PLANDAN ALINIR — ve bu kasıtlı bir mimari karar.
 //
@@ -82,7 +75,10 @@ const URETIM_TIMEOUT = 180000; // 6'lı batch için 3 dk; aşılırsa sonuç bel
 
 async function secim() {
   const a = await state.ayarlar();
-  return (a.flow) || {};
+  const cfg = a.flow || {};
+  // Kayitli projectId eskimis olabilir (adres bicimi degisti, operator yeni URL yapistirdi):
+  // URL varsa kimlik ondan turetilir, yoksa kayitli kimlik kullanilir.
+  return { ...cfg, ...flowProjeCoz(cfg.projectUrl, cfg.projectId) };
 }
 
 // TEK görsel üretir (geriye dönük uyumluluk için; orkestratör artık uretCoklu kullanıyor).
@@ -124,7 +120,7 @@ export async function uretCoklu(promptlar) {
   for (let deneme = 0; deneme < 2; deneme++) {
     let tabId, referanslar;
     try {
-      ({ tabId } = await flowSekmeHazirla(cfg));
+      tabId = await flowTabHazirla(cfg.projectUrl, cfg.projectId);
       // Referans görsel ID'leri (Flow media name'leri) — her prompta STİL referansı olarak eklenir.
       // DİNAMİK: manuel ID girilmediyse gömülü stil referansı seçili projeye yüklenir ve ID
       // proje başına cache'lenir. Böylece hangi projede olursa olsun otomatik çalışır.
@@ -311,8 +307,15 @@ export async function saglik() {
     // Sayfa tarafı ayrı raporlanır: jeton sağlamken yalnızca sekme sorunluysa bu, üretimi
     // durduran ama giriş yapmakla ilgisi OLMAYAN bir arıza — karıştırılmamalı.
     try {
-      const s = await flowSekmeHazirla(cfg);
-      return { ok: true, tani: "proje " + String(cfg.projectId).slice(0, 12) + "… · " + jeton + " · sayfa ✓ " + s.host + " (" + s.tani + ")" };
+      const tabId = await flowTabHazirla(cfg.projectUrl, cfg.projectId);
+      const [enj] = await chrome.scripting.executeScript({
+        target: { tabId }, world: "MAIN", args: [RECAPTCHA_SITE_KEY], func: sayfadaSayfaSondasi
+      });
+      const r = (enj && enj.result) || { ok: false, tani: "enjeksiyon sonucu boş" };
+      const tab = await chrome.tabs.get(tabId).catch(() => null);
+      const host = (() => { try { return new URL(tab.url).host; } catch (e) { return "?"; } })();
+      if (!r.ok) return { ok: false, tani: jeton + " ama sayfa ✗ " + host + " — " + r.tani };
+      return { ok: true, tani: "proje " + String(cfg.projectId).slice(0, 12) + "… · " + jeton + " · sayfa ✓ " + host + " (" + r.tani + ")" };
     } catch (e) {
       return { ok: false, tani: jeton + " ama sayfa ✗ — " + String((e && e.message) || e) };
     }
@@ -362,20 +365,6 @@ export function sayfadaSayfaSondasi(siteKey) {
 //   1) en son çalıştığı ölçülen adres  — steady state'te tek denemede biter
 //   2) operatörün yapıştırdığı adres    — bilerek bir alan adı seçtiyse ona saygı
 //   3) bilinen adaylar                  — ikisi de yaşarken hangisi oturum veriyorsa o
-function adayAdresler(cfg) {
-  const liste = [];
-  const ekle = (u) => {
-    if (!u) return;
-    let o;
-    try { o = new URL(u).origin; } catch (e) { return; }
-    if (!liste.some((v) => new URL(v).origin === o)) liste.push(u);
-  };
-  const projeli = (u) => (String(u || "").includes(cfg.projectId) ? String(u) : null);
-  ekle(projeli(cfg.calisanUrl));
-  ekle(projeli(cfg.projectUrl));
-  for (const u of FLOW_PROJE_URLLERI(cfg.projectId)) ekle(u);
-  return liste;
-}
 
 // Flow sekmesini KREDİ HARCAMADAN oturum verecek adrese getirir.
 // Her aday adres için: sekmeyi oraya navige et → oturum sondası at (canary'nin ta kendisi).
@@ -384,90 +373,46 @@ function adayAdresler(cfg) {
 //
 // Sonda üretimden ÖNCE çalıştığı için, oturum düşmüşken 6'lı batch'e girip kredi yakma
 // ihtimali de kapanıyor.
-async function flowSekmeHazirla(cfg) {
-  const adaylar = adayAdresler(cfg);
+export async function flowTabHazirla(projectUrl, projectId) {
+  const proje = flowProjeCoz(projectUrl, projectId);
+  if (!proje.projectId) throw new Error("Flow projesi seçilmemiş.");
   const mevcut = await chrome.tabs.query({ url: FLOW_SEKME_DESENLERI });
-  let tab = mevcut.find((t) => (t.url || "").includes(cfg.projectId)) || mevcut[0] || null;
-  const taniler = [];
-  // Hangi KAYNAKLARI gerçekten ölçtüğümüz. Aday adresine gittiğimizi sanmak yetmez: Flow
-  // adayları birbirine yönlendiriyor olabilir, o zaman iki ayrı adres AYNI yerde ölçülür ve
-  // "iki adres de aynı hatayı verdi" gibi yanıltıcı bir tablo çıkar — sanki iki bağımsız
-  // kanıt varmış gibi. Yönlendirme görünür olsun diye sekmenin GERÇEK adresine bakılıyor.
-  const olculen = new Set();
-
-  for (const url of adaylar) {
-    let host = new URL(url).host;
-    let tabId;
-    try {
-      tabId = await tabaGetir(tab, url, cfg.projectId);
-      tab = { id: tabId, url };
-    } catch (e) {
-      taniler.push(host + ": " + String((e && e.message) || e));
-      continue;
-    }
-    // Sekmenin gerçekte nereye düştüğü (yönlendirme sonrası).
-    let gercek = url;
-    try { const t = await chrome.tabs.get(tabId); if (t && t.url) gercek = t.url; } catch (e) {}
-    tab = { id: tabId, url: gercek }; // sonraki aday "zaten oradayım" kararını GERÇEK adrese göre versin
-    let gercekOrigin;
-    try { gercekOrigin = new URL(gercek).origin; } catch (e) { gercekOrigin = url; }
-    if (gercekOrigin !== new URL(url).origin) host += " → " + new URL(gercekOrigin).host;
-    if (olculen.has(gercekOrigin)) {
-      taniler.push(host + ": yönlendirdi, o kaynak zaten ölçüldü");
-      continue;
-    }
-    olculen.add(gercekOrigin);
-    let r;
-    try {
-      const [enj] = await chrome.scripting.executeScript({
-        target: { tabId }, world: "MAIN", args: [RECAPTCHA_SITE_KEY], func: sayfadaSayfaSondasi
-      });
-      r = (enj && enj.result) || { ok: false, tani: "enjeksiyon sonucu boş" };
-    } catch (e) {
-      // Host izni yoksa executeScript burada reddedilir; manifest bağını test denetliyor.
-      r = { ok: false, tani: String((e && e.message) || e) };
-    }
-    if (r.ok) {
-      // Yönlendirme varsa ÇALIŞAN adres gidilen değil DÜŞÜLEN adrestir; bir sonraki sefer
-      // doğrudan oraya gidilsin (yönlendirme bir tur daha yüklenme demek).
-      const kazanan = String(gercek).includes(cfg.projectId) ? String(gercek) : url;
-      if (String(cfg.calisanUrl || "") !== kazanan) await state.ayarPatch({ flow: { calisanUrl: kazanan } });
-      return { tabId, url: kazanan, host, tani: r.tani };
-    }
-    taniler.push(host + ": " + r.tani);
-  }
-  throw new Error("hiçbir Flow adresinde grecaptcha'lı sayfa bulunamadı — " + taniler.join(" | "));
-}
-
-// Sekmeyi verilen adrese getirir; zaten aynı kaynakta ve aynı projedeyse dokunmaz.
-async function tabaGetir(tab, url, projectId) {
-  const hedefOrigin = new URL(url).origin;
-  const yerinde = tab && (tab.url || "").startsWith(hedefOrigin) && (tab.url || "").includes(projectId);
-  if (!tab) {
-    const yeni = await chrome.tabs.create({ url, active: false });
-    await tamYuklenmeyiBekle(yeni.id);
-    return yeni.id;
-  }
-  if (yerinde) { await new Promise((r) => setTimeout(r, 500)); return tab.id; }
-  await chrome.tabs.update(tab.id, { url });
+  let tab = mevcut.find((t) => flowUrlCoz(t.pendingUrl || t.url)?.projectId === proje.projectId);
+  if (!tab) tab = await chrome.tabs.create({ url: proje.projectUrl, active: false });
   await tamYuklenmeyiBekle(tab.id);
+  const son = await chrome.tabs.get(tab.id);
+  if (flowUrlCoz(son.url)?.projectId !== proje.projectId) {
+    throw new Error("Flow seçili projeyi açmadı; Flow oturumunu ve proje bağlantısını kontrol et.");
+  }
   return tab.id;
 }
 
-function tamYuklenmeyiBekle(tabId, ekMs = 2500) {
+// Sekmeyi verilen adrese getirir; zaten aynı kaynakta ve aynı projedeyse dokunmaz.
+
+export function tamYuklenmeyiBekle(tabId, ekMs = 2500) {
   return new Promise((resolve, reject) => {
-    const t = setTimeout(() => {
+    let bitti = false;
+    function bitir(hata) {
+      if (bitti) return;
+      bitti = true;
+      clearTimeout(t);
       chrome.tabs.onUpdated.removeListener(dinle);
-      reject(new Error("flow sekmesi zamanında yüklenmedi (giriş yapılmamış olabilir)"));
+      if (hata) reject(hata);
+      else setTimeout(resolve, ekMs);
+    }
+    const t = setTimeout(() => {
+      bitir(new Error("flow sekmesi zamanında yüklenmedi (giriş yapılmamış olabilir)"));
     }, HAZIRLIK_TIMEOUT);
     function dinle(id, info) {
       if (id === tabId && info.status === "complete") {
-        clearTimeout(t);
-        chrome.tabs.onUpdated.removeListener(dinle);
-        setTimeout(resolve, ekMs); // grecaptcha + SPA yerleşsin
+        bitir(); // grecaptcha + SPA yerleşsin
       }
     }
     chrome.tabs.onUpdated.addListener(dinle);
+    // create() dönmeden tamamlanan yüklemeyi de yakala; önce dinleyiciyi kur.
+    chrome.tabs.get(tabId).then((tab) => {
+      if (tab.status === "complete" && !tab.pendingUrl) bitir();
+    }, bitir);
   });
 }
 

@@ -97,6 +97,22 @@ export async function senaryoYaz(secim, oturum) {
   return { metin: temizle(m ? m[1] : r.metin), oturum: r.oturum };
 }
 
+// Senaryo çok kısa geldiğinde AYNI sohbette devam mesajı gönderir.
+// Önceki metnin sonuna ekleme yapar; ###METIN### işareti olmadan düz devam da kabul edilir.
+export async function senaryoDevamEt(mevcutMetin, kelime, hedefKelime, oturum) {
+  const eksik = Math.max(0, hedefKelime - kelime);
+  const istek =
+`The script you just wrote is ${kelime} words, but the minimum is ${hedefKelime} words. It is approximately ${eksik} words short. Please continue from exactly where you left off and write the remaining content — do not repeat what you already wrote. Output ONLY the continuation (no intro, no "here is the rest"), wrapped between the markers below.
+
+###METIN###
+(continuation text only — will be appended to what you already wrote)
+###BITIS###`;
+  const r = await gonder(istek, oturum);
+  const m = r.metin.match(/###\s*METIN\s*###([\s\S]*?)(?:###\s*BITIS\s*###|$)/i);
+  const devam = temizle(m ? m[1] : r.metin);
+  return { metin: mevcutMetin.trimEnd() + "\n\n" + devam, oturum: r.oturum };
+}
+
 // Editör raporundaki hataları düzelttirir.
 //
 // guncelSenaryo: sohbette metin YOKSA (senaryoyu Gemini yazdıysa ya da operatör
@@ -106,6 +122,9 @@ export async function senaryoYaz(secim, oturum) {
 // senaryoyu düzelt" diyeceği bir metin bulamadan düzeltme yazmaya çalışıyordu.
 export async function senaryoDuzelt(geminiNotu, oturum, guncelSenaryo) {
   const f = await formatOku();
+  const personaTalimat = f.personaAktif && String(f.persona || "").trim()
+    ? ` Metinde anlatıcı kendini tanıtıyorsa isim YALNIZCA "${f.persona}" olmalı — başka bir isim geçiyorsa onu "${f.persona}" ile değiştir.`
+    : "";
   const metinBloku = guncelSenaryo
     ? `Düzeltilecek metin AŞAĞIDADIR (bu sohbetteki başka bir sürüm varsa GEÇERSİZDİR):
 
@@ -116,7 +135,7 @@ ${String(guncelSenaryo).trim()}
 `
     : "";
   const istek = metinBloku +
-`Editörümüz senaryoda bazı sorunlar tespit etti. Lütfen AŞAĞIDAKİ RAPORU dikkate alarak senaryoyu düzelt ve tam metni yeniden yaz. Düzeltmeler dışında metni değiştirme, kelime sayısını koru (minimum ${f.kelimeMin} kelime). Seslendirme karakterleri (tire, yıldız, köşeli parantez vb.) kullanma. Metinde anlatıcı kendini tanıtıyorsa isim YALNIZCA "${f.persona}" olmalı — başka bir isim geçiyorsa (ör. farklı bir "Doktor Soyadı") onu "${f.persona}" ile değiştir.
+`Editörümüz senaryoda bazı sorunlar tespit etti. Lütfen AŞAĞIDAKİ RAPORU dikkate alarak senaryoyu düzelt ve tam metni yeniden yaz. Düzeltmeler dışında metni değiştirme, kelime sayısını koru (minimum ${f.kelimeMin} kelime). Seslendirme karakterleri (tire, yıldız, köşeli parantez vb.) kullanma.${personaTalimat}
 
 Gemini Raporu:
 ${geminiNotu}
@@ -202,16 +221,28 @@ export async function aciklamaUret(senaryo, geminiNotu, baslik, srt) {
   return parsers.aciklamaAyristir(r.metin);
 }
 
-export async function gorselPromptYaz(guncelSenaryo, geminiNotu, oturum, adet) {
+export async function gorselPromptYaz(guncelSenaryo, geminiNotu, oturum, adet, formatHata = false) {
   const f = await formatOku();
-  // Kare sayısı metnin uzunluğundan türüyor (bkz. format.kareSayisiHesapla); çağıran onu
-  // hesaplayıp geçiyor. Geçmezse eski davranış: sabit ayar.
   const kare = Number(adet) > 0 ? Number(adet) : f.gorselAdet;
-  const istek = guncelMetinBloku(guncelSenaryo) + promptlar.doldur(await promptlar.al("gorsel"), {
-    adet: kare,
-    geminiNotu: geminiNotu ? `\n\nEditör notu (dikkate al): ${geminiNotu}` : ""
-  });
-  const r = await gonder(istek, oturum);
+  const duzeltMesaji =
+    `Your previous visual prompt response was not formatted as a numbered list. ` +
+    `Please rewrite ALL ${kare} visual prompts as a plain numbered list — nothing else, no intro, no commentary. ` +
+    `Each line must start with a number followed by a period: "1. [prompt]", "2. [prompt]", etc.`;
+  // Retry'da (önceki deneme format hatası verdiyse) tam prompt yerine düzeltme mesajı gönder.
+  let r;
+  if (formatHata && oturum) {
+    r = await gonder(duzeltMesaji, oturum);
+  } else {
+    const istek = guncelMetinBloku(guncelSenaryo) + promptlar.doldur(await promptlar.al("gorsel"), {
+      adet: kare,
+      geminiNotu: geminiNotu ? `\n\nEditör notu (dikkate al): ${geminiNotu}` : ""
+    });
+    r = await gonder(istek, oturum);
+    // İlk denemede de numaralı liste yoksa hemen aynı sohbette düzelt.
+    if (!(r.metin.match(/^\d+[.)]/gm) || []).length) {
+      r = await gonder(duzeltMesaji, r.oturum);
+    }
+  }
   // capalar prompt listesiyle İNDEKS İNDEKS hizalı (aynı ayrıştırma, aynı filtre).
   return {
     promptlar: parsers.gorselPromptlariAyristir(r.metin, kare),

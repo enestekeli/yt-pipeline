@@ -1,4 +1,5 @@
 import * as gorseldb from "../lib/gorseldb.js";
+import { flowProjeCoz } from "../lib/flow-url.js";
 import * as promptlar from "../lib/promptlar.js";
 import { BASLIK_SECIM_ADEDI, BITMIS_DURUMLARI, MONTAJ_DURUMLARI, ARTIFACT_YENILE_DURUM, ALTYAZI_PRESETLERI, ALTYAZI_ANIMASYONLARI, ALTYAZI_MODLARI, MEDYA_MODLARI } from "../lib/sozlesme.js";
 import { REWIND_POLITIKASI } from "../lib/rewind.js";
@@ -112,10 +113,13 @@ function projeUuidCikar(url) {
 
 function formatOzetGuncelle() {
   const kelime = Number($("kelimeMin").value) || 3400;
-  const gorsel = Number($("gorselAdet").value) || 45;
+  const sabit = Number($("gorselAdet").value) || FORMAT_VARSAYILAN.gorselAdet;
+  const oran = Number($("kelimeBasinaKare")?.value) || FORMAT_VARSAYILAN.kelimeBasinaKare;
+  const otomatik = $("gorselOtomatik")?.checked === true;
+  const gorsel = otomatik ? Math.min(120, Math.max(12, Math.round(kelime / Math.max(1, oran)))) : sabit;
   const dakika = kelime / 140;
   const sahneSn = Math.round((dakika * 60) / Math.max(1, gorsel));
-  $("formatOzet").textContent = `≈ ${Math.round(dakika)} dk video · her görsel ~${sahneSn} sn ekranda · ~${Math.round(kelime * 5.9 / 1000)}k TTS kredi`;
+  $("formatOzet").textContent = `≈ ${Math.round(dakika)} dk video · ${otomatik ? "sistem" : "sabit"} ${gorsel} görsel · her görsel ~${sahneSn} sn ekranda · ~${Math.round(kelime * 5.9 / 1000)}k TTS kredi`;
 }
 
 function gemModelModGuncelle() {
@@ -1327,7 +1331,10 @@ async function ayarlariYukle() {
   const fm = ayarlar.format || {};
   $("montajMotoru").value = ayarlar.montajMotoru === "capcut" ? "capcut" : "ffmpeg";
   $("gorselAdet").value = fm.gorselAdet || "";
+  $("kelimeBasinaKare").value = fm.kelimeBasinaKare || FORMAT_VARSAYILAN.kelimeBasinaKare;
+  $("gorselOtomatik").checked = Number(fm.kelimeBasinaKare ?? FORMAT_VARSAYILAN.kelimeBasinaKare) > 0;
   $("kelimeMin").value = fm.kelimeMin || "";
+  $("zoomSon").value = fm.zoomSon != null ? fm.zoomSon : FORMAT_VARSAYILAN.zoomSon;
   gemModelModGuncelle();
   formatOzetGuncelle();
 }
@@ -1339,8 +1346,19 @@ async function promptFormatYukle() {
   $("promptGorselAdet").value = f.gorselAdet;
   $("promptKelimeMin").value = f.kelimeMin;
   $("promptKelimeMax").value = f.kelimeMax;
-  $("promptKelimeBasinaKare").value = f.kelimeBasinaKare;
+  $("promptGorselOtomatik").checked = Number(f.kelimeBasinaKare) > 0;
+  $("promptKelimeBasinaKare").value = Number(f.kelimeBasinaKare) > 0 ? f.kelimeBasinaKare : FORMAT_VARSAYILAN.kelimeBasinaKare;
+  $("promptFlowX2").checked = Number(f.flowCarpan) > 1;
   $("promptPersona").value = f.persona;
+  $("promptSorumlulukReddi").value = f.sorumlulukReddi || "";
+  $("promptPersonaAktif").checked = !!f.personaAktif;
+  $("promptKanalStil").value = f.kanalStil || "";
+  $("promptGorselStil").value = f.gorselStil || "";
+  $("promptSahneTipleriAktif").checked = !!f.sahneTipleriAktif;
+  $("promptSahneTipleri").value = f.sahneTipleri || "";
+  $("promptKapakFormulu").value = f.kapakFormulu || "";
+  $("promptEkranMetniAktif").checked = !!f.ekranMetniAktif;
+  $("promptEkranMetni").value = f.ekranMetni || "";
 }
 
 function promptDurum(el, metin) {
@@ -1398,6 +1416,9 @@ async function promptSifirla(key, btn) {
 }
 
 $("saveSettings").addEventListener("click", async () => {
+  let flowProje;
+  try { flowProje = flowProjeCoz($("flowProjeUrl").value); }
+  catch (e) { toast(e.message, true); return; }
   const modelOzel = $("gemModelMod").value === "ozel";
   // Bu ekran yalnızca KENDİ alanlarını gönderir; background alan bazlı birleştirir ve
   // dokunulmayan her şeyi (özellikle ayarlar.promptlar) korur. Nesneyi burada sıfırdan kurmak
@@ -1408,10 +1429,15 @@ $("saveSettings").addEventListener("click", async () => {
     montajMotoru: $("montajMotoru").value === "capcut" ? "capcut" : "ffmpeg",
 gemini: { modelHeader: modelOzel ? $("gemModelHeader").value.trim() : "", gemUrl: $("gemProjeUrl").value.trim() },
     claude: { projectUrl: $("claudeProjeUrl").value.trim(), projectUuid: projeUuidCikar($("claudeProjeUrl").value.trim()), model: $("claudeModel").value.trim() || "claude-sonnet-5" },
-    flow: { projectUrl: $("flowProjeUrl").value.trim(), projectId: projeUuidCikar($("flowProjeUrl").value.trim()), referansMediaId: $("flowReferansId").value.trim() },
+    flow: { ...flowProje, referansMediaId: $("flowReferansId").value.trim() },
     genaipro: { apiKey: $("ttsApiKey").value.trim(), voiceId: $("ttsVoiceId").value.trim(), modelId: $("ttsModel").value.trim() || "eleven_multilingual_v2" },
     youtube: { kanalUrl: $("kanalUrl").value.trim() },
-    format: { gorselAdet: Number($("gorselAdet").value) || 45, kelimeMin: Number($("kelimeMin").value) || 3400 }
+    format: {
+      gorselAdet: Number($("gorselAdet").value) || FORMAT_VARSAYILAN.gorselAdet,
+      kelimeBasinaKare: $("gorselOtomatik").checked ? (Number($("kelimeBasinaKare").value) || FORMAT_VARSAYILAN.kelimeBasinaKare) : 0,
+      kelimeMin: Number($("kelimeMin").value) || FORMAT_VARSAYILAN.kelimeMin,
+      zoomSon: Number($("zoomSon").value) || FORMAT_VARSAYILAN.zoomSon
+    }
   };
   // Adres girilmiş ama içinden proje kimliği ÇIKMAMIŞSA sessiz kalma. Eskiden kayıt "tamam"
   // diyordu, kırılma ise saatler sonra akışın ortasında "proje seçilmedi" diye geliyordu —
@@ -1428,16 +1454,32 @@ gemini: { modelHeader: modelOzel ? $("gemModelHeader").value.trim() : "", gemUrl
 });
 
 $("gemModelMod").addEventListener("change", gemModelModGuncelle);
-["gorselAdet", "kelimeMin"].forEach((id) => $(id).addEventListener("input", formatOzetGuncelle));
+["gorselAdet", "kelimeMin", "kelimeBasinaKare"].forEach((id) => $(id).addEventListener("input", formatOzetGuncelle));
+$("gorselOtomatik").addEventListener("change", formatOzetGuncelle);
 $("promptFormatSave").addEventListener("click", async () => {
+  const promptKelimeBasinaKare = (() => {
+    const v = parseInt($("promptKelimeBasinaKare").value, 10);
+    return Number.isFinite(v) && v > 0 ? v : FORMAT_VARSAYILAN.kelimeBasinaKare;
+  })();
   await chrome.runtime.sendMessage({ tip: "ayarPatch", yama: { format: {
     dil: $("promptDil").value.trim() || FORMAT_VARSAYILAN.dil,
     gorselAdet: parseInt($("promptGorselAdet").value, 10) || FORMAT_VARSAYILAN.gorselAdet,
     kelimeMin: parseInt($("promptKelimeMin").value, 10) || FORMAT_VARSAYILAN.kelimeMin,
     kelimeMax: parseInt($("promptKelimeMax").value, 10) || FORMAT_VARSAYILAN.kelimeMax,
     // 0 gecerli bir deger: "kapali" demek, o yuzden || ile varsayilana dusurulmez.
-    kelimeBasinaKare: (() => { const v = parseInt($("promptKelimeBasinaKare").value, 10); return Number.isFinite(v) && v >= 0 ? v : FORMAT_VARSAYILAN.kelimeBasinaKare; })(),
-    persona: $("promptPersona").value.trim() || FORMAT_VARSAYILAN.persona
+    // Kutu isareti carpana cevrilir: acik = 2 varyant, kapali = tek uretim.
+    flowCarpan: $("promptFlowX2").checked ? 2 : 1,
+    kelimeBasinaKare: $("promptGorselOtomatik").checked ? promptKelimeBasinaKare : 0,
+    persona: $("promptPersona").value.trim(),
+    personaAktif: $("promptPersonaAktif").checked,
+    sorumlulukReddi: $("promptSorumlulukReddi").value.trim(),
+    kanalStil: $("promptKanalStil").value.trim(),
+    gorselStil: $("promptGorselStil").value.trim(),
+    sahneTipleriAktif: $("promptSahneTipleriAktif").checked,
+    sahneTipleri: $("promptSahneTipleri").value.trim(),
+    kapakFormulu: $("promptKapakFormulu").value.trim(),
+    ekranMetniAktif: $("promptEkranMetniAktif").checked,
+    ekranMetni: $("promptEkranMetni").value.trim()
   } } });
   await ayarlariYukle();
   toast("Prompt formatı kaydedildi.");

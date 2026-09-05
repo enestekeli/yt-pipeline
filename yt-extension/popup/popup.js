@@ -1,3 +1,14 @@
+// Kanal varsayılanları TEK KAYNAKTAN okunuyor. Burada kopyasını tutmak, format.js
+// değişince ayar ekranının eski değeri göstermesi demekti — ve boş görünen bir alan
+// Kaydet'e basıldığında varsayılanı boş string'le eziyordu.
+import { VARSAYILAN as FORMAT_VARSAYILAN } from "../lib/format.js";
+import { flowProjeCoz } from "../lib/flow-url.js";
+
+// Kanalı kanal yapan serbest metin alanları. Hepsi aynı biçimde yüklenip kaydediliyor;
+// tek tek yazmak, yeni bir alan eklenince kaydetme tarafının unutulması demekti.
+// Alan adı = ayar anahtarı = <textarea id> — üçü aynı, eşleme tablosu yok.
+const KANAL_KIMLIGI_ALANLARI = ["kanalStil", "gorselStil", "sahneTipleri", "kapakFormulu"];
+
 const DURUM_BILGI = {
   SIRADA:               ["Sırada", "gri"],
   KONU_BULMA:           ["Konu", "mavi"],
@@ -432,7 +443,21 @@ async function ayarlariYukle() {
 
   const fm = ayarlar.format || {};
   document.getElementById("gorselAdet").value = fm.gorselAdet || "";
+  document.getElementById("kelimeBasinaKare").value = fm.kelimeBasinaKare || FORMAT_VARSAYILAN.kelimeBasinaKare;
+  document.getElementById("gorselOtomatik").checked =
+    Number(fm.kelimeBasinaKare ?? FORMAT_VARSAYILAN.kelimeBasinaKare) > 0;
   document.getElementById("kelimeMin").value = fm.kelimeMin || "";
+  // ?? kullanılıyor, || değil: kullanıcı alanı bilerek boşaltıp kaydettiyse boş KALMALI.
+  // || olsaydı boşaltma her açılışta sessizce varsayılana geri dönerdi.
+  document.getElementById("personaAktif").checked =
+    (fm.personaAktif ?? FORMAT_VARSAYILAN.personaAktif) === true;
+  document.getElementById("personaAd").value = fm.persona ?? FORMAT_VARSAYILAN.persona;
+  document.getElementById("sahneTipleriAktif").checked =
+    (fm.sahneTipleriAktif ?? FORMAT_VARSAYILAN.sahneTipleriAktif) === true;
+  for (const alan of KANAL_KIMLIGI_ALANLARI) {
+    document.getElementById(alan).value = fm[alan] ?? FORMAT_VARSAYILAN[alan];
+  }
+  personaAlaniGuncelle();
 
   formatOzetGuncelle();
 }
@@ -531,6 +556,9 @@ document.getElementById("ffmpegKontrolBtn").addEventListener("click", async () =
 });
 
 document.getElementById("kaydetBtn").addEventListener("click", async () => {
+  let flowProje;
+  try { flowProje = flowProjeCoz(document.getElementById("flowProjeUrl").value); }
+  catch (e) { alert(e.message); return; }
   const { ayarlar: eski = {} } = await chrome.storage.local.get("ayarlar");
   const modelOzel = document.getElementById("gemModelMod").value === "ozel";
   const ayarlar = {
@@ -550,8 +578,7 @@ document.getElementById("kaydetBtn").addEventListener("click", async () => {
     },
     flow: {
       ...(eski.flow || {}),
-      projectUrl: document.getElementById("flowProjeUrl").value.trim(),
-      projectId: projeUuidCikar(document.getElementById("flowProjeUrl").value.trim()),
+      ...flowProje,
       referansMediaId: document.getElementById("flowReferansId").value.trim()
     },
     genaipro: {
@@ -570,8 +597,17 @@ document.getElementById("kaydetBtn").addEventListener("click", async () => {
     },
     format: {
       ...(eski.format || {}),
-      gorselAdet: Number(document.getElementById("gorselAdet").value) || 45,
-      kelimeMin: Number(document.getElementById("kelimeMin").value) || 3400
+      gorselAdet: Number(document.getElementById("gorselAdet").value) || FORMAT_VARSAYILAN.gorselAdet,
+      kelimeBasinaKare: document.getElementById("gorselOtomatik").checked
+        ? (Number(document.getElementById("kelimeBasinaKare").value) || FORMAT_VARSAYILAN.kelimeBasinaKare)
+        : 0,
+      kelimeMin: Number(document.getElementById("kelimeMin").value) || FORMAT_VARSAYILAN.kelimeMin,
+      personaAktif: document.getElementById("personaAktif").checked,
+      persona: document.getElementById("personaAd").value.trim(),
+      sahneTipleriAktif: document.getElementById("sahneTipleriAktif").checked,
+      ...Object.fromEntries(
+        KANAL_KIMLIGI_ALANLARI.map((alan) => [alan, document.getElementById(alan).value.trim()])
+      )
     }
   };
   await chrome.storage.local.set({ ayarlar });
@@ -588,20 +624,30 @@ document.getElementById("kaydetBtn").addEventListener("click", async () => {
   setTimeout(() => (not.textContent = ""), kimliksiz.length ? 6000 : 2000);
 });
 
+function personaAlaniGuncelle() {
+  const aktif = document.getElementById("personaAktif").checked;
+  document.getElementById("personaAlani").style.display = aktif ? "block" : "none";
+}
+document.getElementById("personaAktif").addEventListener("change", personaAlaniGuncelle);
+
 // Format ayarlarının ne anlama geldiğini canlı göster (Almanca ~140 kelime/dk konuşma hızı).
 function formatOzetGuncelle() {
   const el = document.getElementById("formatOzet");
   if (!el) return;
   const kelime = Number(document.getElementById("kelimeMin").value) || 3400;
-  const gorsel = Number(document.getElementById("gorselAdet").value) || 45;
+  const sabit = Number(document.getElementById("gorselAdet").value) || FORMAT_VARSAYILAN.gorselAdet;
+  const oran = Number(document.getElementById("kelimeBasinaKare").value) || FORMAT_VARSAYILAN.kelimeBasinaKare;
+  const otomatik = document.getElementById("gorselOtomatik").checked;
+  const gorsel = otomatik ? Math.min(120, Math.max(12, Math.round(kelime / Math.max(1, oran)))) : sabit;
   const dakika = kelime / 140;
   const sahneSn = Math.round((dakika * 60) / gorsel);
-  el.textContent = `≈ ${Math.round(dakika)} dk video · her görsel ~${sahneSn} sn ekranda · ~${Math.round(kelime * 5.9 / 1000)}k kredi`;
+  el.textContent = `≈ ${Math.round(dakika)} dk video · ${otomatik ? "sistem" : "sabit"} ${gorsel} görsel · her görsel ~${sahneSn} sn ekranda · ~${Math.round(kelime * 5.9 / 1000)}k kredi`;
 }
-["gorselAdet", "kelimeMin"].forEach((id) => {
+["gorselAdet", "kelimeMin", "kelimeBasinaKare"].forEach((id) => {
   const el = document.getElementById(id);
   if (el) el.addEventListener("input", formatOzetGuncelle);
 });
+document.getElementById("gorselOtomatik").addEventListener("change", formatOzetGuncelle);
 
 document.getElementById("krediBtn").addEventListener("click", async (e) => {
   e.preventDefault();

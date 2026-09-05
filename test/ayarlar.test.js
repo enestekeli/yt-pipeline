@@ -33,18 +33,102 @@ export default async function calistir() {
   // PERSONA SIZINTISI: senaryo promptu anlatıcıya kendini tanıtmasını istemiyordu, ama
   // Claude proje bağlamındaki referans kanalların örnek isimlerinden birini ödünç alıp
   // "doctor Aries Smith" diye tanıttı kendini — gerçek, model alınan bir kanalın kendi
-  // kimliğiydi bu, taklit riski taşıyordu. Persona artık merkezden zorunlu kılınıyor.
-  await test("persona ayarı senaryo promptuna MERKEZDEN geçer", async () => {
-    chromeKur({ ayarlar: { format: { persona: "Dr. Test Kişi" } } });
+  // kimliğiydi bu, taklit riski taşıyordu. Persona merkezden zorunlu kılınıyor.
+  //
+  // Persona artık AÇILIP KAPANABİLİR (personaAktif). Bazı nişlerde adlandırılmış bir
+  // anlatıcı güven değil mesafe yaratıyor. Kapalıyken prompta HİÇBİR isim girmemeli:
+  // yarım bırakılan bir talimat ("kendini şu adla tanıt" cümlesi kalıp adın silinmesi)
+  // sızıntının ta kendisini geri getirirdi.
+  await test("persona AÇIKKEN ayardaki isim senaryo promptuna MERKEZDEN geçer", async () => {
+    chromeKur({ ayarlar: { format: { personaAktif: true, persona: "Dr. Test Kişi" } } });
     const p = await promptlar.al("senaryo");
     dogru(p.includes("Dr. Test Kişi"), "ayardaki persona geçmeli");
-    dogru(!p.includes("{persona}"), "yer tutucu doldurulmamış kalmamalı");
+    dogru(!p.includes("{personaBloku}"), "yer tutucu doldurulmamış kalmamalı");
   });
 
-  await test("persona ayarı yoksa varsayılan format.js'ten gelir", async () => {
-    chromeKur({ ayarlar: {} });
+  await test("persona AÇIK ama isim yoksa prompta kimlik girmez", async () => {
+    chromeKur({ ayarlar: { format: { personaAktif: true } } });
     const p = await promptlar.al("senaryo");
-    dogru(p.includes(FORMAT_VARSAYILAN.persona), "varsayılan persona uygulanmalı");
+    dogru(!p.includes("ANLATICI KİMLİĞİ"), "boş persona talimat üretmemeli");
+  });
+
+  await test("persona KAPALIYKEN prompta hiçbir anlatıcı kimliği girmez", async () => {
+    chromeKur({ ayarlar: { format: { personaAktif: false, persona: "Dr. Test Kişi" } } });
+    const p = await promptlar.al("senaryo");
+    dogru(!p.includes("Dr. Test Kişi"), "kapalıyken isim geçmemeli");
+    dogru(!p.includes("ANLATICI KİMLİĞİ"), "kapalıyken talimat bloğu da geçmemeli");
+    dogru(!p.includes("{personaBloku}"), "yer tutucu doldurulmamış kalmamalı");
+  });
+
+  // KANAL KİMLİĞİ AYARLARDAN: niş, görsel stil, sahne tipleri ve kapak formülü prompt
+  // şablonlarının İÇİNDE sabit yazılıydı. Kanal değiştirmek, aynı promptta duran ölçülmüş
+  // mekanikleri (çapa, sıralama, dağıtım) da elden geçirmek demekti ve o kazanımlar
+  // sessizce kayboluyordu. Ayrım artık şu: şablon MEKANİĞİ tutar, ayarlar KİMLİĞİ.
+  const KIMLIK = {
+    kanalStil: "NIS_IMZASI",
+    gorselStil: "GORSEL_IMZASI",
+    sahneTipleriAktif: true,
+    sahneTipleri: "SAHNE_IMZASI",
+    kapakFormulu: "KAPAK_IMZASI"
+  };
+
+  await test("kanal kimliği alanları ilgili promptlara MERKEZDEN geçer", async () => {
+    chromeKur({ ayarlar: { format: KIMLIK } });
+    const gorsel = await promptlar.al("gorsel");
+    dogru(gorsel.includes("NIS_IMZASI"), "niş görsel promptuna geçmeli");
+    dogru(gorsel.includes("GORSEL_IMZASI"), "görsel stil görsel promptuna geçmeli");
+    dogru(gorsel.includes("SAHNE_IMZASI"), "sahne tipleri görsel promptuna geçmeli");
+    dogru((await promptlar.al("baslik")).includes("KAPAK_IMZASI"), "kapak formülü başlık promptuna geçmeli");
+    dogru((await promptlar.al("senaryo")).includes("NIS_IMZASI"), "niş senaryo promptuna geçmeli");
+  });
+
+  // Boş alan = "bu kanalda böyle bir tarif yok". Yarım kalan bir başlık ("GÖRSEL STİL:"
+  // altında hiçbir şey) modele boş bölüm doldurtuyordu; şablonun geri kalanı da artık
+  // var olmayan bir bölüme atıf yapmamalı.
+  await test("kanal kimliği alanları BOŞKEN prompt bozulmaz", async () => {
+    chromeKur({ ayarlar: { format: { kanalStil: "", gorselStil: "", sahneTipleri: "", kapakFormulu: "" } } });
+    for (const ad of ["gorsel", "baslik", "senaryo", "konu"]) {
+      const p = await promptlar.al(ad);
+      dogru(!/\{\w+Bloku\}/.test(p), ad + ": doldurulmamış yer tutucu kalmamalı");
+      dogru(!/^(GÖRSEL STİL|SAHNE TİPLERİ|KANAL NİŞİ|KAPAK YAZISI)[^\n]*:\s*$/m.test(p),
+        ad + ": içeriksiz başlık kalmamalı");
+    }
+    // Ölçülmüş mekanikler kanal kimliğinden bağımsız: boş ayarda da durmalı.
+    const g = await promptlar.al("gorsel");
+    dogru(g.includes("‖"), "çapa mekaniği kanal ayarından bağımsız durmalı");
+    dogru(g.includes("SON ÇEYREK TABANI") || g.includes("LAST-QUARTER FLOOR"), "dağıtım kuralı kanal ayarından bağımsız durmalı");
+  });
+
+  await test("sahne harf sistemi kapalıyken prompta tip bloğu girmez", async () => {
+    chromeKur({ ayarlar: { format: { sahneTipleriAktif: false, sahneTipleri: "A: HOOK_IMZASI" } } });
+    const g = await promptlar.al("gorsel");
+    dogru(!g.includes("HOOK_IMZASI"), "kapalıyken sahne tipleri prompta geçmemeli");
+    dogru(!g.includes("(TİP) tek harf"), "kapalıyken tip harfi zorunluluğu olmamalı");
+    dogru(g.includes("Sahne harfi yazma"), "kapalı durum modele açık anlatılmalı");
+  });
+
+  await test("sahne harf sistemi açıkken prompta tip bloğu girer", async () => {
+    chromeKur({ ayarlar: { format: { sahneTipleriAktif: true, sahneTipleri: "A: HOOK_IMZASI" } } });
+    const g = await promptlar.al("gorsel");
+    dogru(g.includes("HOOK_IMZASI"), "açıkken sahne tipleri prompta geçmeli");
+    dogru(g.includes("(TİP) tek harf"), "açıkken tip harfi kuralı olmalı");
+  });
+
+  await test("repo varsayilanlari kanal kimligi tasimaz", async () => {
+    esit(FORMAT_VARSAYILAN.persona, "", "varsayilan persona bos olmali");
+    esit(FORMAT_VARSAYILAN.kanalStil, "", "varsayilan kanal stili bos olmali");
+    esit(FORMAT_VARSAYILAN.gorselStil, "", "varsayilan gorsel stili bos olmali");
+    esit(FORMAT_VARSAYILAN.sahneTipleriAktif, false, "varsayilan sahne harf sistemi kapali olmali");
+    esit(FORMAT_VARSAYILAN.sahneTipleri, "", "varsayilan sahne tipleri bos olmali");
+    esit(FORMAT_VARSAYILAN.kapakFormulu, "", "varsayilan kapak formulu bos olmali");
+    esit(FORMAT_VARSAYILAN.sorumlulukReddi, "", "varsayilan sorumluluk metni bos olmali");
+  });
+
+  await test("kanal varliklari repoya degil yerel klasore aittir", async () => {
+    const gitignore = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", ".gitignore"), "utf8");
+    for (const satir of ["Video metinleri/", "referans foto/", "referans flow/", "Banner.png", "Logo.png", "Logovideo.png", "yt-extension/referans/stil-referansi.png"]) {
+      dogru(gitignore.includes(satir), satir + " .gitignore icinde olmali");
+    }
   });
 
   // TAŞINABİLİRLİK SAPMASI: kanal kimliği koddan çıkarıldı (v0.51.x) ama popup.js ayar
@@ -93,33 +177,29 @@ export default async function calistir() {
     const manifest = JSON.parse(fs.readFileSync(path.join(kok, "manifest.json"), "utf8"));
     const izinler = manifest.host_permissions || [];
 
-    const dm = flow.match(/export const FLOW_SEKME_DESENLERI = (\[[^\]]*\]);/);
-    dogru(dm, "flow.js FLOW_SEKME_DESENLERI sabitini tanımlamalı");
+    // Adres kurallari lib/flow-url.js'te (iki ekran, adapter ve testler ayni kaynagi kullanir).
+    const url = fs.readFileSync(path.join(kok, "lib", "flow-url.js"), "utf8");
+    const dm = url.match(/export const FLOW_SEKME_DESENLERI = (\[[^\]]*\]);/);
+    dogru(dm, "flow-url.js FLOW_SEKME_DESENLERI sabitini tanımlamalı");
     for (const desen of JSON.parse(dm[1])) {
       dogru(izinler.includes(desen),
         "manifest host_permissions " + desen + " içermiyor — o sekmeye script enjekte edilemez");
     }
 
-    // Adres artık TEK değil ADAY LİSTESİ: hangisinin oturum verdiği çalışma anında ölçülüyor.
-    // Listedeki HER adayın hem host izni hem sekme deseni olmalı — biri eksikse o aday
-    // denendiğinde enjeksiyon reddedilir ve "çalışan adres" hiç bulunamaz.
-    const lm = flow.match(/export const FLOW_PROJE_URLLERI = \(projectId\) => \[([\s\S]*?)\];/);
-    dogru(lm, "flow.js FLOW_PROJE_URLLERI aday listesini tanımlamalı");
-    const adaylar = (lm[1].match(/`[^`]+`/g) || []).map((s) => s.slice(1, -1).replace("${projectId}", "x"));
-    dogru(adaylar.length >= 2, "aday listesinde en az iki adres olmalı (tek adrese sabitlemek kırılmayı geri getirir)");
-    for (const aday of adaylar) {
-      const origin = new URL(aday).origin;
-      dogru(izinler.includes(origin + "/*"), "manifest " + origin + " için host izni vermiyor");
-      dogru(JSON.parse(dm[1]).includes(origin + "/*"), "sekme araması " + origin + " adayını kapsamıyor");
+    // Kabul edilen alan adlarının HEPSİ hem izinli hem sekme deseninde olmalı: biri eksikse
+    // operatör geçerli sayılan bir adres yapıştırır ama o sekmeye enjeksiyon reddedilir.
+    const hm = url.match(/\[([^\]]*)\]\.includes\(url\.hostname\)/);
+    dogru(hm, "flow-url.js kabul ettiği alan adlarını bir listede tutmalı");
+    const hostlar = (hm[1].match(/"[^"]+"/g) || []).map((x) => x.slice(1, -1));
+    dogru(hostlar.length >= 2, "en az iki alan adı kabul edilmeli (tek adrese sabitlemek kırılmayı geri getirir)");
+    for (const h of hostlar) {
+      dogru(izinler.includes("https://" + h + "/*"), "manifest https://" + h + " için host izni vermiyor");
+      dogru(JSON.parse(dm[1]).includes("https://" + h + "/*"), "sekme araması " + h + " alan adını kapsamıyor");
     }
-
-    // Sekme yokken açılan varsayılan adres de listeden gelmeli (ayrı yazılırsa ayrışır).
-    dogru(/export const flowProjeUrl = \(projectId\) => FLOW_PROJE_URLLERI\(projectId\)\[0\];/.test(flow),
-      "flowProjeUrl aday listesinin ilkini döndürmeli — ikinci bir yere adres yazılmamalı");
 
     // Jeton ucu ARKA PLANDAN çağrılıyor. Host izni yoksa o fetch sessizce düşer ve hata
     // "oturum ucu bulunamadı" diye görünür — yani izin eksiği kendini ADRES sorunu gibi
-    // gösterir, tam da bizi günlerce yanlış yere baktıran kılık. Bu bağ da denetleniyor.
+    // gösterir, tam da bizi yanlış yere baktıran kılık. Bu bağ da denetleniyor.
     const om = flow.match(/export const OTURUM_UCLARI = \[([\s\S]*?)\];/);
     dogru(om, "flow.js OTURUM_UCLARI sabitini tanımlamalı");
     const ucler = (om[1].match(/"[^"]+"/g) || []).map((x) => x.slice(1, -1));
@@ -131,13 +211,12 @@ export default async function calistir() {
 
     // Alan adı YALNIZCA bu sabitlerde geçsin: ikinci bir yere yazılan adres, taşınmada
     // güncellenmeyi unutulan ve sistemi durduran satır oluyor.
-    const kalan = flow.replace(lm[0], "").replace(om[0], "").split("\n")
-      .filter((s) => !/^\s*(\/\/|\*)/.test(s) && /https:\/\/(flow|labs)\.google/.test(s) && !/FLOW_SEKME_DESENLERI/.test(s));
+    const kalan = flow.replace(om[0], "").split("\n")
+      .filter((x) => !/^\s*(\/\/|\*)/.test(x) && /https:\/\/(flow|labs)\.google/.test(x));
     dogru(kalan.length === 0, "flow.js içinde sabitler dışında gömülü Flow adresi kalmış: " + kalan.join(" | "));
 
     // Ekranlar operatöre hangi adresi yapıştıracağını söylüyor; eski adres kalırsa operatör
     // çalışmayan bir adres girer ve hata çok sonra, akışın ortasında görünür.
-    const hostlar = adaylar.map((a) => new URL(a).host);
     for (const ekran of [["dashboard", "index.html"], ["popup", "popup.html"]]) {
       const kaynak = fs.readFileSync(path.join(kok, ...ekran), "utf8");
       dogru(hostlar.some((h) => kaynak.includes(h)),

@@ -8,6 +8,7 @@ import ayristiriciTestleri from "./ayristirici.test.js";
 import ayarlarTestleri from "./ayarlar.test.js";
 import sesTestleri from "./ses.test.js";
 import claudeTestleri from "./claude.test.js";
+import flowTestleri from "./flow.test.js";
 import sozlesmeTestleri from "./sozlesme.test.js";
 import guvenlikTestleri from "./guvenlik.test.js";
 import orkestraTestleri from "./orkestra.test.js";
@@ -25,6 +26,7 @@ import { regresyonlar } from "./state.test.js";
 
 const hepsi = [sozlesmeTestleri, orkestraTestleri, artifactTestleri, gorseldbTestleri, rewindTestleri, stateTestleri, regresyonlar, ayarlarTestleri, sesTestleri, claudeTestleri, sunucuTestleri, guvenlikTestleri, ayristiriciTestleri, timingTestleri, paralelTestleri, saglayiciTestleri, capcutTestleri, yasamTestleri];
 
+hepsi.splice(hepsi.indexOf(claudeTestleri) + 1, 0, flowTestleri);
 for (const calistir of hepsi) await calistir();
 
 process.exit(ozet() ? 0 : 1);

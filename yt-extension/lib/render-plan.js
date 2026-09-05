@@ -11,6 +11,7 @@
 // destekleyip FFmpeg desteklemeyebilir; plan yine ikisine de aynı şeyi söyler.
 
 import { ALTYAZI_PRESETLERI, ALTYAZI_ANIMASYONLARI, ALTYAZI_MODLARI } from "./sozlesme.js";
+import { VARSAYILAN as FORMAT_VARSAYILAN } from "./format.js";
 
 // Aktif (kullanım dışı bırakılmamış) görsel indeksleri. Render'a giren kare sayısı budur;
 // gorsel_promptlar.length DEĞİL — haric edilenler montaja hiç girmiyor.
@@ -23,6 +24,9 @@ export function aktifIndeksler(job) {
 // Motor seçimi burada YOK — plan motora bağlı değil.
 function ciktiAyari(job, ayarlar) {
   const ff = (ayarlar && ayarlar.ffmpeg && ayarlar.ffmpeg.ayar) || {};
+  const fmt = Object.assign({}, FORMAT_VARSAYILAN, (ayarlar && ayarlar.format) || {});
+  const zoomSon = Number(fmt.zoomSon);
+  if (Number.isFinite(zoomSon) && zoomSon > 1) ff.zoomSon = zoomSon;
   const stil = job.altyazi_stili || {};
   const preset = ALTYAZI_PRESETLERI.includes(stil.preset) ? stil.preset : "classic";
   return {

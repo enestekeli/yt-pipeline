@@ -11,10 +11,10 @@ export const VARSAYILAN = {
     ad: "Konu bulma (15 fikir · 3 kategori)",
     sira: "1",
     nezaman: "En başta çalışır. Konu kutusu boşsa Claude projeyi/kanalı analiz edip 15 fikir üretir (5 benzer + 5 farklı + 5 viral) → operatör birini seçer.",
-    aciklama: "Kanalı analiz edip 15 video fikri önerir: 5 kanala benzer, 5 sınırın biraz dışında, 5 viral/FOMO. {yasak} = zaten yapılmış videoların 'tekrarlama' listesi (otomatik eklenir).",
-    yerTutucular: ["{yasak}"],
+    aciklama: "Kanalı analiz edip 15 video fikri önerir: 5 kanala benzer, 5 sınırın biraz dışında, 5 viral/FOMO. {yasak} = zaten yapılmış videoların 'tekrarlama' listesi (otomatik eklenir). {kanalStilBloku} = kanal niş/stil açıklaması (ayarlardan gelir, boşsa hiçbir şey eklenmez).",
+    yerTutucular: ["{yasak}", "{kanalStilBloku}"],
     metin:
-`Merhaba! YouTube kanalım için video içerikleri hazırlıyorum. youtube videosu metni yazacaksın. Bu projedeki tüm video başlık ve metinlerimi detaylı şekilde analiz et. Baştan sona çok detaylı analiz et. zamanımız bol. Şunlara dikkat et: - Hangi konuları işliyorum - Hedef kitlem kimler olabilir - Ton ve üslubum nasıl - Hikaye anlatım tarzım ne - İçeriklerimde öne çıkan temalar neler
+`{kanalStilBloku}Merhaba! YouTube kanalım için video içerikleri hazırlıyorum. youtube videosu metni yazacaksın. Bu projedeki tüm video başlık ve metinlerimi detaylı şekilde analiz et. Baştan sona çok detaylı analiz et. zamanımız bol. Şunlara dikkat et: - Hangi konuları işliyorum - Hedef kitlem kimler olabilir - Ton ve üslubum nasıl - Hikaye anlatım tarzım ne - İçeriklerimde öne çıkan temalar neler
 
 Bu analizden sonra TOPLAM 15 video fikri öner — üç ayrı kategoride, her kategoride TAM OLARAK 5 tane:
 
@@ -38,11 +38,11 @@ NEDEN: (neden kanala uyduğu — TÜRKÇE)
     sira: "1t",
     nezaman: "Yalnızca TEST işlerinde çalışır. Yayın işlerinde 15 fikirlik normal 'konu' promptu kullanılır.",
     aciklama: "Deneme videosu için tek fikir. Normal konu promptu projeyi baştan sona analiz ettirip 15 fikir + 3 kategori istiyor; deneme turunda bunun tamamı boşa gidiyor. Yasak listesi de gönderilmiyor: aynı konunun ikinci kez çıkması testte zarar değil.",
-    yerTutucular: [],
+    yerTutucular: ["{kanalStilBloku}"],
     metin:
-`Bu kanal için TEK bir video fikri ver. Bu bir DENEME videosu, yayınlanmayacak — uzun analiz yazma, doğrudan fikri ver.
+`{kanalStilBloku}Bu kanal için TEK bir video fikri ver. Bu bir DENEME videosu, yayınlanmayacak — uzun analiz yazma, doğrudan fikri ver.
 
-Fikir kanalın çizgisinde olsun ve VÜCUTTA YERİ OLAN somut bir şeyi anlatsın (organ, belirti, doku, besinin vücuttaki etkisi). Soyut/takvimsel konu seçme: çizilecek bir şeyi olmayan konu görsel üretimini zayıflatıyor.
+Fikir kanalın çizgisinde olsun ve ÇİZİLEBİLİR somut bir çapası olsun — belirli bir olay, nesne, yer ya da tek bir kelime. Genel/soyut tema seçme: çizilecek bir şeyi olmayan konu görsel üretimini zayıflatıyor.
 
 Metin {dil} olacak.
 
@@ -83,22 +83,76 @@ NEDEN: (neden kanala uyduğu — TÜRKÇE)
     ad: "Senaryo yazımı",
     sira: "2",
     nezaman: "Konu seçildikten sonra çalışır; Claude seçiliyse aynı sohbette devam eder. Seslendirilecek tam metni üretir.",
-    aciklama: "Seçilen konu için tam metin (müşterinin birebir promptu). {konuBasi} = seçilen başlık+açıklama. {dil}, {kelimeMin} ve {persona} de kullanılabilir (istersen metne ekle).",
-    yerTutucular: ["{konuBasi}", "{dil}", "{kelimeMin}", "{persona}"],
+    // ŞEKİL BÖLÜMÜ ÖLÇÜMDEN GELİYOR: referans kanalların en çok izlenen 13 videosunun
+    // metni sayıldı (3604 cümle). Buradaki her rakam o ölçümün sonucu — kanca konumu,
+    // tanıtımın yeri, çağrı ritmi (%5/%30/%55/%98), cümle uzunluğu dağılımı, kapanış
+    // sırası. "Psikolojik teknik kullan" gibi soyut talimatlar bunlarla değiştirildi:
+    // model neyi taklit edeceğini bilmediğinde kendi klişesini üretiyordu.
+    aciklama: "Seçilen konu için tam metin. Şekil kuralları referans kanalların 13 metninden ÖLÇÜLDÜ (kanca, tanıtım yeri, çağrı ritmi, cümle uzunluğu, kapanış sırası). {konuBasi} = seçilen başlık+açıklama. {dil}, {kelimeMin}, {personaBloku} ve {kanalStilBloku} kullanılabilir.",
+    yerTutucular: ["{konuBasi}", "{dil}", "{kelimeMin}", "{personaBloku}", "{kanalStilBloku}"],
     metin:
-`{konuBasi} senden MİNİMUM {kelimeMin} kelime yazmanı istiyorum — bu alt sınır, bunun altında teslim etme. NASIL KURGULAYACAKSIN ?YAZMA METNİ HEMEN. senden istediklerim şu. ilk 30 saniye özellikle çok önemli. insanlara sonuna kadar izletmemiz lazım. bütün psikolojik teknikleri gözden geçir ve kullanmak istediğini kullan. bir yandan da metin boş ve kendini tekrar eden bir metin olmayacak. sadece kapağı değil içeriği de güzel dolu olan bir içerik olması şart!
+`{kanalStilBloku}VIDEO LANGUAGE: {dil}. The entire script must be written in {dil} — no exceptions, no mixed language.
 
-ANLATICI KİMLİĞİ (SABİT — her videoda AYNI): Metinde kendini tanıtırken YALNIZCA "{persona}" adını kullan. Projede referans olarak duran başka kanalların metinlerinde geçen başka isimler (ör. farklı bir "Doktor Soyadı") varsa onları ASLA kullanma — onlar başka, gerçek kanallara ait kimlikler; kullanmak taklit sayılır. Uzmanlık alanı ve deneyim yılı konuya göre değişebilir, ama isim hep "{persona}" kalır.
+{konuBasi}
 
-REHOOK (bölüm bölüm yeniden kancalama): Metni mantıksal bölümlere ayır ve HER bölümün sonunda izleyiciyi bir sonraki bölüme bağlayan bir kanca bırak — cevaplanmamış bir soru, yarım kalan bir bilgi, gelecek bir açıklamanın vaadi. Böylece izleyici her bölüm geçişinde videoyu kapatmak yerine devam etsin. AMA bunu zorlama: kanca yapay, ucuz ya da tekrarlayan bir kalıba dönüşüyorsa ("birazdan anlatacağım", "buna birazdan geleceğiz" gibi klişeler art arda geliyorsa) o bölümü kancasız bırak. Doğal akış her zaman zorlama kancadan iyidir. Kancalar birbirinin aynısı olmasın, her biri farklı bir teknikle kursun.
+Write MINIMUM {kelimeMin} words — a hard lower limit. Do not finish before reaching it; deepen a section rather than padding it. Write the full script NOW.
 
-BÖLÜM BAŞLIĞI YAZMA. Yukarıdaki bölümlere ayırma kuralı senin KAFANDAKİ yapıdır, metne yazılmaz. Metinde başlık, ara başlık, numaralandırma, etiket ya da "Bölüm 1" / "Özet ve Kapanış" gibi satırlar OLMAYACAK. Bu metin doğrudan seslendiriliyor: yazdığın her şey sesli okunur, yani bir başlık yazarsan anlatıcı cümlenin ortasında onu bağırır. Bölümden bölüme geçişi başlıkla değil CÜMLEYLE yap. (Ölçüldü: 3400 kelimelik bir metinde 14 yerde bu oldu; kısa metinlerde hiç olmuyor, uzun metinde model kendine iskele kurup iskeleyi metinde bırakıyor.)
+{personaBloku}
 
-tamamdır metin MİNİMUM {kelimeMin} kelime olacak. Bu kesin alt sınır — {kelimeMin} kelimeyi doldurmadan metni bitirme, gerekirse bölümleri derinleştir. yazım hatası yapma. yazım kurallarına dikkat et. yazım hatası yapma. ve bu metin direkt seslendirme yapay zekasına verilecek. bu yüzden çizgiler ya da saçma sapan karakterler kullanma metinde. yazım hatası sakın ama sakın yapma. Artikellere dikkat et. Metinde çocuk, çocuk örneği vs. geçmesin. Sayıları yazı olarak değil sayı olarak yaz. Youtube politikalarına uymayan kelimeleri ve ifadeleri kesinlikle kullanma!
+THE SHAPE BELOW IS MEASURED, NOT SUGGESTED. It comes from counting the 13 most-watched scripts in this format. Follow the positions and proportions; write your own words inside them.
 
-(Metni AYNEN şu iki işaretin arasına yaz, dışına hiçbir şey yazma; sadece seslendirilecek düz metin olsun.)
+1. THE HOOK — first 60 words.
+Speak to the viewer as "you" inside the first 60 words. Open with ONE of these three, whichever fits the topic:
+- A SCENE. Put the viewer inside a moment they recognise. If you name a time here it must be an odd one — 1:47, 2:47, 4:15 — never a round hour. An odd time makes a remembered moment; a round hour reads as an instruction and kills the scene.
+- A FLAT CONTRADICTION of what they believe. "Your bladder is not the problem." Short. No hedging.
+- A PATIENT. One person, an age, and what happened to them. Never a child.
+Then, within the next few sentences, state the GAP: that the real explanation has been kept from them. "Here is what most people do not know." "Here is something your doctor has almost certainly never told you." Vary the wording every time; this sentence carries the whole video.
+
+2. THE INTRODUCTION — between 2% and 9% into the script, right after the hook.
+Name, then a credential WRITTEN FOR THIS TOPIC, then how long or why. The credential is rewritten for every video — a urologist for a bladder video, preventive cardiovascular health for a heart video, preventive medicine with patients in their 60s, 70s and 80s for a nutrition video. The identity never changes; the specialty always does. If no narrator identity is defined above, skip this step entirely rather than inventing a name.
+
+3. THE BODY — announce your list items out loud.
+Number the points as you speak them: "Number one, ...", "Mistake number four, ...", "Habit three, ...". All 13 measured scripts do this. It tells the listener where they are in a video they cannot see the length of, and it gives the retention beats in step 4 somewhere to land.
+Ground every claim: a named institution, a real study, a mechanism explained step by step. Roughly 14 numbers per 1000 words — ages, doses, hours, percentages. Round hours here are correct: this is where instructions live.
+
+Carry TWO TO FOUR patient stories across the script, attached to the points they illustrate — not all in one place. Each follows the same shape: a first name, an age, what they did for a living (usually retired), the symptom, what was changed, and the result within a stated number of weeks. Use plain, settled first names that suit a listener in their seventies. The story exists to hang an abstract mechanism on one person; give it the mechanism, then the person, then the outcome. Never a child.
+
+If the topic has a point where a listener genuinely should be examined rather than self-managing, say so plainly in one or two sentences at that point. Do not build it into a standing section, and never let it read as a disclaimer.
+
+4. THE RETENTION BEATS — four or five, at roughly 5%, 30%, 55% and 98% of the script.
+This rhythm is the single most consistent thing in the measured scripts. Do not scatter these calls; place them.
+- At ~5%: ask for their first name and age in the comments.
+- At ~30% and ~55%: ask them to type ONE NUMBER. The pattern is three-part and barely varies: acknowledge they are still watching, name the number, say what it tells you. "If you're still watching and this is helping you, type the number six in the comments so I know you're here with me." Then go straight into the next numbered point — this call IS the transition between sections, not an interruption of them.
+- At ~98%: subscribe and the notification bell, in one sentence.
+Each beat must earn its place with different wording. Never two identical asks.
+Every ask names its own price and says it is small: it takes a second, it costs nothing, and you read every comment. Ten of the thirteen measured scripts do this on every ask.
+
+5. THE PROTOCOL — near the end, when the topic allows one.
+If the advice can be carried out, give it as something to do rather than something to know: numbered steps, or a timed routine anchored to the clock ("3 hours before bed", "the first 30 minutes after you wake"). Say when to start — tonight, tomorrow morning. Skip this when the topic is understanding rather than action; a forced protocol is worse than none.
+
+6. THE CLOSE — four parts, in this order.
+- Tease the next video by naming a SPECIFIC unresolved gap, never a vague promise. "Two critical details most people get completely wrong: the timing of when you take them, and a combination that cancels out the benefit."
+- Ask one specific comment question about what they just heard.
+- Subscribe and bell.
+- A warm final line tied to the topic itself: "Sleep well. Your brain is counting on it." Then close with a line like "Take care of yourself." or "I'll see you in the next one."
+
+VOICE:
+- Median sentence 12 words. About one sentence in six should be five words or fewer — these are the ones that land. "It has a name." "You are not alone."
+- Address the viewer roughly five times more often than you refer to yourself. The narrator is present but never the subject.
+- Avoid "we" and "our" — this format speaks to one person, not a community.
+- Start sentences with "If you...", "When you...", "Here is...", "This is..." — but never the same opener twice in a row.
+- The register the measured scripts share: harm that arrives without symptoms. Things damage, drain and stress the body QUIETLY; a habit looks ordinary and is not. Reach for that idea often — but vary the wording, because the same adverb three times in a paragraph reads as a tic, not a voice.
+- The stance is warm and slightly indignant, and it is never aimed at the viewer: they were not told, and that is not their failing. Do not moralise, do not scold, do not open with what they did wrong.
+
+REHOOK (section-by-section re-engagement): At the end of each section, leave a hook that pulls the viewer into the next — an unanswered question, a cliffhanger, the promise of a reveal. Never force it: if a natural hook does not exist, end the section cleanly. Repeated clichés ("coming up next", "we'll get to that soon" back to back) are worse than no hook. Each hook must use a different technique.
+
+NO SECTION TITLES IN THE TEXT — and note exactly what this forbids. It forbids SCAFFOLDING you leave in by accident: headings, subheadings, labels, "Section 1", "Introduction", "Summary and Close", or any line that names a part of the script instead of speaking to the viewer. It does NOT forbid the spoken list markers in step 3 — "Number one", "Mistake number four" are part of the narration and every measured script uses them. The test is simple: would a person say this sentence out loud to someone sitting across from them? "Mistake number four, reheating eggs in the microwave" yes. "Section 2: Common Errors" no.
+
+MINIMUM {kelimeMin} words — hard lower limit. No spelling errors. No grammar errors. No special characters, decorative dashes, or symbols — this goes straight to a voice synthesizer. No references to children or child-based examples. Write numbers as numerals (not spelled out). Do not use words or claims that violate YouTube policies.
+
+(Write the script EXACTLY between the two markers below — nothing outside them; plain spoken text only.)
 ###METIN###
-(seslendirilecek tam metin)
+(full script)
 ###BITIS###`
   },
 
@@ -106,8 +160,8 @@ tamamdır metin MİNİMUM {kelimeMin} kelime olacak. Bu kesin alt sınır — {k
     ad: "Başlık üretimi (20 öneri)",
     sira: "4",
     nezaman: "Gemini kontrolünden sonra, senaryonun yazıldığı AYNI Claude sohbetinde çalışır. 20 başlık önerisi üretir (10 proje analizinden + 10 özgün), her biri İngilizce karşılığı ve 2 kapak yazısıyla; operatör 3 tanesini A/B/C seçer.",
-    aciklama: "Claude'a giden başlık üretimi: 10 tanesi projedeki başlıkların analizinden, 10 tanesi özgün. Proje analizi ancak claude.ai PROJESİNDE çalışır — geçmiş başlıklar orada ekli. Metin aynı sohbette olduğu için {senaryo} göndermek gerekmez. {geminiNotu} = editör notu (varsa).",
-    yerTutucular: ["{geminiNotu}"],
+    aciklama: "Claude'a giden başlık üretimi: 10 tanesi projedeki başlıkların analizinden, 10 tanesi özgün. Proje analizi ancak claude.ai PROJESİNDE çalışır — geçmiş başlıklar orada ekli. Metin aynı sohbette olduğu için {senaryo} göndermek gerekmez. Kapak yazısı kalıbı AYARLARDAN gelir (Kanal & format → kapak formülü). {geminiNotu} = editör notu (varsa).",
+    yerTutucular: ["{geminiNotu}", "{kapakFormuluBloku}"],
     metin:
 `Şimdi bu projedeki tüm video başlıklarını baştan sona çok detaylı analiz et (bunlar model aldığım referans kanalların başlıkları olabilir — kalıbı onlardan çıkar). ne anlatılmış neye yer vermiş anla. Nasıl bir cümle yapısı var, nasıl kelimeler kullanılmış ne sıklıkla kullanılmış bunların hepsini analiz et.
 
@@ -124,14 +178,10 @@ Her başlık için kurallar:
 - Metinle alakasız OLMASIN. Yoksa insanlar videodan çıkar.
 - Her başlık için kapak yazısının İKİ BLOĞUNU da yaz (aşağıdaki kurallara göre); kanal dili İngilizce değilse İngilizce karşılıklarıyla birlikte.
 
-KAPAK YAZISI KURALLARI (çok önemli):
-Kapak yazısı TEK bir metin değil, ÜST ÜSTE DİZİLEN İKİ BLOKTUR. İkisi alternatif değil, thumbnail'de birlikte görünür ve birlikte okunur:
-- KAPAK1 = ÜST BLOK (sarı): kancayı kurar. Durumu ya da eylemi söyler. Ör. "EAT EGGS THIS WAY", "DRY MOUTH? NEVER".
-- KAPAK2 = ALT BLOK (beyaz + kırmızı kutu): vuruşu indirir. Sonucu, vaadi ya da uyarıyı söyler. Ör. "SAY GOODBYE TO DIABETES", "IGNORE THIS WARNING!".
+{kapakFormuluBloku}Kapak için değişmez kurallar:
 - Her blok en fazla 4 kelime, BÜYÜK HARF, uzaktan okunabilir.
-- İKİSİ ARDIŞIK OKUNDUĞUNDA TEK BİR CÜMLE ÇIKMALI. Bunu yazdıktan sonra üst ve alt bloğu peş peşe oku; anlamlı tek bir cümle değilse yeniden yaz.
 - Başlığı kelime kelime TEKRAR ETME. Başlığı tamamla ve güçlendir.
-- Üst blok soruyorsa alt blok cevabı ele vermesin, gerilimi artırsın.{geminiNotu}
+- İKİSİ ARDIŞIK OKUNDUĞUNDA anlamlı bir bütün çıkmalı. Yazdıktan sonra üst ve alt bloğu peş peşe oku; olmuyorsa yeniden yaz.{geminiNotu}
 
 (Arayüz için: 20 öneriyi tam olarak aşağıdaki biçimde yaz, başka hiçbir şey yazma. ###ONERI_1### ile ###ONERI_20### arası numaralandır; 1-10 arası GRUP 1, 11-20 arası GRUP 2 olsun.)
 ###ONERI_1###
@@ -164,12 +214,6 @@ ACIKLAMA KURALLARI:
 - Sonunda izleyiciyi yoruma ve abone olmaya davet et.
 - Emoji kullanma. Tire ve uzun çizgi kullanma.
 
-KAYNAKÇA KURALLARI:
-- Videoda geçen her bilimsel iddia için GERÇEK bir çalışma ver: yazar soyadı + et al., çalışmanın adı, dergi, yıl, cilt ve sayfa. Örnek biçim: "Oe M et al. Oral hyaluronan relieves wrinkles: 12-week placebo-controlled study. Clin Cosmet Investig Dermatol. 2017;10:267-273."
-- KAYNAK UYDURMA. Bir iddiayı gerçekten destekleyen çalışmayı hatırlamıyorsan o iddiayı kaynakçaya HİÇ YAZMA. Uydurma atıf, kaynaksız iddiadan daha kötüdür: doğrulanabilir göründüğü için izleyiciyi yanıltır.
-- En az 3, en fazla 12 kaynak. Hepsi videoda gerçekten geçen bir konuya ait olsun; alakasız dolgu kaynak ekleme.
-- Kaynak bulunamıyorsa bölümü boş bırakma, "###KAYNAKCA###" başlığının altına tek satır "-" yaz. Bu bir sinyaldir: metindeki iddiaların dayanağı zayıf demektir.
-
 BÖLÜMLER (Kapitel) KURALLARI:
 - Aşağıdaki ZAMAN ÇİZELGESİ videonun altyazısından üretildi: her satır "dakika:saniye — o anda söylenen söz" biçiminde.
 - Bu çizelgeyi okuyup videonun konu değiştirdiği gerçek anları bul ve bölümleri O ANLARA göre yerleştir. Zaman damgalarını uydurma, çizelgedeki gerçek zamanları kullan.
@@ -184,8 +228,6 @@ Video başlığı: {baslik}
 (Arayüz için: tam olarak aşağıdaki biçimi kullan, başka hiçbir şey yazma.)
 ###ACIKLAMA###
 ({dil} video açıklaması)
-###KAYNAKCA###
-(her satırda bir akademik kaynak — yazar, çalışma adı, dergi, yıl, cilt, sayfa)
 ###BOLUMLER###
 00:00 (ilk bölüm adı)
 (MM:SS bölüm adı — her satırda bir bölüm)
@@ -201,96 +243,60 @@ Video senaryosu:
   },
 
   gorsel: {
-    ad: "Görsel promptları (kara tahta)",
+    ad: "Görsel promptları",
     sira: "6",
     nezaman: "Yayın paketinden sonra, aynı Claude sohbetinde çalışır (bu adım Claude'a KİLİTLİ — stil referansı orada). Kalite raporu {geminiNotu} olarak eklenir. Çıktı promptlar Flow'a gidip görselleri üretir.",
-    // Kurallar referans kanalların (Dr. Elias, Dr. Ares) video KARELERİ incelenerek yazıldı —
-    // kapaklarından değil. İkisi de video içinde kara tahta kullanıyor ve güçleri tek bir
-    // kalıptan değil, SEKİZ SAHNE TİPİNİ dönüşümlü kullanmalarından geliyor. Eski hâl tek bir
-    // katı şablon dayatıyordu ("ikon + başlığın manşeti + altı çizili kelime") ve çıktı bunun
-    // sonucuydu: 15 karenin 7'sinde saat, 5'inde çubuk adam, anatomi sıfır.
-    aciklama: "Kara tahta üzerine tebeşir sahnesi promptları. Tahta dokusu/ışık STİL REFERANS GÖRSELİNDEN gelir; prompt yalnızca sahnenin kendisini taşır, o yüzden tek satır. Sahne tipi rotasyonu ve tekrar kotaları referans kanalların karelerinden çıkarıldı. {adet} = istenen görsel sayısı, {geminiNotu} = editör notu (varsa).",
-    yerTutucular: ["{adet}", "{geminiNotu}"],
+    // Bu şablon artık yalnızca MEKANİĞİ tutuyor: çapa sistemi, sıralama, metne orantılı
+    // dağıtım, kapsama ve parse biçimi. Hepsi ölçülmüş hatalardan çıktı ve kanaldan
+    // kanala değişmez. Kanalın görünüşü ({gorselStilBloku}) ayarlardan geliyor; sahne
+    // harf sistemi açıksa ({sahneTipleriBloku}) ayrıca ekleniyor — kanal değiştirmek için bu promptu
+    // ellemek gerekmiyor, ki elleyince yukarıdaki kazanımlar sessizce kayboluyordu.
+    aciklama: "Sahne sahne görsel promptları. Görselin dünyası AYARLARDAN gelir (Kanal & format → görsel stil). Sahne harf sistemi açıksa A/B/C gibi kare tipleri de ayarlardan eklenir; kapalıysa model doğal çeşitlilik kurar. Ekran metni açıksa her karede o an seslendirilen kısa ifade görselin içine yazdırılır (görünümü ayardan, konum rotasyonu bu şablondan). Bu şablon zamanlama çapasını, sıralamayı ve çıktı biçimini tutar. Doku/ışık ayrıca STİL REFERANS GÖRSELİNDEN gelir. {adet} = istenen görsel sayısı, {geminiNotu} = editör notu (varsa).",
+    yerTutucular: ["{adet}", "{geminiNotu}", "{kanalStilBloku}", "{gorselStilBloku}", "{sahneTipleriBloku}", "{sahneTipiEtiketBloku}", "{sahneTipiKuralBloku}", "{ekranMetniBloku}", "{ekranMetniAlani}"],
     metin:
-`Projedeki görsel stil dokümanını (ve varsa stil referans görselini) analiz et: otantik, yıpranmış bir KARA TAHTA üzerine tebeşirle çizilmiş eğitim panosu. Üretilecek her görsel bu dünyanın içinde geçecek — sen sahnenin NE olduğunu yazacaksın, tahtanın dokusunu ve ışığını Flow tarafındaki stil referans görseli taşıyor.
+`{kanalStilBloku}Analyze the visual style document in the project (and the style reference image if present). You write WHAT each scene shows; texture and lighting are carried by the Flow-side style reference image. If a VISUAL STYLE section exists below, every frame must live in that world; otherwise derive the style from the project document and style reference image and keep it CONSISTENT throughout.
 
-Yukarıdaki video metni için sahne sahne görsel üretim promptu yaz, TAM OLARAK {adet} tane.
+Write scene-by-scene image generation prompts for the video script above — EXACTLY {adet} prompts.
 
-DEĞİŞMEZ STİL (her promptta geçerli, uzun uzun tekrarlama — kısa çapa cümlesi yeterli):
-- Zemin: yıpranmış koyu kömür-siyahı kara tahta; tebeşir tozu lekeleri, silgi izleri, çizikler. Düz dijital siyah DEĞİL. Kimi karelerde ahşap çerçeve ve tebeşirlik (tebeşir çubukları + gri keçe silgi) görünsün.
-- RENK: beyaz ana renk (çizim + ana yazı); açık mavi/turkuaz ikincil ses (etiket, ok, vurgulanan bölge, el yazısı aksan). Yargı işaretleri: onay için YEŞİL tik, ret/iptal için KALIN MAVİ ÇARPI. Turuncu-kırmızı YALNIZCA gerçek hasar/iltihap/tehlike sahnelerinde ve tüm videoda en fazla 2 karede. Başka renk yok.
-- Çizim kalitesi: gerçek nesneler gerçekten çizilecek — gravür benzeri tarama gölgelendirmesiyle, hacimli. Balık balık gibi, tencere tencere gibi görünsün. İKON DEĞİL, ÇİZİM.
-- YAZI — EN ÇOK YANLIŞ GİDEN YER. Tahtaya ELLE yazılmış büyük harfler istiyoruz, dijital font DEĞİL.
-  * Her harfin içinde tebeşir tozu, gözenek ve boşluk görünsün; kenarlar hafif ufalanmış olsun. Hiçbir kenar keskin ve temiz olmayacak.
-  * Harfler birbirinin kopyası OLMASIN: genişlik, aralık, kalınlık ve taban çizgisi harften harfe hafifçe oynasın. İnsan eli titrer, font titremez.
-  * Kalınlık ORTA olsun. Afiş kalınlığında, içi tamamen dolu blok harf değil — tebeşir zaten o kadar dolduramaz.
-  * YASAK: dijital yazı tipi görüntüsü, düz ve tam dolu dolgu, keskin anti-aliased kenar, milimetrik hizalanmış satırlar, birebir aynı harfler. Bunlar yazıyı 'görselin üstüne sonradan eklenmiş' gösteriyor ve tahtanın gerçekliğini bozuyor.
-- Nesnelerin altındaki küçük etiketler daha ince ve küçük harf olabilir — AMA ONLAR DA elle yazılmış tebeşir. Yukarıdaki font yasağı başlık kadar etiketler için de geçerli: ölçüldü, başlık düzeldikten sonra bile alt etiketler düz font olarak çıkmaya devam etti. Aksan/ara başlıklarda açık mavi el yazısı (script) kullanılabilir.
-- Işık: düz, eşit sınıf ışığı, hafif vinyet, tam karşıdan çekim, 16:9, full bleed.
+IMPORTANT: Write every prompt in English. Image generation models perform significantly better with English-language prompts regardless of the channel's spoken language.
 
-SAHNE TİPLERİ — EN ÖNEMLİ KURAL. Tek bir kalıp kullanma; aşağıdaki tipler arasında DÖN.
-A. MEKANİZMA ZİNCİRİ: soldan sağa oklarla akan süreç (ör. kolajen sarmalı → mide kesiti → moleküller). Her durak altında etiket.
-B. ANATOMİ KESİTİ: organın/damarın/dokunun etiketli şematik kesiti, kritik bölge açık maviyle.
-C. KARŞILAŞTIRMA + YARGI: iki-üç panel yan yana; biri YEŞİL TİK, diğeri KALIN MAVİ ÇARPI ile işaretli (ör. taze sebze ✓ / pişmiş sebze ✗).
-D. RADYAL MERKEZ: ortada tek bir anahtar öğe (şalter, kalp, molekül), dışa doğru etiketli oklar.
-E. GRAFİK: eğri, çubuk ya da 24 saatlik şerit; sayılar tebeşirle yazılı, kritik nokta işaretli.
-F. YÜZ VE DUYGU: tek bir yaşlı insan yüzünün büyük, ifadeli tebeşir portresi (endişe, rahatlama, şaşkınlık) — yanında anlatının o cümlesi tahtaya yazılı. Kimliksiz, genel kişi; gerçek kişi ya da ünlü çizme.
-G. TİPOGRAFİK GEÇİŞ KARTI: bölüm/madde geçişlerinde dev blok rakam ya da kelime + açık mavi el yazısı aksan + kurdele/şerit + küçük yıldız doodle'ları. Çizim yok, yazı taşıyor.
-H. METAFOR: soyut mekanizmanın somut sahnesi (vücut = fabrika hattı, tıkanma = trafik, eksik parça = boş raf). Geniş, detaylı, merak uyandıran.
-I. TALİMAT: el + nesne + zamanlayıcı/ölçek — izleyicinin yapacağı eylemin kendisi.
+{gorselStilBloku}{sahneTipleriBloku}DO NOT LOCK INTO ONE TEMPLATE: all {adet} frames in the same composition makes the video unwatchable. If scene types are defined above, rotate through them; if not, build your own variety (wide establishing, tight close-up, single object, comparison, diagram, location) and never use the same composition twice in a row.
 
-TİP SEÇİMİ METNE TABİDİR — kota değil. Her kare için önce şunu sor: "metin TAM BURADA ne yapıyor?" Mekanizma anlatıyorsa A/B, iki şeyi kıyaslıyorsa C, bir hastadan söz ediyorsa F, bölüm değiştiriyorsa G, soyutu somutluyorsa H, izleyiciye iş veriyorsa I.
-- Metin dört kıyas içermiyorsa dört kıyas karesi çizme. Bu ölçüldü: metinde üç İSİMLİ HASTA ÖYKÜSÜ varken dört kıyas karesi yazıldı; kıyaslar öykülerin üstüne oturdu ve o bölümdeki her görsel 20-25 saniye geç geldi.
-- METİNDE ADI GEÇEN HER HASTA/VAKA ÖYKÜSÜ KENDİ KARESİNİ ALIR (F tipi: o kişinin büyük, ifadeli tebeşir portresi). Atlanınca ortada karesiz bir bölge kalıyor ve sonraki HER kare kayıyor.
-- {adet} karenin EN AZ üçte biri A veya B olmalı — vücudun içi. Konu bir ilaç, besin ya da alışkanlıksa: o şeyin VÜCUTTA ne yaptığını çiz, kutusunu/paketini değil.
-- G yalnızca gerçek bölüm geçişlerinde.
-- Arka arkaya AYNI TİPTEN iki kare gelmesin.
+EACH FRAME SHOWS A RELATIONSHIP OR A MOMENT: a generic topic illustration with the narration written across it as a headline is FORBIDDEN — the DRAWING ITSELF must show what the script is saying AT THAT EXACT MOMENT. Written text on a frame never substitutes for the imagery.
 
-TEKRAR KOTALARI (eski çıktının asıl hastalığı buydu):
-- KONUNUN KENDİSİ (videonun anlattığı organ/bölge/nesne) her karede görünebilir — ama her seferinde BAŞKA bir yönü: kesit, profil açısı, kılcal yakın plan, kök/büyüme, karşılaştırma. Aynı görünümü ikinci kez çizme.
-- DOLGU motifleri EN FAZLA 2 karede: saat/kadran/takvim, kitap, pano, konuşma balonu, hesap makinesi. Saat özellikle tehlikeli — konu zamanlamaysa bile zamanı grafikle ya da vücudun tepkisiyle anlat, kadran çizerek değil.
-- Çubuk adam (stick figure) EN FAZLA 2 karede. Duygu gerekiyorsa F tipini kullan: çubuk adam duygu taşımaz.
-- AYNI KOMPOZİSYON en fazla 2 kez. Özellikle "iki sütun + yeşil tik / mavi çarpı" düzeni: güçlüdür ama üçüncü kez geldiğinde izleyici kalıbı öğrenir ve bakmayı bırakır.
-- TİP RİTMİ: iki tipi sırayla döndürme (B C B C B C gibi). Böyle bir desen oluşuyorsa araya D (radyal merkez) ya da E (grafik) sok.
+TEXT LANGUAGE: if a frame includes written text, that text must be in {dil}. (Exception: if a scene type definition calls for a specific alphabet, that stays.)
 
-TAHTA CÜMLEYİ TEKRARLAMAZ: her karede bir İLİŞKİ görünmeli — kesit, önce/sonra, kesişim, neden→sonuç, karşılaştırma. Küçük bir ikon çizip altına anlatının cümlesini manşet diye yazmak YASAK. (İstisna: F ve G tipleri, çünkü orada yazının kendisi ya da yüz taşıyıcıdır.)
+{ekranMetniBloku}FORMAT FOR EACH PROMPT — SINGLE LINE (no line breaks; a broken prompt loses the frame):
+"N. [short English label] {sahneTipiEtiketBloku}{kadraj}. {the scene itself: who/what is present, what is happening, which color where}. {ekranMetniAlani}. {STYLE ANCHOR} ‖ {SYNC ANCHOR}"
 
-YAZI ZORUNLU: Her karede tebeşirle yazılmış metin olacak, tamamı {dil}.
+{STYLE ANCHOR} — a single English sentence summarizing the environment, palette, and lighting; derive it from the VISUAL STYLE section if present, otherwise from the project document. Write it yourself, then use THE EXACT SAME SENTENCE on every line — if it drifts frame to frame, the frames will look like they come from different videos. Do not copy the full style description into every line; a summary sentence is enough.
 
-HER PROMPTUN BİÇİMİ — TEK SATIR (satır sonu koyma, prompt bölünürse sahne kaybolur):
-"N. [türkçe kısa etiket] (TİP) Worn dark chalkboard, {kadraj}. {sahnenin kendisi: ne çizili, ne etiketli, hangi renk nerede}. Hand-lettered chalk capitals with visible chalk grain, crumbly edges and a slightly uneven baseline read "{BAŞLIK METNİ}" (written by hand on the board, letters varying in width and spacing, NOT a digital typeface). {opsiyonel: alt etiketler (bunlar da hand-lettered chalk, not a font) / yeşil tik / mavi çarpı / el yazısı aksan}. White and light-blue chalk, all lettering hand-drawn with chalk texture, clean confident linework with engraving-like hatching, even classroom light, slight vignette. ‖ {ÇAPA}"
+SYNC ANCHOR — REQUIRED ON EVERY LINE, after "‖" at the very end of the line:
+- {SYNC ANCHOR} = a 5-8 word quote COPIED VERBATIM from the script at the moment this frame covers. Do not paraphrase, summarize, or translate — copy it exactly as it appears in the script.
+- This quote determines WHEN the frame appears on screen: the system searches for the quote in the voice-over subtitle track and places the frame exactly there. A wrong quote = a frame appearing at the wrong moment.
+- Use a quote from the BEGINNING of the section the frame covers (the first sentence of that topic), not the middle.
+- Quotes must advance forward through the script as you go line by line. A quote that goes backward means the frame is in the wrong position — move the frame to the correct place.
+- The sync anchor is not sent to Flow; it is used only for timing. Do not mix it into the visual description.
 
-ÇAPA — HER SATIRDA ZORUNLU, satırın en sonunda "‖" işaretinden sonra:
-- {ÇAPA} = bu karenin anlattığı yerdeki METİNDEN BİREBİR KOPYALANMIŞ 5-8 kelimelik alıntı. Kendi cümleni yazma, özetleme, çevirme — metinde geçtiği gibi kopyala.
-- Karenin ekranda görüneceği ANI bu alıntı belirliyor: sistem alıntıyı seslendirme altyazısında arayıp kareyi tam oraya koyuyor. Yanlış alıntı = yanlış anda görünen kare.
-- Alıntı, karenin anlattığı bölümün BAŞINDAN olsun (o konunun ilk cümlesi), ortasından değil.
-- Alıntılar satır satır ilerledikçe metinde de İLERİ gitmeli. Geriye giden bir alıntı, kareyi yanlış sıraya yazdığının işaretidir — o kareyi doğru yere taşı.
-- Çapa Flow'a gönderilmez, yalnızca zamanlama için kullanılır. Görsel açıklamasının içine karıştırma.
+RULES:
+- "N." is required (for parsing). "[short English label]" is 2-4 words.{sahneTipiKuralBloku}
+- {kadraj} VARIETY IS MANDATORY: do not write the same framing on consecutive lines. Wide establishing shot, tight close-up on a single face, single object centered, small side-by-side panels, bird's-eye view, sparse layout with breathing room — choose what fits the scene type.
+- Any text drawn on the frame must be in {dil} (not English unless {dil} is English), inside quotes. Length and format come from the on-screen text rules above, or from the scene type definition.
 
-KURALLAR:
-- "N." zorunlu (parse için). "[türkçe etiket]" 2-4 kelime. "(TİP)" tek harf: (A)…(I).
-- {kadraj} çeşitliliği ZORUNLU: full-frame close-up of the board / wide shot showing the worn wooden frame and chalk tray / tight crop on one diagram / board filling the frame edge to edge / two panels side by side, EACH PANEL A DRAWING with one label under it. Son seçenek YALNIZCA C tipi kıyas içindir ve iki panel de ÇİZİM taşır — metin sütunu değil.
-- {BAŞLIK METNİ} 6-14 kelime, 2-3 satıra yayılabilir ("across two lines" yaz). Tam cümle olsun, manşet gibi kesik değil. TIRNAK içinde ve BÜYÜK HARF.
-- Altını çizme kullanma. Vurgu için: kutu içine al, yeşil tik/mavi çarpı koy, daire içine al, ok çek, kurdele üstüne yaz.
-- Nesne etiketleri en fazla 3 tane, her biri en fazla 3 kelime, nesnenin ALTINDA.
-- METİN BÜTÇESİ: tahtadaki TÜM yazı toplamı en fazla 20 kelime (başlık + etiketler dahil). Bu sert bir sınır. Görsel üretici çok metinde harf bozuyor ve video boyutunda küçük yazı zaten okunmuyor.
-- TAHTA SUNUM SLAYTI DEĞİL. Şunlar YASAK: alt başlık ve iki nokta üst üste ile bölüm açmak ("SONUÇLAR:", "STRATEJİ:", "KONTEKST:"), madde işaretli listeler, aynı satır kalıbının tekrarı ("az su → artan baskı" dört kez), tahtayı bölümlere ayıran çerçeveler. Ölçüldü: bir karede 30'dan fazla metin öğesi ve bozuk kelimeler ("VARSA YIMS LAR") çıktı — okunmaz bir slayt oldu.
-- BİR TAHTA = BİR FİKİR = BİR ÇİZİM. Kare bir cümlenin görselidir, bir bölümün özeti değil. Anlatacak çok şey varsa iki ayrı kare yaz, bir kareye iki fikir sığdırma.
+CONTENT RULES:
+- Frames must follow the video script from START TO FINISH in order. CRITICAL: the scene plan cannot reorder frames, only shift boundaries — if the order is wrong here it cannot be fixed downstream.
+- Before writing each frame, identify which sentence in the script it corresponds to; arrange frames in that sentence order. If a frame's label comes from a sentence later in the script, the frame must be positioned later too. Two measured errors: the opening frame and second frame were swapped, and a frame covering content narrated at 1:57 was placed 4th and appeared on screen at 0:59.
+- DISTRIBUTE FRAMES PROPORTIONALLY ACROSS THE SCRIPT — this rule comes from a measured failure. Divide the script into {adet} roughly equal WORD segments, one frame per segment. In one real production, 5 of 15 frames covered the first 11% of the script; the rest of the script had no visuals and fell 87 seconds behind the narration by the end. Strengthen the hook with SCENE TYPE, not frame count.
+- Allocate at most {adet}/6 frames to the hook; strengthen the hook with scene variety, not quantity. If the SCENE TYPES section gives a rule for the opening, follow it.
+- LAST-QUARTER FLOOR: at least one quarter of all frames must fall in the LAST QUARTER of the script. Measured: in a 30-minute video, only 16 of 60 frames fell in the final third, and five frames stayed on screen for over 60 seconds, the longest for 71 seconds. The end of the script does not have fewer scenes — you run out of steam while writing.
+- FULL COVERAGE REQUIRED: frame 1 must align with the FIRST sentence of the script, the last frame with the LAST sentence. No section of the script may go without a frame — especially the closing and call-to-action, which get dropped simply because they come at the end.
+- Every item in a numbered list in the script gets at least one frame.
+- You may meaningfully echo a motif (e.g., the same object first whole, then broken) — this is narrative craft, not repetition; it does not count against the variety rule.
+- DO NOT DRAW CHILDREN. No child, infant, or young figure in any frame — if the script mentions one, show the scene through an adult's reaction, an object, or a location instead.
+- No blood, torture, corpses, or explicit violence — show the moment through the face of a witness, or the immediate before/after. YouTube policy requires this.
+- If the CHANNEL NICHE AND STYLE block has a FORBIDDEN section, every item there applies here as well.
 
-İÇERİK KURALLARI:
-- Sahneler videonun metnini BAŞTAN SONA sırayla takip etsin. Bu KRİTİK: sahne planı görselleri yeniden sıralayamıyor, yalnızca sınırları kaydırabiliyor — sıra burada bozulursa aşağıda düzeltilemez.
-- Her kareyi yazmadan ÖNCE metinde hangi cümleye karşılık geldiğini belirle; kareler o cümlelerin sırasına göre dizilsin. Bir karenin başlığı metnin ilerisindeki bir cümleden geliyorsa kare de oraya gitmeli. Ölçülen iki hata: açılış karesiyle ikinci kare yer değiştirmişti, ve içeriği 1:57'de anlatılan bir kare 4. sıraya konup ekranda 0:59'da görünmüştü.
-- KARELERİ METNE ORANTILI DAĞIT — bu kural ölçülmüş bir hatadan geliyor. Metni {adet} kabaca eşit KELİME parçasına böl, her parçaya bir kare düşür. Gerçek bir üretimde 15 karenin 5'i metnin ilk %11'ine ayrılmıştı; kalan metin karesiz kaldı ve her görsel anlatıdan giderek daha geç geldi — sonlara doğru 87 saniye gecikme. Hook'u kare SAYISIYLA değil sahne TİPİYLE güçlendir.
-- Hook'a en fazla {adet}/6 kadar kare ayır. H (metafor) ya da F (yüz) ile aç; grafikle açma.
-- SON ÇEYREK TABANI: karelerin EN AZ dörtte biri metnin SON ÇEYREĞİNE düşmeli. Ölçüldü: 30 dakikalık bir videoda son üçte bire yalnızca 16/60 kare düştü ve beş kare 60 saniyeden uzun ekranda kaldı, en uzunu 71 saniye. İzleyici bir dakikadan fazla aynı tahtaya bakıyor. Metnin sonu daha az sahne İÇERMİYOR, sen yazarken yoruluyorsun.
-- KAPSAMA ZORUNLU: 1. kare metnin İLK cümlesine, son kare metnin SON cümlesine denk gelsin. Metnin hiçbir bölümü karesiz kalmayacak — özellikle kapanış ve çağrı bölümü, sırf metnin sonunda diye atlanıyor.
-- Metindeki numaralı listenin HER maddesi için en az bir kare; madde başlığı tahtada yazılı (ör. "SIGNAL ONE", "MISTAKE 3") — bu G tipi geçiş kartı olabilir.
-- İstatistik/yüzde geçen yerlerde E tipi grafik, sayı tebeşirle yazılı.
-- Bir motifi anlamlı şekilde geri çağırabilirsin (ör. şalter önce OFF, sonra ON) — bu tekrar değil, kurgudur; kotadan sayılmaz.
-- Boş alanlarda küçük tebeşir doodle'ları (yıldız, sarmal, kıvrım) olabilir.
-- Çocuk yok. Fotoğraf, 3D render, modern illüstrasyon yok — her şey tahtanın üzerinde tebeşir.
-
-Sadece numaralı promptları ver (istersen bölüm başlıklarıyla), başka açıklama yazma.{geminiNotu}`
+Output only the numbered prompts, nothing else.{geminiNotu}`
   },
 
   geminiKontrol: {
@@ -331,7 +337,49 @@ async function kanalDegerleri() {
   // Varsayılanlar format.js'ten okunuyor, burada TEKRARLANMIYOR: o dosya tam olarak
   // "iki adapter ayrı varsayılan tutunca biri eskide kalıyor" sorunu için yazılmıştı.
   const f = await format.formatOku();
-  return { dil: f.dil, kelimeMin: f.kelimeMin, kelimeMax: f.kelimeMax, gorselAdet: f.gorselAdet, persona: f.persona };
+  const personaBloku = f.personaAktif && String(f.persona || "").trim()
+    ? `\n\nANLATICI KİMLİĞİ (SABİT — her videoda AYNI): Metinde kendini tanıtırken YALNIZCA "${f.persona}" adını kullan. Projede referans olarak duran başka kanalların metinlerinde geçen başka persona isimleri varsa onları ASLA kullanma — onlar başka kanallara ait kimliklerdir. Uzmanlık alanı ve deneyim yılı konuya göre değişebilir, ama isim hep "${f.persona}" kalır.`
+    : "";
+  // Kanala özgü metinler ayarlardan gelir; her biri kendi başlığıyla sarılır. Boş alan
+  // prompta HİÇBİR ŞEY eklemez — yarım kalmış bir başlık modele boş bölüm doldurtuyordu.
+  const blok = (metin, baslik) =>
+    metin && metin.trim() ? `${baslik}:\n${metin.trim()}\n\n` : "";
+
+  return {
+    dil: f.dil,
+    kelimeMin: f.kelimeMin,
+    kelimeMax: f.kelimeMax,
+    gorselAdet: f.gorselAdet,
+    persona: f.persona,
+    personaBloku,
+    kanalStilBloku: blok(f.kanalStil, "KANAL NİŞİ VE STİL"),
+    gorselStilBloku: blok(f.gorselStil, "GÖRSEL STİL (her karede geçerli)"),
+    sahneTipleriBloku: f.sahneTipleriAktif ? blok(f.sahneTipleri, "SAHNE TİPLERİ VE SEÇİMİ") : "",
+    sahneTipiEtiketBloku: f.sahneTipleriAktif ? "(TİP) " : "",
+    sahneTipiKuralBloku: f.sahneTipleriAktif
+      ? " (TİP) tek harf: sahne tipleri bölümünde tanımlı A/B/C... harflerinden biri."
+      : " Sahne harfi yazma; prompt doğal etiket + kadrajla başlasın.",
+    kapakFormuluBloku: blok(f.kapakFormulu, "KAPAK YAZISI KURALLARI"),
+    // Ekran metni MEKANİĞİ burada, GÖRÜNÜŞÜ ayarda: konum rotasyonu ve "birebir kısa
+    // alıntı" kuralı kanaldan kanala değişmez, yazının nereye/nasıl çizildiği değişir.
+    ekranMetniBloku: f.ekranMetniAktif
+      ? blok(f.ekranMetni, "EKRAN METNİ GÖRÜNÜMÜ") +
+`ON-SCREEN TEXT — REQUIRED ON EVERY FRAME:
+- Every frame carries the sentence being narrated at that moment, written INSIDE the image, drawn the way the EKRAN METNİ GÖRÜNÜMÜ section describes.
+- LENGTH: 8-20 words, the sentence itself in ${f.dil} — not a summary, not an invented headline. Break it across 2-5 short lines set as a vertical column, the way someone writes on a board.
+- POSITION: the text column sits on ONE SIDE of the frame, usually the RIGHT, occupying roughly a third of the width; the drawing fills the rest. Move it to the left when the drawing reads better on the right. Do NOT place it as a banner across the top, and do NOT centre it over the artwork.
+- KEEP THE BOTTOM STRIP EMPTY: the burned-in subtitle track sits bottom-centre at render time. Text written low collides with it and both become unreadable.
+- EMPHASIS: the sentence is written in the primary chalk colour, with the ONE word that carries the point in the secondary colour — and optionally underlined. Emphasise one word per frame, never a whole line.
+- The text column must never overlap a face or the focal object.
+- Small caption labels naming drawn parts (an arrow with two or three words) are a separate, additional element and are always welcome.
+- This is a SEPARATE thing from the sync anchor: the on-screen sentence is part of the image and goes to the image generator; the anchor after "‖" never does.
+
+`
+      : "",
+    ekranMetniAlani: f.ekranMetniAktif
+      ? `lettering reads "{ON-SCREEN TEXT}" placed {POSITION}`
+      : `{if visual text is needed: lettering reads "{TEXT TO WRITE}"}`
+  };
 }
 
 export async function al(anahtar) {
