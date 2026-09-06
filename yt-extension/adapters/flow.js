@@ -93,6 +93,11 @@ async function oturumBearerAl() {
 const RECAPTCHA_SITE_KEY = "6LdsFiUsAAAAAIjVDZcuLhaHiDn5nnHVXVRQGeMV";
 const HAZIRLIK_TIMEOUT = 15000;
 let referansLoglandi = false; // referans uygulaması worker başına bir kez log'lanır (gürültü olmasın)
+// LABS BAĞLAMI ÖĞRENİLİR, HER TURDA YENİDEN DENENMEZ. Hesap yeni arayüze taşındıysa Labs
+// adresi her seferinde yeni arayüze yönleniyor; bunu 61 batch boyunca tekrar tekrar denemek
+// 61 sekme açıp 61 uyarı yazmak demekti. Bir kez ölçülür, sonuç worker ömrü boyunca tutulur.
+// (Worker ölünce sıfırlanır: hesap geri taşınırsa ya da Labs geri gelirse yeniden ölçülsün.)
+let labsBaglamiYok = false;
 const URETIM_TIMEOUT = 180000; // 6'lı batch için 3 dk; aşılırsa sonuç belirsiz kabul edilir
 
 async function secim() {
@@ -165,14 +170,30 @@ export async function uretCoklu(promptlar) {
     }
 
     // --- Buradan sonrası KREDİ HARCAR: hiçbir koşulda otomatik tekrar yok. ---
-    try {
+    // TEK İSTİSNA 401/403. Yetki hatası, isteğin sunucu tarafından REDDEDİLDİĞİ anlamına
+    // gelir: üretim başlamamış, kredi harcanmamıştır. Jetonun ömrü kısa (oturum ucu bitiş
+    // saati veriyor) ve uzun bir batch turu sırasında bayatlayabiliyor — sahada 401 tam
+    // olarak jeton bitişinden saatler sonra geldi. Bu yüzden yetki hatasında jeton BİR KEZ
+    // tazelenip istek tekrarlanıyor. Belirsiz olan (zaman aşımı, kopan bağlantı) hâlâ
+    // tekrarlanmıyor: orada üretim başlamış olabilir.
+    const uretimiGonder = async (jeton) => {
       const [enjekte] = await chrome.scripting.executeScript({
         target: { tabId },
         world: "MAIN",
-        args: [promptlar, cfg.projectId, RECAPTCHA_SITE_KEY, referanslar, URETIM_TIMEOUT, bearer],
+        args: [promptlar, cfg.projectId, RECAPTCHA_SITE_KEY, referanslar, URETIM_TIMEOUT, jeton],
         func: sayfadaGorselUret
       });
-      const r = enjekte?.result;
+      return enjekte?.result;
+    };
+    try {
+      let r = await uretimiGonder(bearer);
+      if (r && !r.ok && /^YETKI:/.test(String(r.hata))) {
+        const taze = await oturumBearerAl();
+        if (taze.bearer) {
+          await log.uyari("FLOW_URETIM", "yetki hatası alındı (istek reddedildi, kredi harcanmadı) — jeton tazelenip bir kez daha denenecek");
+          r = await uretimiGonder(taze.bearer);
+        }
+      }
       if (!r) throw new Error("enjeksiyon sonucu boş");
       if (!r.ok) throw new Error(yetkiCevir(r.hata, hesap));
       // Eşleşme başarısızsa parsers HATA fırlatır (fail-closed) — yanlış görsel yanlış sahneye
@@ -331,7 +352,10 @@ export async function saglik() {
     // Hesap canary'de GÖRÜNSÜN: 401 teşhisi buna dayanıyor ve bunu öğrenmek için kredi
     // harcayan bir üretim denemesi yapmak gerekmemeli. Operatör Flow projesinin sahibiyle
     // buradaki hesabı bir bakışta karşılaştırabilir.
-    const jeton = "jeton ✓ (" + oturum.uc
+    // Bitiş saati GEÇMİŞSE söyle. Jeton bayatken de "✓" yazan bir canary, sahada tam olarak
+    // yaşadığımız 401'i öngöremezdi: uç jetonu veriyor, sunucu kabul etmiyor.
+    const gecmis = (() => { const t = Date.parse(oturum.expires || ""); return Number.isFinite(t) && t < Date.now(); })();
+    const jeton = "jeton " + (gecmis ? "⚠ SÜRESİ GEÇMİŞ" : "✓") + " (" + oturum.uc
       + (oturum.hesap ? " · hesap " + oturum.hesap : " · hesap bilinmiyor")
       + (oturum.expires ? " · bitiş " + String(oturum.expires).slice(0, 19) : "") + ")";
 
@@ -550,16 +574,24 @@ export async function flowTabHazirla(projectUrl, projectId) {
 // enjekte edilir. Sekme yoksa arka planda acilir; acilamazsa hata bunu ADIYLA soyler.
 export async function flowApiTabHazirla(projectUrl, projectId) {
   const tabId = await flowTabHazirla(projectUrl, projectId);
+  // Daha önce ölçtük ve Labs bağlamı yoktu: sekme açma, uyarı yazma, doğrudan devam et.
+  if (labsBaglamiYok) return tabId;
+
   const tab = await chrome.tabs.get(tabId);
   if (new URL(tab.url).hostname === LABS_HOST) return tabId;
+
   const proje = flowProjeCoz(projectUrl, projectId);
   const mevcut = await chrome.tabs.query({ url: LABS_SEKME_DESENI });
   let apiTab = mevcut.find((t) => flowUrlCoz(t.pendingUrl || t.url)?.projectId === proje.projectId);
-  if (!apiTab) apiTab = await chrome.tabs.create({ url: labsProjeUrl(proje.projectId), active: false });
-  await tamYuklenmeyiBekle(apiTab.id);
-  // SPA yönlendirmesi "complete"ten SONRA oturabiliyor: sekme projeyi ekranda açmış olsa
-  // bile ilk okumada adres henüz ara bir hâlde olabilir. Tek okumaya güvenmek, açılmış bir
-  // sekmeyi "açılmadı" diye raporlamak demek — bir kez daha bakılıyor.
+  // BİZ mi açtık, operatörün sekmesi mi — kapatma kararı buna bağlı. Operatörün sekmesine
+  // dokunmak, teşhis aracının kullanıcının penceresini toplaması demek olurdu.
+  const bizActik = !apiTab;
+  if (bizActik) apiTab = await chrome.tabs.create({ url: labsProjeUrl(proje.projectId), active: false });
+
+  try { await tamYuklenmeyiBekle(apiTab.id); } catch (e) { /* aşağıda adresten karar veriliyor */ }
+  // SPA yönlendirmesi "complete"ten SONRA oturabiliyor: sekme projeyi ekranda açmış olsa bile
+  // ilk okumada adres ara bir hâlde olabilir. Tek okumaya güvenmek, açılmış bir sekmeyi
+  // "açılmadı" diye raporlamak demek — bir kez daha bakılıyor.
   const okunanUrl = async () => { try { return (await chrome.tabs.get(apiTab.id)).url || ""; } catch (e) { return ""; } };
   const uygun = (u) => { try { return new URL(u).hostname === LABS_HOST && flowUrlCoz(u)?.projectId === proje.projectId; } catch (e) { return false; } };
   let sonUrl = await okunanUrl();
@@ -567,22 +599,16 @@ export async function flowApiTabHazirla(projectUrl, projectId) {
     await new Promise((r) => setTimeout(r, 1500));
     sonUrl = await okunanUrl();
   }
-  const son = { url: sonUrl };
-  if (!uygun(sonUrl)) {
-    // LABS BAĞLAMI YOKSA İŞ DURMAZ. Labs tercih ediliyor çünkü jeton oradan basılıyor ve
-    // isteğin Origin'i sayfanın alan adı oluyor; ama Google hesabı yeni arayüze taşındıysa
-    // Labs adresi projeyi hiç açmıyor. Bu durumda tek seçenek eldeki sekme: denemeden
-    // "olmuyor" demek, çalışabilecek bir yolu kapatmak olur. Hangi bağlamda gidildiği
-    // kayda düşüyor ki 401 gelirse sebebi ARAMAK gerekmesin.
-    // ADRESİ YAZ. "Açılmadı" tek başına iki farklı durumu gizliyor: sekme gerçekten açılmadı
-    // (giriş sayfası, boş sekme) ya da açıldı ama BAŞKA bir adrese (yeni arayüze yönlendirme,
-    // yerelleştirilmiş yol, farklı proje). Operatör ekranda projeyi görürken "açılmadı" demek
-    // tartışmayı tahmine çeviriyordu; gerçek adres bunu tek bakışta bitirir.
-    const nerede = (() => { try { const x = new URL(sonUrl); return x.origin + x.pathname; } catch (e) { return sonUrl || "(adres okunamadı)"; } })();
-    await log.uyari("FLOW_URETIM", "Labs bağlamı kurulamadı — açılan sekme: " + nerede + " · API isteği eldeki sekmeden gidiyor");
-    return tabId;
-  }
-  return apiTab.id;
+  if (uygun(sonUrl)) return apiTab.id;
+
+  // Labs bağlamı yok. Bunu BİR KEZ öğren ve bir daha deneme.
+  labsBaglamiYok = true;
+  // Kendi açtığımız sekmeyi kendimiz toplarız: teşhis denemesi operatöre sekme yığını
+  // bırakmamalı. (Üretim 61 batch sürüyor; her turda bir sekme = kullanılamaz bir tarayıcı.)
+  if (bizActik) { try { await chrome.tabs.remove(apiTab.id); } catch (e) {} }
+  const nerede = (() => { try { const x = new URL(sonUrl); return x.origin + x.pathname; } catch (e) { return sonUrl || "(adres okunamadı)"; } })();
+  await log.uyari("FLOW_URETIM", "Labs bağlamı yok — açılan sekme " + nerede + " adresine yönlendi (hesap yeni Flow arayüzünde). API istekleri eldeki sekmeden gidiyor; bu uyarı bir daha yazılmayacak.");
+  return tabId;
 }
 
 // Sekmeyi verilen adrese getirir; zaten aynı kaynakta ve aynı projedeyse dokunmaz.
