@@ -49,6 +49,23 @@ export const OTURUM_UCLARI = [
 ];
 
 // Bearer jetonu arka planda çöz. Dönüş: { bearer, uc } ya da { hata }.
+// 401/403 tek cümlede iki bambaşka duruma karışıyordu: "giriş yapılmamış" ile "jeton
+// başka hesabın". İkincisi bu mimarinin açtığı kapı — jeton labs.google oturumundan,
+// proje flow.google.com'da. Mesaj hangi adımda ve HANGİ HESAPLA düşüldüğünü söylemezse
+// operatör var olmayan bir giriş sorununu kovalıyor.
+export function yetkiHatasi(adim, status, hesap) {
+  return "yetki hatası (" + status + ") · adım: " + adim
+    + " · jeton hesabı: " + (hesap || "bilinmiyor")
+    + " — jeton alındı ama bu projeye yetkisiz. Flow projesinin sahibi BU hesap mı, kontrol et"
+    + " (tarayıcıda birden fazla Google hesabı açıksa jeton yanlış hesaptan gelmiş olabilir).";
+}
+
+// Sayfadan gelen "YETKI:<status>:<adım>" kodunu okunur cümleye çevirir; kod değilse aynen bırakır.
+function yetkiCevir(mesaj, hesap) {
+  const m = String(mesaj || "").match(/^YETKI:(\d+):(.+)$/);
+  return m ? yetkiHatasi(m[2], m[1], hesap) : mesaj;
+}
+
 async function oturumBearerAl() {
   const izler = [];
   for (const uc of OTURUM_UCLARI) {
@@ -59,7 +76,12 @@ async function oturumBearerAl() {
       // yumuşak 404'ü 200 + text/html döndürüyor. JSON içerik tipi ŞART.
       if (!/json/i.test(String(r.headers.get("content-type") || ""))) { izler.push(uc + " HTML (uygulama değil)"); continue; }
       const j = await r.json().catch(() => null);
-      if (j && j.access_token) return { bearer: j.access_token, uc, expires: j.expires };
+      // Jetonun HANGİ HESABA ait olduğu 401'i teşhis eden tek bilgi: jeton labs.google
+      // oturumundan geliyor, proje ise başka bir alan adında açık. Tarayıcıda iki farklı
+      // Google hesabı varsa (çoklu oturum, /u/0 · /u/1) jeton geçerli olur ama o projeye
+      // YETKİSİZDİR — sunucu 401 der ve bu "giriş düşmüş" gibi görünür, oysa giriş sapasağlam.
+      const hesap = (j && ((j.user && (j.user.email || j.user.name)) || j.email)) || "";
+      if (j && j.access_token) return { bearer: j.access_token, uc, expires: j.expires, hesap };
       // Doğru uç bulundu ama token yok: bu "giriş düşmüş" cevabıdır. Başka uç denemenin
       // anlamı yok — aksi hâlde gerçek sebep "uç bulunamadı" diye yanlış raporlanır.
       if (j) return { hata: "oturum: Flow girişi düşmüş (access_token yok · " + uc + ") — tarayıcıda Flow'a giriş yap" };
@@ -116,6 +138,7 @@ export async function uretCoklu(promptlar) {
   const oturum = await oturumBearerAl();
   if (oturum.hata) throw new Error("flow: " + oturum.hata);
   const bearer = oturum.bearer;
+  const hesap = oturum.hesap;
 
   for (let deneme = 0; deneme < 2; deneme++) {
     let tabId, referanslar;
@@ -125,7 +148,7 @@ export async function uretCoklu(promptlar) {
       // DİNAMİK: manuel ID girilmediyse gömülü stil referansı seçili projeye yüklenir ve ID
       // proje başına cache'lenir. Böylece hangi projede olursa olsun otomatik çalışır.
       // Bu aşama üretim isteği ATMAZ: kredi harcanmadığı için güvenle tekrarlanabilir.
-      referanslar = await referanslariHazirla(tabId, cfg, bearer);
+      referanslar = await referanslariHazirla(tabId, cfg, bearer, hesap);
     } catch (e) {
       const msg = String((e && e.message) || e);
       if (deneme === 0 && sekmeHatasi(msg)) {
@@ -151,7 +174,7 @@ export async function uretCoklu(promptlar) {
       });
       const r = enjekte?.result;
       if (!r) throw new Error("enjeksiyon sonucu boş");
-      if (!r.ok) throw new Error(r.hata);
+      if (!r.ok) throw new Error(yetkiCevir(r.hata, hesap));
       // Eşleşme başarısızsa parsers HATA fırlatır (fail-closed) — yanlış görsel yanlış sahneye
       // bağlanmasın. Hangi yolun kullanıldığı loglanır ki sıraya güvenildiği görünür olsun.
       const eslesen = parsers.flowSonuclariniEslestir(promptlar, r.kalemler);
@@ -197,7 +220,7 @@ export async function uret(gorselPromptlar) {
 // Cache artık dosyanın kimliğiyle (iz) etiketli: dosya değişince iz değişir, cache düşer
 // ve yenisi yüklenir. Yükleme üretim isteği ATMAZ — kredi harcamadığı için fazladan bir
 // yükleme, yanlış referansla üretim yapmaktan her zaman ucuzdur.
-async function referanslariHazirla(tabId, cfg, bearer) {
+async function referanslariHazirla(tabId, cfg, bearer, hesap) {
   const manuel = String(cfg.referansMediaId || "").trim();
   if (/^(-|yok|none|kapali|kapalı)$/i.test(manuel)) return []; // otomatik referans kapalı
   if (manuel) return manuel.split(/[\s,]+/).filter(Boolean); // elle verilen ID(ler) aynen kullanılır
@@ -220,7 +243,7 @@ async function referanslariHazirla(tabId, cfg, bearer) {
     func: sayfadaReferansYukle
   });
   const sonuc = r && r.result;
-  if (!sonuc || !sonuc.ok || !sonuc.name) throw new Error("referans yüklenemedi: " + ((sonuc && sonuc.hata) || "sonuç yok"));
+  if (!sonuc || !sonuc.ok || !sonuc.name) throw new Error("referans yüklenemedi: " + yetkiCevir((sonuc && sonuc.hata) || "sonuç yok", hesap));
   await log.basari("FLOW_URETIM", `stil referansı projeye yüklendi (media id: ${String(sonuc.name).slice(0, 12)}…) — dosya değişmedikçe bir daha yüklenmeyecek`);
 
   // cache'e yaz (proje başına). state.ayarPatch tek kuyruktan geçer: burada tüm ayarlar
@@ -273,7 +296,10 @@ function sayfadaReferansYukle(projectId, base64, mimeType, fileName, bearer) {
       });
       if (cevap.zamanAsimi) return { ok: false, hata: "referans yükleme zaman aşımı (60 sn) — istek iptal edildi" };
       if (cevap.status !== 200) {
-        if (cevap.status === 401 || cevap.status === 403) return { ok: false, hata: "oturum: Flow yetki hatası (" + cevap.status + ")" };
+        // 401 burada "giriş yok" DEĞİL "bu jeton bu projeye yetkili değil" demek: jeton arka
+        // planda zaten alınabildi. Enjekte edilen kod modül kapsamını göremediği için yalnızca
+        // KOD döndürülür; cümleyi (hesap bilgisiyle birlikte) adaptör kurar.
+        if (cevap.status === 401 || cevap.status === 403) return { ok: false, hata: "YETKI:" + cevap.status + ":referans yükleme" };
         // 404 burada "dosya yok" değil "UÇ yok" demektir: sayfa adresi taşındıysa API ucu da
         // taşınmış olabilir. Çıplak "HTTP 404" operatörü yanlış yere baktırıyordu.
         if (cevap.status === 404) return { ok: false, hata: "referans yükleme ucu bulunamadı (HTTP 404) — Flow API adresi değişmiş olabilir" };
@@ -302,7 +328,12 @@ export async function saglik() {
 
     const oturum = await oturumBearerAl();
     if (oturum.hata) return { ok: false, tani: "jeton: " + oturum.hata };
-    const jeton = "jeton ✓ (" + oturum.uc + (oturum.expires ? " · bitiş " + String(oturum.expires).slice(0, 19) : "") + ")";
+    // Hesap canary'de GÖRÜNSÜN: 401 teşhisi buna dayanıyor ve bunu öğrenmek için kredi
+    // harcayan bir üretim denemesi yapmak gerekmemeli. Operatör Flow projesinin sahibiyle
+    // buradaki hesabı bir bakışta karşılaştırabilir.
+    const jeton = "jeton ✓ (" + oturum.uc
+      + (oturum.hesap ? " · hesap " + oturum.hesap : " · hesap bilinmiyor")
+      + (oturum.expires ? " · bitiş " + String(oturum.expires).slice(0, 19) : "") + ")";
 
     // Sayfa tarafı ayrı raporlanır: jeton sağlamken yalnızca sekme sorunluysa bu, üretimi
     // durduran ama giriş yapmakla ilgisi OLMAYAN bir arıza — karıştırılmamalı.
@@ -497,7 +528,7 @@ function sayfadaGorselUret(promptlar, projectId, siteKey, referanslar, timeoutMs
       }
       if (cevap.status !== 200) {
         if (cevap.status === 401 || cevap.status === 403)
-          return { ok: false, hata: "oturum: Flow yetki hatası (" + cevap.status + ")" };
+          return { ok: false, hata: "YETKI:" + cevap.status + ":görsel üretimi" };
         // Sayfa adresi taşındıysa API ucunun da taşınmış olması beklenir; 404'ü açıkça
         // söyle ki operatör krediyi/promptu değil ADRESİ kontrol etsin.
         if (cevap.status === 404) {
