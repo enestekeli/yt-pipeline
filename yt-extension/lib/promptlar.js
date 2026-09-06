@@ -277,7 +277,9 @@ SYNC ANCHOR — REQUIRED ON EVERY LINE, after "‖" at the very end of the line:
 - {SYNC ANCHOR} = a 5-8 word quote COPIED VERBATIM from the script at the moment this frame covers. Do not paraphrase, summarize, or translate — copy it exactly as it appears in the script.
 - This quote determines WHEN the frame appears on screen: the system searches for the quote in the voice-over subtitle track and places the frame exactly there. A wrong quote = a frame appearing at the wrong moment.
 - Use a quote from the BEGINNING of the section the frame covers (the first sentence of that topic), not the middle.
-- Quotes must advance forward through the script as you go line by line. A quote that goes backward means the frame is in the wrong position — move the frame to the correct place.
+- EACH ANCHOR COMES FROM ITS OWN SEGMENT. You are already dividing the script into {adet} roughly equal word segments (see the distribution rule below). Frame N's anchor must be quoted from segment N — not from an earlier segment you have already used, and not from a later one. This is what keeps the order correct: a quote taken from the frame's own segment cannot point backward.
+- THEN VERIFY BEFORE YOU OUTPUT. Read your anchors alone, in order, ignoring the visual descriptions. Each one must sit LATER in the script than the one above it. If any anchor points to an earlier place than its predecessor, that frame is misplaced: replace the quote with one from the frame's own segment, or move the frame to where its quote actually belongs. Do this check for every line, not a spot check.
+- Measured: in a 92-frame production, 3 anchors pointed backward. The scene plan cannot reorder frames — it can only push those anchors forward — so those 3 frames appeared seconds away from the sentence they illustrate. Nothing downstream can repair this; it has to be right here.
 - The sync anchor is not sent to Flow; it is used only for timing. Do not mix it into the visual description.
 
 RULES:
