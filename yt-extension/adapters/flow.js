@@ -23,7 +23,7 @@ import * as artifact from "../lib/artifact.js";
 // Proje adresi/kimligi cozumu ve sekme desenleri - TEK KAYNAK. Iki ayar ekrani, adapter ve
 // testler ayni kurali kullanir; Flow iki alan adina ayrildiginda ayni kurali uc ayri yerde
 // guncellemek zorunda kalmak kirilmanin kendisiydi.
-import { flowProjeCoz, flowUrlCoz, FLOW_SEKME_DESENLERI } from "../lib/flow-url.js";
+import { flowProjeCoz, flowUrlCoz, FLOW_SEKME_DESENLERI, LABS_SEKME_DESENI, LABS_HOST, labsProjeUrl } from "../lib/flow-url.js";
 
 // Flow sekmesi aranırken kullanılan desenler — iki alan adı da kapsanır.
 // Adres kurallari tek yerde: lib/flow-url.js (asagida import ediliyor).
@@ -143,7 +143,7 @@ export async function uretCoklu(promptlar) {
   for (let deneme = 0; deneme < 2; deneme++) {
     let tabId, referanslar;
     try {
-      tabId = await flowTabHazirla(cfg.projectUrl, cfg.projectId);
+      tabId = await flowApiTabHazirla(cfg.projectUrl, cfg.projectId);
       // Referans görsel ID'leri (Flow media name'leri) — her prompta STİL referansı olarak eklenir.
       // DİNAMİK: manuel ID girilmediyse gömülü stil referansı seçili projeye yüklenir ve ID
       // proje başına cache'lenir. Böylece hangi projede olursa olsun otomatik çalışır.
@@ -338,7 +338,9 @@ export async function saglik() {
     // Sayfa tarafı ayrı raporlanır: jeton sağlamken yalnızca sekme sorunluysa bu, üretimi
     // durduran ama giriş yapmakla ilgisi OLMAYAN bir arıza — karıştırılmamalı.
     try {
-      const tabId = await flowTabHazirla(cfg.projectUrl, cfg.projectId);
+      // ÜRETİMLE AYNI SEKME: canary Labs bağlamını hazırlayamıyorsa üretim de yapamaz.
+      // Ekranın açık olduğu sekmeye bakan bir canary yeşil yanıp üretimde 401 verirdi.
+      const tabId = await flowApiTabHazirla(cfg.projectUrl, cfg.projectId);
       const [enj] = await chrome.scripting.executeScript({
         target: { tabId }, world: "MAIN", args: [RECAPTCHA_SITE_KEY], func: sayfadaSayfaSondasi
       });
@@ -397,13 +399,10 @@ export function sayfadaSayfaSondasi(siteKey) {
 //   2) operatörün yapıştırdığı adres    — bilerek bir alan adı seçtiyse ona saygı
 //   3) bilinen adaylar                  — ikisi de yaşarken hangisi oturum veriyorsa o
 
-// Flow sekmesini KREDİ HARCAMADAN oturum verecek adrese getirir.
-// Her aday adres için: sekmeyi oraya navige et → oturum sondası at (canary'nin ta kendisi).
-// İlk oturum veren adres kazanır ve ayarlara yazılır. Hiçbiri vermezse hata mesajı HER
-// adayın nasıl düştüğünü tek satırda söyler — "flow çalışmıyor" demek yerine.
-//
-// Sonda üretimden ÖNCE çalıştığı için, oturum düşmüşken 6'lı batch'e girip kredi yakma
-// ihtimali de kapanıyor.
+// Sekmeyi secili projeye getirir ve GERCEKTEN acildigini dogrular.
+// Dogrulama sart: Flow giris ya da tanitim sayfasina yonlendirdiginde sekme "yuklendi"
+// gorunur, enjeksiyon da calisir - ama yanlis sayfada. Eskiden bu ancak uretim sirasinda
+// anlasiliyordu; artik uretimden ONCE, kredi harcanmadan patliyor.
 export async function flowTabHazirla(projectUrl, projectId) {
   const proje = flowProjeCoz(projectUrl, projectId);
   if (!proje.projectId) throw new Error("Flow projesi seçilmemiş.");
@@ -416,6 +415,30 @@ export async function flowTabHazirla(projectUrl, projectId) {
     throw new Error("Flow seçili projeyi açmadı; Flow oturumunu ve proje bağlantısını kontrol et.");
   }
   return tab.id;
+}
+
+// API ISTEKLERI, JETONU VEREN KAYNAKTAN GITMELI - bu GERI ALINMIS bir karardir.
+// Birlestirmede "jeton arka planda aliniyor, artik Labs baglamina gerek yok" diye
+// kaldirilmisti. Yanlisti: jeton labs.google oturumundan geliyor, ama XHR SAYFADAN gidiyor
+// ve istegin Origin'i sayfanin alan adi oluyor. Bearer labs.google icin basilmisken istek
+// flow.google.com'dan gidince aisandbox 401 diyor - hesap dogru, giris saglam, proje acik.
+// Sahadaki belirti tam buydu: "yetki hatasi (401) - adim: gorsel uretimi", hesap eslesiyor.
+// Bu yuzden operatorun ekrani hangi alan adinda olursa olsun, API cagrilari Labs sekmesine
+// enjekte edilir. Sekme yoksa arka planda acilir; acilamazsa hata bunu ADIYLA soyler.
+export async function flowApiTabHazirla(projectUrl, projectId) {
+  const tabId = await flowTabHazirla(projectUrl, projectId);
+  const tab = await chrome.tabs.get(tabId);
+  if (new URL(tab.url).hostname === LABS_HOST) return tabId;
+  const proje = flowProjeCoz(projectUrl, projectId);
+  const mevcut = await chrome.tabs.query({ url: LABS_SEKME_DESENI });
+  let apiTab = mevcut.find((t) => flowUrlCoz(t.pendingUrl || t.url)?.projectId === proje.projectId);
+  if (!apiTab) apiTab = await chrome.tabs.create({ url: labsProjeUrl(proje.projectId), active: false });
+  await tamYuklenmeyiBekle(apiTab.id);
+  const son = await chrome.tabs.get(apiTab.id);
+  if (new URL(son.url).hostname !== LABS_HOST || flowUrlCoz(son.url)?.projectId !== proje.projectId) {
+    throw new Error("Flow API uyumluluk sekmesi açılmadı. Labs oturumunu kontrol et; yeni Flow arayüzünün API desteği gerekli olabilir.");
+  }
+  return apiTab.id;
 }
 
 // Sekmeyi verilen adrese getirir; zaten aynı kaynakta ve aynı projedeyse dokunmaz.

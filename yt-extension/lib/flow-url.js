@@ -2,6 +2,14 @@
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const FLOW_SEKME_DESENLERI = ["https://labs.google/*", "https://flow.google.com/*"];
 
+// API BAGLAMI. Jeton Labs oturumundan basiliyor ve XHR sayfadan gittigi icin istegin
+// Origin'i sayfanin alan adi oluyor; bearer labs.google icin basilmisken istek yeni arayuzden
+// gidince sunucu 401 dondu. Bu yuzden API cagrilari HER ZAMAN Labs baglamina enjekte edilir.
+// Adres burada duruyor ki adaptorde ikinci bir yere yazilmasin.
+export const LABS_SEKME_DESENI = "https://labs.google/*";
+export const LABS_HOST = "labs.google";
+export const labsProjeUrl = (projectId) => `https://labs.google/fx/tools/flow/project/${projectId}`;
+
 export function flowUrlCoz(adres) {
   try {
     const url = new URL(String(adres).trim());

@@ -104,8 +104,12 @@ export default async function calistir() {
       dogru(sonuc.ok, "canary yeşil olmalı: " + sonuc.tani);
       dogru(sonuc.tani.includes(id.slice(0, 12)), "proje kimliği URL'den kurtarılmalı");
       dogru(sonuc.tani.includes("jeton"), "jeton ayrı raporlanmalı");
-      // Enjeksiyon YENİ arayüzde çalıştı ve sorun olmadı: sayfadan tek beklentimiz grecaptcha.
-      esit(enjekteEdilenTab.url, yeni, "sekme yeni arayüzdeyken de enjeksiyon yapılmalı");
+      // ENJEKSİYON LABS BAĞLAMINDA OLMALI — sahada 401 ile öğrenildi. Jeton Labs oturumundan
+      // basılıyor, XHR ise sayfadan gidiyor ve isteğin Origin'i sayfanın alan adı oluyor;
+      // yeni arayüzden gönderilen istek "hesap doğru, giriş sağlam" olduğu hâlde reddediliyor.
+      // Canary de üretimle aynı sekmeyi kullanmalı, yoksa yeşil yanıp üretimde patlar.
+      dogru(enjekteEdilenTab.url.startsWith("https://labs.google/"),
+        "API bağlamı Labs olmalı, enjeksiyon burada yapıldı: " + enjekteEdilenTab.url);
     } finally { geriAl(); }
   });
 
