@@ -436,7 +436,13 @@ export async function flowApiTabHazirla(projectUrl, projectId) {
   await tamYuklenmeyiBekle(apiTab.id);
   const son = await chrome.tabs.get(apiTab.id);
   if (new URL(son.url).hostname !== LABS_HOST || flowUrlCoz(son.url)?.projectId !== proje.projectId) {
-    throw new Error("Flow API uyumluluk sekmesi açılmadı. Labs oturumunu kontrol et; yeni Flow arayüzünün API desteği gerekli olabilir.");
+    // LABS BAĞLAMI YOKSA İŞ DURMAZ. Labs tercih ediliyor çünkü jeton oradan basılıyor ve
+    // isteğin Origin'i sayfanın alan adı oluyor; ama Google hesabı yeni arayüze taşındıysa
+    // Labs adresi projeyi hiç açmıyor. Bu durumda tek seçenek eldeki sekme: denemeden
+    // "olmuyor" demek, çalışabilecek bir yolu kapatmak olur. Hangi bağlamda gidildiği
+    // kayda düşüyor ki 401 gelirse sebebi ARAMAK gerekmesin.
+    await log.uyari("FLOW_URETIM", "Labs bağlamı açılamadı (hesap yeni Flow arayüzüne taşınmış olabilir) — API isteği " + new URL(son.url).host + " sekmesinden gidiyor");
+    return tabId;
   }
   return apiTab.id;
 }
