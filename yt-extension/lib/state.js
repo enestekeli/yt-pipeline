@@ -1,7 +1,7 @@
 // Job modeli ve chrome.storage erişimi. Hafızada durum tutulmaz (bkz. MIMARI.md 4.3).
 // Tüm job yazımları tek kuyruktan geçer. Okunan job'a görünmez bir taban kopyası eklenir;
 // kaydet() yalnızca çağıranın gerçekten değiştirdiği alanları en güncel kayda uygular. Böylece
-// uzun süren background adımı ile popup/Telegram güncellemesi birbirinin alanlarını ezmez.
+// uzun süren background adımı ile dashboard/background güncellemesi birbirinin alanlarını ezmez.
 
 import { BITMIS_DURUMLARI, atilBekliyor } from "./sozlesme.js";
 import { birlestir, kanalUygula } from "./ayarlar.js";

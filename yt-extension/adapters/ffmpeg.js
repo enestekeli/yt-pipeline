@@ -16,7 +16,7 @@ const api = (c, yol, secenekler, timeoutMs) => istemciApi(c, yol, secenekler, ti
 // bellekte aynı anda tutulan Blob sayısını (her biri ~1 MB) makul tutmak için.
 const YUKLEME_ESZAMANLI = 4;
 
-// Canlı montaj ilerlemesi — popup bunu okuyup iş kartında gösterir (montaj yapılıyor mu belli olsun).
+// Canlı montaj ilerlemesi — dashboard bunu okuyup iş kartında gösterir (montaj yapılıyor mu belli olsun).
 async function ilerleme(jobId, obj) {
   try { await chrome.storage.local.set({ montajDurum: Object.assign({ jobId, ts: Date.now() }, obj) }); } catch (e) {}
 }

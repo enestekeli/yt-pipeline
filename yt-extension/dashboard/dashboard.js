@@ -1,7 +1,7 @@
 import * as gorseldb from "../lib/gorseldb.js";
 import { flowProjeCoz } from "../lib/flow-url.js";
 import * as promptlar from "../lib/promptlar.js";
-import { BASLIK_SECIM_ADEDI, BITMIS_DURUMLARI, MONTAJ_DURUMLARI, ARTIFACT_YENILE_DURUM, ALTYAZI_PRESETLERI, ALTYAZI_ANIMASYONLARI, ALTYAZI_MODLARI, MEDYA_MODLARI } from "../lib/sozlesme.js";
+import { BASLIK_SECIM_ADEDI, BITMIS_DURUMLARI, MONTAJ_DURUMLARI, ARTIFACT_YENILE_DURUM, ALTYAZI_PRESETLERI, ALTYAZI_ANIMASYONLARI, ALTYAZI_MODLARI, MEDYA_MODLARI, JOB_PATCH_ALANLARI } from "../lib/sozlesme.js";
 import { REWIND_POLITIKASI } from "../lib/rewind.js";
 import { staleDurumu } from "../lib/artifact.js";
 import * as saglayici from "../lib/saglayici.js";
@@ -84,9 +84,14 @@ let renderToken = 0;
 let toastTimer;
 let activeView = "home";
 let logFiltre = "";
+let contentOpen = false;
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
+}
+
+function escapeAttr(value) {
+  return escapeHtml(value).replace(/'/g, "&#39;");
 }
 
 function toast(message, error = false) {
@@ -962,6 +967,145 @@ function renderMedyaSec(job) {
   }
 }
 
+const ALAN_ARTIFACT = { gemini_notu: "gemini", gorsel_promptlar: "gorselPromptlar", baslik_paketleri: "baslik" };
+const PAKET_ALANLARI = [
+  ["baslik", "Başlık (Almanca)", 2],
+  ["baslikEn", "Başlık (İngilizce)", 2],
+  ["kapakYazisi", "Kapak yazısı 1", 2],
+  ["kapakYazisiEn", "Kapak yazısı 1 — İngilizce", 2],
+  ["kapakYazisi2", "Kapak yazısı 2", 2],
+  ["kapakYazisi2En", "Kapak yazısı 2 — İngilizce", 2]
+];
+
+async function jobPatchKaydet(job, degisiklikler, success) {
+  const temiz = {};
+  for (const [alan, deger] of Object.entries(degisiklikler || {})) {
+    if (JOB_PATCH_ALANLARI.includes(alan)) temiz[alan] = deger;
+  }
+  if (!Object.keys(temiz).length) return toast("Kaydedilecek izinli alan yok.", true);
+  const r = await action({ tip: "jobPatch", id: job.id, degisiklikler: temiz }, success || "İçerik kaydedildi.");
+  return !!r;
+}
+
+async function metinKopyala(metin, mesaj = "Kopyalandı.") {
+  try {
+    await navigator.clipboard.writeText(String(metin || ""));
+    toast(mesaj);
+  } catch (e) {
+    toast("Kopyalanamadı.", true);
+  }
+}
+
+async function sorumlulukReddiOku() {
+  try {
+    const { ayarlar = {} } = await chrome.storage.local.get("ayarlar");
+    return String(ayarlar.format?.sorumlulukReddi || "");
+  } catch {
+    return "";
+  }
+}
+
+function contentStaleBadge(job, alan) {
+  const artAdi = ALAN_ARTIFACT[alan];
+  const stale = artAdi && job.artifacts && job.artifacts[artAdi] && job.artifacts[artAdi].stale;
+  return stale ? '<span class="content-badge">BAYAT</span>' : "";
+}
+
+function metinContentKart(job, baslik, aciklama, alan, rows = 8) {
+  const deger = String(job[alan] || "");
+  return `<article class="content-card" data-content-card="${escapeAttr(alan)}">
+    <div class="content-card-head"><h3>${escapeHtml(baslik)}${contentStaleBadge(job, alan)}</h3><span>${escapeHtml(aciklama || "")}</span></div>
+    ${deger ? `<textarea class="content-textarea" data-content-field="${escapeAttr(alan)}" rows="${rows}" spellcheck="false">${escapeHtml(deger)}</textarea>` : `<p class="content-empty">— henüz üretilmedi —</p>`}
+    <div class="content-actions">
+      <button data-content-save="${escapeAttr(alan)}"${deger ? "" : " disabled"}>Kaydet</button>
+      <button class="quiet-button" data-content-copy="${escapeAttr(alan)}"${deger ? "" : " disabled"}>Kopyala</button>
+    </div>
+  </article>`;
+}
+
+function paketContentKart(job) {
+  const paketler = Array.isArray(job.baslik_paketleri) ? job.baslik_paketleri : [];
+  if (!paketler.length) return `<article class="content-card wide"><div class="content-card-head"><h3>Yayın paketi (A / B / C)</h3><span>Başlıklar seçildikten sonra üretilir.</span></div><p class="content-empty">— henüz üretilmedi —</p></article>`;
+  return `<article class="content-card wide" data-content-card="baslik_paketleri">
+    <div class="content-card-head"><h3>Yayın paketi (A / B / C)${contentStaleBadge(job, "baslik_paketleri")}</h3><span>${paketler.length} başlık · her biri kapak yazısı önerileriyle</span></div>
+    <div class="package-grid">
+      ${paketler.map((p, ix) => `<div class="package-card">
+        <div class="package-title"><b>${escapeHtml(["A", "B", "C"][ix] || String(ix + 1))}</b><button class="quiet-button" data-package-copy="${ix}">Başlık + kapak kopyala</button></div>
+        ${PAKET_ALANLARI.map(([anahtar, etiket, rows]) => `<label>${escapeHtml(etiket)}<textarea data-package-index="${ix}" data-package-field="${escapeAttr(anahtar)}" rows="${rows}" spellcheck="false">${escapeHtml(p?.[anahtar] || "")}</textarea></label>`).join("")}
+      </div>`).join("")}
+    </div>
+    <div class="content-actions"><button data-package-save>Paketleri kaydet</button></div>
+  </article>`;
+}
+
+function aciklamaContentKart(job) {
+  const bolumSayisi = String(job.bolumler || "").split("\n").filter(Boolean).length;
+  const kaynakSayisi = String(job.kaynakca || "").split("\n").filter(Boolean).length;
+  return `<article class="content-card wide" data-content-card="aciklama">
+    <div class="content-card-head"><h3>Video açıklaması + bölümler</h3><span>${job.aciklama ? `${String(job.aciklama).length} karakter · ${bolumSayisi} bölüm · ${kaynakSayisi} kaynak` : "Seslendirmeden sonra altyazıdan üretilir."}</span></div>
+    <div class="content-form-grid">
+      <label>Açıklama<textarea data-content-field="aciklama" rows="8" spellcheck="false" placeholder="Henüz üretilmedi — elle de yazabilirsin.">${escapeHtml(job.aciklama || "")}</textarea></label>
+      <label>Kaynakça<textarea data-content-field="kaynakca" rows="6" spellcheck="false" placeholder="Kaynak satırları varsa burada tutulur.">${escapeHtml(job.kaynakca || "")}</textarea></label>
+      <label>Bölümler<textarea data-content-field="bolumler" rows="6" spellcheck="false" placeholder="00:00 Giriş">${escapeHtml(job.bolumler || "")}</textarea></label>
+    </div>
+    <div class="content-actions">
+      <button data-description-save>Kaydet</button>
+      <button class="quiet-button" data-description-copy>Açıklama + kaynakça + bölümler kopyala</button>
+    </div>
+  </article>`;
+}
+
+function gorselPromptContentKart(job) {
+  const liste = Array.isArray(job.gorsel_promptlar) ? job.gorsel_promptlar : [];
+  const uretilen = Number(job.flow_index || 0);
+  const kilitli = uretilen > 0;
+  const satirlar = liste.map((p, i) => `${i + 1}. ${p}`).join("\n");
+  return `<article class="content-card wide" data-content-card="gorsel_promptlar" data-prompt-count="${liste.length}" data-count-locked="${kilitli ? "1" : "0"}">
+    <div class="content-card-head"><h3>Görsel promptları${contentStaleBadge(job, "gorsel_promptlar")}</h3><span>${liste.length} prompt${kilitli ? ` · ${uretilen} kare üretildi, sahne sayısı kilitli` : " · satır ekleyip silebilirsin"}</span></div>
+    ${liste.length ? `<textarea class="content-textarea mono" data-visual-prompts rows="12" spellcheck="false">${escapeHtml(satirlar)}</textarea>` : `<p class="content-empty">— henüz üretilmedi —</p>`}
+    <div class="content-actions">
+      <button data-visual-save${liste.length ? "" : " disabled"}>Kaydet</button>
+      <button class="quiet-button" data-visual-copy${liste.length ? "" : " disabled"}>Tümünü kopyala</button>
+    </div>
+  </article>`;
+}
+
+function scenePlanContentKart(job) {
+  const plan = job.scene_plan && job.scene_plan.plan;
+  if (!plan && !job.scene_plan_hatasi) return "";
+  if (plan) {
+    const sahneSayisi = (plan.plan || []).length;
+    return `<article class="content-card"><div class="content-card-head"><h3>Sahne planı</h3><span>${sahneSayisi} sahne · montaj eşleştirme önbelleği</span></div><p class="content-note">${job.scene_plan.onarildi ? "Süre ihlalleri en yakın altyazı zamanına kaydırılarak onarıldı." : "Plan montajda tekrar kullanılacak."}</p></article>`;
+  }
+  return `<article class="content-card warning"><div class="content-card-head"><h3>Sahne planı kullanılamadı</h3><span>Montaj yine yapılır, eşleşme daha kaba olur.</span></div><p class="content-note">${escapeHtml(job.scene_plan_hatasi)}</p></article>`;
+}
+
+function renderContent(job) {
+  const section = $("contentSection");
+  const grid = $("contentGrid");
+  if (!section || !grid) return;
+  section.hidden = !contentOpen;
+  if (!contentOpen) return;
+  grid.innerHTML = [
+    scenePlanContentKart(job),
+    paketContentKart(job),
+    aciklamaContentKart(job),
+    metinContentKart(job, "Başlık", "Seçilen ana başlık — montaj/arşiv adı olarak kullanılır.", "baslik", 3),
+    metinContentKart(job, "Kalite raporu", "Görsel adımına editör notu olarak eklenir.", "gemini_notu", 9),
+    gorselPromptContentKart(job)
+  ].filter(Boolean).join("");
+}
+
+function contentScroll() {
+  const section = $("contentSection");
+  if (section) section.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function storyboardScroll() {
+  const section = document.querySelector(".storyboard-section");
+  if (section) section.scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
 async function render() {
   renderJobs();
   const job = jobs.find((j) => j.id === selectedId) || jobs[0];
@@ -988,7 +1132,7 @@ async function render() {
   $("systemState").textContent = duraksatildi ? "Sistem durdu" : job.durum === "HATA" ? "Müdahale gerekiyor" : job.durum === "TAMAM" ? "Yayın hazır" : "Akış canlı";
   $("lastUpdate").textContent = job.guncellendi ? `GÜNCEL ${new Date(job.guncellendi).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}` : "—";
   renderStaleBanner(job);
-  renderPipeline(job); renderIdeas(job); renderSenaryo(job); renderBaslikler(job);
+  renderPipeline(job); renderIdeas(job); renderSenaryo(job); renderContent(job); renderBaslikler(job);
   renderDetails(job, montajDurum);
   renderJobActions(job);
   const token = ++renderToken; await renderStoryboard(job, token);
@@ -1053,10 +1197,10 @@ function renderStaleBanner(job) {
     } else if (gorselStale) {
       // Stale images ve mp4 var ama upstream regen yok — storyboard'a yönlendir.
       btn.textContent = `${gorselStale.indeksler.length} görseli storyboard'dan yenile`;
-      btn.onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL("popup/isler.html") + "?id=" + encodeURIComponent(job.id) });
+      btn.onclick = storyboardScroll;
     } else {
       btn.textContent = "Storyboard'dan yeniden üret";
-      btn.onclick = () => chrome.tabs.create({ url: chrome.runtime.getURL("popup/isler.html") + "?id=" + encodeURIComponent(job.id) });
+      btn.onclick = storyboardScroll;
     }
   }
   banner.hidden = false;
@@ -1153,7 +1297,97 @@ $("saglikKapat").addEventListener("click", () => { $("saglikPanel").hidden = tru
 $("refresh").addEventListener("click", load);
 $("forceTick").addEventListener("click", () => action({ tip: "tik" }, "Akış ilerletildi."));
 $("openSettings").addEventListener("click", () => setView("settings"));
-$("openContent").addEventListener("click", () => selectedId && chrome.tabs.create({ url: chrome.runtime.getURL("popup/isler.html") + "?id=" + encodeURIComponent(selectedId) }));
+$("openContent").addEventListener("click", () => {
+  const job = jobs.find((j) => j.id === selectedId);
+  if (!job) return;
+  contentOpen = true;
+  renderContent(job);
+  contentScroll();
+});
+$("contentClose")?.addEventListener("click", () => {
+  contentOpen = false;
+  const job = jobs.find((j) => j.id === selectedId);
+  if (job) renderContent(job);
+});
+$("contentGrid")?.addEventListener("click", async (ev) => {
+  const job = jobs.find((j) => j.id === selectedId);
+  if (!job) return;
+  const grid = $("contentGrid");
+  const btn = ev.target.closest("button");
+  if (!btn || !grid.contains(btn)) return;
+
+  const field = btn.dataset.contentSave || btn.dataset.contentCopy;
+  if (field) {
+    const textarea = grid.querySelector(`[data-content-field="${CSS.escape(field)}"]`);
+    const value = textarea ? textarea.value : "";
+    if (btn.dataset.contentSave) await jobPatchKaydet(job, { [field]: value.trim() }, "İçerik kaydedildi.");
+    else await metinKopyala(value);
+    return;
+  }
+
+  if (btn.hasAttribute("data-package-save")) {
+    const mevcut = Array.isArray(job.baslik_paketleri) ? job.baslik_paketleri : [];
+    const paketler = mevcut.map((p, ix) => {
+      const temiz = {};
+      for (const [alan] of PAKET_ALANLARI) {
+        temiz[alan] = (grid.querySelector(`[data-package-index="${ix}"][data-package-field="${alan}"]`)?.value || "").trim();
+      }
+      return temiz;
+    });
+    await jobPatchKaydet(job, { baslik_paketleri: paketler }, "Yayın paketi kaydedildi.");
+    return;
+  }
+
+  if (btn.dataset.packageCopy != null) {
+    const ix = Number(btn.dataset.packageCopy);
+    const baslik = grid.querySelector(`[data-package-index="${ix}"][data-package-field="baslik"]`)?.value || "";
+    const kapak = grid.querySelector(`[data-package-index="${ix}"][data-package-field="kapakYazisi"]`)?.value || "";
+    await metinKopyala([baslik.trim(), kapak.trim()].filter(Boolean).join("\n"));
+    return;
+  }
+
+  if (btn.hasAttribute("data-description-save")) {
+    await jobPatchKaydet(job, {
+      aciklama: grid.querySelector('[data-content-field="aciklama"]')?.value.trim() || "",
+      kaynakca: grid.querySelector('[data-content-field="kaynakca"]')?.value.trim() || "",
+      bolumler: grid.querySelector('[data-content-field="bolumler"]')?.value.trim() || ""
+    }, "Açıklama paketi kaydedildi.");
+    return;
+  }
+
+  if (btn.hasAttribute("data-description-copy")) {
+    const sorumlulukReddi = await sorumlulukReddiOku();
+    const aciklama = grid.querySelector('[data-content-field="aciklama"]')?.value.trim() || "";
+    const kaynakca = grid.querySelector('[data-content-field="kaynakca"]')?.value.trim() || "";
+    const bolumler = grid.querySelector('[data-content-field="bolumler"]')?.value.trim() || "";
+    await metinKopyala([
+      aciklama,
+      kaynakca ? "Kaynaklar:\n" + kaynakca : "",
+      bolumler,
+      sorumlulukReddi.trim()
+    ].filter(Boolean).join("\n\n"), "Yayın açıklaması kopyalandı.");
+    return;
+  }
+
+  if (btn.hasAttribute("data-visual-save")) {
+    const card = btn.closest("[data-content-card]");
+    const ta = grid.querySelector("[data-visual-prompts]");
+    const promptlar = String(ta?.value || "").split("\n")
+      .map((x) => x.replace(/^\s*\d+\.\s*/, "").trim())
+      .filter(Boolean);
+    if (card?.dataset.countLocked === "1" && promptlar.length !== Number(card.dataset.promptCount || 0)) {
+      toast("Flow üretimi başladığı için prompt sayısı değişemez; yalnızca metinleri düzelt.", true);
+      return;
+    }
+    await jobPatchKaydet(job, { gorsel_promptlar: promptlar }, "Görsel promptları kaydedildi.");
+    return;
+  }
+
+  if (btn.hasAttribute("data-visual-copy")) {
+    const ta = grid.querySelector("[data-visual-prompts]");
+    await metinKopyala(ta?.value || "");
+  }
+});
 
 $("senaryoAlan").addEventListener("input", () => {
   const job = jobs.find((j) => j.id === selectedId);
@@ -1353,6 +1587,7 @@ async function promptFormatYukle() {
   $("promptSorumlulukReddi").value = f.sorumlulukReddi || "";
   $("promptPersonaAktif").checked = !!f.personaAktif;
   $("promptKanalStil").value = f.kanalStil || "";
+  $("promptSenaryoRegister").value = f.senaryoRegister || "";
   $("promptGorselStil").value = f.gorselStil || "";
   $("promptSahneTipleriAktif").checked = !!f.sahneTipleriAktif;
   $("promptSahneTipleri").value = f.sahneTipleri || "";
@@ -1474,6 +1709,7 @@ $("promptFormatSave").addEventListener("click", async () => {
     personaAktif: $("promptPersonaAktif").checked,
     sorumlulukReddi: $("promptSorumlulukReddi").value.trim(),
     kanalStil: $("promptKanalStil").value.trim(),
+    senaryoRegister: $("promptSenaryoRegister").value.trim(),
     gorselStil: $("promptGorselStil").value.trim(),
     sahneTipleriAktif: $("promptSahneTipleriAktif").checked,
     sahneTipleri: $("promptSahneTipleri").value.trim(),

@@ -66,6 +66,7 @@ export default async function calistir() {
   // sessizce kayboluyordu. Ayrım artık şu: şablon MEKANİĞİ tutar, ayarlar KİMLİĞİ.
   const KIMLIK = {
     kanalStil: "NIS_IMZASI",
+    senaryoRegister: "REGISTER_IMZASI",
     gorselStil: "GORSEL_IMZASI",
     sahneTipleriAktif: true,
     sahneTipleri: "SAHNE_IMZASI",
@@ -80,13 +81,15 @@ export default async function calistir() {
     dogru(gorsel.includes("SAHNE_IMZASI"), "sahne tipleri görsel promptuna geçmeli");
     dogru((await promptlar.al("baslik")).includes("KAPAK_IMZASI"), "kapak formülü başlık promptuna geçmeli");
     dogru((await promptlar.al("senaryo")).includes("NIS_IMZASI"), "niş senaryo promptuna geçmeli");
+    dogru((await promptlar.al("senaryo")).includes("REGISTER_IMZASI"), "senaryo register'ı senaryo promptuna geçmeli");
+    dogru(!gorsel.includes("REGISTER_IMZASI"), "senaryo register'ı görsel promptuna sızmamalı");
   });
 
   // Boş alan = "bu kanalda böyle bir tarif yok". Yarım kalan bir başlık ("GÖRSEL STİL:"
   // altında hiçbir şey) modele boş bölüm doldurtuyordu; şablonun geri kalanı da artık
   // var olmayan bir bölüme atıf yapmamalı.
   await test("kanal kimliği alanları BOŞKEN prompt bozulmaz", async () => {
-    chromeKur({ ayarlar: { format: { kanalStil: "", gorselStil: "", sahneTipleri: "", kapakFormulu: "" } } });
+    chromeKur({ ayarlar: { format: { kanalStil: "", senaryoRegister: "", gorselStil: "", sahneTipleri: "", kapakFormulu: "" } } });
     for (const ad of ["gorsel", "baslik", "senaryo", "konu"]) {
       const p = await promptlar.al(ad);
       dogru(!/\{\w+Bloku\}/.test(p), ad + ": doldurulmamış yer tutucu kalmamalı");
@@ -117,6 +120,7 @@ export default async function calistir() {
   await test("repo varsayilanlari kanal kimligi tasimaz", async () => {
     esit(FORMAT_VARSAYILAN.persona, "", "varsayilan persona bos olmali");
     esit(FORMAT_VARSAYILAN.kanalStil, "", "varsayilan kanal stili bos olmali");
+    esit(FORMAT_VARSAYILAN.senaryoRegister, "", "varsayilan senaryo register'i bos olmali");
     esit(FORMAT_VARSAYILAN.gorselStil, "", "varsayilan gorsel stili bos olmali");
     esit(FORMAT_VARSAYILAN.sahneTipleriAktif, false, "varsayilan sahne harf sistemi kapali olmali");
     esit(FORMAT_VARSAYILAN.sahneTipleri, "", "varsayilan sahne tipleri bos olmali");
@@ -131,14 +135,14 @@ export default async function calistir() {
     }
   });
 
-  // TAŞINABİLİRLİK SAPMASI: kanal kimliği koddan çıkarıldı (v0.51.x) ama popup.js ayar
+  // TAŞINABİLİRLİK SAPMASI: kanal kimliği koddan çıkarıldı (v0.51.x) ama ekran ayar
   // boşken hâlâ eski kanalın adresine düşüyordu. Zararı SESSİZ: yeni kanalda eski kanalın
   // videoları taranır, konu önerileri yanlış geçmişe göre üretilir ve hiçbir yerde hata
   // görünmez. adapters/youtube.js boş ayarda açık hata veriyor; buradaki fallback tam o
   // korumayı deliyordu. Aynı kolaylık bir daha eklenmesin.
   await test("hiçbir ekran kanal URL'si için kodda gömülü varsayılana düşmez", async () => {
     const kok = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "yt-extension");
-    for (const dosya of [["popup", "popup.js"], ["dashboard", "dashboard.js"]]) {
+    for (const dosya of [["dashboard", "dashboard.js"]]) {
       const kaynak = fs.readFileSync(path.join(kok, ...dosya), "utf8");
       // Yorumlar hariç: gömülü kanal adresi yalnızca kod satırında zararlı.
       const kod = kaynak.split("\n").filter((s) => !/^\s*(\/\/|\*)/.test(s)).join("\n");
@@ -158,7 +162,7 @@ export default async function calistir() {
     dogru(m, "flow.js REFERANS_DOSYA_ADI sabitini tanımlamalı");
     const ad = m[1];
     dogru(!/A1A/i.test(flow), "flow.js'te eski kanalın dosya adı kalmamalı");
-    for (const ekran of [["dashboard", "index.html"], ["popup", "popup.html"]]) {
+    for (const ekran of [["dashboard", "index.html"]]) {
       const kaynak = fs.readFileSync(path.join(kok, ...ekran), "utf8");
       dogru(kaynak.includes(ad),
         ekran.join("/") + " operatöre gömülü referansı anlatıyor ama adı güncel değil (" + ad + " bekleniyordu)");
@@ -217,7 +221,7 @@ export default async function calistir() {
 
     // Ekranlar operatöre hangi adresi yapıştıracağını söylüyor; eski adres kalırsa operatör
     // çalışmayan bir adres girer ve hata çok sonra, akışın ortasında görünür.
-    for (const ekran of [["dashboard", "index.html"], ["popup", "popup.html"]]) {
+    for (const ekran of [["dashboard", "index.html"]]) {
       const kaynak = fs.readFileSync(path.join(kok, ...ekran), "utf8");
       dogru(hostlar.some((h) => kaynak.includes(h)),
         ekran.join("/") + " hiçbir aday Flow adresi göstermiyor (operatör ne yapıştıracağını bilemez)");
@@ -261,20 +265,14 @@ export default async function calistir() {
       "oturumBearerAl yanıtın JSON olmasını şart koşmalı (200 + HTML uç sanılmamalı)");
   });
 
-  // Proje kimliği adresten çıkarılıyor ve adres biçimi değişen bir şey. Çıkarıcı iki ekranda
-  // KOPYA duruyor (popup.js modül değil, ortak import edemiyor); testler üretim kaynağını
-  // okuyup çalıştırır — kopyaların ayrışması sessizce yalnızca bir ekranı bozardı.
+  // Proje kimliği adresten çıkarılıyor ve adres biçimi değişen bir şey. Test üretim
+  // kaynağını okuyup çalıştırır; adres kuralı değişince ayar ekranı sessizce bozulmasın.
   await test("proje kimliği eski ve yeni adres biçimlerinden çıkar", async () => {
     const kok = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "yt-extension");
-    const kaynaklar = [["popup", "popup.js"], ["dashboard", "dashboard.js"]].map((d) => {
-      const metin = fs.readFileSync(path.join(kok, ...d), "utf8");
-      const govde = metin.match(/function projeUuidCikar\(url\) \{[\s\S]*?\n\}/);
-      dogru(govde, d.join("/") + " projeUuidCikar tanımlamalı");
-      return { ad: d.join("/"), govde: govde[0] };
-    });
-    esit(kaynaklar[0].govde, kaynaklar[1].govde, "iki ekranın kimlik çıkarıcısı ayrışmış");
-
-    const cikar = new Function("return (" + kaynaklar[0].govde + ")")();
+    const metin = fs.readFileSync(path.join(kok, "dashboard", "dashboard.js"), "utf8");
+    const govde = metin.match(/function projeUuidCikar\(url\) \{[\s\S]*?\n\}/);
+    dogru(govde, "dashboard projeUuidCikar tanımlamalı");
+    const cikar = new Function("return (" + govde[0] + ")")();
     const ID = "4ede3853-f5c9-4abf-b29a-23ece8fe67d6";
     esit(cikar("https://flow.google.com/project/" + ID), ID, "Flow'un YENİ adresi tanınmalı");
     esit(cikar("https://labs.google/fx/tools/flow/project/" + ID), ID, "eski adres de tanınmalı");
@@ -290,6 +288,14 @@ export default async function calistir() {
     esit(await promptlar.al("aciklama"), "Yaz: Fransızca olsun");
     chromeKur({ ayarlar: { format: { dil: "Fransızca" }, promptlar: { aciklama: "Sabit: Almanca" } } });
     esit(await promptlar.al("aciklama"), "Sabit: Almanca", "operatör sabit yazdıysa ona dokunulmaz");
+  });
+
+  await test("senaryo varsayilani alan register'i tasimaz", async () => {
+    chromeKur({ ayarlar: { format: {} } });
+    const p = await promptlar.al("senaryo");
+    for (const kelime of ["doctor", "patient", "urologist", "bladder", "cardiovascular", "nutrition", "symptom"]) {
+      dogru(!p.toLowerCase().includes(kelime), "senaryo varsayilaninda alan kelimesi kalmamali: " + kelime);
+    }
   });
 
   await test("editör HAM şablonu gösterir — yer tutucu görünür kalmalı", async () => {

@@ -128,7 +128,7 @@ export async function uretCoklu(promptlar) {
   promptlar = (promptlar || []).map(promptTemizle).filter(Boolean);
 
   const cfg = await secim();
-  if (!cfg.projectId) throw new Error("flow: proje seçilmedi (popup'tan Flow proje URL'si gir)");
+  if (!cfg.projectId) throw new Error("flow: proje seçilmedi (dashboard Ayarlar'dan Flow proje URL'si gir)");
 
   // Sekme dengesizliğine (SPA yönlendirmesi, sekmenin kapanması) karşı yeniden deneme YALNIZCA
   // hazırlık aşamasını sarar. Üretim isteği gönderildikten sonra "Frame removed" almak, isteğin

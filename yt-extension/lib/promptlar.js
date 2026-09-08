@@ -96,10 +96,10 @@ NEDEN: (neden kanala uyduğu + kanalın hangi mevcut videosunun izleyicisi bunu 
     // tanıtımın yeri, çağrı ritmi (%5/%30/%55/%98), cümle uzunluğu dağılımı, kapanış
     // sırası. "Psikolojik teknik kullan" gibi soyut talimatlar bunlarla değiştirildi:
     // model neyi taklit edeceğini bilmediğinde kendi klişesini üretiyordu.
-    aciklama: "Seçilen konu için tam metin. Şekil kuralları referans kanalların 13 metninden ÖLÇÜLDÜ (kanca, tanıtım yeri, çağrı ritmi, cümle uzunluğu, kapanış sırası). {konuBasi} = seçilen başlık+açıklama. {dil}, {kelimeMin}, {personaBloku} ve {kanalStilBloku} kullanılabilir.",
-    yerTutucular: ["{konuBasi}", "{dil}", "{kelimeMin}", "{personaBloku}", "{kanalStilBloku}"],
+    aciklama: "Seçilen konu için tam metin. Şekil kuralları referans kanalların 13 metninden ÖLÇÜLDÜ (kanca, tanıtım yeri, çağrı ritmi, cümle uzunluğu, kapanış sırası). Alan/niş register'ı AYARLARDAN gelir (Kanal & format → senaryo register'ı). {konuBasi} = seçilen başlık+açıklama. {dil}, {kelimeMin}, {personaBloku}, {kanalStilBloku} ve {senaryoRegisterBloku} kullanılabilir.",
+    yerTutucular: ["{konuBasi}", "{dil}", "{kelimeMin}", "{personaBloku}", "{kanalStilBloku}", "{senaryoRegisterBloku}"],
     metin:
-`{kanalStilBloku}VIDEO LANGUAGE: {dil}. The entire script must be written in {dil} — no exceptions, no mixed language.
+`{kanalStilBloku}{senaryoRegisterBloku}VIDEO LANGUAGE: {dil}. The entire script must be written in {dil} — no exceptions, no mixed language.
 
 {konuBasi}
 
@@ -112,22 +112,22 @@ THE SHAPE BELOW IS MEASURED, NOT SUGGESTED. It comes from counting the 13 most-w
 1. THE HOOK — first 60 words.
 Speak to the viewer as "you" inside the first 60 words. Open with ONE of these three, whichever fits the topic:
 - A SCENE. Put the viewer inside a moment they recognise. If you name a time here it must be an odd one — 1:47, 2:47, 4:15 — never a round hour. An odd time makes a remembered moment; a round hour reads as an instruction and kills the scene.
-- A FLAT CONTRADICTION of what they believe. "Your bladder is not the problem." Short. No hedging.
-- A PATIENT. One person, an age, and what happened to them. Never a child.
-Then, within the next few sentences, state the GAP: that the real explanation has been kept from them. "Here is what most people do not know." "Here is something your doctor has almost certainly never told you." Vary the wording every time; this sentence carries the whole video.
+- A FLAT CONTRADICTION of what they believe. "The obvious problem is not the real problem." Short. No hedging.
+- A PERSON. One adult, an age if useful, and what changed for them. Never a child.
+Then, within the next few sentences, state the GAP: the important explanation the viewer has probably not been given. "Here is what most people do not know." Vary the wording every time; this sentence carries the whole video.
 
 2. THE INTRODUCTION — between 2% and 9% into the script, right after the hook.
-Name, then a credential WRITTEN FOR THIS TOPIC, then how long or why. The credential is rewritten for every video — a urologist for a bladder video, preventive cardiovascular health for a heart video, preventive medicine with patients in their 60s, 70s and 80s for a nutrition video. The identity never changes; the specialty always does. If no narrator identity is defined above, skip this step entirely rather than inventing a name.
+Name, then a credential or perspective WRITTEN FOR THIS TOPIC, then how long or why. The credential is rewritten for every video so it fits the subject without changing the narrator identity. If no narrator identity is defined above, skip this step entirely rather than inventing a name.
 
 3. THE BODY — announce your list items out loud.
 Number the points as you speak them: "Number one, ...", "Mistake number four, ...", "Habit three, ...". All 13 measured scripts do this. It tells the listener where they are in a video they cannot see the length of, and it gives the retention beats in step 4 somewhere to land.
-Ground every claim in MECHANISM, explained step by step: what happens in the body, in what order, and why it matters. That is what makes a claim land — not a name attached to it.
-Do NOT name institutions, universities, journals or studies, and do NOT state statistics as fact. You have no way to check them here, and an invented citation is worse than none: it is the part a listener repeats to their doctor. When a point genuinely needs a source or a figure, write the claim plainly WITHOUT the number and mark that sentence [KAYNAK?] at its end. Those marks are for the operator to fill in or remove before publishing; they never reach the viewer.
+Ground every claim in MECHANISM, explained step by step: what changes, in what order, what causes it, and why it matters. That is what makes a claim land — not a name attached to it.
+Do NOT name institutions, universities, journals or studies, and do NOT state statistics as fact. You have no way to check them here, and an invented citation is worse than none: it is the part a listener repeats to someone else. When a point genuinely needs a source or a figure, write the claim plainly WITHOUT the number and mark that sentence [KAYNAK?] at its end. Those marks are for the operator to fill in or remove before publishing; they never reach the viewer.
 Numbers that come from the topic itself are fine and expected — ages, hours, timings, durations the viewer will act on. Roughly 14 per 1000 words. Round hours here are correct: this is where instructions live.
 
-Carry TWO TO FOUR patient stories across the script, attached to the points they illustrate — not all in one place. Each follows the same shape: a first name, an age, what they did for a living (usually retired), the symptom, what was changed, and the result within a stated number of weeks. Use plain, settled first names that suit a listener in their seventies. The story exists to hang an abstract mechanism on one person; give it the mechanism, then the person, then the outcome. Never a child.
+Carry TWO TO FOUR concrete stories across the script, attached to the points they illustrate — not all in one place. Each follows the same shape: a first name, an age if useful, one ordinary detail, the problem, what changed, and the result within a stated period. Use plain, settled first names that fit the audience. The story exists to hang an abstract mechanism on one person; give it the mechanism, then the person, then the outcome. Never a child.
 
-If the topic has a point where a listener genuinely should be examined rather than self-managing, say so plainly in one or two sentences at that point. Do not build it into a standing section, and never let it read as a disclaimer.
+If the topic has a point where the viewer genuinely needs outside help, expert review, or direct verification rather than acting alone, say so plainly in one or two sentences at that point. Do not build it into a standing section, and never let it read as a disclaimer.
 
 4. THE RETENTION BEATS — four or five, at roughly 5%, 30%, 55% and 98% of the script.
 This rhythm is the single most consistent thing in the measured scripts. Do not scatter these calls; place them.
@@ -151,7 +151,7 @@ VOICE:
 - Address the viewer roughly five times more often than you refer to yourself. The narrator is present but never the subject.
 - Avoid "we" and "our" — this format speaks to one person, not a community.
 - Start sentences with "If you...", "When you...", "Here is...", "This is..." — but never the same opener twice in a row.
-- The register the measured scripts share: harm that arrives without symptoms. Things damage, drain and stress the body QUIETLY; a habit looks ordinary and is not. Reach for that idea often — but vary the wording, because the same adverb three times in a paragraph reads as a tic, not a voice.
+- The register the measured scripts share: consequences that arrive slowly, while the habit or belief still looks ordinary. Reach for that idea often — but vary the wording, because the same phrase three times in a paragraph reads as a tic, not a voice.
 - The stance is warm and slightly indignant, and it is never aimed at the viewer: they were not told, and that is not their failing. Do not moralise, do not scold, do not open with what they did wrong.
 
 REHOOK (section-by-section re-engagement): At the end of each section, leave a hook that pulls the viewer into the next — an unanswered question, a cliffhanger, the promise of a reveal. Never force it: if a natural hook does not exist, end the section cleanly. Repeated clichés ("coming up next", "we'll get to that soon" back to back) are worse than no hook. Each hook must use a different technique.
@@ -372,6 +372,7 @@ async function kanalDegerleri() {
     persona: f.persona,
     personaBloku,
     kanalStilBloku: blok(f.kanalStil, "KANAL NİŞİ VE STİL"),
+    senaryoRegisterBloku: blok(f.senaryoRegister, "SENARYO REGISTER'I"),
     gorselStilBloku: blok(f.gorselStil, "GÖRSEL STİL (her karede geçerli)"),
     sahneTipleriBloku: f.sahneTipleriAktif ? blok(f.sahneTipleri, "SAHNE TİPLERİ VE SEÇİMİ") : "",
     sahneTipiEtiketBloku: f.sahneTipleriAktif ? "(TİP) " : "",

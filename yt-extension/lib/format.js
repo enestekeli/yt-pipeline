@@ -33,6 +33,9 @@ export const VARSAYILAN = {
   // personaAktif: false → senaryo promptuna persona talimatı enjekte edilmez (anonim anlatıcı).
   personaAktif: false,
   kanalStil: "",
+  // Senaryo register'ı kanal ayarıdır: hasta, doktor, protokol, mahkeme, finansal panik
+  // gibi alana özgü anlatım kalıpları repo varsayılanına gömülmemeli.
+  senaryoRegister: "",
   gorselStil: "",
   // Sahne harf sistemi (A/B/C...) kanal ayarıdır. Kapalıyken sahneTipleri metni saklanır
   // ama görsel promptuna enjekte edilmez; yeni kurulum temiz başlar.

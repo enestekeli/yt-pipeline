@@ -22,11 +22,7 @@ const oku = (...p) => fs.readFileSync(path.join(kok, ...p), "utf8");
 
 const BACKGROUND = oku("background.js");
 const EKRANLAR = {
-  "dashboard/dashboard.js": oku("dashboard", "dashboard.js"),
-  "popup/isler.js": oku("popup", "isler.js"),
-  // popup.js taranmıyordu ve "CapCut durumları hiçbir yerde kalmadı" testi bu yüzden
-  // yeşil kalırken kalıntılar tam burada duruyordu.
-  "popup/popup.js": oku("popup", "popup.js")
+  "dashboard/dashboard.js": oku("dashboard", "dashboard.js")
 };
 
 // Kaynaktan benzersiz eşleşmeleri topla.
@@ -141,8 +137,8 @@ export default async function calistir() {
     dogru(pr.includes("KAYNAKCA"), "kaynakca blogu ayristirici tarafinda desteklenmeli");
     const bg = fs.readFileSync("yt-extension/background.js", "utf8");
     dogru(bg.includes("job.kaynakca = r.kaynakca"), "kaynakca ise yazilmali");
-    const isler = fs.readFileSync("yt-extension/popup/isler.js", "utf8");
-    dogru(isler.includes("sorumlulukReddi"), "kopyalanan metne sorumluluk reddi eklenmeli");
+    const dashboard = fs.readFileSync("yt-extension/dashboard/dashboard.js", "utf8");
+    dogru(dashboard.includes("sorumlulukReddiOku"), "kopyalanan metne sorumluluk reddi eklenmeli");
     const sz = fs.readFileSync("yt-extension/lib/sozlesme.js", "utf8");
     dogru(sz.includes('"kaynakca"'), "kaynakca duzenlenebilir alan olmali");
   });
@@ -196,8 +192,8 @@ export default async function calistir() {
   });
 
   // Dashboard'da kullanilan her sinif dashboard.css'te TANIMLI olmali. Tanimsiz sinif
-  // hata vermez, sessizce hicbir sey yapmaz: "onay-satir" popup.html'in inline CSS'inden
-  // kopyalanmisti, dashboard'da karsiligi yoktu ve checkbox'lar .settings-grid input'tan
+  // hata vermez, sessizce hicbir sey yapmaz: bir ekran parçası dashboard'a taşınırken
+  // sınıfı unutulursa checkbox'lar .settings-grid input'tan
   // width:100%/min-height:34px miras alip devasa gorunuyordu.
   await test("dashboard'daki her sinif css'te tanimli", async () => {
     const fs = await import("node:fs");
@@ -220,7 +216,7 @@ export default async function calistir() {
     const fs = await import("node:fs");
     const html = fs.readFileSync("yt-extension/dashboard/index.html", "utf8");
     const js = fs.readFileSync("yt-extension/dashboard/dashboard.js", "utf8");
-    const alanlar = ["persona", "personaAktif", "kanalStil", "gorselStil",
+    const alanlar = ["persona", "personaAktif", "kanalStil", "senaryoRegister", "gorselStil",
       "sahneTipleri", "sahneTipleriAktif", "kapakFormulu", "sorumlulukReddi",
       "ekranMetni", "ekranMetniAktif", "dil"];
     for (const alan of alanlar) {
@@ -398,13 +394,14 @@ export default async function calistir() {
       "debug probe production UI ekranlarından çağrılmamalı");
   });
 
-  await test("iş ekranının jobPatch ile yazdığı alanlar izinli listede", () => {
+  await test("dashboard'un jobPatch ile yazdığı alanlar izinli listede", () => {
     // İzin listesinde olmayan alan sessizce yok sayılıyordu: ekran "kaydedildi" diyor,
     // hiçbir şey yazılmıyordu (Açıklama/Topluluk/Kapak kartları tam olarak böyleydi).
-    const kaynak = EKRANLAR["popup/isler.js"];
-    for (const alan of yakala(kaynak, /jobGuncelle\(JOB_ID,\s*\{\s*([a-zA-Z_]+)\s*:/g)) {
-      dogru(JOB_PATCH_ALANLARI.includes(alan), `iş ekranı izinsiz alan yazıyor: ${alan}`);
+    const kaynak = EKRANLAR["dashboard/dashboard.js"];
+    for (const alan of yakala(kaynak, /data-content-field="([a-zA-Z_]+)"/g)) {
+      dogru(JOB_PATCH_ALANLARI.includes(alan), `dashboard izinsiz alan yazıyor: ${alan}`);
     }
+    dogru(kaynak.includes("JOB_PATCH_ALANLARI"), "dashboard jobPatch izin listesini kullanmalı");
   });
 
   await test("aciklama ayristirici kaynakca blogunu bolumlerden ayri tutar", async () => {
@@ -424,11 +421,11 @@ Video aciklamasi.
   });
 
   await test("kaynakca yayin paketinde kaydedilir ve kopyalanir", () => {
-    const kaynak = EKRANLAR["popup/isler.js"];
+    const kaynak = EKRANLAR["dashboard/dashboard.js"];
     dogru(JOB_PATCH_ALANLARI.includes("kaynakca"), "kaynakca jobPatch izin listesinde olmali");
-    dogru(kaynak.includes('alan("Kaynakça", "kaynakca"'), "is ekraninda kaynakca alani olmali");
+    dogru(kaynak.includes('data-content-field="kaynakca"'), "dashboard iceriginde kaynakca alani olmali");
     dogru(kaynak.includes("Açıklama + kaynakça + bölümler kopyala"), "toplu kopya kaynakcayi icermeli");
-    dogru(kaynak.includes("sorumlulukReddi"), "kanal bazli sorumluluk metni opsiyonel eklenmeli");
+    dogru(kaynak.includes("sorumlulukReddiOku"), "kanal bazli sorumluluk metni opsiyonel eklenmeli");
     dogru(EKRANLAR["dashboard/dashboard.js"].includes('sorumlulukReddi: $("promptSorumlulukReddi").value.trim()'), "sorumluluk metni dashboarddan kaydedilmeli");
     dogru(BACKGROUND.includes("job.kaynakca = r.kaynakca || \"\";"), "background kaynakcayi ise yazmali");
   });
@@ -460,11 +457,11 @@ Video aciklamasi.
     }
   });
 
-  await test("iş ekranı rozet haritası tüm durumları tanıyor", () => {
-    const kaynak = EKRANLAR["popup/isler.js"];
-    const blok = kaynak.slice(kaynak.indexOf("const DURUM_ROZET"), kaynak.indexOf("const params"));
-    for (const durum of TUM_DURUMLAR) {
-      dogru(blok.includes(durum), `iş ekranı rozet haritasında eksik durum: ${durum}`);
+  await test("eski küçük arayüz repodan kaldırıldı", () => {
+    const eskiKlasor = "po" + "pup";
+    dogru(!fs.existsSync(path.join(kok, eskiKlasor)), "eski küçük arayüz klasörü kalmamalı");
+    for (const [dosya, kaynak] of Object.entries({ "background.js": BACKGROUND, ...EKRANLAR, "MIMARI.md": fs.readFileSync("MIMARI.md", "utf8") })) {
+      dogru(!new RegExp("\\b" + eskiKlasor + "/").test(kaynak), `${dosya} hâlâ eski küçük arayüze dosya yolu ile atıf yapıyor`);
     }
   });
 

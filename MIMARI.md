@@ -67,7 +67,7 @@ Ana akış dışı yan durumlar: `GORSEL_DEGISTIRME` (tek kare yeniden üretimi)
 
 ```
 yt-extension/
-├── manifest.json           # MV3, action tıklaması dashboard'u açar (default_popup YOK)
+├── manifest.json           # MV3, action tıklaması dashboard'u açar
 ├── background.js           # Orkestratör: mesaj kanalı + durum makinesi + retry (1842 satır)
 ├── lib/
 │   ├── sozlesme.js         # TEK KAYNAK: durumlar, onay girdileri, mesaj tipleri, DAG
@@ -99,11 +99,7 @@ yt-extension/
 │   ├── ffmpeg.js           # FFmpeg montaj motoru — extension tarafı
 │   └── capcut.js           # CapCut Desktop montaj motoru — extension tarafı
 ├── referans/               # Gömülü stil referansı: stil-referansi.png (bkz. §12.1)
-├── dashboard/              # ANA ARAYÜZ: kontrol, ayarlar, promptlar, sağlık
-└── popup/
-    ├── popup.html/js       # Küçük kontrol yüzeyi
-    ├── isler.html/js       # İş içeriği düzenleme sayfası
-    └── promptlar.html/js   # Prompt Merkezi
+└── dashboard/              # ANA ARAYÜZ: kontrol, ayarlar, promptlar, iş içeriği, sağlık
 
 ffmpeg-helper/              # Ayrı Node.js süreci — uzantıyla birlikte yeniden başlamaz
 ├── server.js               # HTTP montaj servisi (CommonJS, 1899 satır)

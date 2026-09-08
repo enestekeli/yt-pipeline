@@ -16,7 +16,7 @@ const HAZIRLIK_TIMEOUT = 12000;
 export { formatOku };
 
 // Konu bulma — MÜŞTERİNİN BİREBİR PROMPTU (mehmet). Kanalı analiz edip 15 video fikri önerir
-// operatör popup'tan BİRİNİ seçer. Prompt, claude.ai PROJESİNE dayanır (projede geçmiş video
+// operatör dashboard'dan BİRİNİ seçer. Prompt, claude.ai PROJESİNE dayanır (projede geçmiş video
 // başlıkları/metinleri ekli) → sistem MUTLAKA o projede koşmalı (ayarlarda Claude Proje URL).
 // Sadece arayüzde seçim yapılabilsin diye SONA parse-edilebilir ###FIKIR### blokları eklendi;
 // analitik talimat metni müşterinin yazdığıyla aynı. Dönen: { oneriler:[{baslik,aciklama,neden}], oturum }.
