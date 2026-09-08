@@ -4,7 +4,7 @@
 // uzun süren background adımı ile popup/Telegram güncellemesi birbirinin alanlarını ezmez.
 
 import { BITMIS_DURUMLARI, atilBekliyor } from "./sozlesme.js";
-import { birlestir } from "./ayarlar.js";
+import { birlestir, kanalUygula } from "./ayarlar.js";
 
 const JOBS_KEY = "jobs";
 const BITMIS = BITMIS_DURUMLARI;
@@ -252,8 +252,12 @@ export async function bitmisleriSil(durumlar = BITMIS) {
   });
 }
 
+// Okuma HER ZAMAN önbellekten, ağdan değil. ayarlar() boru hattının en sıcak çağrısı —
+// her çağrıda helper'a gitmek her adımı yerel bir HTTP isteğine bağlardı ve helper
+// kapalıyken pipeline komple dururdu. Disk asıl kaynak ama okuma noktası burası değil:
+// tazeleme bilinen anlarda olur (açılış, dashboard, "Yükle"), bkz. lib/kanal-istemci.js.
 export async function ayarlar() {
-  return (await chrome.storage.local.get("ayarlar")).ayarlar || {};
+  return kanalUygula((await chrome.storage.local.get("ayarlar")).ayarlar || {});
 }
 
 // Ayarlar tek bir anahtarda yaşıyor ama onu beş ayrı yer yazıyor: Ayarlar ekranı, Prompt

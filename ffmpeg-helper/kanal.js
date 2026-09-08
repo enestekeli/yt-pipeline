@@ -1,0 +1,136 @@
+// Kanal profili DİSKTE yaşar; tarayıcı depolaması yalnızca önbellektir.
+//
+// Neden: ayarlar chrome.storage'da tutulduğu sürece "hangi kanaldan ne girdi ne çıktı"
+// sorusunun cevabı görünmüyordu. Aynı repo birkaç kanala hizmet ediyor ve kanal
+// değiştirmek görünmez bir depolama anahtarını değiştirmek demekti.
+//
+// HTTP katmanından AYRI duruyor (bkz. capcut/kimlik.js): server.js require edildiğinde
+// çıktı klasörlerini oluşturuyor, dolayısıyla testten çağrılamıyor. Bu dosya yalnızca
+// yol hesaplıyor ve dosya okuyup yazıyor — her fonksiyon kökü parametre olarak alıyor,
+// böylece test geçici bir dizinle çalışabiliyor.
+"use strict";
+
+const fs = require("fs");
+const path = require("path");
+
+// Prompt anahtarları dosya ADI oluyor. Uzantıdan geliyorlar ama doğrulama BURADA:
+// helper'a HTTP ile ulaşan her şey düşman girdisi sayılır, çağıranın kim olduğuna bakılmaz.
+const ANAHTAR = /^[a-zA-Z][a-zA-Z0-9]{0,40}$/;
+
+// Kanal ve iş adları da yol parçası oluyor. "..", ayraç, sürücü harfi, boş ad, nokta ile
+// başlayan ad — hepsi reddedilir. Beyaz liste kullanılıyor çünkü kara liste (".." ara)
+// URL kodlaması ve unicode normalizasyonuyla atlatılabiliyor.
+const AD = /^[a-z0-9][a-z0-9._-]{0,64}$/;
+
+function adDogrula(ad, ne) {
+  const s = String(ad || "");
+  if (!AD.test(s) || s.includes("..")) throw new Error(ne + " adı geçersiz: " + s.slice(0, 40));
+  return s;
+}
+
+// Serbest metinden klasör adı. Türkçe harfler ASCII'ye iniyor: klasör adı iki farklı
+// dosya sisteminde (NTFS / ext4) aynı görünmeli, yoksa aynı kanal iki klasöre bölünür.
+function slug(metin) {
+  return String(metin || "")
+    .replace(/[İIı]/g, "i")
+    .toLowerCase()
+    .replace(/ş/g, "s").replace(/ğ/g, "g").replace(/ü/g, "u").replace(/ö/g, "o").replace(/ç/g, "c")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 64) || "kanal";
+}
+
+const kok = (repoKok) => path.join(repoKok, "kanallar");
+const kanalDizin = (repoKok, ad) => path.join(kok(repoKok), adDogrula(ad, "kanal"));
+const promptDizin = (repoKok, ad) => path.join(kanalDizin(repoKok, ad), "promptlar");
+const islerDizin = (repoKok, ad) => path.join(kanalDizin(repoKok, ad), "isler");
+const ayarYolu = (repoKok, ad) => path.join(kanalDizin(repoKok, ad), "ayarlar.json");
+
+// Klasör listesi. Dosyalar ve nokta ile başlayanlar (.gitkeep) atlanır.
+function liste(repoKok) {
+  const d = kok(repoKok);
+  if (!fs.existsSync(d)) return [];
+  return fs.readdirSync(d, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && !e.name.startsWith("."))
+    .map((e) => e.name)
+    .filter((n) => AD.test(n))
+    .sort();
+}
+
+// Promptlar ayarlar.json'a GÖMÜLMÜYOR, ayrı .txt dosyalarında duruyor. Sebep okunabilirlik:
+// JSON içine kaçış dizileriyle sıkıştırılmış 60 satırlık bir prompt, dosyayı elle
+// düzenlemeyi imkânsız kılıyor — bu özelliğin var olma sebebi ise tam olarak elle
+// düzenlenebilmesi. Okurken tekrar ayarlar.promptlar altında birleştiriliyor, böylece
+// uzantı tarafındaki mevcut sözleşme (ayarlar.promptlar[anahtar]) hiç değişmiyor.
+function promptlariOku(repoKok, ad) {
+  const d = promptDizin(repoKok, ad);
+  if (!fs.existsSync(d)) return {};
+  const out = {};
+  for (const dosya of fs.readdirSync(d)) {
+    const m = /^([a-zA-Z][a-zA-Z0-9]{0,40})\.txt$/.exec(dosya);
+    if (!m) continue;
+    const metin = fs.readFileSync(path.join(d, dosya), "utf8");
+    if (metin.trim()) out[m[1]] = metin;
+  }
+  return out;
+}
+
+function oku(repoKok, ad) {
+  const yol = ayarYolu(repoKok, ad);
+  let ayarlar = {};
+  if (fs.existsSync(yol)) {
+    const ham = fs.readFileSync(yol, "utf8").trim();
+    // Bozuk JSON'da SESSİZCE boş dönmek, operatörün elle düzenlerken yaptığı bir virgül
+    // hatasını "ayarlarım silinmiş" gibi gösterirdi. Hata yukarı çıkar, uzantı önbelleğe düşer.
+    if (ham) ayarlar = JSON.parse(ham);
+  }
+  const promptlar = promptlariOku(repoKok, ad);
+  if (Object.keys(promptlar).length) ayarlar.promptlar = Object.assign({}, ayarlar.promptlar, promptlar);
+  return ayarlar;
+}
+
+// Atomik yazım: geçici dosyaya yaz, sonra taşı. Yarıda kesilen bir yazım ayarlar.json'u
+// bozuk bırakırsa kanal profili tamamen okunamaz hale gelir.
+function dosyaYaz(yol, icerik) {
+  fs.mkdirSync(path.dirname(yol), { recursive: true });
+  const gecici = yol + "." + process.pid + "." + Date.now() + ".tmp";
+  fs.writeFileSync(gecici, icerik, "utf8");
+  fs.renameSync(gecici, yol);
+}
+
+function yaz(repoKok, ad, ayarlar) {
+  const veri = Object.assign({}, ayarlar || {});
+  const promptlar = veri.promptlar && typeof veri.promptlar === "object" ? veri.promptlar : {};
+  delete veri.promptlar; // .txt dosyalarına gidiyor, JSON'da tekrarlanmıyor
+
+  dosyaYaz(ayarYolu(repoKok, ad), JSON.stringify(veri, null, 2) + "\n");
+
+  const pd = promptDizin(repoKok, ad);
+  fs.mkdirSync(pd, { recursive: true });
+  for (const anahtar of Object.keys(promptlar)) {
+    if (!ANAHTAR.test(anahtar)) continue;
+    const metin = String(promptlar[anahtar] == null ? "" : promptlar[anahtar]);
+    const yol = path.join(pd, anahtar + ".txt");
+    // Boş override = "varsayılana dön". Dosyayı boş bırakmak yerine SİLİYORUZ, yoksa
+    // klasörde 8 boş dosya duruyor ve hangisinin gerçekten özelleştirildiği görünmüyor.
+    if (metin.trim()) dosyaYaz(yol, metin);
+    else if (fs.existsSync(yol)) fs.unlinkSync(yol);
+  }
+  return true;
+}
+
+// İş arşivi: "ne girdi ne çıktı" sorusunun cevabı. Her aşama kendi dosyasına yazılır;
+// uzantı adlandırmayı belirler (01-konu.json, 02-senaryo.txt ...) çünkü aşama sırasını
+// bilen taraf orası.
+function isYaz(repoKok, kanal, is, dosya, icerik) {
+  const isAd = adDogrula(is, "iş");
+  const dosyaAd = String(dosya || "");
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,80}$/.test(dosyaAd) || dosyaAd.includes("..")) {
+    throw new Error("dosya adı geçersiz: " + dosyaAd.slice(0, 40));
+  }
+  const yol = path.join(islerDizin(repoKok, kanal), isAd, dosyaAd);
+  dosyaYaz(yol, String(icerik == null ? "" : icerik));
+  return path.relative(repoKok, yol).split(path.sep).join("/");
+}
+
+module.exports = { slug, liste, oku, yaz, isYaz, kok, kanalDizin, adDogrula };

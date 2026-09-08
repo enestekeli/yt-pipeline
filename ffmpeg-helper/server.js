@@ -8,6 +8,12 @@ const os = require("os");
 const path = require("path");
 const crypto = require("crypto");
 const { spawn } = require("child_process");
+const kanal = require("./kanal.js");
+
+// Kanal profillerinin kökü REPO KÖKÜ, çıktı klasörü değil. Sebep görünürlük: operatör
+// projeyi açtığında kanal klasörünü orada görmeli (bkz. kanallar/OKUBENI.md). İçeriği
+// .gitignore'da; repo boru hattıdır, kanal anlık görüntüsü değil.
+const REPO_KOK = path.join(__dirname, "..");
 
 const PORT = parseInt(process.env.PORT || "8765", 10);
 const FFMPEG = process.env.FFMPEG || "ffmpeg";
@@ -1890,6 +1896,48 @@ const sunucu = http.createServer(async (req, res) => {
       aktifYuklemeler.add(hedef);
       try { const boyut = await akisiDosyayaYaz(req, hedef); cevap(res, 200, { ok: true, boyut }); }
       finally { aktifYuklemeler.delete(hedef); }
+      return;
+    }
+
+    // --- Kanal profilleri ---
+    // Ayarların ASIL KAYNAĞI disk; chrome.storage yalnızca son başarılı okumanın önbelleği.
+    // Bu uçlar olmadan uzantı önbellekle çalışmaya devam eder (ayarsız kalmaz), o turda
+    // iş arşivine kayıt düşmez.
+    if (req.method === "GET" && url === "/kanal") {
+      if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
+      cevap(res, 200, { ok: true, kanallar: kanal.liste(REPO_KOK), kok: kanal.kok(REPO_KOK) });
+      return;
+    }
+
+    m = url.match(/^\/kanal\/([a-z0-9][a-z0-9._-]{0,64})$/);
+    if (req.method === "GET" && m) {
+      if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
+      // Okuma hatası (elle düzenlenmiş bozuk JSON) SESSİZCE boş ayar dönmemeli: uzantı
+      // bunu "ayarlarım silinmiş" sanıp önbelleği ezerdi. 422 ile hata metnini geçiriyoruz.
+      let ayarlar;
+      try { ayarlar = kanal.oku(REPO_KOK, m[1]); }
+      catch (e) { cevap(res, 422, { ok: false, hata: "kanal profili okunamadı: " + e.message }); return; }
+      cevap(res, 200, { ok: true, kanal: m[1], ayarlar, dizin: kanal.kanalDizin(REPO_KOK, m[1]) });
+      return;
+    }
+
+    m = url.match(/^\/kanal\/([a-z0-9][a-z0-9._-]{0,64})$/);
+    if (req.method === "POST" && m) {
+      if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
+      const veri = await jsonOku(req);
+      kanal.yaz(REPO_KOK, m[1], veri.ayarlar || {});
+      cevap(res, 200, { ok: true, dizin: kanal.kanalDizin(REPO_KOK, m[1]) });
+      return;
+    }
+
+    // İş arşivi: "hangi kanaldan ne girdi ne çıktı". Aşama sırasını bilen taraf uzantı
+    // olduğu için dosya adını o veriyor (01-konu.json, 02-senaryo.txt ...).
+    m = url.match(/^\/kanal\/([a-z0-9][a-z0-9._-]{0,64})\/is$/);
+    if (req.method === "POST" && m) {
+      if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
+      const veri = await jsonOku(req);
+      const yol = kanal.isYaz(REPO_KOK, m[1], veri.is, veri.dosya, veri.icerik);
+      cevap(res, 200, { ok: true, yol });
       return;
     }
 

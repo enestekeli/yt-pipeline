@@ -10,6 +10,33 @@
 
 const duzNesne = (d) => d != null && typeof d === "object" && !Array.isArray(d);
 
+// --- Kanal profili: asıl kaynak DİSK, chrome.storage önbellek ---
+//
+// Bu fonksiyon SAF ve BAĞIMSIZ tutuluyor (bu dosyanın hiç import'u yok). Sebebi bir
+// döngü: helper-istemci.js sunucu portunu okumak için state.ayarlar() çağırıyor; ayarlar
+// da helper'dan gelseydi port'u okumak için port'a ihtiyaç olurdu. Ayrım şu:
+//   - MAKİNE ayarı (ffmpeg.port, aktifKanal, gemini anahtarları) → chrome.storage'da kalır
+//   - KANAL ayarı (format, promptlar) → diskte yaşar, buraya önbellekten uygulanır
+// Böylece ağ katmanı ayarların üstünde değil, YANINDA duruyor.
+//
+// Profil yoksa (helper hiç çalışmamış, kanal seçilmemiş) yerel ayarlar aynen döner:
+// kurulum helper'sız da açılabilmeli, yoksa ilk çalıştırmada hiçbir ekran yüklenmez.
+export const KANAL_ALANLARI = ["format", "promptlar"];
+
+export function kanalUygula(yerel) {
+  const y = duzNesne(yerel) ? yerel : {};
+  const profil = duzNesne(y.kanalOnbellek) ? y.kanalOnbellek : null;
+  if (!profil) return y;
+  const sonuc = { ...y };
+  for (const alan of KANAL_ALANLARI) {
+    if (profil[alan] === undefined) continue;
+    // Disk kazanır ama yerel alanı SİLMEZ: diskte tanımsız bırakılan bir alt alan
+    // (örn. ffmpeg preset'i) yerelde duruyorsa korunur.
+    sonuc[alan] = birlestir(y[alan], profil[alan]);
+  }
+  return sonuc;
+}
+
 // `yeni`yi `eski`nin üstüne uygular. İç içe düz nesneler alan alan birleşir; dizi ve ilkel
 // değerler olduğu gibi değiştirilir (yarı-güncellenmiş dizi ayarları anlamsız olurdu).
 export function birlestir(eski, yeni) {

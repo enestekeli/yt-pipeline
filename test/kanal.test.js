@@ -1,0 +1,123 @@
+// Kanal profili diskte: okuma/yazma, prompt dosyaları ve YOL KAÇIŞI koruması.
+//
+// Yol kaçışı burada gerçek bir tehdit: kanal ve iş adları HTTP üzerinden geliyor ve
+// doğrudan dosya yoluna dönüşüyor. "../../.." kabul edilirse helper repo dışına yazar.
+
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { test, grup, esit, dogru } from "./yardimci.js";
+
+const require = createRequire(import.meta.url);
+const kanal = require("../ffmpeg-helper/kanal.js");
+
+function gecici() {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), "ytp-kanal-"));
+  return d;
+}
+
+export default async function kanalTestleri() {
+  grup("kanal profili — disk");
+
+  test("yazılan ayarlar aynen geri okunur", () => {
+    const kok = gecici();
+    kanal.yaz(kok, "zwischen-den-leben", { format: { dil: "Almanca", kelimeMin: 3400 } });
+    const geri = kanal.oku(kok, "zwischen-den-leben");
+    esit(geri.format.dil, "Almanca");
+    esit(geri.format.kelimeMin, 3400);
+  });
+
+  test("promptlar ayrı .txt dosyasına yazılır, okurken geri birleşir", () => {
+    const kok = gecici();
+    kanal.yaz(kok, "kanal-a", { format: { dil: "Almanca" }, promptlar: { konu: "özel konu promptu" } });
+
+    // Dosya gerçekten .txt olarak duruyor mu — elle düzenlenebilirlik bu özelliğin sebebi.
+    const yol = path.join(kok, "kanallar", "kanal-a", "promptlar", "konu.txt");
+    dogru(fs.existsSync(yol), "konu.txt yazılmalı");
+    esit(fs.readFileSync(yol, "utf8"), "özel konu promptu");
+
+    // ayarlar.json içinde TEKRARLANMAMALI, yoksa iki kaynak birbirinden ayrışır.
+    const ham = fs.readFileSync(path.join(kok, "kanallar", "kanal-a", "ayarlar.json"), "utf8");
+    dogru(!ham.includes("özel konu promptu"), "prompt ayarlar.json'a gömülmemeli");
+
+    // Okurken sözleşme korunuyor: uzantı hâlâ ayarlar.promptlar[anahtar] görüyor.
+    esit(kanal.oku(kok, "kanal-a").promptlar.konu, "özel konu promptu");
+  });
+
+  test("boş override dosyayı SİLER — varsayılana dönmek budur", () => {
+    const kok = gecici();
+    kanal.yaz(kok, "kanal-a", { promptlar: { konu: "özel" } });
+    const yol = path.join(kok, "kanallar", "kanal-a", "promptlar", "konu.txt");
+    dogru(fs.existsSync(yol), "önce yazılmalı");
+
+    kanal.yaz(kok, "kanal-a", { promptlar: { konu: "   " } });
+    dogru(!fs.existsSync(yol), "boş override dosyayı silmeli");
+    esit(kanal.oku(kok, "kanal-a").promptlar, undefined);
+  });
+
+  test("bozuk ayarlar.json SESSİZCE boş dönmez, hata verir", () => {
+    const kok = gecici();
+    kanal.yaz(kok, "kanal-a", { format: { dil: "Almanca" } });
+    fs.writeFileSync(path.join(kok, "kanallar", "kanal-a", "ayarlar.json"), "{ bozuk,", "utf8");
+    let patladi = false;
+    try { kanal.oku(kok, "kanal-a"); } catch (e) { patladi = true; }
+    dogru(patladi, "bozuk JSON hata vermeli — 'ayarlarım silinmiş' görüntüsü yanlış teşhise götürür");
+  });
+
+  test("liste yalnızca klasörleri döner, .gitkeep'i atlar", () => {
+    const kok = gecici();
+    kanal.yaz(kok, "kanal-a", {});
+    kanal.yaz(kok, "kanal-b", {});
+    fs.writeFileSync(path.join(kok, "kanallar", ".gitkeep"), "", "utf8");
+    esit(kanal.liste(kok).join(","), "kanal-a,kanal-b");
+  });
+
+  test("iş arşivi kanalın altına yazılır ve göreli yol döner", () => {
+    const kok = gecici();
+    const yol = kanal.isYaz(kok, "kanal-a", "2026-09-08_bir-video", "02-senaryo.txt", "metin");
+    esit(yol, "kanallar/kanal-a/isler/2026-09-08_bir-video/02-senaryo.txt");
+    esit(fs.readFileSync(path.join(kok, "kanallar", "kanal-a", "isler", "2026-09-08_bir-video", "02-senaryo.txt"), "utf8"), "metin");
+  });
+
+  grup("kanal profili — yol kaçışı");
+
+  // Kara liste değil beyaz liste kullanıldığı için bu vakaların HEPSİ aynı kapıdan dönüyor.
+  for (const kotu of ["..", "../gizli", "a/../../b", "/etc/passwd", "C:\\Windows", ".gizli", "", "kanal adı", "KANAL"]) {
+    test("kanal adı reddedilir: " + JSON.stringify(kotu), () => {
+      const kok = gecici();
+      let patladi = false;
+      try { kanal.yaz(kok, kotu, {}); } catch (e) { patladi = true; }
+      dogru(patladi, "geçersiz kanal adı kabul edilmemeli");
+    });
+  }
+
+  test("iş dosyası adı yol ayracı içeremez", () => {
+    const kok = gecici();
+    for (const kotu of ["../kacis.txt", "alt/klasor.txt", "..", ".gizli"]) {
+      let patladi = false;
+      try { kanal.isYaz(kok, "kanal-a", "is-1", kotu, "x"); } catch (e) { patladi = true; }
+      dogru(patladi, "geçersiz dosya adı kabul edilmemeli: " + kotu);
+    }
+  });
+
+  test("prompt anahtarı dosya adına dönerken süzülür", () => {
+    const kok = gecici();
+    kanal.yaz(kok, "kanal-a", { promptlar: { "../kacis": "kötü", konu: "iyi" } });
+    const pd = path.join(kok, "kanallar", "kanal-a", "promptlar");
+    esit(fs.readdirSync(pd).join(","), "konu.txt");
+  });
+
+  grup("kanal profili — slug");
+
+  test("Türkçe harfler ASCII'ye iner", () => {
+    esit(kanal.slug("Zwischen den Leben"), "zwischen-den-leben");
+    esit(kanal.slug("Şifalı Bitkiler"), "sifali-bitkiler");
+    esit(kanal.slug("Dr. Ernest Clyde"), "dr-ernest-clyde");
+  });
+
+  test("boş girdi kullanılabilir bir ada düşer", () => {
+    esit(kanal.slug(""), "kanal");
+    esit(kanal.slug("!!!"), "kanal");
+  });
+}

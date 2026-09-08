@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { test, grup, esit, dogru, chromeKur } from "./yardimci.js";
-import { birlestir } from "../yt-extension/lib/ayarlar.js";
+import { birlestir, kanalUygula } from "../yt-extension/lib/ayarlar.js";
 import * as promptlar from "../yt-extension/lib/promptlar.js";
 // Varsayılan dili testte SABİT yazmak, kanal değiştiğinde testi kırar ve "tek kaynak"
 // ilkesinin kendisini deler. Test, format.js neyse onu doğrular.
@@ -378,5 +378,52 @@ export default async function calistir() {
     const son = await state.ayarlar();
     esit(son.promptlar.senaryo, null, "override düşürülmeli");
     esit(son.promptlar.baslik, "diğer", "diğer şablonlar korunmalı");
+  });
+  grup("kanal profili — disk önbelleğinin ayarlara uygulanması");
+
+  test("profil yoksa yerel ayarlar aynen döner", () => {
+    // Helper hiç çalışmamış / kanal seçilmemiş kurulum. Ekranlar yine de açılabilmeli.
+    const yerel = { ffmpeg: { port: 8765 }, format: { dil: "Almanca" } };
+    esit(JSON.stringify(kanalUygula(yerel)), JSON.stringify(yerel));
+  });
+
+  test("disk profili format alanını EZER", () => {
+    const sonuc = kanalUygula({
+      format: { dil: "İngilizce", kelimeMin: 3400 },
+      kanalOnbellek: { format: { dil: "Almanca" } }
+    });
+    esit(sonuc.format.dil, "Almanca", "disk kazanmalı");
+    esit(sonuc.format.kelimeMin, 3400, "diskte olmayan alan yerelde korunmalı");
+  });
+
+  test("MAKİNE ayarları diskten ETKİLENMEZ", () => {
+    // Port bu makineye özgü. Diske yazılsaydı başka bir PC'de yanlış porta bağlanırdı —
+    // ve helper-istemci portu ayarlardan okuduğu için döngü oluşurdu.
+    const sonuc = kanalUygula({
+      ffmpeg: { port: 9999 },
+      aktifKanal: "kanal-a",
+      kanalOnbellek: { ffmpeg: { port: 1234 }, aktifKanal: "baska" }
+    });
+    esit(sonuc.ffmpeg.port, 9999, "port yerelde kalmalı");
+    esit(sonuc.aktifKanal, "kanal-a", "aktif kanal seçimi yerelde kalmalı");
+  });
+
+  test("prompt override'ları diskten gelir", () => {
+    const sonuc = kanalUygula({ kanalOnbellek: { promptlar: { konu: "diskteki prompt" } } });
+    esit(sonuc.promptlar.konu, "diskteki prompt");
+  });
+
+  test("kanalUygula girdiyi DEĞİŞTİRMEZ", () => {
+    // ayarlar() her çağrıda bunu koşuyor; girdiyi kirletirse depodan okunan nesne
+    // çağrılar arasında birikerek bozulurdu.
+    const yerel = { format: { dil: "İngilizce" }, kanalOnbellek: { format: { dil: "Almanca" } } };
+    kanalUygula(yerel);
+    esit(yerel.format.dil, "İngilizce", "girdi bozulmamalı");
+  });
+
+  test("bozuk/eksik girdi patlamaz", () => {
+    esit(JSON.stringify(kanalUygula(null)), "{}");
+    esit(JSON.stringify(kanalUygula(undefined)), "{}");
+    esit(kanalUygula({ kanalOnbellek: "bozuk" }).kanalOnbellek, "bozuk");
   });
 }

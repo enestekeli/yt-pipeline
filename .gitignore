@@ -40,3 +40,9 @@ ffmpeg-helper/capcut/.onay.json
 # Yerel referans gorselleri
 /referans foto/
 /referans flow/
+
+# Kanal profilleri: ayarlar, prompt override'ları ve iş arşivi DİSKTE yaşar (helper yazar).
+# Repo boru hattıdır, kanal anlık görüntüsü değil — iskelet gider, içerik gitmez.
+kanallar/*
+!kanallar/.gitkeep
+!kanallar/OKUBENI.md

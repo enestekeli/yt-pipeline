@@ -1,0 +1,108 @@
+// Kanal profilinin DİSKTEN tazelenmesi ve iş arşivi yazımı.
+//
+// Bu modül ayarların ÜSTÜNDE değil YANINDA duruyor: state.ayarlar() buraya hiç bakmaz,
+// önbellekten okur. Sebep bir döngü ve bir dayanıklılık kaygısı:
+//   - Döngü: helper-istemci.js sunucu portunu state.ayarlar()'dan okuyor. Ayarlar da
+//     helper'dan gelseydi, port'u okumak için port'a ihtiyaç olurdu.
+//   - Dayanıklılık: ayarlar() boru hattının en sıcak çağrısı. Her çağrıda helper'a gitmek
+//     her adımı yerel bir HTTP isteğine bağlardı; helper kapanınca pipeline komple dururdu.
+//
+// Bölüşüm: MAKİNE ayarı (ffmpeg.port, aktifKanal) chrome.storage'da kalır; KANAL ayarı
+// (format, promptlar) diskte yaşar ve buradan önbelleğe çekilir.
+
+import * as state from "./state.js";
+import * as log from "./log.js";
+import { cfg, api } from "../adapters/helper-istemci.js";
+
+const istek = (c, yol, secenekler, timeoutMs = 15000) => api(c, yol, secenekler, timeoutMs, "kanal");
+
+// Hangi kanal klasörü aktif. Makine ayarı — kanal değiştirmek klasör değiştirmektir,
+// ama HANGİ klasörde olduğun bu makineye özgüdür ve diske yazılmaz.
+export async function aktifKanal() {
+  const a = await state.ayarlar();
+  return String((a.aktifKanal || "")).trim();
+}
+
+export async function aktifKanalSec(ad) {
+  await state.ayarPatch({ aktifKanal: String(ad || "").trim() });
+}
+
+export async function listele() {
+  const c = await cfg();
+  const j = await istek(c, "/kanal", { method: "GET" });
+  return Array.isArray(j.kanallar) ? j.kanallar : [];
+}
+
+// Diskten oku → önbelleğe yaz. Uzantı açılışında, dashboard açılışında ve "Yükle"
+// butonunda çağrılır; boru hattının içinden ÇAĞRILMAZ.
+//
+// Hata YUKARI FIRLAR. Sessizce yutup eski önbellekle devam etmek, operatörün diskte
+// yaptığı düzenlemenin neden etki etmediğini görünmez kılardı — çağıran hatayı gösterir
+// ve önbellek olduğu gibi kalır (uzantı ayarsız kalmaz).
+export async function profilYenile(ad) {
+  const kanalAd = String(ad || (await aktifKanal())).trim();
+  if (!kanalAd) throw new Error("kanal seçilmedi");
+  const c = await cfg();
+  const j = await istek(c, "/kanal/" + encodeURIComponent(kanalAd), { method: "GET" });
+  const profil = j.ayarlar && typeof j.ayarlar === "object" ? j.ayarlar : {};
+  // Önbellek TAM DEĞİŞİM: birleştirme yapılırsa diskten SİLİNEN bir prompt override'ı
+  // önbellekte yaşamaya devam eder ve "dosyayı sil = varsayılana dön" sözü tutulmaz.
+  await state.ayarPatch({ aktifKanal: kanalAd, kanalOnbellek: undefined });
+  await state.ayarPatch({ kanalOnbellek: profil });
+  await log.ekle("kanal profili yüklendi: " + kanalAd + " (" + (j.dizin || "") + ")");
+  return profil;
+}
+
+// Önbellekteki profili diske geri yazar. Dashboard'daki "Kaydet" bunu çağırır; disk asıl
+// kaynak olduğu için tarayıcıda yapılan düzenleme ancak buradan geçince kalıcı olur.
+export async function profilKaydet(ad, ayarlar) {
+  const kanalAd = String(ad || (await aktifKanal())).trim();
+  if (!kanalAd) throw new Error("kanal seçilmedi");
+  const c = await cfg();
+  const j = await istek(c, "/kanal/" + encodeURIComponent(kanalAd), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ayarlar: ayarlar || {} })
+  });
+  await state.ayarPatch({ kanalOnbellek: undefined });
+  await state.ayarPatch({ kanalOnbellek: ayarlar || {} });
+  return j.dizin || "";
+}
+
+// --- İş arşivi ---
+//
+// "Hangi kanaldan ne girdi ne çıktı" sorusunun cevabı. ASLA yukarı hata fırlatmaz:
+// arşiv kaydının düşmemesi bir videonun üretimini durdurmak için sebep değil. Helper
+// kapalıyken o turun kaydı düşmez, akış kaydına bir satır girer ve üretim devam eder.
+export async function isKaydet(isKlasoru, dosya, icerik) {
+  try {
+    const kanalAd = await aktifKanal();
+    if (!kanalAd) return null;
+    const c = await cfg();
+    const j = await istek(c, "/kanal/" + encodeURIComponent(kanalAd) + "/is", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ is: isKlasoru, dosya, icerik: String(icerik == null ? "" : icerik) })
+    });
+    return j.yol || null;
+  } catch (e) {
+    await log.ekle("iş arşivine yazılamadı (" + dosya + "): " + (e && e.message ? e.message : e));
+    return null;
+  }
+}
+
+// İş klasörü adı: tarih + başlık. Tarih önde çünkü klasör listesi kronolojik sıralanmalı —
+// operatör "geçen hafta ne ürettim" diye bakarken sıralama işin yarısını yapıyor.
+export function isKlasorAdi(job) {
+  const t = new Date(job && job.olusturuldu ? job.olusturuldu : Date.now());
+  const gun = [t.getFullYear(), String(t.getMonth() + 1).padStart(2, "0"), String(t.getDate()).padStart(2, "0")].join("-");
+  const ham = String((job && (job.baslik || job.konu)) || "is");
+  const slug = ham
+    .replace(/[İIı]/g, "i")
+    .toLowerCase()
+    .replace(/ş/g, "s").replace(/ğ/g, "g").replace(/ü/g, "u").replace(/ö/g, "o").replace(/ç/g, "c")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 48) || "is";
+  return gun + "_" + slug;
+}
