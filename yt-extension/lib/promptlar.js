@@ -18,9 +18,15 @@ export const VARSAYILAN = {
 
 Bu analizden sonra TOPLAM 15 video fikri öner — üç ayrı kategoride, her kategoride TAM OLARAK 5 tane:
 
+ÜÇ KATEGORİDE DE AYNI KİTLE: Kategoriler AÇIYI değiştirir, KONU ALANINI değil. Değişen şey fikrin nereden yaklaştığı; değişmeyen şey kime seslendiği.
+
 KATEGORI 1 — BENZER (5 fikir): Mevcut tarzıma ve konularıma birebir uygun, kanalın bilinen çizgisinde. Güvenli oyun.
-KATEGORI 2 — FARKLI (5 fikir): Kanalın çizgisinin biraz DIŞINA çıkan, ama hedef kitlemi kaybetmeyecek komşu konular. Kanalı büyütecek yeni açılar.
-KATEGORI 3 — VIRAL (5 fikir): Viral potansiyeli çok yüksek. FOMO (kaçırma korkusu) ve curiosity gap (merak boşluğu) yaratan, tıklanmadan durulamayacak fikirler. Başlık okunduğunda cevabı öğrenmeden geçilemesin. Yine de clickbait tuzağına düşme: içerik başlığın vaadini karşılayabilmeli.
+KATEGORI 2 — FARKLI (5 fikir): AYNI kitleye YENİ bir açıdan yaklaşan fikirler — farklı bir anlatım biçimi, farklı bir giriş kapısı, henüz işlenmemiş bir alt tema. Komşu bir konu alanına geçme; kitleyi değiştirmeden kanalı derinleştir.
+KATEGORI 3 — VIRAL (5 fikir): FOMO (kaçırma korkusu) ve curiosity gap (merak boşluğu), ama kanalın KENDİ konu alanının içinde kurulmuş olsun — genel ilgi çeken bir merak değil, bu kitlenin cevabını öğrenmeden duramayacağı bir merak. Yine de clickbait tuzağına düşme: içerik başlığın vaadini karşılayabilmeli.
+
+KİTLE DEVRALMA — HER FİKİR İÇİN ZORUNLU: Her fikrin NEDEN satırında, kanalın MEVCUT videolarından hangisinin izleyicisinin bu videoyu da izleyeceğini somut olarak yaz. Bir video adı gösteremiyorsan o fikir kanalın kitlesinin dışındadır — at, yerine başkasını koy. Bu ayrı bir yasak değil: kaynağını gösteremeyen fikir zaten elenmiş oluyor.
+
+Ölçüldü: bir kanalda niş dışına çıkan videolar, TIKLANMA ORANI DAHA YÜKSEK olmasına rağmen niş içindeki videoların yaklaşık ÜÇTE BİRİ kadar gösterim aldı. YouTube gösterimi tıklamaya göre değil, konunun kanalın kitlesiyle eşleşmesine göre dağıtıyor. İyi bir başlık, yanlış kitleye yazılmış bir konuyu kurtarmıyor — bu aşağı akışta onarılamaz, konu seçiminde doğru olmalı.
 
 Her öneri için: - Video başlığı - Kısa açıklama (ne anlatacağım) - Neden bu konunun kanalıma uyduğunu açıkla. Hazır mısın?{yasak}
 
@@ -29,7 +35,7 @@ Ek olarak, önerdiğin 15 fikri EN SONDA tam olarak şu biçimde de tekrarla (ar
 KATEGORI: (yalnızca şu üç kelimeden biri: BENZER / FARKLI / VIRAL)
 BASLIK: (video başlığı — kanal dili olan {dil})
 ACIKLAMA: (kısa açıklama — TÜRKÇE yaz, ben seçim yaparken okuyabileyim)
-NEDEN: (neden kanala uyduğu — TÜRKÇE)
+NEDEN: (neden kanala uyduğu + kanalın hangi mevcut videosunun izleyicisi bunu da izler — TÜRKÇE)
 ###BITIS###`
   },
 
@@ -65,17 +71,19 @@ KATEGORI: BENZER
 `Bu önerdiğin fikirleri beğenmedim. Şimdi bana TAMAMEN FARKLI 15 yeni video fikri öner. Aşağıdaki başlıklarla aynı ya da onlara benzer OLMASIN, yeni açılar bul:
 {liste}
 
-Yine aynı üç kategoride, her kategoride TAM OLARAK 5 tane:
+Yine aynı üç kategoride, her kategoride TAM OLARAK 5 tane. Üç kategoride de KİTLE aynı kalır — değişen açıdır, konu alanı değil:
 KATEGORI 1 — BENZER (5): kanalın bilinen çizgisinde.
-KATEGORI 2 — FARKLI (5): çizginin biraz dışında, komşu konular.
-KATEGORI 3 — VIRAL (5): FOMO ve curiosity gap yaratan, yüksek tıklanma potansiyelli.
+KATEGORI 2 — FARKLI (5): aynı kitleye yeni bir açıdan; komşu konu alanına geçme.
+KATEGORI 3 — VIRAL (5): FOMO ve curiosity gap, ama kanalın kendi konu alanının içinde kurulmuş.
+
+Her fikrin NEDEN satırında, kanalın hangi mevcut videosunun izleyicisinin bunu da izleyeceğini yaz. Gösteremiyorsan fikir kitlenin dışındadır, at.
 
 Her fikir için Video başlığı, Kısa açıklama ve neden kanalıma uyduğu. Ayrıca 15 fikri EN SONDA yine şu biçimde blok blok tekrarla:
 ###FIKIR###
 KATEGORI: (yalnızca şu üç kelimeden biri: BENZER / FARKLI / VIRAL)
 BASLIK: (video başlığı — kanal dili olan {dil})
 ACIKLAMA: (kısa açıklama — TÜRKÇE yaz, ben seçim yaparken okuyabileyim)
-NEDEN: (neden kanala uyduğu — TÜRKÇE)
+NEDEN: (neden kanala uyduğu + kanalın hangi mevcut videosunun izleyicisi bunu da izler — TÜRKÇE)
 ###BITIS###`
   },
 
@@ -172,7 +180,14 @@ Ardından YUKARIDA yazdığın video metni için başlık önerileri ver.
 Bu analizden sonra bu video için TOPLAM 20 başlık önerisi ver — iki grupta, her grupta TAM OLARAK 10 tane:
 
 GRUP 1 — PROJE (10 başlık): Projedeki mevcut başlıkları analiz ederek, onların cümle yapısını, kelime seçimini ve kalıbını izleyen başlıklar. Kanalın bilinen sesini koru.
-GRUP 2 — OZGUN (10 başlık): Projedeki kalıplara bağlı kalmayan, tamamen özgün başlıklar. Yeni bir açı, yeni bir kurgu dene.
+GRUP 2 — OZGUN (10 başlık): Projedeki kalıpları birebir tekrarlamayan başlıklar — yeni bir açı, yeni bir kurgu. Ama AYNI kitleye sesleniyor olsun: kalıp değişir, hitap ettiği insan değişmez.
+
+BAŞLIĞIN TAŞIMASI GEREKENLER — her başlıkta en az İKİSİ, tercihen üçü:
+- İZLEYİCİYE HİTAP: başlık izleyiciye doğrudan seslensin ("sen/senin" ya da kanal dilindeki karşılığı), veya onun sahip olduğu/yaşadığı somut bir şeyi işaret etsin. Ölçüldü: izleyiciye seslenen başlıklar, aynı kanalda üçüncü şahıs anlatan başlıkların kat kat üstünde izlendi. "Başkaları hakkında bilgi" veren başlık, izleyicinin kişisel payını sıfırlıyor.
+- SOMUT SAYI: 3 saat, 40 gün, 7 işaret, saat 3 gibi. Belirsiz nicelik ("bazı", "çoğu", "birçok") sayı sayılmaz.
+- KİŞİSEL BAHİS: izleyicinin şu anda yapıyor olabileceği, kaçırıyor olabileceği ya da onu bekleyen somut bir sonuç. Aciliyeti bu yaratıyor.
+
+GERÇEK KİŞİYE UYDURMA ATIF — YASAK: Başlıkta gerçek bir kişiyi, kurumu ya da çalışmayı ADIYLA anıyorsan, ona atfettiğin şeyi gerçekten söylemiş/yapmış olması gerekir. "X'in şu yasası", "X'in keşfi", "X'in kuralı" gibi kalıpları o kişinin gerçek işine dayanmıyorsa kurma — bunun yerine iddiayı isim vermeden yaz. Metin promptunda bu kural zaten uygulanıyor; başlık ondan muaf değil ve en çok paylaşılan kısım başlık.
 
 Her başlık için kurallar:
 - Maksimum 100 karakter.
