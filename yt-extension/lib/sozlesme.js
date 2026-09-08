@@ -158,7 +158,10 @@ export const MESAJ_TIPLERI = [
   "onerileriTemizle",
   "artifactYenile",
   "adimaDon",
-  "renderIptal"
+  "renderIptal",
+  "kanalListe",
+  "kanalYukle",
+  "kanalKaydet"
 ];
 
 // Pipeline'ı İLERLETEN operatör mesajları. Bu tiplerin hepsi background.js'te `ilerlet()`

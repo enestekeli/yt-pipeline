@@ -329,3 +329,79 @@ export async function regresyonlar() {
     esit(j.schemaVersion, state.SEMA_SURUMU, "yeni job güncel şemada");
   });
 }
+
+// İş arşivi gözlemcisi: kaydet() değişen alanları bildirir. En büyük risk KİLİTLENME —
+// kilit yeniden girişli değil, gözlemci kilidin içinden çağrılırsa state çağıran her
+// gözlemci boru hattını sonsuza kadar dondurur.
+export async function gozlemciTestleri() {
+  grup("state — değişim gözlemcisi (iş arşivi kancası)");
+
+  const yukle = async (etiket) => {
+    chromeKur({});
+    return await import("../yt-extension/lib/state.js?" + etiket);
+  };
+
+  await test("yalnızca GERÇEKTEN değişen alanlar bildirilir", async () => {
+    const state = await yukle("goz1");
+    const job = await state.jobEkle("konu");
+    const gorulen = [];
+    state.degisimGozle((kayit, degisenler) => { gorulen.push(degisenler); });
+
+    job.senaryo = "metin";
+    await state.kaydet(job);
+    await new Promise((r) => setTimeout(r, 0));
+
+    dogru(gorulen.length === 1, "bir bildirim gelmeli");
+    dogru(gorulen[0].includes("senaryo"), "senaryo değişmiş olmalı");
+    dogru(!gorulen[0].includes("konu"), "değişmeyen alan bildirilmemeli");
+    state._gozlemcileriSil();
+  });
+
+  await test("hiçbir şey değişmediyse gözlemci ÇAĞRILMAZ", async () => {
+    // Her tikte aynı dosyayı diske tekrar yazmak klasörü gürültüye boğardı.
+    const state = await yukle("goz2");
+    const job = await state.jobEkle("konu");
+    let sayac = 0;
+    state.degisimGozle(() => { sayac++; });
+    await state.kaydet(job);
+    await new Promise((r) => setTimeout(r, 0));
+    esit(sayac, 0, "değişiklik yokken bildirim olmamalı");
+    state._gozlemcileriSil();
+  });
+
+  await test("gözlemci PATLASA BİLE kaydet başarılı olur", async () => {
+    // Arşiv yazımının başarısızlığı bir videonun üretimini durdurmak için sebep değil.
+    const state = await yukle("goz3");
+    const job = await state.jobEkle("konu");
+    state.degisimGozle(() => { throw new Error("arşiv patladı"); });
+    state.degisimGozle(() => Promise.reject(new Error("async patladı")));
+    job.senaryo = "metin";
+    const sonuc = await state.kaydet(job);
+    esit(sonuc.senaryo, "metin", "kaydetme etkilenmemeli");
+    await new Promise((r) => setTimeout(r, 0));
+    state._gozlemcileriSil();
+  });
+
+  await test("gözlemci state çağırabilir — KİLİTLENME olmamalı", async () => {
+    // Kritik: gözlemci kilidin İÇİNDEN çağrılsaydı, state yazan her gözlemci
+    // (ayarPatch, kaydet) boru hattını sonsuza kadar dondururdu.
+    const state = await yukle("goz4");
+    const job = await state.jobEkle("konu");
+    let tamamlandi = false;
+    state.degisimGozle(async () => {
+      await state.ayarPatch({ arsivIzi: 1 });   // kilit kullanır
+      await state.tumJoblar();                  // kilit kullanabilir
+      tamamlandi = true;
+    });
+    job.senaryo = "metin";
+    await state.kaydet(job);
+
+    const zamanAsimi = new Promise((_, red) => setTimeout(() => red(new Error("KİLİTLENDİ")), 2000));
+    await Promise.race([
+      (async () => { while (!tamamlandi) await new Promise((r) => setTimeout(r, 5)); })(),
+      zamanAsimi
+    ]);
+    dogru(tamamlandi, "gözlemci kilit beklemeden tamamlanmalı");
+    state._gozlemcileriSil();
+  });
+}

@@ -307,6 +307,16 @@
             <div><span class="kicker">FORMAT</span><h2>Prompt değişkenleri</h2></div>
             <button class="quiet-button" id="promptFormatSave">Format kaydet</button>
           </div>
+          <div class="settings-grid" style="margin-bottom:10px">
+            <label title="Aktif kanal klasörü: kanallar/&lt;ad&gt;/. Ayarların ASIL KAYNAĞI disktir; buradaki kutular son okunan halini gösterir.">Kanal klasörü
+              <select id="kanalSecim"><option value="">— kanal seçilmedi —</option></select>
+            </label>
+            <div class="check-row" style="gap:6px">
+              <button class="quiet-button" id="kanalYukle" title="Diskten oku. Klasörde elle yaptığın düzenlemeler böyle gelir.">↓ Diskten yükle</button>
+              <button class="quiet-button" id="kanalKaydet" title="Bu ekrandaki ayarları kanal klasörüne yaz. Disk asıl kaynak olduğu için kalıcı olmasının yolu budur.">↑ Diske kaydet</button>
+            </div>
+            <div class="wide" id="kanalDurum" style="font-size:12px;opacity:.75"></div>
+          </div>
           <div class="settings-grid">
             <label>Dil<input id="promptDil" type="text" placeholder="İngilizce"></label>
             <label>Sabit görsel adedi<input id="promptGorselAdet" type="number" min="1"></label>

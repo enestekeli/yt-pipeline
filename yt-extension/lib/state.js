@@ -191,13 +191,36 @@ export async function bul(id) {
   return (await tumJoblar()).find((j) => j.id === id) || null;
 }
 
+// --- Değişim gözlemcileri ---
+//
+// İş arşivi (kanallar/<ad>/isler/) hangi alanın değiştiğini bilmek zorunda. Bu bilgi
+// zaten BURADA hesaplanıyor; aynı hesabı 122 KB'lık durum makinesinin onlarca noktasına
+// dağıtmak yerine tek kanca açıldı.
+//
+// Kayıt background.js'ten yapılır, buradan import EDİLMEZ: kanal-istemci → helper-istemci
+// → state döngüsü oluşurdu. Bağımlılık tersine çevrildi.
+const gozlemciler = [];
+export function degisimGozle(fn) { if (typeof fn === "function") gozlemciler.push(fn); }
+export function _gozlemcileriSil() { gozlemciler.length = 0; }
+
+// KİLİDİN DIŞINDA çağrılır. Kilit yeniden girişli değil (bkz. gocluJoblar notu); gözlemci
+// ayarPatch ya da kaydet çağırırsa kilit içinden çağrılmak KİLİTLENMEYE yol açardı.
+// Beklenmez de: arşiv yazımının gecikmesi üretimi yavaşlatmamalı.
+function bildir(kayit, degisenler) {
+  for (const fn of gozlemciler) {
+    try { Promise.resolve(fn(kayit, degisenler)).catch(() => {}); } catch (e) {}
+  }
+}
+
 export async function kaydet(job) {
   if (!job || !job.id) throw new Error("state: kaydedilecek job/id yok");
-  return kilitli(async () => {
+  let bildirim = null;
+  const dondu = await kilitli(async () => {
     const jobs = await hamJoblar();
     const i = jobs.findIndex((j) => j.id === job.id);
     const gelen = kopyala(job);
     const taban = job[TABAN];
+    const onceki = i === -1 ? null : kopyala(jobs[i]);
     let sonuc;
 
     if (i === -1) {
@@ -224,12 +247,21 @@ export async function kaydet(job) {
     }
 
     await chrome.storage.local.set({ [JOBS_KEY]: jobs });
+    // Gerçekten DEĞİŞEN alanlar: gözlemci "senaryo yazıldı" ile "iş yeniden kaydedildi"
+    // ayrımını yapabilmeli, yoksa her tikte aynı dosya diske tekrar yazılır.
+    const degisenler = [];
+    for (const anahtar of new Set([...Object.keys(onceki || {}), ...Object.keys(sonuc)])) {
+      if (!esit((onceki || {})[anahtar], sonuc[anahtar])) degisenler.push(anahtar);
+    }
+    if (degisenler.length) bildirim = { kayit: kopyala(sonuc), degisenler };
     // Aynı nesne sonraki kaydetmede yeni tabanı kullansın ve eşzamanlı gelen alanları da görsün.
     for (const k of Object.keys(job)) delete job[k];
     Object.assign(job, kopyala(sonuc));
     isaretle(job, sonuc);
     return job;
   });
+  if (bildirim) bildir(bildirim.kayit, bildirim.degisenler);
+  return dondu;
 }
 
 export async function sil(id) {

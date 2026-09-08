@@ -133,7 +133,7 @@ function setView(view) {
   $("settingsView").hidden = view !== "settings";
   $("promptsView").hidden = view !== "prompts";
   document.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
-  if (view === "settings") { ayarlariYukle(); saglayicilariYukle(); }
+  if (view === "settings") { ayarlariYukle(); saglayicilariYukle(); kanalListesiYukle(); }
   if (view === "prompts") promptEkraniYukle();
   if (view === "home" && !jobs.length) $("emptyState").hidden = false;
 }
@@ -1484,6 +1484,65 @@ $("promptFormatSave").addEventListener("click", async () => {
   await ayarlariYukle();
   toast("Prompt formatı kaydedildi.");
 });
+// --- Kanal klasörü ---
+// Ayarların ASIL KAYNAĞI disk. Bu ekrandaki kutular son okunan hali gösterir; buradaki
+// düzenleme ancak "Diske kaydet" ile kalıcı olur. Klasörü elle düzenleyip "Diskten yükle"
+// demek de aynı kapıya çıkar — iki yön de destekleniyor.
+function kanalDurum(metin, hata) {
+  const el = $("kanalDurum");
+  if (!el) return;
+  el.textContent = metin || "";
+  el.style.color = hata ? "var(--kirmizi, #c0392b)" : "";
+}
+
+async function kanalListesiYukle() {
+  const sec = $("kanalSecim");
+  if (!sec) return;
+  const r = await chrome.runtime.sendMessage({ tip: "kanalListe" });
+  const kanallar = (r && r.kanallar) || [];
+  const aktif = (r && r.aktif) || "";
+  sec.innerHTML = '<option value="">— kanal seçilmedi —</option>' +
+    kanallar.map((k) => `<option value="${k}"${k === aktif ? " selected" : ""}>${k}</option>`).join("");
+  if (r && r.hata) kanalDurum("Yardımcı kapalı — kanal listesi okunamadı. Önbellekteki ayarlar kullanılıyor.", true);
+  else if (!kanallar.length) kanalDurum("kanallar/ klasöründe kanal yok. Klasör açıp ayarlar.json koyabilirsin (bkz. kanallar/OKUBENI.md).");
+  else kanalDurum(aktif ? "Aktif: kanallar/" + aktif + "/" : "Bir kanal seç ve 'Diskten yükle' de.");
+}
+
+$("kanalSecim")?.addEventListener("change", async (ev) => {
+  const ad = ev.target.value;
+  if (!ad) return;
+  // Seçim TEK BAŞINA yüklemiyor: yanlışlıkla seçilen bir kanal ekrandaki düzenlenmemiş
+  // ayarları sessizce değiştirmemeli. Yükleme açık bir eylem.
+  kanalDurum("Seçildi: " + ad + " — uygulamak için 'Diskten yükle' de.");
+});
+
+$("kanalYukle")?.addEventListener("click", async () => {
+  const ad = $("kanalSecim").value;
+  if (!ad) { toast("Önce bir kanal klasörü seç."); return; }
+  const r = await chrome.runtime.sendMessage({ tip: "kanalYukle", kanal: ad });
+  if (!r || !r.ok) { kanalDurum("Yüklenemedi: " + ((r && r.hata) || "bilinmeyen hata"), true); toast("Kanal profili yüklenemedi."); return; }
+  await ayarlariYukle();
+  await promptEkraniYukle();
+  kanalDurum(`Yüklendi: kanallar/${ad}/ — ${r.alanlar} format alanı, ${r.promptlar} özel prompt.`);
+  toast("Kanal profili diskten yüklendi.");
+});
+
+$("kanalKaydet")?.addEventListener("click", async () => {
+  const ad = $("kanalSecim").value;
+  if (!ad) { toast("Önce bir kanal klasörü seç."); return; }
+  // Diske YALNIZCA kanala ait olanlar gider. Makine ayarları (port, aktif kanal) burada
+  // yok: diske yazılsalardı başka bir PC'de yanlış porta bağlanılırdı.
+  const a = await chrome.storage.local.get("ayarlar");
+  const mevcut = (a.ayarlar) || {};
+  const r = await chrome.runtime.sendMessage({
+    tip: "kanalKaydet", kanal: ad,
+    ayarlar: { format: mevcut.format || {}, promptlar: mevcut.promptlar || {} }
+  });
+  if (!r || !r.ok) { kanalDurum("Kaydedilemedi: " + ((r && r.hata) || "bilinmeyen hata"), true); toast("Diske yazılamadı."); return; }
+  kanalDurum("Diske yazıldı: " + (r.dizin || ("kanallar/" + ad + "/")));
+  toast("Kanal profili diske kaydedildi.");
+});
+
 $("reloadPrompts").addEventListener("click", promptEkraniYukle);
 // Kopyalama satırlar yeniden çizildiği için DELEGE ediliyor: her çizimde dinleyici bağlamak
 // birikmiş dinleyici demek.

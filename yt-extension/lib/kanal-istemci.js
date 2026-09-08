@@ -91,6 +91,42 @@ export async function isKaydet(isKlasoru, dosya, icerik) {
   }
 }
 
+// --- Arşiv gözlemcisi ---
+//
+// state.kaydet() değişen alanları bildiriyor; burada yalnızca ARŞİVLİK olanlar diske
+// düşüyor. Alan listesi bilerek dar: her job alanı (durum, deneme, guncellendi...) her
+// tikte değişiyor ve hepsini yazmak klasörü gürültüye boğardı. Arşivin sorusu
+// "ne girdi ne çıktı", "makine ne yaptı" değil.
+const ARSIV = {
+  konu: { dosya: "01-konu.txt", bicim: (v) => String(v || "") },
+  senaryo: { dosya: "02-senaryo.txt", bicim: (v) => String(v || "") },
+  baslik_onerileri: { dosya: "03-baslik-onerileri.json", bicim: (v) => JSON.stringify(v, null, 2) },
+  baslik_paketleri: { dosya: "03-secilen-basliklar.json", bicim: (v) => JSON.stringify(v, null, 2) },
+  gorsel_promptlar: { dosya: "04-gorsel-promptlar.txt", bicim: (v) => (Array.isArray(v) ? v.join("\n") : String(v || "")) },
+  aciklama: { dosya: "05-aciklama.txt", bicim: (v) => String(v || "") },
+  final_video: { dosya: "06-final-video.txt", bicim: (v) => String(v || "") }
+};
+
+// state.degisimGozle(arsivle) ile bağlanır. Bağlantı background.js'te kurulur çünkü
+// state.js bu modülü import EDEMEZ (helper-istemci üzerinden döngü oluşurdu).
+export async function arsivle(kayit, degisenler) {
+  if (!kayit || !Array.isArray(degisenler)) return;
+  const yazilacak = degisenler.filter((a) => ARSIV[a] && kayit[a] != null && kayit[a] !== "");
+  if (!yazilacak.length) return;
+  const klasor = isKlasorAdi(kayit);
+  for (const alan of yazilacak) {
+    const { dosya, bicim } = ARSIV[alan];
+    await isKaydet(klasor, dosya, bicim(kayit[alan]));
+  }
+  // meta.json her yazımda tazelenir: klasöre bakan kişi işin hangi aşamada olduğunu
+  // dosya listesinden değil buradan okusun.
+  await isKaydet(klasor, "meta.json", JSON.stringify({
+    id: kayit.id, baslik: kayit.baslik || null, konu: kayit.konu || null,
+    durum: kayit.durum, test_modu: !!kayit.test_modu,
+    olusturuldu: kayit.olusturuldu, guncellendi: kayit.guncellendi
+  }, null, 2));
+}
+
 // İş klasörü adı: tarih + başlık. Tarih önde çünkü klasör listesi kronolojik sıralanmalı —
 // operatör "geçen hafta ne ürettim" diye bakarken sıralama işin yarısını yapıyor.
 export function isKlasorAdi(job) {
