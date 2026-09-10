@@ -1964,8 +1964,31 @@ async function adimIlerlet(job) {
       };
       const r = await ffmpeg.montajla(job.id, job.image_generation ?? null, job.altyazi_srt, ekAyar, (job.gorsel_promptlar || []).length, job.gorsel_haric || [], renderAnahtari, scenePlan);
       if (!r || typeof r.dosya !== "string" || !/\.mp4$/i.test(r.dosya)) throw new Error("ffmpeg: geçerli MP4 dönmedi");
+      // SESSİZ V2a DÜŞÜŞÜ ARTIK YOK.
+      // Helper sahne planını KENDİ doğrulayıcısıyla reddedebiliyor ve eskiden bunu yalnızca
+      // kendi konsoluna yazıyordu: uzantı işi TAMAM'a çekiyor, senkronsuz video yayına hazır
+      // sayılıyordu ve sebep hiçbir yere kaydedilmiyordu. Çıktı biçimsel olarak doğru
+      // olduğu için hiçbir kontrol bunu yakalayamazdı — yalnızca videoyu izleyen fark eder.
+      job.timing_kaynak = r.timingKaynak || null;
+      job.scene_plan_red_sebebi = r.scenePlanRedSebebi || null;
+      if (r.scenePlanRedSebebi) {
+        await log.hata("FFMPEG_MONTAJ",
+          `SAHNE PLANI REDDEDİLDİ → görseller altyazıyla SENKRON DEĞİL. Sebep: ${r.scenePlanRedSebebi}`
+          + (r.timingGirdi ? ` | girdi: ${r.timingGirdi}` : ""),
+          { jobId: job.id });
+        // ÖNBELLEK KENDİ KENDİNİ İYİLEŞTİRSİN.
+        // İz yalnızca srt+prompt+çapa'dan hesaplanıyor; helper'ın reddi bu girdilerin
+        // hiçbirini değiştirmediği için plan sonsuza kadar önbellekte kalıyor ve HER
+        // render aynı sebeple düşüyordu. Reddedilen plan saklanmaya değmez: atılır, bir
+        // sonraki tur taze kurar. (Aynı tuzak biçim bozukluğu için kapatılmıştı ama
+        // helper reddi için açık kalmıştı.)
+        delete job.scene_plan;
+        job.scene_plan_hatasi = r.scenePlanRedSebebi;
+      } else if (r.timingKaynak === "scene-plan") {
+        await log.bilgi("FFMPEG_MONTAJ", "zamanlama: sahne planı kullanıldı (görseller altyazıyla senkron)", { jobId: job.id });
+      }
       job.final_video = "ffmpeg. Çıktı: " + r.dosya;
-      job.montaj_ozet = "ffmpeg montaj";
+      job.montaj_ozet = "ffmpeg montaj" + (r.scenePlanRedSebebi ? " · ⚠️ SENKRONSUZ (V2a)" : "");
       const toplamSureF = job.olusturuldu ? Date.now() - new Date(job.olusturuldu).getTime() : 0;
       await log.basari("FFMPEG_MONTAJ", "video hazır: " + r.dosya + " (" + Math.round((r.sure_ms || 0) / 1000) + " sn render)", { jobId: job.id, sure: toplamSureF });
       artifact.uretildi(job, "mp4", { motor: "ffmpeg", audioRev: job.artifacts?.ses?.rev || 0, renderRev: FFMPEG_FILTRE_REV });
@@ -2059,5 +2082,4 @@ async function adimIlerlet(job) {
       break;
   }
 }
-
 

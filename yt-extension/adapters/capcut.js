@@ -148,8 +148,19 @@ export async function projeKur(job, plan) {
   }
   // Tanısal bilgi sözleşmeye değil akış kaydına gidiyor: yalnızca bu dalda anlamlı olduğu
   // için dönüş şeklini dallara göre farklılaştırırdı.
+  // SESSİZ EŞİT-DAĞITIM DÜŞÜŞÜ YOK.
+  // CapCut, FFmpeg ile aynı zamanlayıcıyı kullanıyor: sahne planı reddedilirse sahneler
+  // esitSure'ye kayıyor ve görseller altyazıdan bağımsız yerleşiyor. Proje yine "hazır"
+  // görünüyor, sahne sayısı doğru, süre doğru — yalnızca izleyen fark ediyor.
+  if (sonuc.scenePlanRedSebebi) {
+    await log.hata("CAPCUT_PROJE",
+      `SAHNE PLANI REDDEDİLDİ → görseller altyazıyla SENKRON DEĞİL, eşit dağıtıma düşüldü. Sebep: ${sonuc.scenePlanRedSebebi}`
+      + (sonuc.timingGirdi ? ` | girdi: ${sonuc.timingGirdi}` : ""),
+      { jobId: job.id });
+  }
   await log.basari("CAPCUT_PROJE", `proje hazır: ${sonuc.sahne} sahne · ${sonuc.altyazi} altyazı · `
     + `${Number(sonuc.sure || 0).toFixed(1)} sn`
+    + ` · zamanlama: ${sonuc.timingKaynak || "?"}`
     + (sonuc.animasyonDusen ? ` · ${sonuc.animasyonDusen} altyazıda animasyon düşürüldü (segmentten uzun)` : ""),
     { jobId: job.id });
   return { isId, proje: sonuc.proje, projeHazir: true, yenidenKuruldu: true };

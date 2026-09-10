@@ -99,6 +99,19 @@ export async function montajla(jobId, gen, altyaziSrt, ekAyar, beklenenGorselSay
     (c.ayar || {}), (ekAyar || {})
     // altyaziStili: background.js'den ekAyar içinde gelir (job.altyazi_stili || classic/none)
   );
+  // SAYIM AYRIMI ÖNCEDEN YAKALANIR.
+  // Sahne planı `gorsel_promptlar` üzerinden kuruluyor; helper'a giden sayı ise
+  // IndexedDB'deki GERÇEK medya setinden geliyor. Bir kare üretilememiş ya da DB'ye
+  // yazılamamışsa ikisi ayrışır, helper planı `plan.length !== gorselSayisi` ile reddeder
+  // ve iş sessizce V2a'ya düşerdi. Render'ı dakikalarca sürdürüp sonunda öğrenmek yerine
+  // burada, hiçbir şey yüklenmeden söylenir.
+  const planUzunlugu = (scenePlan && Array.isArray(scenePlan.plan)) ? scenePlan.plan.length : null;
+  if (planUzunlugu !== null && planUzunlugu !== gorseller.length) {
+    await log.hata("FFMPEG_MONTAJ",
+      `sahne planı ${planUzunlugu} sahne ama montaja girecek görsel ${gorseller.length} — plan reddedilecek ve görseller senkron olmayacak. `
+      + `Eksik/başarısız kare var: görselleri yenile ya da eksik kareyi yeniden üret.`,
+      { jobId });
+  }
   const hazirlik = await api(c, "/montaj/hazirla", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -188,7 +201,13 @@ export async function montajla(jobId, gen, altyaziSrt, ekAyar, beklenenGorselSay
   return {
     dosya: sonuc.dosya,
     sure_ms: sonuc.sure_ms || 0,
-    yenidenKullanildi: sonuc.yenidenKullanildi === true
+    yenidenKullanildi: sonuc.yenidenKullanildi === true,
+    // Zamanlamanın GERÇEKTE neye düştüğü. Helper sahne planını kendi doğrulayıcısıyla
+    // reddedebiliyor ve eskiden bunu yalnızca kendi konsoluna yazıyordu; uzantı senkronsuz
+    // videoyu başarılı sanıyordu.
+    timingKaynak: sonuc.timingKaynak || null,
+    scenePlanRedSebebi: sonuc.scenePlanRedSebebi || null,
+    timingGirdi: sonuc.timingGirdi || null
   };
 }
 

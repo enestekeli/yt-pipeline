@@ -489,10 +489,23 @@ function capaAra(capa, dizge, baslangic = 0) {
   const tam = capaNormal(capa);
   if (!tam || !dizge.metin) return { cue: -1, konum: -1 };
   const kelimeler = tam.split(" ");
+  // PENCERE KAYDIRILABİLİR: çapanın yalnızca SONU değil BAŞI da atılabilir.
+  //
+  // Çapa senaryodan birebir alıntı, altyazı ise TTS'in ürettiği VTT — ikisi aynı cümleyi
+  // farklı yazabiliyor. En sık ayrışma sayılar: senaryoda "4:15", konuşmada "four fifteen";
+  // "6 reasons" → "six reasons". Ölçüldü: 154 çapanın yalnızca 34'ü tutuyordu ve
+  // tutmayanların hepsinde bozan kelime çapanın BAŞINDAYDI. Sondan kısaltan eski döngü o
+  // kelimeyi hiçbir zaman atamıyor, dolayısıyla çapa yolu çöküp LLM devralıyordu — kodun
+  // kendi ölçümüyle ±10-20 saniyelik sapma demek.
+  //
+  // Uzun pencere önce denenir (uzun eşleşme daha benzersizdir); 3 kelimenin altına
+  // inilmez ve arama `baslangic`ten ileri yapılır, ikisi de yanlış yere bağlamayı önler.
   for (let uzunluk = kelimeler.length; uzunluk >= 3; uzunluk--) {
-    const parca = kelimeler.slice(0, uzunluk).join(" ");
-    const p = dizge.metin.indexOf(parca, baslangic);
-    if (p >= 0) return { cue: dizge.sahip[p], konum: p };
+    for (let bas = 0; bas + uzunluk <= kelimeler.length; bas++) {
+      const parca = kelimeler.slice(bas, bas + uzunluk).join(" ");
+      const p = dizge.metin.indexOf(parca, baslangic);
+      if (p >= 0) return { cue: dizge.sahip[p], konum: p };
+    }
   }
   return { cue: -1, konum: -1 };
 }
@@ -569,6 +582,32 @@ export function capaPlaniKur(capalar, cueler, gorselSayisi) {
   }
   for (let k = 1; k < N; k++) if (bas[k] <= bas[k - 1]) return null;
   if (bas[N - 1] >= cueler.length) return null;
+
+  // YEREL ARALIK ONARIMI — birkaç sıkışık çift yüzünden TÜM çapa planı çöpe gitmesin.
+  //
+  // Ölçülen vaka: 77 çapanın 76'sı çözüldü, sıra kusursuzdu, ve yalnızca ÜÇ komşu çift
+  // 4.5s'nin altındaydı (2.8s / 3.2s / 2.7s). Buna rağmen plan reddedilip LLM devraldı —
+  // yani 74 doğru yerleşim, 3 sorun için feda edildi. LLM yolunun ölçülen sapması
+  // ±10-20 saniye; takas açıkça zararlı.
+  //
+  // scenePlanOnar bunu kurtarmıyor çünkü sınırların TAMAMINI baştan türetiyor: doğru
+  // yerleşimleri de yeniden hesaplıyor ve tek bir kısıt tutmayınca null dönüyor. Burada
+  // yapılan çok daha küçük: yalnızca ihlal eden sınır, MIN'i sağlayan İLK cue'ya itilir.
+  // Diğer bütün çapalar bulundukları yerde kalır.
+  const sonBas = bas[N - 1];
+  for (let k = 1; k < N; k++) {
+    const gerekli = cueler[bas[k - 1]].start + SCENE_MIN_KLIP;
+    if (cueler[bas[k]].start >= gerekli) continue;
+    let j = bas[k];
+    while (j + 1 < cueler.length && cueler[j].start < gerekli) j++;
+    // Sonraki çapaların yerini bozacak kadar iteceksek vazgeç: bozuk plandan
+    // "kısmen kaydırılmış" plan üretmek, sessizce yanlış yere bağlamak olurdu.
+    if (j >= cueler.length - (N - 1 - k) || (k < N - 1 && j >= bas[k + 1])) break;
+    bas[k] = j;
+  }
+  // Son sahne de MIN'i tutmalı; tutmuyorsa yerel onarım yetmiyor demektir.
+  if (bas[N - 1] !== sonBas && bas[N - 1] >= cueler.length) return null;
+  for (let k = 1; k < N; k++) if (bas[k] <= bas[k - 1]) return null;
 
   const plan = bas.map((sBas, k) => [sBas, k === N - 1 ? cueler.length : bas[k + 1]]);
   const d = scenePlanDuzelt(plan, cueler, N);
