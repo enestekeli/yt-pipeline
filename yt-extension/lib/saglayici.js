@@ -2,10 +2,9 @@
 //
 // Amaç: aynı adımı güvenilir sağlayıcılar arasında yönlendirmek.
 //
-// KİLİTLİ ADIMLAR: konu bulma ve başlık, claude.ai PROJESİNDEKİ geçmiş video arşivine
-// dayanıyor ("bu projedeki tüm başlıklarımı analiz et"). Gemini yolunda bunun güvenilir
-// karşılığı yok; seçenek sunmak talimatı sessizce boşa düşürür.
-// Kilit, seçenek sunup bozmaktan iyi: arayüzde sebebiyle birlikte gösterilir.
+// Bazı adımlar sağlayıcı listesiyle daraltılabilir. Daraltma kanal kimliği değil,
+// mevcut otomasyon kabiliyeti yüzündendir; kanal özelindeki metinler ayarlardan ve kanal
+// klasöründen gelir.
 
 import * as state from "./state.js";
 
@@ -19,20 +18,14 @@ export const ADIMLAR = {
   kalite:    { ad: "Kalite kontrolü",  varsayilan: "gemini", saglayicilar: ["gemini", "claude"] },
   baslik:    { ad: "Başlık üretimi",   varsayilan: "claude", saglayicilar: ["claude"] },
   scenePlan: { ad: "Sahne planı",      varsayilan: "claude", saglayicilar: ["claude"] },
+  gorselPrompt: { ad: "Görsel promptları", varsayilan: "claude", saglayicilar: ["claude", "gemini"] },
   aciklama:  { ad: "Video açıklaması", varsayilan: "gemini", saglayicilar: ["gemini", "claude"] },
 };
 
 // Neden kilitli olduğu arayüzde gösterilir — "seçenek yok" demek yetmez, sebebi gerekir.
-export const KILITLI_ADIMLAR = {
-  // v0.32.2'de kilitlendi. Prompt "projeye eklediğim referans görselleri analiz et" diyor
-  // ve stil (grain, sepia, ışık, dönem) oradan geliyor. Claude istekleri projectUuid ile
-  // proje bağlamında açılıyor; Gemini'ye o görseller HİÇ gitmiyor. Çökme üretmez —
-  // SESSİZ KALİTE KAYBI üretir, yani konu/başlığı kilitleme sebebimizle aynı sınıf.
-  // Açılabilmesi için önce referans stilinin sağlayıcıdan bağımsız bir "stil profili"ne
-  // (dönem, palet, grain, ışık, kompozisyon) çıkarılması gerekir; o zaman iki sağlayıcı
-  // da aynı bilgiyi metin olarak alır.
-  gorselPrompt: { ad: "Görsel promptları", saglayici: "claude", sebep: "prompt, claude.ai projesindeki referans görsellerin stilini kullanıyor" },
-};
+// Şu an boş. Görsel prompt kilidi kaldırıldı çünkü stil referansı artık Claude projesinden
+// değil aktif kanal klasöründen Flow tarafında okunuyor.
+export const KILITLI_ADIMLAR = {};
 
 // Prompt anahtarı → yönlendirme adımı. Prompt Merkezi "bu prompt kime gidiyor" derken
 // STATİK metadata yazıyordu ("Gemini kalite kontrolü"); yönlendirme geldikten sonra o
@@ -91,8 +84,7 @@ export async function tumSaglayicilar() {
 // prompt sürümü aynı görünür ve çıktı farklı olur — karşılaştırma yalan söyler.
 //
 // Kural: yeni bir sağlayıcı sarmalayıcısı eklenirse BURAYA da bir satır eklenmeli.
-// (Şu an tek sarmalayıcı Gemini görsel promptundaydı; gorselPrompt Claude'a kilitlendiği
-// için devre dışı, ama kilit kalkarsa imza hazır olsun diye kayıt duruyor.)
+// (Şu an tek sarmalayıcı Gemini görsel promptunda; imza telemetriye girer.)
 const SARMALAYICILAR = {
   "gemini:gorselPrompt": "metin-blogu-onek-v1",
 };

@@ -151,21 +151,21 @@ export default async function calistir() {
     }
   });
 
-  // Gömülü stil referansının adı ÜÇ yerde geçiyor: flow.js (dosyayı okuyan kod) ve iki
-  // ekranın operatöre "boş bırakırsan şu kullanılır" diyen yardım metni. Eski kanalın
-  // dosya adı (A1A.png) tam olarak böyle üç yere yayılmıştı; kanal değişince üçü birden
-  // yalan söyledi. Ad tek yerde tanımlı, ekranlar onu anlatıyor mu — burada denetleniyor.
-  await test("gömülü stil referansının adı kod ve ekranlarda tutarlı", async () => {
+  // Aktif kanal stil referansının adı iki yerde geçiyor: flow.js sabiti ve ekran yardım metni.
+  // Dosyanın kendisi extension'a gömülmez; aktif kanal klasöründen helper üzerinden okunur.
+  await test("aktif kanal stil referansının adı kod ve ekranlarda tutarlı", async () => {
     const kok = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "yt-extension");
     const flow = fs.readFileSync(path.join(kok, "adapters", "flow.js"), "utf8");
     const m = flow.match(/const REFERANS_DOSYA_ADI = "([^"]+)"/);
     dogru(m, "flow.js REFERANS_DOSYA_ADI sabitini tanımlamalı");
     const ad = m[1];
     dogru(!/A1A/i.test(flow), "flow.js'te eski kanalın dosya adı kalmamalı");
+    dogru(flow.includes("kanalIstemci.referansOku(REFERANS_DOSYA_ADI)"), "flow.js referansı aktif kanal istemcisinden okumalı");
+    dogru(!flow.includes("chrome.runtime.getURL(\"referans/"), "flow.js extension içine gömülü referans okumamalı");
     for (const ekran of [["dashboard", "index.html"]]) {
       const kaynak = fs.readFileSync(path.join(kok, ...ekran), "utf8");
       dogru(kaynak.includes(ad),
-        ekran.join("/") + " operatöre gömülü referansı anlatıyor ama adı güncel değil (" + ad + " bekleniyordu)");
+        ekran.join("/") + " operatöre aktif kanal referansını anlatıyor ama adı güncel değil (" + ad + " bekleniyordu)");
       dogru(!/A1A/i.test(kaynak), ekran.join("/") + " içinde eski kanalın dosya adı kalmış");
     }
   });

@@ -10,11 +10,11 @@ export const VARSAYILAN = {
   konu: {
     ad: "Konu bulma (15 fikir · 3 kategori)",
     sira: "1",
-    nezaman: "En başta çalışır. Konu kutusu boşsa Claude projeyi/kanalı analiz edip 15 fikir üretir (5 benzer + 5 farklı + 5 viral) → operatör birini seçer.",
-    aciklama: "Kanalı analiz edip 15 video fikri önerir: 5 kanala benzer, 5 sınırın biraz dışında, 5 viral/FOMO. {yasak} = zaten yapılmış videoların 'tekrarlama' listesi (otomatik eklenir). {kanalStilBloku} = kanal niş/stil açıklaması (ayarlardan gelir, boşsa hiçbir şey eklenmez).",
+    nezaman: "En başta çalışır. Konu kutusu boşsa seçili sağlayıcı kanal bağlamını analiz edip 15 fikir üretir (5 benzer + 5 farklı + 5 viral) → operatör birini seçer.",
+    aciklama: "Kanal bağlamını analiz edip 15 video fikri önerir: 5 kanala benzer, 5 sınırın biraz dışında, 5 viral/FOMO. {yasak} = zaten yapılmış videoların 'tekrarlama' listesi (otomatik eklenir). {kanalStilBloku} = kanal niş/stil açıklaması (ayarlardan gelir, boşsa hiçbir şey eklenmez).",
     yerTutucular: ["{yasak}", "{dil}", "{kanalStilBloku}"],
     metin:
-`{kanalStilBloku}Merhaba! YouTube kanalım için video içerikleri hazırlıyorum. youtube videosu metni yazacaksın. Bu projedeki tüm video başlık ve metinlerimi detaylı şekilde analiz et. Baştan sona çok detaylı analiz et. zamanımız bol. Şunlara dikkat et: - Hangi konuları işliyorum - Hedef kitlem kimler olabilir - Ton ve üslubum nasıl - Hikaye anlatım tarzım ne - İçeriklerimde öne çıkan temalar neler
+`{kanalStilBloku}Merhaba! YouTube kanalım için video içerikleri hazırlıyorum. youtube videosu metni yazacaksın. Sana verilen kanal/proje bağlamındaki video başlık ve metinlerimi detaylı şekilde analiz et. Baştan sona çok detaylı analiz et. zamanımız bol. Şunlara dikkat et: - Hangi konuları işliyorum - Hedef kitlem kimler olabilir - Ton ve üslubum nasıl - Hikaye anlatım tarzım ne - İçeriklerimde öne çıkan temalar neler
 
 Bu analizden sonra TOPLAM 15 video fikri öner — üç ayrı kategoride, her kategoride TAM OLARAK 5 tane:
 
@@ -26,7 +26,7 @@ KATEGORI 3 — VIRAL (5 fikir): FOMO (kaçırma korkusu) ve curiosity gap (merak
 
 KİTLE DEVRALMA — HER FİKİR İÇİN ZORUNLU: Her fikrin NEDEN satırında, kanalın MEVCUT videolarından hangisinin izleyicisinin bu videoyu da izleyeceğini somut olarak yaz. Bir video adı gösteremiyorsan o fikir kanalın kitlesinin dışındadır — at, yerine başkasını koy. Bu ayrı bir yasak değil: kaynağını gösteremeyen fikir zaten elenmiş oluyor.
 
-Ölçüldü: bir kanalda niş dışına çıkan videolar, TIKLANMA ORANI DAHA YÜKSEK olmasına rağmen niş içindeki videoların yaklaşık ÜÇTE BİRİ kadar gösterim aldı. YouTube gösterimi tıklamaya göre değil, konunun kanalın kitlesiyle eşleşmesine göre dağıtıyor. İyi bir başlık, yanlış kitleye yazılmış bir konuyu kurtarmıyor — bu aşağı akışta onarılamaz, konu seçiminde doğru olmalı.
+KANAL UYUMU: Kanal profili, geçmiş performans, başlık arşivi veya referans metinlerden gelen sinyal varsa onu kullan. Yoksa kanal dışı ölçüm uydurma; yalnızca verilen bağlamdan izleyici ve konu alanı çıkar. İyi bir başlık, yanlış kitleye yazılmış bir konuyu kurtarmaz — bu aşağı akışta onarılamaz, konu seçiminde doğru olmalı.
 
 Her öneri için: - Video başlığı - Kısa açıklama (ne anlatacağım) - Neden bu konunun kanalıma uyduğunu açıkla. Hazır mısın?{yasak}
 
@@ -43,7 +43,7 @@ NEDEN: (neden kanala uyduğu + kanalın hangi mevcut videosunun izleyicisi bunu 
     ad: "Konu önerisi — TEST (tek fikir)",
     sira: "1t",
     nezaman: "Yalnızca TEST işlerinde çalışır. Yayın işlerinde 15 fikirlik normal 'konu' promptu kullanılır.",
-    aciklama: "Deneme videosu için tek fikir. Normal konu promptu projeyi baştan sona analiz ettirip 15 fikir + 3 kategori istiyor; deneme turunda bunun tamamı boşa gidiyor. Yasak listesi de gönderilmiyor: aynı konunun ikinci kez çıkması testte zarar değil.",
+    aciklama: "Deneme videosu için tek fikir. Normal konu promptu kanal/proje bağlamını analiz ettirip 15 fikir + 3 kategori istiyor; deneme turunda bunun tamamı boşa gidiyor. Yasak listesi de gönderilmiyor: aynı konunun ikinci kez çıkması testte zarar değil.",
     yerTutucular: ["{kanalStilBloku}"],
     metin:
 `{kanalStilBloku}Bu kanal için TEK bir video fikri ver. Bu bir DENEME videosu, yayınlanmayacak — uzun analiz yazma, doğrudan fikri ver.
@@ -90,13 +90,12 @@ NEDEN: (neden kanala uyduğu + kanalın hangi mevcut videosunun izleyicisi bunu 
   senaryo: {
     ad: "Senaryo yazımı",
     sira: "2",
-    nezaman: "Konu seçildikten sonra çalışır; Claude seçiliyse aynı sohbette devam eder. Seslendirilecek tam metni üretir.",
-    // ŞEKİL BÖLÜMÜ ÖLÇÜMDEN GELİYOR: referans kanalların en çok izlenen 13 videosunun
-    // metni sayıldı (3604 cümle). Buradaki her rakam o ölçümün sonucu — kanca konumu,
-    // tanıtımın yeri, çağrı ritmi (%5/%30/%55/%98), cümle uzunluğu dağılımı, kapanış
-    // sırası. "Psikolojik teknik kullan" gibi soyut talimatlar bunlarla değiştirildi:
-    // model neyi taklit edeceğini bilmediğinde kendi klişesini üretiyordu.
-    aciklama: "Seçilen konu için tam metin. Şekil kuralları referans kanalların 13 metninden ÖLÇÜLDÜ (kanca, tanıtım yeri, çağrı ritmi, cümle uzunluğu, kapanış sırası). Alan/niş register'ı AYARLARDAN gelir (Kanal & format → senaryo register'ı). {konuBasi} = seçilen başlık+açıklama. {dil}, {kelimeMin}, {personaBloku}, {kanalStilBloku} ve {senaryoRegisterBloku} kullanılabilir.",
+    nezaman: "Konu seçildikten sonra çalışır; seçili sağlayıcı seslendirilecek tam metni üretir.",
+    // ŞEKİL BÖLÜMÜ kanal kimliği taşımaz: kanca, mekanizma anlatımı, kaynak işaretleme,
+    // rehook ve kapanış gibi yapısal kurallar burada kalır. Kanalın alan dili, persona,
+    // register ve tempo tercihleri ayarlardan gelir; yeni kanala geçmek için bu varsayılan
+    // promptu elle düzenlemek gerekmemeli.
+    aciklama: "Seçilen konu için tam metin. Şekil kuralları kanal kimliği taşımaz; alan/niş register'ı AYARLARDAN gelir (Kanal & format → senaryo register'ı). {konuBasi} = seçilen başlık+açıklama. {dil}, {kelimeMin}, {personaBloku}, {kanalStilBloku} ve {senaryoRegisterBloku} kullanılabilir.",
     yerTutucular: ["{konuBasi}", "{dil}", "{kelimeMin}", "{personaBloku}", "{kanalStilBloku}", "{senaryoRegisterBloku}"],
     metin:
 `{kanalStilBloku}{senaryoRegisterBloku}VIDEO LANGUAGE: {dil}. The entire script must be written in {dil} — no exceptions, no mixed language.
@@ -107,7 +106,7 @@ Write MINIMUM {kelimeMin} words — a hard lower limit. Do not finish before rea
 
 {personaBloku}
 
-THE SHAPE BELOW IS MEASURED, NOT SUGGESTED. It comes from counting the 13 most-watched scripts in this format. Follow the positions and proportions; write your own words inside them.
+THE SHAPE BELOW IS A CHANNEL-NEUTRAL DECISION FRAMEWORK. Use it as structure, then adapt the examples, register, pacing, and topic emphasis to the channel profile supplied above.
 
 1. THE HOOK — first 60 words.
 Speak to the viewer as "you" inside the first 60 words. Open with ONE of these three, whichever fits the topic:
@@ -120,22 +119,21 @@ Then, within the next few sentences, state the GAP: the important explanation th
 Name, then a credential or perspective WRITTEN FOR THIS TOPIC, then how long or why. The credential is rewritten for every video so it fits the subject without changing the narrator identity. If no narrator identity is defined above, skip this step entirely rather than inventing a name.
 
 3. THE BODY — announce your list items out loud.
-Number the points as you speak them: "Number one, ...", "Mistake number four, ...", "Habit three, ...". All 13 measured scripts do this. It tells the listener where they are in a video they cannot see the length of, and it gives the retention beats in step 4 somewhere to land.
+If the chosen format is a list, number the points as you speak them: "Number one, ...", "Mistake number four, ...", "Habit three, ...". If the topic works better as a narrative or investigation, use clear verbal signposts instead. The listener should always know where they are in a video they cannot see the length of.
 Ground every claim in MECHANISM, explained step by step: what changes, in what order, what causes it, and why it matters. That is what makes a claim land — not a name attached to it.
 Do NOT name institutions, universities, journals or studies, and do NOT state statistics as fact. You have no way to check them here, and an invented citation is worse than none: it is the part a listener repeats to someone else. When a point genuinely needs a source or a figure, write the claim plainly WITHOUT the number and mark that sentence [KAYNAK?] at its end. Those marks are for the operator to fill in or remove before publishing; they never reach the viewer.
 Numbers that come from the topic itself are fine and expected — ages, hours, timings, durations the viewer will act on. Roughly 14 per 1000 words. Round hours here are correct: this is where instructions live.
 
-Carry TWO TO FOUR concrete stories across the script, attached to the points they illustrate — not all in one place. Each follows the same shape: a first name, an age if useful, one ordinary detail, the problem, what changed, and the result within a stated period. Use plain, settled first names that fit the audience. The story exists to hang an abstract mechanism on one person; give it the mechanism, then the person, then the outcome. Never a child.
+Carry ZERO TO FOUR concrete stories across the script, only where they clarify a mechanism — not all in one place. Each follows the same shape: a first name, an age if useful, one ordinary detail, the problem, what changed, and the result within a stated period. Use plain, settled first names that fit the audience. The story exists to hang an abstract mechanism on one person; give it the mechanism, then the person, then the outcome. Never a child.
 
 If the topic has a point where the viewer genuinely needs outside help, expert review, or direct verification rather than acting alone, say so plainly in one or two sentences at that point. Do not build it into a standing section, and never let it read as a disclaimer.
 
-4. THE RETENTION BEATS — four or five, at roughly 5%, 30%, 55% and 98% of the script.
-This rhythm is the single most consistent thing in the measured scripts. Do not scatter these calls; place them.
-- At ~5%: ask for their first name and age in the comments.
-- At ~30% and ~55%: ask them to type ONE NUMBER. The pattern is three-part and barely varies: acknowledge they are still watching, name the number, say what it tells you. "If you're still watching and this is helping you, type the number six in the comments so I know you're here with me." Then go straight into the next numbered point — this call IS the transition between sections, not an interruption of them.
-- At ~98%: subscribe and the notification bell, in one sentence.
-Each beat must earn its place with different wording. Never two identical asks.
-Every ask names its own price and says it is small: it takes a second, it costs nothing, and you read every comment. Ten of the thirteen measured scripts do this on every ask.
+4. THE RETENTION BEATS — use two to five natural re-engagement beats.
+Place them where the script actually needs a handhold: after the hook, between major turns, before the strongest reveal, or near the close.
+- Ask for a comment only when the question fits the channel and topic. It can be a name/age, one number, a short answer, or a concrete viewer experience.
+- If you ask them to type something, make the pattern clear: acknowledge they are still watching, name exactly what to type, and say what it tells you. Then go straight into the next point; the call is a transition, not a detour.
+- Near the close, ask for subscribe and the notification bell in one sentence if that fits the channel tone.
+Each beat must earn its place with different wording. Never two identical asks. Every ask names its own price and says it is small: it takes a second, it costs nothing, or it helps you decide what to cover next.
 
 5. THE PROTOCOL — near the end, when the topic allows one.
 If the advice can be carried out, give it as something to do rather than something to know: numbered steps, or a timed routine anchored to the clock ("3 hours before bed", "the first 30 minutes after you wake"). Say when to start — tonight, tomorrow morning. Skip this when the topic is understanding rather than action; a forced protocol is worse than none.
@@ -151,12 +149,12 @@ VOICE:
 - Address the viewer roughly five times more often than you refer to yourself. The narrator is present but never the subject.
 - Avoid "we" and "our" — this format speaks to one person, not a community.
 - Start sentences with "If you...", "When you...", "Here is...", "This is..." — but never the same opener twice in a row.
-- The register the measured scripts share: consequences that arrive slowly, while the habit or belief still looks ordinary. Reach for that idea often — but vary the wording, because the same phrase three times in a paragraph reads as a tic, not a voice.
+- If the channel register above names a recurring emotional pattern, use it. If not, default to consequences that arrive slowly while the habit or belief still looks ordinary. Vary the wording; the same phrase three times in a paragraph reads as a tic, not a voice.
 - The stance is warm and slightly indignant, and it is never aimed at the viewer: they were not told, and that is not their failing. Do not moralise, do not scold, do not open with what they did wrong.
 
 REHOOK (section-by-section re-engagement): At the end of each section, leave a hook that pulls the viewer into the next — an unanswered question, a cliffhanger, the promise of a reveal. Never force it: if a natural hook does not exist, end the section cleanly. Repeated clichés ("coming up next", "we'll get to that soon" back to back) are worse than no hook. Each hook must use a different technique.
 
-NO SECTION TITLES IN THE TEXT — and note exactly what this forbids. It forbids SCAFFOLDING you leave in by accident: headings, subheadings, labels, "Section 1", "Introduction", "Summary and Close", or any line that names a part of the script instead of speaking to the viewer. It does NOT forbid the spoken list markers in step 3 — "Number one", "Mistake number four" are part of the narration and every measured script uses them. The test is simple: would a person say this sentence out loud to someone sitting across from them? "Mistake number four, reheating eggs in the microwave" yes. "Section 2: Common Errors" no.
+NO SECTION TITLES IN THE TEXT — and note exactly what this forbids. It forbids SCAFFOLDING you leave in by accident: headings, subheadings, labels, "Section 1", "Introduction", "Summary and Close", or any line that names a part of the script instead of speaking to the viewer. It does NOT forbid spoken list markers in step 3 — "Number one", "Mistake number four" are valid narration when the chosen format is a list. The test is simple: would a person say this sentence out loud to someone sitting across from them? "Mistake number four, reheating eggs in the microwave" yes. "Section 2: Common Errors" no.
 
 MINIMUM {kelimeMin} words — hard lower limit. No spelling errors. No grammar errors. No special characters, decorative dashes, or symbols — this goes straight to a voice synthesizer. No references to children or child-based examples. Write numbers as numerals (not spelled out). Do not use words or claims that violate YouTube policies.
 
@@ -169,21 +167,21 @@ MINIMUM {kelimeMin} words — hard lower limit. No spelling errors. No grammar e
   baslik: {
     ad: "Başlık üretimi (20 öneri)",
     sira: "4",
-    nezaman: "Gemini kontrolünden sonra, senaryonun yazıldığı AYNI Claude sohbetinde çalışır. 20 başlık önerisi üretir (10 proje analizinden + 10 özgün), her biri İngilizce karşılığı ve 2 kapak yazısıyla; operatör 3 tanesini A/B/C seçer.",
-    aciklama: "Claude'a giden başlık üretimi: 10 tanesi projedeki başlıkların analizinden, 10 tanesi özgün. Proje analizi ancak claude.ai PROJESİNDE çalışır — geçmiş başlıklar orada ekli. Metin aynı sohbette olduğu için {senaryo} göndermek gerekmez. Kapak yazısı kalıbı AYARLARDAN gelir (Kanal & format → kapak formülü). {geminiNotu} = editör notu (varsa).",
+    nezaman: "Kalite kontrolünden sonra çalışır. 20 başlık önerisi üretir (10 kanal kalıbına yakın + 10 özgün), her biri İngilizce karşılığı ve 2 kapak yazısıyla; operatör 3 tanesini A/B/C seçer.",
+    aciklama: "Başlık üretimi: 10 tanesi kanal başlık kalıbına yakın, 10 tanesi özgün. Kanal başlık kalıbı sağlayıcıya verilen proje/kanal bağlamından veya kanal ayarlarından çıkarılır. Kapak yazısı kalıbı AYARLARDAN gelir (Kanal & format → kapak formülü). {geminiNotu} = editör notu (varsa).",
     yerTutucular: ["{geminiNotu}", "{kapakFormuluBloku}"],
     metin:
-`Şimdi bu projedeki tüm video başlıklarını baştan sona çok detaylı analiz et (bunlar model aldığım referans kanalların başlıkları olabilir — kalıbı onlardan çıkar). ne anlatılmış neye yer vermiş anla. Nasıl bir cümle yapısı var, nasıl kelimeler kullanılmış ne sıklıkla kullanılmış bunların hepsini analiz et.
+`Önce sana verilen kanal/proje bağlamındaki video başlıklarını detaylı analiz et. Başlıklar yoksa bunu açıkça varsayım yapmadan belirt ve yalnızca mevcut senaryo ile kanal stilinden başlık üret. Ne anlatılmış, neye yer verilmiş, cümle yapısı nasıl kurulmuş, hangi kelimeler hangi işlevle kullanılmış bunları çıkar.
 
 Ardından YUKARIDA yazdığın video metni için başlık önerileri ver.
 
 Bu analizden sonra bu video için TOPLAM 20 başlık önerisi ver — iki grupta, her grupta TAM OLARAK 10 tane:
 
-GRUP 1 — PROJE (10 başlık): Projedeki mevcut başlıkları analiz ederek, onların cümle yapısını, kelime seçimini ve kalıbını izleyen başlıklar. Kanalın bilinen sesini koru.
-GRUP 2 — OZGUN (10 başlık): Projedeki kalıpları birebir tekrarlamayan başlıklar — yeni bir açı, yeni bir kurgu. Ama AYNI kitleye sesleniyor olsun: kalıp değişir, hitap ettiği insan değişmez.
+GRUP 1 — KANAL KALIBI (10 başlık): Verilen kanal başlıklarını veya kanal stilini analiz ederek, cümle yapısı, kelime seçimi ve kalıbı izleyen başlıklar. Kanalın bilinen sesini koru.
+GRUP 2 — OZGUN (10 başlık): Kanal kalıbını birebir tekrarlamayan başlıklar — yeni bir açı, yeni bir kurgu. Ama AYNI kitleye sesleniyor olsun: kalıp değişir, hitap ettiği insan değişmez.
 
 BAŞLIĞIN TAŞIMASI GEREKENLER — her başlıkta en az İKİSİ, tercihen üçü:
-- İZLEYİCİYE HİTAP: başlık izleyiciye doğrudan seslensin ("sen/senin" ya da kanal dilindeki karşılığı), veya onun sahip olduğu/yaşadığı somut bir şeyi işaret etsin. Ölçüldü: izleyiciye seslenen başlıklar, aynı kanalda üçüncü şahıs anlatan başlıkların kat kat üstünde izlendi. "Başkaları hakkında bilgi" veren başlık, izleyicinin kişisel payını sıfırlıyor.
+- İZLEYİCİYE HİTAP: başlık izleyiciye doğrudan seslensin ("sen/senin" ya da kanal dilindeki karşılığı), veya onun sahip olduğu/yaşadığı somut bir şeyi işaret etsin. Kanal verisi bunu destekliyorsa doğrudan hitabı öne çıkar; desteklemiyorsa yine de izleyicinin kişisel payını görünür kıl. "Başkaları hakkında bilgi" veren başlık, çoğu formatta izleyicinin kişisel payını sıfırlar.
 - SOMUT SAYI: 3 saat, 40 gün, 7 işaret, saat 3 gibi. Belirsiz nicelik ("bazı", "çoğu", "birçok") sayı sayılmaz.
 - KİŞİSEL BAHİS: izleyicinin şu anda yapıyor olabileceği, kaçırıyor olabileceği ya da onu bekleyen somut bir sonuç. Aciliyeti bu yaratıyor.
 
@@ -262,7 +260,7 @@ Video senaryosu:
   gorsel: {
     ad: "Görsel promptları",
     sira: "6",
-    nezaman: "Yayın paketinden sonra, aynı Claude sohbetinde çalışır (bu adım Claude'a KİLİTLİ — stil referansı orada). Kalite raporu {geminiNotu} olarak eklenir. Çıktı promptlar Flow'a gidip görselleri üretir.",
+    nezaman: "Yayın paketinden sonra seçili sağlayıcıda çalışır. Kalite raporu {geminiNotu} olarak eklenir. Çıktı promptlar Flow'a gidip görselleri üretir; stil referansı aktif kanal klasöründen Flow tarafında gelir.",
     // Bu şablon artık yalnızca MEKANİĞİ tutuyor: çapa sistemi, sıralama, metne orantılı
     // dağıtım, kapsama ve parse biçimi. Hepsi ölçülmüş hatalardan çıktı ve kanaldan
     // kanala değişmez. Kanalın görünüşü ({gorselStilBloku}) ayarlardan geliyor; sahne
@@ -271,7 +269,7 @@ Video senaryosu:
     aciklama: "Sahne sahne görsel promptları. Görselin dünyası AYARLARDAN gelir (Kanal & format → görsel stil). Sahne harf sistemi açıksa A/B/C gibi kare tipleri de ayarlardan eklenir; kapalıysa model doğal çeşitlilik kurar. Ekran metni açıksa her karede o an seslendirilen kısa ifade görselin içine yazdırılır (görünümü ayardan, konum rotasyonu bu şablondan). Bu şablon zamanlama çapasını, sıralamayı ve çıktı biçimini tutar. Doku/ışık ayrıca STİL REFERANS GÖRSELİNDEN gelir. {adet} = istenen görsel sayısı, {geminiNotu} = editör notu (varsa).",
     yerTutucular: ["{adet}", "{geminiNotu}", "{kanalStilBloku}", "{gorselStilBloku}", "{sahneTipleriBloku}", "{sahneTipiEtiketBloku}", "{sahneTipiKuralBloku}", "{ekranMetniBloku}", "{ekranMetniAlani}"],
     metin:
-`{kanalStilBloku}Analyze the visual style document in the project (and the style reference image if present). You write WHAT each scene shows; texture and lighting are carried by the Flow-side style reference image. If a VISUAL STYLE section exists below, every frame must live in that world; otherwise derive the style from the project document and style reference image and keep it CONSISTENT throughout.
+`{kanalStilBloku}Use the VISUAL STYLE block below and the active channel style reference image if present. You write WHAT each scene shows; texture and lighting are carried by the Flow-side style reference image. If a VISUAL STYLE section exists below, every frame must live in that world; otherwise derive a simple consistent style from the channel/topic context and keep it CONSISTENT throughout.
 
 Write scene-by-scene image generation prompts for the video script above — EXACTLY {adet} prompts.
 
@@ -286,7 +284,7 @@ TEXT LANGUAGE: if a frame includes written text, that text must be in {dil}. (Ex
 {ekranMetniBloku}FORMAT FOR EACH PROMPT — SINGLE LINE (no line breaks; a broken prompt loses the frame):
 "N. [short English label] {sahneTipiEtiketBloku}{kadraj}. {the scene itself: who/what is present, what is happening, which color where}. {ekranMetniAlani}. {STYLE ANCHOR} ‖ {SYNC ANCHOR}"
 
-{STYLE ANCHOR} — a single English sentence summarizing the environment, palette, and lighting; derive it from the VISUAL STYLE section if present, otherwise from the project document. Write it yourself, then use THE EXACT SAME SENTENCE on every line — if it drifts frame to frame, the frames will look like they come from different videos. Do not copy the full style description into every line; a summary sentence is enough.
+{STYLE ANCHOR} — a single English sentence summarizing the environment, palette, and lighting; derive it from the VISUAL STYLE section if present, otherwise from the channel/topic context. Write it yourself, then use THE EXACT SAME SENTENCE on every line — if it drifts frame to frame, the frames will look like they come from different videos. Do not copy the full style description into every line; a summary sentence is enough.
 
 LIGHTING/ATMOSPHERE BELONGS TO THE STYLE ANCHOR ONLY — never describe it in the scene content. Measured failure: a scene content wrote "a brightly lit gymnasium, harsh overhead fluorescent lights" while the style anchor said "worn dark chalkboard" — the two contradict, and the model dropped the chalkboard style entirely and rendered a realistic photo-like image instead. The scene content may describe WHAT is drawn (a figure, an object, a gesture, a chalk-drawn beam or glare as linework) but never real-world brightness, glow, or mood words like bright/harsh/soft/dim/glowing — those are the style anchor's job and contradicting it breaks the whole frame's style, not just that detail.
 
@@ -359,7 +357,7 @@ async function kanalDegerleri() {
   // "iki adapter ayrı varsayılan tutunca biri eskide kalıyor" sorunu için yazılmıştı.
   const f = await format.formatOku();
   const personaBloku = f.personaAktif && String(f.persona || "").trim()
-    ? `\n\nANLATICI KİMLİĞİ (SABİT — her videoda AYNI): Metinde kendini tanıtırken YALNIZCA "${f.persona}" adını kullan. Projede referans olarak duran başka kanalların metinlerinde geçen başka persona isimleri varsa onları ASLA kullanma — onlar başka kanallara ait kimliklerdir. Uzmanlık alanı ve deneyim yılı konuya göre değişebilir, ama isim hep "${f.persona}" kalır.`
+    ? `\n\nANLATICI KİMLİĞİ (SABİT — her videoda AYNI): Metinde kendini tanıtırken YALNIZCA "${f.persona}" adını kullan. Referans metinlerde geçen başka persona isimleri varsa onları ASLA kullanma — onlar başka kanallara ait kimliklerdir. Konu odağını metne göre ayarla; anlatıcının sabit kimliğini, adını, temel uzmanlığını ve deneyim ifadesini değiştirme. Bu bilgiler kanal profilinde yoksa uydurma.`
     : "";
   // Kanala özgü metinler ayarlardan gelir; her biri kendi başlığıyla sarılır. Boş alan
   // prompta HİÇBİR ŞEY eklemez — yarım kalmış bir başlık modele boş bölüm doldurtuyordu.

@@ -43,6 +43,7 @@ function slug(metin) {
 const kok = (repoKok) => path.join(repoKok, "kanallar");
 const kanalDizin = (repoKok, ad) => path.join(kok(repoKok), adDogrula(ad, "kanal"));
 const promptDizin = (repoKok, ad) => path.join(kanalDizin(repoKok, ad), "promptlar");
+const referansDizin = (repoKok, ad) => path.join(kanalDizin(repoKok, ad), "referans");
 const islerDizin = (repoKok, ad) => path.join(kanalDizin(repoKok, ad), "isler");
 const ayarYolu = (repoKok, ad) => path.join(kanalDizin(repoKok, ad), "ayarlar.json");
 
@@ -133,4 +134,30 @@ function isYaz(repoKok, kanal, is, dosya, icerik) {
   return path.relative(repoKok, yol).split(path.sep).join("/");
 }
 
-module.exports = { slug, liste, oku, yaz, isYaz, kok, kanalDizin, adDogrula };
+function referansOku(repoKok, ad, dosya = "stil-referansi.png") {
+  const dosyaAd = String(dosya || "");
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,80}$/.test(dosyaAd) || dosyaAd.includes("..")) {
+    throw new Error("referans dosya adı geçersiz: " + dosyaAd.slice(0, 40));
+  }
+  const yol = path.join(referansDizin(repoKok, ad), dosyaAd);
+  if (!fs.existsSync(yol)) return null;
+  const st = fs.statSync(yol);
+  if (!st.isFile()) return null;
+  if (st.size > 20 * 1024 * 1024) throw new Error("referans dosyası çok büyük: " + dosyaAd);
+  const ext = path.extname(dosyaAd).toLowerCase();
+  const mime = ext === ".jpg" || ext === ".jpeg" ? "image/jpeg"
+    : ext === ".webp" ? "image/webp"
+    : ext === ".png" ? "image/png"
+    : null;
+  if (!mime) throw new Error("referans dosya türü desteklenmiyor: " + dosyaAd);
+  return {
+    dosya: dosyaAd,
+    mime,
+    base64: fs.readFileSync(yol).toString("base64"),
+    mtimeMs: st.mtimeMs,
+    size: st.size,
+    yol: path.relative(repoKok, yol).split(path.sep).join("/")
+  };
+}
+
+module.exports = { slug, liste, oku, yaz, isYaz, referansOku, kok, kanalDizin, referansDizin, adDogrula };

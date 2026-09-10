@@ -80,6 +80,43 @@ export default async function kanalTestleri() {
     esit(fs.readFileSync(path.join(kok, "kanallar", "kanal-a", "isler", "2026-09-08_bir-video", "02-senaryo.txt"), "utf8"), "metin");
   });
 
+  test("aktif kanal referans görseli kanal klasöründen okunur", () => {
+    const kok = gecici();
+    kanal.yaz(kok, "kanal-a", {});
+    const refDizin = path.join(kok, "kanallar", "kanal-a", "referans");
+    fs.mkdirSync(refDizin, { recursive: true });
+    fs.writeFileSync(path.join(refDizin, "stil-referansi.png"), Buffer.from([1, 2, 3, 4]));
+
+    const ref = kanal.referansOku(kok, "kanal-a");
+    esit(ref.dosya, "stil-referansi.png");
+    esit(ref.mime, "image/png");
+    esit(ref.base64, Buffer.from([1, 2, 3, 4]).toString("base64"));
+    esit(ref.yol, "kanallar/kanal-a/referans/stil-referansi.png");
+    esit(ref.size, 4);
+  });
+
+  test("referans görsel yoksa null döner", () => {
+    const kok = gecici();
+    kanal.yaz(kok, "kanal-a", {});
+    esit(kanal.referansOku(kok, "kanal-a"), null);
+  });
+
+  test("referans dosya adı yol kaçışına ve desteklenmeyen türe kapalıdır", () => {
+    const kok = gecici();
+    kanal.yaz(kok, "kanal-a", {});
+    for (const kotu of ["../stil-referansi.png", "alt/stil.png", ".gizli.png"]) {
+      let patladi = false;
+      try { kanal.referansOku(kok, "kanal-a", kotu); } catch (e) { patladi = true; }
+      dogru(patladi, "geçersiz referans dosyası kabul edilmemeli: " + kotu);
+    }
+    const refDizin = path.join(kok, "kanallar", "kanal-a", "referans");
+    fs.mkdirSync(refDizin, { recursive: true });
+    fs.writeFileSync(path.join(refDizin, "stil.txt"), "x", "utf8");
+    let patladi = false;
+    try { kanal.referansOku(kok, "kanal-a", "stil.txt"); } catch (e) { patladi = true; }
+    dogru(patladi, "var olan ama desteklenmeyen referans türü kabul edilmemeli");
+  });
+
   grup("kanal profili — yol kaçışı");
 
   // Kara liste değil beyaz liste kullanıldığı için bu vakaların HEPSİ aynı kapıdan dönüyor.

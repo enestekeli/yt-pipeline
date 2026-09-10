@@ -263,19 +263,21 @@ export default async function calistir() {
     dogru(!/^const VARSAYILAN = \{[\s\S]*?kelimeMin/m.test(c), "claude.js kendi format kopyasını tutmamalı");
   });
 
-  await test("görsel promptları Claude'a KİLİTLİ — referans görseller projede", async () => {
-    // Prompt "projeye eklediğim referans görselleri analiz et" diyor; stil (grain, sepia,
-    // ışık, dönem) oradan geliyor. Claude istekleri projectUuid ile açılıyor, Gemini'ye o
-    // görseller HİÇ gitmiyor. Çökme değil, SESSİZ KALİTE KAYBI — konu/başlıkla aynı sınıf.
+  await test("görsel promptları sağlayıcıdan seçilebilir — referans kanal klasöründen gelir", async () => {
+    // Stil referansı artık claude.ai projesinde varsayılmıyor; aktif kanal klasöründen Flow'a
+    // gidiyor. Bu yüzden görsel prompt adımı Claude'a kilitlenirse kanal taşınabilirliğini
+    // korumak yerine gereksiz sağlayıcı bağı oluşturur.
     stubKur(); depo.ayarlar = { saglayicilar: { gorselPrompt: "gemini" } };
-    esit(await saglayici.saglayiciAl("gorselPrompt"), "claude", "ayarla bile zorlanamamalı");
-    dogru(!saglayici.ADIMLAR.gorselPrompt, "değiştirilebilir listede olmamalı");
-    dogru(saglayici.KILITLI_ADIMLAR.gorselPrompt, "kilitli listede olmalı");
+    esit(await saglayici.saglayiciAl("gorselPrompt"), "gemini", "ayar görünür biçimde uygulanmalı");
+    dogru(saglayici.ADIMLAR.gorselPrompt, "değiştirilebilir listede olmalı");
+    dogru(!saglayici.KILITLI_ADIMLAR.gorselPrompt, "kilitli listede olmamalı");
   });
 
-  await test("kilidin gerekçesi referans görsellere işaret eder", () => {
-    const s = saglayici.KILITLI_ADIMLAR.gorselPrompt.sebep;
-    dogru(/referans/i.test(s), "sebep referans görselleri anmalı: " + s);
+  await test("kilitli adımlar varsa gerekçesiyle tanımlanır", () => {
+    for (const [adim, tanim] of Object.entries(saglayici.KILITLI_ADIMLAR)) {
+      dogru(tanim.saglayici, adim + " kilitli sağlayıcı tanımlamalı");
+      dogru(tanim.sebep, adim + " kilit sebebi tanımlamalı");
+    }
   });
 
   await test("telemetri imzası sağlayıcı sarmalayıcısını da içerir", () => {

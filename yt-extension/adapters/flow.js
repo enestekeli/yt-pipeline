@@ -18,7 +18,8 @@
 import * as state from "../lib/state.js";
 import * as log from "../lib/log.js";
 import * as parsers from "../lib/parsers.js";
-// Gömülü referansın kimliği için: dosya değişince cache düşsün (bkz. referanslariHazirla).
+import * as kanalIstemci from "../lib/kanal-istemci.js";
+// Referansın kimliği için: dosya değişince cache düşsün (bkz. referanslariHazirla).
 import * as artifact from "../lib/artifact.js";
 // Proje adresi/kimligi cozumu ve sekme desenleri - TEK KAYNAK. Iki ayar ekrani, adapter ve
 // testler ayni kurali kullanir; Flow iki alan adina ayrildiginda ayni kurali uc ayri yerde
@@ -150,8 +151,8 @@ export async function uretCoklu(promptlar) {
     try {
       tabId = await flowApiTabHazirla(cfg.projectUrl, cfg.projectId);
       // Referans görsel ID'leri (Flow media name'leri) — her prompta STİL referansı olarak eklenir.
-      // DİNAMİK: manuel ID girilmediyse gömülü stil referansı seçili projeye yüklenir ve ID
-      // proje başına cache'lenir. Böylece hangi projede olursa olsun otomatik çalışır.
+      // DİNAMİK: manuel ID girilmediyse aktif kanal klasöründeki stil referansı seçili
+      // projeye yüklenir ve ID proje başına cache'lenir.
       // Bu aşama üretim isteği ATMAZ: kredi harcanmadığı için güvenle tekrarlanabilir.
       referanslar = await referanslariHazirla(tabId, cfg, bearer, hesap);
     } catch (e) {
@@ -228,12 +229,12 @@ export async function uret(gorselPromptlar) {
   return urller;
 }
 
-// Referans media ID'lerini çöz. Öncelik: (1) manuel girilen ID(ler), (2) gömülü stil
-// referansını seçili projeye yükle + cache'le. Otomatik kapatmak için ayarlarda
+// Referans media ID'lerini çöz. Öncelik: (1) manuel girilen ID(ler), (2) aktif kanalın
+// stil referansını seçili projeye yükle + cache'le. Otomatik kapatmak için ayarlarda
 // flow.referansMediaId'ye "-" ya da "yok" yaz.
 //
 // SIRA ÖNEMLİ — ÖNCE DOSYA, SONRA CACHE. Eskiden cache dosyaya bakılmadan dönüyordu ve
-// bu, kanal değiştirirken sessiz bir tuzaktı: gömülü referans silinse ya da yenisiyle
+// bu, kanal değiştirirken sessiz bir tuzaktı: referans silinse ya da yenisiyle
 // değiştirilse bile, o projeye bir kez yükleme yapılmışsa Flow ESKİ referansı kullanmaya
 // devam ediyordu. Promptlar yeni kanalı anlatırken görseller eski kanalın estetiğinde
 // çıkıyor ve hiçbir yerde hata görünmüyordu.
@@ -246,10 +247,11 @@ async function referanslariHazirla(tabId, cfg, bearer, hesap) {
   if (/^(-|yok|none|kapali|kapalı)$/i.test(manuel)) return []; // otomatik referans kapalı
   if (manuel) return manuel.split(/[\s,]+/).filter(Boolean); // elle verilen ID(ler) aynen kullanılır
 
-  const b64 = await gomuluReferansB64();
-  // Gömülü görsel YOKSA referanssız üretilir — ve cache'e de BAKILMAZ. Dosyayı silmek,
+  const ref = await kanalReferansOku();
+  // Kanal görseli YOKSA referanssız üretilir — ve cache'e de BAKILMAZ. Dosyayı silmek,
   // "artık bu referansı kullanma" demenin en doğrudan yolu; cache onu geri getirmemeli.
-  if (!b64) return [];
+  if (!ref) return [];
+  const b64 = ref.base64;
   const iz = artifact.hash(b64);
 
   const projectId = cfg.projectId;
@@ -260,7 +262,7 @@ async function referanslariHazirla(tabId, cfg, bearer, hesap) {
 
   const [r] = await chrome.scripting.executeScript({
     target: { tabId }, world: "MAIN",
-    args: [projectId, b64, "image/png", REFERANS_DOSYA_ADI, bearer],
+    args: [projectId, b64, ref.mime || "image/png", ref.dosya || REFERANS_DOSYA_ADI, bearer],
     func: sayfadaReferansYukle
   });
   const sonuc = r && r.result;
@@ -273,21 +275,13 @@ async function referanslariHazirla(tabId, cfg, bearer, hesap) {
   return [sonuc.name];
 }
 
-// Uzantıya gömülü stil referansı. Ad KANALDAN BAĞIMSIZ ve TEK YERDE: eskiden eski kanalın
-// kendi dosya adı hem burada hem iki ekranın yardım metninde ayrı ayrı yazılıydı, kanal
-// değişince üçü birden yalan söyledi. Dosya yoksa üretim referanssız sürer.
-// (test/ayarlar.test.js üç yerin tutarlılığını denetler.)
+// Aktif kanal klasöründeki varsayılan stil referansı. Ad KANALDAN BAĞIMSIZ ve TEK YERDE:
+// kanallar/<aktif>/referans/stil-referansi.png. Dosya yoksa üretim referanssız sürer.
 const REFERANS_DOSYA_ADI = "stil-referansi.png";
 
-async function gomuluReferansB64() {
+async function kanalReferansOku() {
   try {
-    const url = chrome.runtime.getURL("referans/" + REFERANS_DOSYA_ADI);
-    const buf = await (await fetch(url)).arrayBuffer();
-    const bytes = new Uint8Array(buf);
-    let bin = "";
-    const CH = 0x8000;
-    for (let i = 0; i < bytes.length; i += CH) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + CH));
-    return btoa(bin);
+    return await kanalIstemci.referansOku(REFERANS_DOSYA_ADI);
   } catch (e) { return null; }
 }
 

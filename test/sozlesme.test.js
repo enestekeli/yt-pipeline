@@ -83,28 +83,27 @@ export default async function calistir() {
     dogru(p.indexOf("REHOOK") < p.indexOf(yasakIfade), "yasak REHOOK kuralindan sonra gelmeli");
   });
 
-  // Bu rakamlar referans kanallarin 13 metninden OLCULDU (3604 cumle). Soyut talimatla
-  // ("psikolojik teknik kullan") degistirilmeleri olcumu cope atmak olur: model neyi
-  // taklit edecegini bilmedigi icin kendi klisesini uretiyordu.
-  await test("senaryo promptu olculen sekli tasir", async () => {
+  // Senaryo varsayılanı kanal kimliği taşımaz; yine de sesli anlatım için işe yarayan
+  // iskelet kurallarını korur. Kanalın nişi, persona ve register ayarlardan gelir.
+  await test("senaryo promptu kanal bağımsız iskeleti taşır", async () => {
     const fs = await import("node:fs");
     const p = fs.readFileSync("yt-extension/lib/promptlar.js", "utf8");
-    dogru(p.includes("5%, 30%, 55% and 98%"), "cagri ritmi olculen konumlariyla durmali");
-    dogru(p.includes("type the number"), "orta cagrinin sayi isteme aleti durmali");
+    dogru(p.includes("two to five natural re-engagement beats"), "cagri ritmi kanal bagimsiz secilmeli");
+    dogru(p.includes("If you ask them to type something"), "yorum/CTA mekanigi secime bagli durmali");
     dogru(p.includes("Median sentence 12 words"), "cumle uzunlugu hedefi durmali");
     dogru(p.includes("first 60 words"), "kanca penceresi durmali");
-    dogru(p.includes("between 2% and 9%"), "tanitim konumu durmali");
+    dogru(p.includes("between 2% and 9%"), "tanitim penceresi durmali");
     dogru(p.includes("never a round hour"), "tuhaf saat / yuvarlak saat ayrimi durmali");
   });
 
-  // Yasak DARALTILDI: iskele basligini yasaklamaya devam ediyor ama sesli madde
-  // numarasina ("Number one, ...") izin veriyor. 13/13 referans metin madde numarasi
-  // soyluyor ve %30/%55'teki cagrilarin gecis noktasi ona bagli.
+  // Yasak DARALTILDI: iskele başlığını yasaklamaya devam ediyor ama seçilen format
+  // listeyse sesli madde numarasına ("Number one, ...") izin veriyor.
   await test("bolum basligi yasagi sesli madde numarasini kesmiyor", async () => {
     const fs = await import("node:fs");
     const p = fs.readFileSync("yt-extension/lib/promptlar.js", "utf8");
-    dogru(p.includes("It does NOT forbid the spoken list markers"), "istisna acikca yazilmali");
+    dogru(p.includes("It does NOT forbid spoken list markers"), "istisna acikca yazilmali");
     dogru(p.includes('"Number one", "Mistake number four"'), "izin verilen ornek durmali");
+    dogru(p.includes("when the chosen format is a list"), "madde numarası liste formatına bağlı olmalı");
   });
 
   await test("aciklama ayristirici KAYNAKCA blogunu ayirir, basligi eler", async () => {

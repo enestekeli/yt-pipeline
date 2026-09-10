@@ -69,6 +69,18 @@ export async function profilKaydet(ad, ayarlar) {
   return j.dizin || "";
 }
 
+export async function referansOku(dosya = "stil-referansi.png") {
+  const kanalAd = await aktifKanal();
+  if (!kanalAd) return null;
+  const dosyaAd = String(dosya || "").trim();
+  if (!dosyaAd) return null;
+  const c = await cfg();
+  const j = await istek(c,
+    "/kanal/" + encodeURIComponent(kanalAd) + "/referans/" + encodeURIComponent(dosyaAd),
+    { method: "GET" }, 30000);
+  return j && j.var ? j : null;
+}
+
 // --- İş arşivi ---
 //
 // "Hangi kanaldan ne girdi ne çıktı" sorusunun cevabı. ASLA yukarı hata fırlatmaz:

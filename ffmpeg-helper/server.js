@@ -1941,6 +1941,17 @@ const sunucu = http.createServer(async (req, res) => {
       return;
     }
 
+    // Aktif kanalın stil referansı. Görsel kanal varlığı extension içine gömülmez; kanal
+    // değişince promptlar ve referans görsel aynı klasörden gelir.
+    m = url.match(/^\/kanal\/([a-z0-9][a-z0-9._-]{0,64})\/referans\/([a-zA-Z0-9][a-zA-Z0-9._-]{0,80})$/);
+    if (req.method === "GET" && m) {
+      if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
+      const ref = kanal.referansOku(REPO_KOK, m[1], m[2]);
+      if (!ref) { cevap(res, 200, { ok: true, var: false }); return; }
+      cevap(res, 200, { ok: true, var: true, ...ref });
+      return;
+    }
+
     m = url.match(/^\/montaj\/([a-f0-9]{32})\/ilerleme$/);
     if (req.method === "GET" && m) {
       if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
