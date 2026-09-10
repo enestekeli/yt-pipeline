@@ -170,6 +170,22 @@ export default async function calistir() {
       "adimiCalistir sağlayıcıyı sonuçla birlikte döndürmeli");
   });
 
+  await test("adimiCalistir ProviderRuntime'a dışarıdaki job referansını geçirir", () => {
+    const src = oku("background.js");
+    const bas = src.indexOf("async function adimiCalistir");
+    const govde = src.slice(bas, bas + 1800);
+    dogru(/async function adimiCalistir\(adim, job,/.test(govde),
+      "adimiCalistir jobId yerine mevcut job nesnesini almalı");
+    dogru(!govde.includes("state.bul(jobId)"),
+      "adimiCalistir içeride ikinci job nesnesi çekmemeli");
+    dogru(govde.includes("providerRuntime.forStep(adim, job)"),
+      "ProviderRuntime aynı job referansıyla kurulmalı");
+    for (const adim of ["senaryo", "kalite", "gorselPrompt", "aciklama", "scenePlan"]) {
+      dogru(src.includes(`adimiCalistir("${adim}", job,`),
+        `${adim}: çağrı dışarıdaki job referansını geçmeli`);
+    }
+  });
+
   await test("konu bulma iki sağlayıcıda da eksik listeyi kabul etmez", () => {
     for (const dosya of ["claude.js", "gemini.js"]) {
       const src = oku("adapters", dosya);

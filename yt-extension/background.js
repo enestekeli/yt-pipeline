@@ -1225,8 +1225,9 @@ const oturumYaz = providerRuntime.oturumYaz;
 // Somut zarar: senaryoyu Gemini yazmışken ikinci okuma "claude" derse
 // `job.claudeOturum = r.oturum` çalışır, r.oturum null'dur ve konu adımında kurulan
 // Claude sohbeti SİLİNİR — tam da önlemeye çalıştığımız hata, yarış yoluyla geri gelir.
-async function adimiCalistir(adim, jobId, promptAnahtari, calistir, ciktiCikar, promptImzasi) {
-  const job = await state.bul(jobId);
+async function adimiCalistir(adim, job, promptAnahtari, calistir, ciktiCikar, promptImzasi) {
+  if (!job) throw new Error("iş bulunamadı");
+  const jobId = job.id;
   const runtime = await providerRuntime.forStep(adim, job);
   const secilenSaglayici = runtime.saglayici;
   const ctx = runtime.context;
@@ -1342,7 +1343,7 @@ async function adimIlerlet(job) {
     }
 
     case "SENARYO_YAZILIYOR": {
-      const { sonuc: r, saglayici: senaryoSaglayici } = await adimiCalistir("senaryo", job.id, "senaryo",
+      const { sonuc: r, saglayici: senaryoSaglayici } = await adimiCalistir("senaryo", job, "senaryo",
         (s, ctx) => adapterAl(s).senaryoYaz(job.secilen_konu || job.konu, oturumAl(job, s), ctx),
         (x) => x && x.metin);
       // Oturumu YALNIZCA Claude yazdıysa güncelle. Gemini'de oturum null döner ve bunu
@@ -1406,7 +1407,7 @@ async function adimIlerlet(job) {
     }
 
     case "GEMINI_KONTROL": {
-      const { sonuc: kaliteRaporu, saglayici: kaliteSaglayici } = await adimiCalistir("kalite", job.id, "geminiKontrol",
+      const { sonuc: kaliteRaporu, saglayici: kaliteSaglayici } = await adimiCalistir("kalite", job, "geminiKontrol",
         (s, ctx) => s === "gemini" ? gemini.kontrolEt(job.senaryo, ctx) : adapterAl(s).kaliteKontrol(job.senaryo, ctx));
       job.gemini_notu = kaliteRaporu;
       const karar = /###KARAR:\s*DÜZELT###/i.test(job.gemini_notu) ? "DÜZELT"
@@ -1525,7 +1526,7 @@ async function adimIlerlet(job) {
       const gorselFormatHata = !!job._gorsel_format_hata;
       let _gorselSonuc, _gorselSaglayici;
       try {
-        ({ sonuc: _gorselSonuc, saglayici: _gorselSaglayici } = await adimiCalistir("gorselPrompt", job.id, "gorsel",
+        ({ sonuc: _gorselSonuc, saglayici: _gorselSaglayici } = await adimiCalistir("gorselPrompt", job, "gorsel",
           (s) => s === "gemini"
             ? gemini.gorselPromptYaz(job.senaryo, job.gemini_notu, kareAdedi, ctx)
             : claude.gorselPromptYaz(bayatGorsel, job.gemini_notu, job.claudeOturum, kareAdedi, gorselFormatHata, ctx),
@@ -1807,7 +1808,7 @@ async function adimIlerlet(job) {
       // yüzden adım seslendirmeden ÖNCE çalışamaz. Açıklama üretilemezse iş durmaz: video
       // hazır, açıklama elle yazılabilir — render'ı metin yüzünden bloklamak kaliteyi düşürmez.
       try {
-        const { sonuc: r } = await adimiCalistir("aciklama", job.id, "aciklama",
+        const { sonuc: r } = await adimiCalistir("aciklama", job, "aciklama",
           (s, ctx) => adapterAl(s).aciklamaUret(job.senaryo, job.gemini_notu, job.baslik, job.altyazi_srt, ctx),
           (x) => x && x.aciklama);
         job.aciklama = r.aciklama;
@@ -1968,7 +1969,7 @@ async function adimIlerlet(job) {
         } else {
           try {
             const sonuc = await Promise.race([
-              adimiCalistir("scenePlan", job.id, null,
+              adimiCalistir("scenePlan", job, null,
                 (s) => adapterAl(s).scenePlanOlustur(job.altyazi_srt, aktifPromptlar, aktifCapalar),
                 (x) => x && x.plan ? JSON.stringify(x.plan.plan) : null,
                 PROMPT_IMZASI).then((x) => x.sonuc),
