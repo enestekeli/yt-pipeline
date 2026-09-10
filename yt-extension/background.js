@@ -1115,7 +1115,11 @@ async function capcutAdimi(job, scenePlan) {
 // hem de Gemini düzeltmesi sonrası aynı eşikten geçer — düzeltme yolu eskiden kontrolsüzdü.
 async function senaryoUzunlukKontrol(metin) {
   const kelime = String(metin || "").trim().split(/\s+/).filter(Boolean).length;
-  const fmt = await adapterAl(senaryoSaglayici).formatOku();
+  // format.formatOku() SAĞLAYICIDAN BAĞIMSIZ: dil/kelimeMin ayarlardan okunuyor, adapter'ın
+  // bununla ilgisi yok. Adapter üzerinden çağırmak iki hata üretiyordu: burada
+  // `senaryoSaglayici` kapsam dışıydı (bu fonksiyonun parametresi değil), ve Gemini
+  // `formatOku` export etmediği için senaryo Gemini'ye yönlendirildiğinde çöküyordu.
+  const fmt = await format.formatOku();
   const altSinir = Math.max(1, Math.round((fmt.kelimeMin || 0) * 0.7));
   return { kelime, altSinir, yeterli: kelime >= altSinir };
 }
@@ -1155,6 +1159,26 @@ function saglayiciIcinGuncelSenaryo(job, saglayiciAdi) {
   if (saglayiciAdi === "claude") return claudeIcinGuncelSenaryo(job);
   // Gemini gibi stateless yollar aynı sohbet hafızasına güvenmez; metni açıkça alır.
   return job.senaryo;
+}
+
+// Adım → adapter modülü. Bilinmeyen sağlayıcıda SESSİZ KALMAZ: yönlendirme ayarı
+// desteklenmeyen bir değere kayarsa hata akışın başında görünsün.
+function adapterAl(saglayiciAdi) {
+  if (saglayiciAdi === "claude") return claude;
+  if (saglayiciAdi === "gemini") return gemini;
+  throw new Error("bilinmeyen sağlayıcı: " + saglayiciAdi);
+}
+
+// Sohbet oturumu YALNIZCA Claude'da anlamlı: istekler convId/parentId ile aynı
+// konuşmaya zincirleniyor. Gemini her çağrıda bağlamı açıkça aldığı için oturum
+// tutmaz — null dönmek "oturum yok" demenin doğru yolu, çağıranlar bunu bekliyor.
+function oturumAl(job, saglayiciAdi) {
+  if (saglayiciAdi === "claude") return job.claudeOturum;
+  return null;
+}
+
+function oturumYaz(job, saglayiciAdi, oturum) {
+  if (saglayiciAdi === "claude") job.claudeOturum = oturum;
 }
 
 // --- Faz 1: adım → sağlayıcı dağıtımı ---------------------------------------
@@ -1332,7 +1356,7 @@ async function adimIlerlet(job) {
       let { kelime, altSinir, yeterli } = await senaryoUzunlukKontrol(r.metin);
       if (!yeterli) {
         if (senaryoSaglayici === "claude") {
-          const fmt = await adapterAl(senaryoSaglayici).formatOku();
+          const fmt = await format.formatOku();
           const hedef = Math.max(1, Number(fmt.kelimeMin) || 0);
           await log.uyari("SENARYO_YAZILIYOR", `metin kısa: ${kelime} kelime (min ${altSinir}) — aynı sohbette devam isteniyor`, { jobId: job.id });
           const devam = await adapterAl(senaryoSaglayici).senaryoDevamEt(r.metin, kelime, hedef, r.oturum);
@@ -1491,7 +1515,7 @@ async function adimIlerlet(job) {
       // KARE SAYISI METİNDEN TÜRER. Sabit sayı, süresi değişen videoda her seferinde elle
       // ayar gerektiriyordu: kelimeMin 3400→4200 olunca video 28 dk'dan 37 dk'ya çıktı ama
       // 60 kare sabit kaldı ve kare başına süre 28 sn'den 37 sn'ye fırladı (en uzunu 73 sn).
-      const fmtGorsel = await gorselPromptAdapter.formatOku();
+      const fmtGorsel = await format.formatOku();
       const kelimeSayisi = format.kelimeSay(job.senaryo);
       const kareAdedi = format.kareSayisiHesapla(kelimeSayisi, fmtGorsel);
       job.gorsel_adet = kareAdedi;
