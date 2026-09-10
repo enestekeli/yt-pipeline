@@ -32,10 +32,65 @@ function temizle(s) {
   return String(s || "").trim().replace(/^["'""«»\-–—*\d.)\s]+/, "").replace(/["'""«»\s]+$/, "").trim();
 }
 
-// NOT: Başlık üretimi v0.31.32'de Claude'a taşındı (bkz. adapters/claude.js baslikUret).
-// Sebep: prompt "projedeki tüm başlıkları analiz et" istiyor ve o proje bağlamı yalnızca
-// claude.ai projesinde var. Gemini'de bağlam olmadığı için "proje analizinden" grubu
-// özgün gruptan ayrışmıyordu. Ayrıştırıcı lib/parsers.js'e taşındı.
+function kategoriNormalize(ham) {
+  const s = String(ham || "").toUpperCase();
+  if (/VIRAL|VİRAL|FOMO/.test(s)) return "viral";
+  if (/FARKL|DISINDA|DIŞINDA/.test(s)) return "farkli";
+  return "benzer";
+}
+
+function tamSayiDogrula(liste, beklenen, ad) {
+  if (!Array.isArray(liste) || liste.length < beklenen) {
+    throw new Error(`gemini: ${ad} cevabı eksik — ${beklenen} blok bekleniyordu, ${liste ? liste.length : 0} blok ayrıştırıldı`);
+  }
+  return liste.slice(0, beklenen);
+}
+
+function fikirAyikla(metin) {
+  const oneriler = [];
+  const re = /###\s*FIKIR\s*###([\s\S]*?)(?:###\s*BITIS\s*###|###\s*FIKIR\s*###|$)/gi;
+  let m;
+  while ((m = re.exec(metin)) && oneriler.length < 24) {
+    const blok = m[1];
+    const al = (et) => {
+      const x = blok.match(new RegExp(et + "\\s*:?\\s*(.+)", "i"));
+      return x ? x[1].trim().replace(/^["'“”*\-\s]+|["'“”*\s]+$/g, "") : "";
+    };
+    const baslik = al("BASLIK");
+    if (baslik) oneriler.push({ baslik, aciklama: al("ACIKLAMA"), neden: al("NEDEN"), kategori: kategoriNormalize(al("KATEGORI")) });
+  }
+  return oneriler;
+}
+
+export async function konuOnerileri(mevcutBasliklar) {
+  const liste = (mevcutBasliklar || []).slice(0, 400).map((b) => "- " + b).join("\n");
+  const projeNotu = `
+
+NOT: Sana verilen kanal/proje bağlamındaki videolar mutlaka benim yayınladıklarım değildir; model aldığım referans kanallardan derlenmiş örnekler de içerebilir. Onları konu, format ve üslup örneği olarak kullan. Kanalda gerçekten yayınlanmış veya sistemde daha önce önerilmiş videolar aşağıda ayrıca listelenir.`;
+  const yasak = projeNotu + (liste
+    ? `
+
+ÇOK ÖNEMLİ: Aşağıdaki başlıklar kanalda zaten var, sistemde üretildi veya daha önce önerildi. Bunlarla aynı ya da bunlara çok benzer bir fikir ÖNERME; henüz işlenmemiş, gerçekten YENİ açılar bul:
+${liste}`
+    : `
+
+Kanal yeni veya arşiv alınamadı — tekrar yasağı yok. Varsayım uydurma; yalnızca verilen kanal/proje bağlamından hareket et.`);
+  const metin = await gonder(promptlar.doldur(await promptlar.al("konu"), { yasak }));
+  const oneriler = fikirAyikla(metin);
+  return { oneriler: tamSayiDogrula(oneriler, 15, "konu"), oturum: null, ham: metin };
+}
+
+export async function konuOnerisiTest() {
+  const metin = await gonder(await promptlar.al("konuTest"));
+  return { oneriler: fikirAyikla(metin), oturum: null, ham: metin };
+}
+
+export async function konuYenile(oncekiBasliklar) {
+  const liste = (oncekiBasliklar || []).slice(-300).map((b) => "- " + b).join("\n") || "(önceki liste alınamadı, yine de daha önce önerdiklerini tekrar etme)";
+  const metin = await gonder(promptlar.doldur(await promptlar.al("konuYenile"), { liste }));
+  const oneriler = fikirAyikla(metin);
+  return { oneriler: tamSayiDogrula(oneriler, 15, "yenilenen konu"), oturum: null, ham: metin };
+}
 
 // SRT cue'larından bölümlendirme için zaman çizelgesi üretir: "MM:SS — söz".
 // Tüm cue'lar gönderilirse istek şişer; bu yüzden ~10 saniyede bir örnekleme yapılır —
@@ -129,6 +184,68 @@ export async function senaryoYaz(secim) {
   const temiz = String(m ? m[1] : metin).trim();
   if (!temiz) throw new Error("gemini: senaryo boş döndü");
   return { metin: temiz, oturum: null };
+}
+
+export async function senaryoDevamEt(mevcutMetin, kelime, hedefKelime) {
+  const eksik = Math.max(0, hedefKelime - kelime);
+  const istek =
+`The script below is ${kelime} words, but the minimum is ${hedefKelime} words. It is approximately ${eksik} words short. Continue from exactly where it stops and write only the missing continuation. Do not repeat existing text. Output ONLY the continuation between the markers.
+
+###CURRENT_SCRIPT###
+${String(mevcutMetin || "").slice(-12000)}
+###BITIS###
+
+###METIN###
+(continuation text only)
+###BITIS###`;
+  const metin = await gonder(istek);
+  const m = metin.match(/###\s*METIN\s*###([\s\S]*?)(?:###\s*BITIS\s*###|$)/i);
+  const devam = temizle(m ? m[1] : metin);
+  return { metin: String(mevcutMetin || "").trimEnd() + "\n\n" + devam, oturum: null };
+}
+
+export async function senaryoDuzelt(geminiNotu, _oturum, guncelSenaryo) {
+  const f = await formatOku();
+  const kaynak = String(guncelSenaryo || "").trim();
+  if (!kaynak) throw new Error("gemini: düzeltilecek güncel senaryo verilmedi");
+  const istek =
+`Aşağıdaki senaryoyu editör raporuna göre düzelt. Düzeltmeler dışında metni değiştirme, kelime sayısını koru (minimum ${f.kelimeMin} kelime). Seslendirme karakterleri (tire, yıldız, köşeli parantez vb.) kullanma.
+
+Editör raporu:
+${geminiNotu || "(rapor yok)"}
+
+###GUNCEL_METIN###
+${kaynak}
+###BITIS###
+
+Düzeltilmiş metni AYNEN şu iki işaretin arasına yaz, dışına hiçbir şey yazma.
+###METIN###
+(düzeltilmiş tam metin)
+###BITIS###`;
+  const metin = await gonder(istek);
+  const m = metin.match(/###\s*METIN\s*###([\s\S]*?)(?:###\s*BITIS\s*###|$)/i);
+  const temiz = String(m ? m[1] : metin).trim();
+  if (!temiz) throw new Error("gemini: düzeltilmiş senaryo boş döndü");
+  return { metin: temiz, oturum: null };
+}
+
+export async function baslikUret(geminiNotu, _oturum, guncelSenaryo) {
+  const senaryo = String(guncelSenaryo || "").trim();
+  if (!senaryo) throw new Error("gemini: başlık üretimi için senaryo verilmedi");
+  const istek =
+`Aşağıdaki güncel video metni için başlık ve kapak yazısı önerileri üreteceksin. Kanal/proje bağlamı ayrıca varsa onu da kullan; yoksa varsayım uydurma.
+
+###GUNCEL_METIN###
+${senaryo.slice(0, 24000)}
+###BITIS###
+
+` + promptlar.doldur(await promptlar.al("baslik"), {
+    geminiNotu: geminiNotu ? `
+
+Editör notu (dikkate al): ${geminiNotu}` : ""
+  });
+  const metin = await gonder(istek);
+  return { oneriler: parsers.baslikOnerileriAyristir(metin), oturum: null, ham: metin };
 }
 
 export async function gorselPromptYaz(senaryo, geminiNotu, adet) {

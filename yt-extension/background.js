@@ -1120,8 +1120,8 @@ async function senaryoUzunlukKontrol(metin) {
   return { kelime, altSinir, yeterli: kelime >= altSinir };
 }
 
-// --- Claude sohbetindeki metnin tazeliği ---
-// Başlık ve görsel promptları "yukarıdaki video metni" diyerek AYNI sohbete güveniyor.
+// --- Sağlayıcı sohbetindeki metnin tazeliği ---
+// Claude başlık/görsel promptlarında "yukarıdaki video metni" diyerek AYNI sohbete güvenebilir.
 // Operatör senaryoyu dashboard'dan düzenlerse sohbetteki sürüm eski kalır: seslendirme
 // düzenlenmiş metni okur ama görseller eski metne göre planlanır. Bu ayrışmayı yakalamak
 // için sohbetin gördüğü metnin hash'i job'da tutulur.
@@ -1136,7 +1136,7 @@ function senaryoSohbetDurumlariniGuncelle(job, metniGorenSaglayici) {
   else job.claude_senaryo_hash = null;
 }
 
-// Sohbet bayatsa güncel metni döndürür (adapter onu araya bir güncelleme bloğu olarak sokar),
+// Claude sohbeti bayatsa güncel metni döndürür (adapter onu araya bir güncelleme bloğu olarak sokar),
 // senkronsa null. Hash hiç yoksa (eski işler) bayat SAYILMAZ: o işlerde sohbet zaten metni
 // yazmış, gereksiz yere 4000 kelime tekrar göndermenin faydası yok.
 // Üç durum, üçü de farklı davranış gerektiriyor:
@@ -1148,6 +1148,13 @@ function claudeIcinGuncelSenaryo(job) {
   if (!("claude_senaryo_hash" in job)) return null;
   if (!job.claude_senaryo_hash) return job.senaryo;
   return artifact.hash(job.senaryo) === job.claude_senaryo_hash ? null : job.senaryo;
+}
+
+function saglayiciIcinGuncelSenaryo(job, saglayiciAdi) {
+  if (!job.senaryo) return null;
+  if (saglayiciAdi === "claude") return claudeIcinGuncelSenaryo(job);
+  // Gemini gibi stateless yollar aynı sohbet hafızasına güvenmez; metni açıkça alır.
+  return job.senaryo;
 }
 
 // --- Faz 1: adım → sağlayıcı dağıtımı ---------------------------------------
@@ -1250,7 +1257,7 @@ async function adimIlerlet(job) {
   delete job.sonrakiKontrol;
   switch (job.durum) {
     case "SIRADA":
-      // Konu girilmediyse Claude kanalı analiz edip kendisi bulsun.
+      // Konu girilmediyse seçili sağlayıcı kanal bağlamını analiz edip kendisi bulsun.
       job.durum = (job.konu && job.konu.trim()) ? "SENARYO_YAZILIYOR" : "KONU_BULMA";
       break;
 
@@ -1270,7 +1277,7 @@ async function adimIlerlet(job) {
         job.durum = "ONAY_BEKLIYOR_KONU";
         break;
       }
-      // Müşterinin birebir promptu: Claude projeyi analiz edip 15 video fikri önerir (3 kategori).
+      // Merkezi konu promptu seçili sağlayıcıda 15 video fikri önerir (3 kategori).
       // Zaten yapılmış videoları tekrar önermesin diye kanal başlıklarını + önceki işleri yasakla.
       let mevcut = [];
       try { mevcut = await youtube.kanalBasliklari(); } catch (e) { await log.yaz("youtube", job.id, String(e)); }
@@ -1281,12 +1288,12 @@ async function adimIlerlet(job) {
       // KALICI: şimdiye dek ÖNERİLEN (seçilmemişler dahil) tüm fikirleri de yasakla → aynı fikirler
       // her yeni videoda tekrar gelmesin (her job yeni Claude sohbeti açtığı için tek başına yetmiyordu).
       const oncekiOneriler = await state.onerilmisKonular();
-      // Önceki öneriler ÖNCE — claude.js'de slice(0,400) ile kesilebileceğinden
+      // Önceki öneriler ÖNCE — adapterlerde liste sınırı olduğundan
       // en kritik liste (daha önce gösterilen fikirler) başta olsun, kanal videoları sonda.
       const yasakli = [...oncekiOneriler, ...uretilenler, ...mevcutBasliklar].filter(Boolean);
       await log.bilgi("KONU_BULMA", `${saglayici.saglayiciEtiketi(konuSaglayici)}'den 15 fikir isteniyor (${mevcut.length} kanal videosu + ${uretilenler.length} üretilmiş iş + ${oncekiOneriler.length} önceki öneri hariç; toplam yasak ${yasakli.length})`, { jobId: job.id });
       const r = await konuAdapter.konuOnerileri(yasakli, oturumAl(job, konuSaglayici));
-      if (!r.oneriler || !r.oneriler.length) throw new Error(`${konuSaglayici}: fikir önerisi boş döndü (proje bağlamı/URL doğru mu?)`);
+      if (!r.oneriler || !r.oneriler.length) throw new Error(`${konuSaglayici}: fikir önerisi boş döndü (kanal/proje bağlamı ve sağlayıcı ayarı doğru mu?)`);
       await state.onerileriEkle(r.oneriler.map((o) => o.baslik)); // yeni önerileri kalıcı listeye ekle
       job.konu_onerileri = r.oneriler;
       job.gosterilen_konular = yasakli; // yenilemede de bunları + gösterilenleri dışla
@@ -1453,9 +1460,9 @@ async function adimIlerlet(job) {
     }
 
     case "BASLIK_VE_PAKET": {
-      // Başlık, senaryonun yazıldığı AYNI Claude sohbetinde üretilir: prompt "projedeki tüm
-      // başlıkları analiz et" istiyor ve o bağlam yalnızca claude.ai projesinde var.
-      // 20 öneri (10 proje analizi + 10 özgün), her biri İngilizce karşılığı ve 2 kapak yazısıyla
+      // Başlık seçili sağlayıcıda üretilir. Claude senkron sohbete yaslanabilir; Gemini gibi
+      // stateless sağlayıcılara güncel senaryo açıkça verilir.
+      // 20 öneri (10 kanal kalıbı + 10 özgün), her biri İngilizce karşılığı ve 2 kapak yazısıyla
       // → operatör 3 seçer (A/B/C).
       // Operatör senaryoyu düzenlediyse sohbetteki sürüm eski; güncel metin araya sokulur.
       const baslikSaglayici = await saglayici.saglayiciAl("baslik");
@@ -1469,8 +1476,8 @@ async function adimIlerlet(job) {
       const oneriler = r.oneriler;
       job.baslik_onerileri = oneriler;
       job.secilen_basliklar = null; // eski seçim yeni önerilere taşınmasın
-      const projeSayisi = oneriler.filter((o) => o.kaynak === "proje").length;
-      await log.basari("BASLIK_VE_PAKET", `${oneriler.length} başlık önerisi hazır (${projeSayisi} proje analizi + ${oneriler.length - projeSayisi} özgün)`, { jobId: job.id });
+      const kanalKalibiSayisi = oneriler.filter((o) => o.kaynak === "proje").length;
+      await log.basari("BASLIK_VE_PAKET", `${oneriler.length} başlık önerisi hazır (${kanalKalibiSayisi} kanal kalıbı + ${oneriler.length - kanalKalibiSayisi} özgün)`, { jobId: job.id });
       job.durum = "ONAY_BEKLIYOR_BASLIK";
       break;
     }
@@ -1923,7 +1930,7 @@ async function adimIlerlet(job) {
           scenePlan = onbellek.plan;
           job.scene_plan_hatasi = null;
           job.scene_plan_onarildi = !!onbellek.onarildi;
-          await log.bilgi("FFMPEG_MONTAJ", `scene plan önbellekten alındı: ${scenePlan.plan.length} sahne (Claude'a sorulmadı)`, { jobId: job.id });
+          await log.bilgi("FFMPEG_MONTAJ", `scene plan önbellekten alındı: ${scenePlan.plan.length} sahne (LLM'e sorulmadı)`, { jobId: job.id });
         } else {
           try {
             const sonuc = await Promise.race([

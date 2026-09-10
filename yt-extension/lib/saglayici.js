@@ -13,11 +13,11 @@ export const SAGLAYICILAR = ["claude", "gemini"];
 // Değiştirilebilir adımlar. `varsayilan` mevcut davranışı birebir korur — ayar yoksa
 // sistem bugünkü gibi çalışır.
 export const ADIMLAR = {
-  konu:      { ad: "Konu bulma",       varsayilan: "claude", saglayicilar: ["claude"] },
+  konu:      { ad: "Konu bulma",       varsayilan: "claude", saglayicilar: ["claude", "gemini"] },
   senaryo:   { ad: "Senaryo yazımı",   varsayilan: "claude", saglayicilar: ["claude", "gemini"] },
   kalite:    { ad: "Kalite kontrolü",  varsayilan: "gemini", saglayicilar: ["gemini", "claude"] },
-  baslik:    { ad: "Başlık üretimi",   varsayilan: "claude", saglayicilar: ["claude"] },
-  scenePlan: { ad: "Sahne planı",      varsayilan: "claude", saglayicilar: ["claude"] },
+  baslik:    { ad: "Başlık üretimi",   varsayilan: "claude", saglayicilar: ["claude", "gemini"] },
+  scenePlan: { ad: "Sahne planı",      varsayilan: "claude", saglayicilar: ["claude", "gemini"] },
   gorselPrompt: { ad: "Görsel promptları", varsayilan: "claude", saglayicilar: ["claude", "gemini"] },
   aciklama:  { ad: "Video açıklaması", varsayilan: "gemini", saglayicilar: ["gemini", "claude"] },
 };

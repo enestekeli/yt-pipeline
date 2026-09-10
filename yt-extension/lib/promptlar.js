@@ -66,9 +66,9 @@ KATEGORI: BENZER
     sira: "1↻",
     nezaman: "Opsiyonel. Operatör 15 fikri beğenmeyip '↻ Farklı fikirler'e basınca çalışır; öncekilerden farklı 15 fikir üretir.",
     aciklama: "'↻ Farklı fikirler'e basınca çalışır. {liste} = şimdiye dek gösterilen + mevcut kanal videoları (dışlanır).",
-    yerTutucular: ["{liste}", "{dil}"],
+    yerTutucular: ["{liste}", "{dil}", "{kanalStilBloku}"],
     metin:
-`Bu önerdiğin fikirleri beğenmedim. Şimdi bana TAMAMEN FARKLI 15 yeni video fikri öner. Aşağıdaki başlıklarla aynı ya da onlara benzer OLMASIN, yeni açılar bul:
+`{kanalStilBloku}Bu önerdiğin fikirleri beğenmedim. Şimdi bana TAMAMEN FARKLI 15 yeni video fikri öner. Aşağıdaki başlıklarla aynı ya da onlara benzer OLMASIN, yeni açılar bul:
 {liste}
 
 Yine aynı üç kategoride, her kategoride TAM OLARAK 5 tane. Üç kategoride de KİTLE aynı kalır — değişen açıdır, konu alanı değil:

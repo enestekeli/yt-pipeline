@@ -180,16 +180,10 @@ ${String(guncelSenaryo).trim()}
 `;
 }
 
-// Başlık üretimi — senaryonun yazıldığı AYNI sohbette çalışır.
+// Başlık üretimi — Claude seçildiyse aynı sohbette çalışabilir.
 //
-// Neden Claude ve neden aynı sohbet: prompt "projedeki tüm başlıkları analiz et" diyor.
-// Bu analiz ancak claude.ai PROJESİNDE mümkün — geçmiş video başlıkları/metinleri oraya
-// ekli. Gemini'de bu bağlam yoktu, dolayısıyla "10 proje analizinden" grubu aslında
-// özgün başlıklardan ayrışmıyordu (müşteri bunu fark etti). Aynı sohbette olduğu için
-// senaryo tekrar gönderilmez; Claude onu yukarıda kendisi yazdı.
-//
-// guncelSenaryo: sohbetteki metin bayatladıysa (operatör düzenlediyse) güncel metin,
-// senkronsa null. Çağıran karşılaştırmayı yapar.
+// guncelSenaryo: sohbetteki metin bayatladıysa veya metni başka sağlayıcı yazdıysa güncel
+// metin; senkronsa null. Çağıran karşılaştırmayı yapar.
 // Dönen: { oneriler: [{baslikDe, baslikEn, kapaklar:[{de,en}], kaynak}], oturum }
 export async function baslikUret(geminiNotu, oturum, guncelSenaryo) {
   const istek = guncelMetinBloku(guncelSenaryo) + promptlar.doldur(await promptlar.al("baslik"), {

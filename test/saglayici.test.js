@@ -52,10 +52,11 @@ export default async function calistir() {
     esit(await saglayici.saglayiciAl("aciklama"), "gemini", "dokunulmayan adım varsayılanda kalır");
   });
 
-  await test("adım bazlı izin: Gemini konu ve başlığa seçilemez", async () => {
-    stubKur(); depo.ayarlar = { saglayicilar: { konu: "gemini", baslik: "gemini" } };
-    esit(await saglayici.saglayiciAl("konu"), "claude");
-    esit(await saglayici.saglayiciAl("baslik"), "claude");
+  await test("konu başlık ve scene plan Gemini'ye alınabilir", async () => {
+    stubKur(); depo.ayarlar = { saglayicilar: { konu: "gemini", baslik: "gemini", scenePlan: "gemini" } };
+    esit(await saglayici.saglayiciAl("konu"), "gemini");
+    esit(await saglayici.saglayiciAl("baslik"), "gemini");
+    esit(await saglayici.saglayiciAl("scenePlan"), "gemini");
   });
 
   await test("tanınmayan sağlayıcı varsayılana düşer (bozuk ayar akışı kilitlemesin)", async () => {
@@ -168,17 +169,19 @@ export default async function calistir() {
       "adimiCalistir sağlayıcıyı sonuçla birlikte döndürmeli");
   });
 
-  await test("konu bulma Claude tarafında eksik listeyi kabul etmez", () => {
-    const src = oku("adapters", "claude.js");
-    dogru(src.includes('tamSayiDogrula(oneriler, 15, "konu")'), "ilk konu önerisi tam 15 blok istemeli");
-    dogru(src.includes('tamSayiDogrula(oneriler, 15, "yenilenen konu")'), "yenileme de tam 15 blok istemeli");
-    dogru(/claude: \$\{ad\} cevabı eksik/.test(src), "eksik cevap açık hata vermeli");
+  await test("konu bulma iki sağlayıcıda da eksik listeyi kabul etmez", () => {
+    for (const dosya of ["claude.js", "gemini.js"]) {
+      const src = oku("adapters", dosya);
+      dogru(src.includes('tamSayiDogrula(oneriler, 15, "konu")'), dosya + ": ilk konu önerisi tam 15 blok istemeli");
+      dogru(src.includes('tamSayiDogrula(oneriler, 15, "yenilenen konu")'), dosya + ": yenileme de tam 15 blok istemeli");
+      dogru(/(claude|gemini): \$\{ad\} cevabı eksik/.test(src), dosya + ": eksik cevap açık hata vermeli");
+    }
   });
 
   await test("konu prompt metadata dil yer tutucusunu gösterir", () => {
     const src = oku("lib", "promptlar.js");
     dogru(src.includes('yerTutucular: ["{yasak}", "{dil}", "{kanalStilBloku}"]'), "konu prompt editöründe {dil} görünmeli");
-    dogru(src.includes('yerTutucular: ["{liste}", "{dil}"]'), "konu yenileme prompt editöründe {dil} görünmeli");
+    dogru(src.includes('yerTutucular: ["{liste}", "{dil}", "{kanalStilBloku}"]'), "konu yenileme prompt editöründe kanal stili görünmeli");
   });
 
   await test("scene plan düzeltme turu GÖREVİN TAMAMINI tekrar gönderir", () => {
