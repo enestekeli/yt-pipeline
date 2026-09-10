@@ -35,7 +35,8 @@ export async function konuOnerileri(mevcutBasliklar, oturum) {
     : `\n\nKanal YENİ — henüz yayınlanmış hiç video yok, dolayısıyla tekrar yasağı da yok.`);
   const istek = promptlar.doldur(await promptlar.al("konu"), { yasak });
   const r = await gonder(istek, oturum);
-  return { oneriler: fikirAyikla(r.metin), oturum: r.oturum, ham: r.metin };
+  const oneriler = fikirAyikla(r.metin);
+  return { oneriler: tamSayiDogrula(oneriler, 15, "konu"), oturum: r.oturum, ham: r.metin };
 }
 
 // Kategori etiketini normalize et. Model "VIRAL", "Viral (FOMO)", "3 - VIRAL" gibi varyantlar
@@ -46,6 +47,13 @@ function kategoriNormalize(ham) {
   if (/VIRAL|VİRAL|FOMO/.test(s)) return "viral";
   if (/FARKL|DISINDA|DIŞINDA/.test(s)) return "farkli";
   return "benzer";
+}
+
+function tamSayiDogrula(liste, beklenen, ad) {
+  if (!Array.isArray(liste) || liste.length < beklenen) {
+    throw new Error(`claude: ${ad} cevabı eksik — ${beklenen} blok bekleniyordu, ${liste ? liste.length : 0} blok ayrıştırıldı`);
+  }
+  return liste.slice(0, beklenen);
 }
 
 // ###FIKIR### bloklarından fikir listesi çıkar: [{baslik, aciklama, neden, kategori}]
@@ -79,7 +87,7 @@ export async function konuYenile(oncekiBasliklar, oturum) {
   const istek = promptlar.doldur(await promptlar.al("konuYenile"), { liste });
   const r = await gonder(istek, oturum);
   const oneriler = fikirAyikla(r.metin);
-  return { oneriler, oturum: r.oturum, ham: r.metin };
+  return { oneriler: tamSayiDogrula(oneriler, 15, "yenilenen konu"), oturum: r.oturum, ham: r.metin };
 }
 
 // Senaryo — MÜŞTERİNİN BİREBİR PROMPTU (mehmet). secim: operatörün seçtiği fikir

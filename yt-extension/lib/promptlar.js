@@ -12,7 +12,7 @@ export const VARSAYILAN = {
     sira: "1",
     nezaman: "En başta çalışır. Konu kutusu boşsa Claude projeyi/kanalı analiz edip 15 fikir üretir (5 benzer + 5 farklı + 5 viral) → operatör birini seçer.",
     aciklama: "Kanalı analiz edip 15 video fikri önerir: 5 kanala benzer, 5 sınırın biraz dışında, 5 viral/FOMO. {yasak} = zaten yapılmış videoların 'tekrarlama' listesi (otomatik eklenir). {kanalStilBloku} = kanal niş/stil açıklaması (ayarlardan gelir, boşsa hiçbir şey eklenmez).",
-    yerTutucular: ["{yasak}", "{kanalStilBloku}"],
+    yerTutucular: ["{yasak}", "{dil}", "{kanalStilBloku}"],
     metin:
 `{kanalStilBloku}Merhaba! YouTube kanalım için video içerikleri hazırlıyorum. youtube videosu metni yazacaksın. Bu projedeki tüm video başlık ve metinlerimi detaylı şekilde analiz et. Baştan sona çok detaylı analiz et. zamanımız bol. Şunlara dikkat et: - Hangi konuları işliyorum - Hedef kitlem kimler olabilir - Ton ve üslubum nasıl - Hikaye anlatım tarzım ne - İçeriklerimde öne çıkan temalar neler
 
@@ -66,7 +66,7 @@ KATEGORI: BENZER
     sira: "1↻",
     nezaman: "Opsiyonel. Operatör 15 fikri beğenmeyip '↻ Farklı fikirler'e basınca çalışır; öncekilerden farklı 15 fikir üretir.",
     aciklama: "'↻ Farklı fikirler'e basınca çalışır. {liste} = şimdiye dek gösterilen + mevcut kanal videoları (dışlanır).",
-    yerTutucular: ["{liste}"],
+    yerTutucular: ["{liste}", "{dil}"],
     metin:
 `Bu önerdiğin fikirleri beğenmedim. Şimdi bana TAMAMEN FARKLI 15 yeni video fikri öner. Aşağıdaki başlıklarla aynı ya da onlara benzer OLMASIN, yeni açılar bul:
 {liste}
@@ -287,6 +287,8 @@ TEXT LANGUAGE: if a frame includes written text, that text must be in {dil}. (Ex
 "N. [short English label] {sahneTipiEtiketBloku}{kadraj}. {the scene itself: who/what is present, what is happening, which color where}. {ekranMetniAlani}. {STYLE ANCHOR} ‖ {SYNC ANCHOR}"
 
 {STYLE ANCHOR} — a single English sentence summarizing the environment, palette, and lighting; derive it from the VISUAL STYLE section if present, otherwise from the project document. Write it yourself, then use THE EXACT SAME SENTENCE on every line — if it drifts frame to frame, the frames will look like they come from different videos. Do not copy the full style description into every line; a summary sentence is enough.
+
+LIGHTING/ATMOSPHERE BELONGS TO THE STYLE ANCHOR ONLY — never describe it in the scene content. Measured failure: a scene content wrote "a brightly lit gymnasium, harsh overhead fluorescent lights" while the style anchor said "worn dark chalkboard" — the two contradict, and the model dropped the chalkboard style entirely and rendered a realistic photo-like image instead. The scene content may describe WHAT is drawn (a figure, an object, a gesture, a chalk-drawn beam or glare as linework) but never real-world brightness, glow, or mood words like bright/harsh/soft/dim/glowing — those are the style anchor's job and contradicting it breaks the whole frame's style, not just that detail.
 
 SYNC ANCHOR — REQUIRED ON EVERY LINE, after "‖" at the very end of the line:
 - {SYNC ANCHOR} = a 5-8 word quote COPIED VERBATIM from the script at the moment this frame covers. Do not paraphrase, summarize, or translate — copy it exactly as it appears in the script.

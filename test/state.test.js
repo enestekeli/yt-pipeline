@@ -207,7 +207,7 @@ export default async function calistir() {
   });
 }
 
-// --- Regresyon testleri (ChatGPT incelemesi sonrası) ------------------------
+// --- Regresyon testleri -----------------------------------------------------
 export async function regresyonlar() {
   const { test, grup, esit, dogru, chromeKur } = await import("./yardimci.js");
 

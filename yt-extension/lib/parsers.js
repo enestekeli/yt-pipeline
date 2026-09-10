@@ -575,9 +575,62 @@ export function capaPlaniKur(capalar, cueler, gorselSayisi) {
   return d.plan ? { plan: d.plan, onarildi: d.onarildi, cozulen } : null;
 }
 
+// Uzunluk uyuşmazlığını onarır: model N yerine fazla/eksik pair döndürdüğünde (ör. bir
+// görseli yanlışlıkla ikiye bölmüş ya da iki görseli birleştirmiş) tüm planı çöpe atıp
+// V2a'ya düşmek yerine pair'leri birleştirip/bölerek sayıyı N'e getirir.
+//
+// Gerçek vakada ölçüldü: 85 görsel için model 87 pair döndürdü, 2 düzeltme turu da aynı
+// hatayı tekrarladı — plan komple reddedildi, oysa 85 eşleştirmenin büyük kısmı muhtemelen
+// doğruydu. FAZLA'da en kısa süreli komşu çift birleştirilir (en az bilgi kaybı budur),
+// EKSİK'te en uzun çift ortadan ikiye bölünür. Sonuç yine scenePlanDogrula'dan geçirilir;
+// pair'ler zaten bozuksa (gap, sıra, tip) burada yakalanmaz — o zaten sonraki yapısal
+// kontrolde reddedilir.
+// Döner: [cueStart,cueEnd] dizisi (uzunluk === N) | null (temel pair biçimi bozuksa).
+export function scenePlanUzunlukOnar(arr, cueler, gorselSayisi) {
+  const N = gorselSayisi;
+  if (!Array.isArray(arr) || !arr.length) return null;
+  for (const p of arr) {
+    if (!Array.isArray(p) || p.length !== 2 || !Number.isInteger(p[0]) || !Number.isInteger(p[1])) return null;
+  }
+  const calisma = arr.map((p) => [p[0], p[1]]);
+
+  while (calisma.length > N) {
+    let enKisaIdx = 0, enKisaSure = Infinity;
+    for (let i = 0; i < calisma.length - 1; i++) {
+      const sure = calisma[i][1] - calisma[i][0];
+      if (sure < enKisaSure) { enKisaSure = sure; enKisaIdx = i; }
+    }
+    calisma[enKisaIdx] = [calisma[enKisaIdx][0], calisma[enKisaIdx + 1][1]];
+    calisma.splice(enKisaIdx + 1, 1);
+  }
+
+  while (calisma.length < N) {
+    let enUzunIdx = -1, enUzunSure = -1;
+    for (let i = 0; i < calisma.length; i++) {
+      const sure = calisma[i][1] - calisma[i][0];
+      if (sure >= 2 && sure > enUzunSure) { enUzunSure = sure; enUzunIdx = i; }
+    }
+    if (enUzunIdx < 0) return null; // bölünecek yeterince uzun (≥2 cue) çift yok
+    const [a, c] = calisma[enUzunIdx];
+    const orta = a + Math.round((c - a) / 2);
+    calisma.splice(enUzunIdx, 1, [a, orta], [orta, c]);
+  }
+  return calisma;
+}
+
 export function scenePlanDuzelt(arr, cueler, gorselSayisi) {
   const ilk = scenePlanDogrula(arr, cueler, gorselSayisi);
   if (ilk.gecerli) return { plan: arr, onarildi: false, hata: null };
+
+  if (Array.isArray(arr) && arr.length !== gorselSayisi) {
+    const uzunlukOnarilmis = scenePlanUzunlukOnar(arr, cueler, gorselSayisi);
+    if (uzunlukOnarilmis) {
+      const tekrar = scenePlanDuzelt(uzunlukOnarilmis, cueler, gorselSayisi);
+      if (tekrar.plan) return { plan: tekrar.plan, onarildi: true, hata: null };
+    }
+    return { plan: null, onarildi: false, hata: ilk.hata };
+  }
+
   // Yapısal bozukluk (gap, sıra hatası, bozuk tip) onarılmaz: plan zaten güvenilmez,
   // Claude'a düzeltme turu atılır. Yalnızca süre ihlalleri onarılabilir.
   if (ilk.tur !== "sure") return { plan: null, onarildi: false, hata: ilk.hata };

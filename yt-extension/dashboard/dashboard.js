@@ -494,7 +494,7 @@ async function renderStoryboard(job, token) {
   }));
 }
 
-function renderGeminiGate(job) {
+async function renderGeminiGate(job) {
   const gate = $("geminiGate");
   if (!gate) return;
   const bekliyor = job.durum === "GEMINI_ONAY_BEKLIYOR";
@@ -506,6 +506,8 @@ function renderGeminiGate(job) {
   const kritikler = satirlar.filter((s) => s.includes("[KRİTİK]"));
   const uyarilar = satirlar.filter((s) => s.includes("[UYARI]"));
   const karar = job.gemini_karar || (kritikler.length ? "DÜZELT" : "DEVAM");
+  const kaliteAdi = saglayici.saglayiciEtiketi(await saglayici.saglayiciAl("kalite"));
+  const duzeltAdi = saglayici.saglayiciEtiketi(await saglayici.saglayiciAl("senaryo"));
 
   $("geminiKritikSayi").textContent = kritikler.length;
   $("geminiUyariSayi").textContent = uyarilar.length;
@@ -513,9 +515,9 @@ function renderGeminiGate(job) {
   // Başlık ve alt metin: karar durumuna göre
   const baslikEl = $("geminiGateBaslik");
   const altMetinEl = $("geminiGateAltMetin");
-  if (baslikEl) baslikEl.textContent = karar === "DÜZELT" ? "Gemini kritik sorun buldu" : "Gemini raporu incelendi";
+  if (baslikEl) baslikEl.textContent = karar === "DÜZELT" ? `${kaliteAdi} kritik sorun buldu` : `${kaliteAdi} raporu incelendi`;
   if (altMetinEl) altMetinEl.textContent = bekliyor
-    ? "devam et veya Claude'a düzeltmeye gönder."
+    ? `devam et veya ${duzeltAdi}'ye düzeltmeye gönder.`
     : "rapor kayıtlı kaldı.";
 
   const aksiyonlar = gate.querySelector(".gemini-gate-actions");
@@ -524,6 +526,7 @@ function renderGeminiGate(job) {
   const onayBtn = $("geminiOnaylaBtn");
   if (duzeltBtn) duzeltBtn.hidden = !bekliyor;
   if (onayBtn) onayBtn.hidden = !bekliyor;
+  if (duzeltBtn) duzeltBtn.textContent = `${duzeltAdi} düzeltsin →`;
 
   // Raporu maddeler halinde HTML'e çevir
   const maddeHtml = satirlar.map((s) => {
@@ -543,7 +546,7 @@ function renderGeminiGate(job) {
   if (toggleBtn) toggleBtn.textContent = geminiRaporAcik ? "Kapat ↑" : "Raporu gör ↓";
 }
 
-function renderDetails(job, montajDurum) {
+async function renderDetails(job, montajDurum) {
   const script = String(job.senaryo || "");
   const words = script.trim() ? script.trim().split(/\s+/).length : 0;
   $("scriptStat").textContent = words ? `${words.toLocaleString("tr-TR")} kelimelik anlatı` : "Henüz hazırlanmadı";
@@ -574,7 +577,7 @@ function renderDetails(job, montajDurum) {
   const renderBarFill = $("renderBarFill");
   if (renderProgressEl) renderProgressEl.hidden = !renderProg;
   if (renderBarFill && renderProg) renderBarFill.style.width = (m.yuzde ?? 0) + "%";
-  renderGeminiGate(job);
+  await renderGeminiGate(job);
   const approve = ["ONAY_BEKLIYOR_PROMPT", "ONAY_BEKLIYOR_GORSEL", "ONAY_BEKLIYOR_VIDEO"].includes(job.durum);
   $("approvalGate").hidden = !approve;
   if (approve) {
@@ -1116,7 +1119,7 @@ async function render() {
   const pct = progress(job);
   // {saglayici} yer tutucusu çalışma anında doldurulur: durum adları GEMINI_* kalsa da
   // metin gerçek yönlendirmeyi söylemeli.
-  const kaliteAdi = (await saglayici.saglayiciAl("kalite")) === "claude" ? "Claude" : "Gemini";
+  const kaliteAdi = saglayici.saglayiciEtiketi(await saglayici.saglayiciAl("kalite"));
   const status = durumMetni(job).map((x) => String(x).replace("{saglayici}", kaliteAdi));
   $("jobIndex").textContent = `YAYIN ${String(index).padStart(2, "0")}`;
   $("jobId").textContent = job.id.slice(-10);
@@ -1133,7 +1136,7 @@ async function render() {
   $("lastUpdate").textContent = job.guncellendi ? `GÜNCEL ${new Date(job.guncellendi).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}` : "—";
   renderStaleBanner(job);
   renderPipeline(job); renderIdeas(job); renderSenaryo(job); renderContent(job); renderBaslikler(job);
-  renderDetails(job, montajDurum);
+  await renderDetails(job, montajDurum);
   renderJobActions(job);
   const token = ++renderToken; await renderStoryboard(job, token);
 }
@@ -1466,11 +1469,16 @@ $("geminiRaporToggle").addEventListener("click", () => {
   gate.classList.toggle("rapor-acik", geminiRaporAcik);
   $("geminiRaporToggle").textContent = geminiRaporAcik ? "Kapat ↑" : "Raporu gör ↓";
 });
-$("geminiOnaylaBtn").addEventListener("click", () => selectedId && action({ tip: "geminiOnayla", id: selectedId }, "Gemini raporu onaylandı; devam ediyor."));
-$("geminiDuzeltBtn").addEventListener("click", () => {
+$("geminiOnaylaBtn").addEventListener("click", async () => {
   if (!selectedId) return;
-  if (!confirm("Gemini'nin bulduğu hatalar Claude'a gönderilecek ve senaryo yeniden yazılacak. Devam?")) return;
-  action({ tip: "geminiDuzelt", id: selectedId }, "Düzeltme kuyruğa alındı; Claude yeniden yazıyor.");
+  const kaliteAdi = saglayici.saglayiciEtiketi(await saglayici.saglayiciAl("kalite"));
+  action({ tip: "geminiOnayla", id: selectedId }, `${kaliteAdi} raporu onaylandı; devam ediyor.`);
+});
+$("geminiDuzeltBtn").addEventListener("click", async () => {
+  if (!selectedId) return;
+  const duzeltAdi = saglayici.saglayiciEtiketi(await saglayici.saglayiciAl("senaryo"));
+  if (!confirm("Editörün bulduğu hatalar senaryo sağlayıcısına gönderilecek ve senaryo yeniden yazılacak. Devam?")) return;
+  action({ tip: "geminiDuzelt", id: selectedId }, `Düzeltme kuyruğa alındı; ${duzeltAdi} yeniden yazıyor.`);
 });
 $("retryJob").addEventListener("click", () => selectedId && action({ tip: "yenidenDene", id: selectedId }, "İş kaldığı yerden yeniden denenecek."));
 $("remountJob").addEventListener("click", async () => {
@@ -1518,15 +1526,15 @@ async function saglayicilariYukle() {
     <label class="saglayici-satir">
       <span>${escapeHtml(tanim.ad)}</span>
       <select data-adim="${escapeHtml(anahtar)}">
-        ${saglayici.SAGLAYICILAR.map((s) =>
-          `<option value="${s}"${secimler[anahtar] === s ? " selected" : ""}>${s === "claude" ? "Claude" : "Gemini"}</option>`).join("")}
+        ${(tanim.saglayicilar || saglayici.SAGLAYICILAR).map((s) =>
+          `<option value="${s}"${secimler[anahtar] === s ? " selected" : ""}>${saglayici.saglayiciEtiketi(s)}</option>`).join("")}
       </select>
     </label>`).join("");
 
   // Kilitli adımlar SEBEBİYLE gösterilir. "Seçenek yok" demek yetmez; neden yok,
   // operatörün bilmesi gereken bir bilgi.
   $("saglayiciKilit").innerHTML = Object.values(saglayici.KILITLI_ADIMLAR).map((k) =>
-    `<div class="saglayici-kilitli"><b>${escapeHtml(k.ad)}</b> — ${k.saglayici === "claude" ? "Claude" : "Gemini"} <small>${escapeHtml(k.sebep)}</small></div>`).join("");
+    `<div class="saglayici-kilitli"><b>${escapeHtml(k.ad)}</b> — ${saglayici.saglayiciEtiketi(k.saglayici)} <small>${escapeHtml(k.sebep)}</small></div>`).join("");
 
   grid.querySelectorAll("select[data-adim]").forEach((sel) => {
     sel.addEventListener("change", async () => {
@@ -1662,7 +1670,7 @@ $("saveSettings").addEventListener("click", async () => {
     // Motor SÜREN işe uygulanmaz: iş üzerinde sabitlenmiş durumda. Değişiklik ancak
     // yeni bir montaj turunda (↺) geçerli olur — montajTuruYenile() motoru düşürüyor.
     montajMotoru: $("montajMotoru").value === "capcut" ? "capcut" : "ffmpeg",
-gemini: { modelHeader: modelOzel ? $("gemModelHeader").value.trim() : "", gemUrl: $("gemProjeUrl").value.trim() },
+    gemini: { modelHeader: modelOzel ? $("gemModelHeader").value.trim() : "", gemUrl: $("gemProjeUrl").value.trim() },
     claude: { projectUrl: $("claudeProjeUrl").value.trim(), projectUuid: projeUuidCikar($("claudeProjeUrl").value.trim()), model: $("claudeModel").value.trim() || "claude-sonnet-5" },
     flow: { ...flowProje, referansMediaId: $("flowReferansId").value.trim() },
     genaipro: { apiKey: $("ttsApiKey").value.trim(), voiceId: $("ttsVoiceId").value.trim(), modelId: $("ttsModel").value.trim() || "eleven_multilingual_v2" },

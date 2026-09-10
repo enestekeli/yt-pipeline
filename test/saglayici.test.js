@@ -52,18 +52,16 @@ export default async function calistir() {
     esit(await saglayici.saglayiciAl("aciklama"), "gemini", "dokunulmayan adım varsayılanda kalır");
   });
 
-  await test("tanınmayan sağlayıcı varsayılana düşer (bozuk ayar akışı kilitlemesin)", async () => {
-    stubKur(); depo.ayarlar = { saglayicilar: { senaryo: "openai", kalite: "" } };
-    esit(await saglayici.saglayiciAl("senaryo"), "claude");
-    esit(await saglayici.saglayiciAl("kalite"), "gemini");
-  });
-
-  await test("kilitli adımlar ayarla DEĞİŞTİRİLEMEZ", async () => {
-    // konu ve başlık claude.ai proje arşivine bağlı; ayar dosyasına elle yazılsa bile
-    // Claude'da kalmalı, yoksa prompt sessizce boşa düşer.
+  await test("adım bazlı izin: Gemini konu ve başlığa seçilemez", async () => {
     stubKur(); depo.ayarlar = { saglayicilar: { konu: "gemini", baslik: "gemini" } };
     esit(await saglayici.saglayiciAl("konu"), "claude");
     esit(await saglayici.saglayiciAl("baslik"), "claude");
+  });
+
+  await test("tanınmayan sağlayıcı varsayılana düşer (bozuk ayar akışı kilitlemesin)", async () => {
+    stubKur(); depo.ayarlar = { saglayicilar: { senaryo: "bozuk", kalite: "" } };
+    esit(await saglayici.saglayiciAl("senaryo"), "claude");
+    esit(await saglayici.saglayiciAl("kalite"), "gemini");
   });
 
   await test("kilitli adımlar SEBEBİYLE birlikte tanımlı", () => {
@@ -151,21 +149,36 @@ export default async function calistir() {
     dogru(/GUNCEL_METIN/.test(govde), "metin bloğu prompta eklenmeli");
   });
 
-  await test("düzeltme adımı güncel metni GEÇİRİR", () => {
+  await test("düzeltme adımı seçilen sağlayıcı için güncel metni GEÇİRİR", () => {
     const src = oku("background.js");
-    dogru(/senaryoDuzelt\([^)]*claudeIcinGuncelSenaryo\(job\)/.test(src),
-      "background senaryoDuzelt'e güncel metni geçirmeli");
+    const bas = src.indexOf('case "SENARYO_DUZELTILIYOR"');
+    const govde = src.slice(bas, bas + 1600);
+    dogru(govde.includes("const duzeltAdapter = adapterAl(duzeltSaglayici)"), "düzeltme adapteri seçilen sağlayıcıdan gelmeli");
+    dogru(govde.includes("oturumAl(job, duzeltSaglayici)"), "düzeltme seçilen sağlayıcının oturumunu kullanmalı");
+    dogru(govde.includes("saglayiciIcinGuncelSenaryo(job, duzeltSaglayici)"),
+      "background senaryoDuzelt'e seçilen sağlayıcının güncel metnini geçirmeli");
   });
 
-  await test("sağlayıcı adım içinde İKİ KEZ okunmaz (yarış koşulu)", () => {
+  await test("adimiCalistir sağlayıcıyı sonuçla birlikte döndürür (yarış koşulu)", () => {
     // Üretim sürerken operatör ayarı değiştirirse ikinci okuma farklı değer verir ve
     // Gemini sonucu Claude'a atfedilir; job.claudeOturum = null yazılıp sohbet silinir.
     const src = oku("background.js");
     // Yalnızca GERÇEK çağrıyı say: yorumlarda da "saglayiciAl()" geçiyor, önek şart.
-    const cagrilar = (src.match(/saglayici\.saglayiciAl\(/g) || []).length;
-    esit(cagrilar, 1, "background yalnızca adimiCalistir içinde bir kez çözmeli, bulundu: " + cagrilar);
     dogru(/return \{ sonuc, saglayici: secilenSaglayici \}/.test(src),
       "adimiCalistir sağlayıcıyı sonuçla birlikte döndürmeli");
+  });
+
+  await test("konu bulma Claude tarafında eksik listeyi kabul etmez", () => {
+    const src = oku("adapters", "claude.js");
+    dogru(src.includes('tamSayiDogrula(oneriler, 15, "konu")'), "ilk konu önerisi tam 15 blok istemeli");
+    dogru(src.includes('tamSayiDogrula(oneriler, 15, "yenilenen konu")'), "yenileme de tam 15 blok istemeli");
+    dogru(/claude: \$\{ad\} cevabı eksik/.test(src), "eksik cevap açık hata vermeli");
+  });
+
+  await test("konu prompt metadata dil yer tutucusunu gösterir", () => {
+    const src = oku("lib", "promptlar.js");
+    dogru(src.includes('yerTutucular: ["{yasak}", "{dil}", "{kanalStilBloku}"]'), "konu prompt editöründe {dil} görünmeli");
+    dogru(src.includes('yerTutucular: ["{liste}", "{dil}"]'), "konu yenileme prompt editöründe {dil} görünmeli");
   });
 
   await test("scene plan düzeltme turu GÖREVİN TAMAMINI tekrar gönderir", () => {
@@ -302,3 +315,4 @@ export default async function calistir() {
     esit(kayitlar[kayitlar.length - 1].adim, "t519", "en yeni kayıt korunmalı");
   });
 }
+

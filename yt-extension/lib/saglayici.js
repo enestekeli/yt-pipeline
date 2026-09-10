@@ -1,13 +1,10 @@
 // Adım → sağlayıcı yönlendirmesi (Faz 1).
 //
-// Amaç: aynı adımı Claude ya da Gemini'ye verebilmek. Model seçimi YOK — iki sağlayıcı da
-// web oturumu üzerinden sürülüyor ve model listesi web uygulamasının verdiğiyle sınırlı;
-// dropdown açmak esneklik değil kırılganlık olurdu.
+// Amaç: aynı adımı güvenilir sağlayıcılar arasında yönlendirmek.
 //
 // KİLİTLİ ADIMLAR: konu bulma ve başlık, claude.ai PROJESİNDEKİ geçmiş video arşivine
-// dayanıyor ("bu projedeki tüm başlıklarımı analiz et"). Gemini'de karşılığı yok; seçenek
-// sunmak talimatı sessizce boşa düşürür. Başlık v0.31.32'de tam bu yüzden Gemini'den
-// Claude'a taşındı — müşteri "projedeki başlıkları analiz etmediğini gördüm" demişti.
+// dayanıyor ("bu projedeki tüm başlıklarımı analiz et"). Gemini yolunda bunun güvenilir
+// karşılığı yok; seçenek sunmak talimatı sessizce boşa düşürür.
 // Kilit, seçenek sunup bozmaktan iyi: arayüzde sebebiyle birlikte gösterilir.
 
 import * as state from "./state.js";
@@ -17,16 +14,16 @@ export const SAGLAYICILAR = ["claude", "gemini"];
 // Değiştirilebilir adımlar. `varsayilan` mevcut davranışı birebir korur — ayar yoksa
 // sistem bugünkü gibi çalışır.
 export const ADIMLAR = {
-  senaryo:   { ad: "Senaryo yazımı",   varsayilan: "claude" },
-  kalite:    { ad: "Kalite kontrolü",  varsayilan: "gemini" },
-  scenePlan: { ad: "Sahne planı",      varsayilan: "claude" },
-  aciklama:  { ad: "Video açıklaması", varsayilan: "gemini" },
+  konu:      { ad: "Konu bulma",       varsayilan: "claude", saglayicilar: ["claude"] },
+  senaryo:   { ad: "Senaryo yazımı",   varsayilan: "claude", saglayicilar: ["claude", "gemini"] },
+  kalite:    { ad: "Kalite kontrolü",  varsayilan: "gemini", saglayicilar: ["gemini", "claude"] },
+  baslik:    { ad: "Başlık üretimi",   varsayilan: "claude", saglayicilar: ["claude"] },
+  scenePlan: { ad: "Sahne planı",      varsayilan: "claude", saglayicilar: ["claude"] },
+  aciklama:  { ad: "Video açıklaması", varsayilan: "gemini", saglayicilar: ["gemini", "claude"] },
 };
 
 // Neden kilitli olduğu arayüzde gösterilir — "seçenek yok" demek yetmez, sebebi gerekir.
 export const KILITLI_ADIMLAR = {
-  konu:   { ad: "Konu bulma", saglayici: "claude", sebep: "claude.ai projesindeki kanal arşivini analiz ediyor" },
-  baslik: { ad: "Başlık üretimi", saglayici: "claude", sebep: "claude.ai projesindeki geçmiş başlıkları analiz ediyor" },
   // v0.32.2'de kilitlendi. Prompt "projeye eklediğim referans görselleri analiz et" diyor
   // ve stil (grain, sepia, ışık, dönem) oradan geliyor. Claude istekleri projectUuid ile
   // proje bağlamında açılıyor; Gemini'ye o görseller HİÇ gitmiyor. Çökme üretmez —
@@ -56,7 +53,13 @@ export async function promptHedefi(promptAnahtari) {
   const adim = PROMPT_ADIM[promptAnahtari];
   if (!adim) return "";
   const s = await saglayiciAl(adim);
-  return s === "claude" ? "Claude" : "Gemini";
+  return saglayiciEtiketi(s);
+}
+
+export function saglayiciEtiketi(saglayiciAdi) {
+  if (saglayiciAdi === "claude") return "Claude";
+  if (saglayiciAdi === "gemini") return "Gemini";
+  return String(saglayiciAdi || "");
 }
 
 export async function saglayiciAl(adim) {
@@ -67,7 +70,8 @@ export async function saglayiciAl(adim) {
     throw new Error("bilinmeyen adım: " + adim);
   }
   const secilen = ((await state.ayarlar()).saglayicilar || {})[adim];
-  return SAGLAYICILAR.includes(secilen) ? secilen : tanim.varsayilan;
+  const izinli = tanim.saglayicilar || SAGLAYICILAR;
+  return izinli.includes(secilen) ? secilen : tanim.varsayilan;
 }
 
 // Tüm adımların çözülmüş hâli — ekranlar ve telemetri için.
@@ -76,7 +80,8 @@ export async function tumSaglayicilar() {
   const out = {};
   for (const [anahtar, tanim] of Object.entries(ADIMLAR)) {
     const s = ayar[anahtar];
-    out[anahtar] = SAGLAYICILAR.includes(s) ? s : tanim.varsayilan;
+    const izinli = tanim.saglayicilar || SAGLAYICILAR;
+    out[anahtar] = izinli.includes(s) ? s : tanim.varsayilan;
   }
   return out;
 }
