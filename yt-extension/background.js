@@ -30,6 +30,7 @@ import { adimaDon, gorselRuntimeTemizle, montajTuruYenile } from "./lib/rewind.j
 import * as topicStep from "./steps/topic-step.js";
 import * as scriptStep from "./steps/script-step.js";
 import * as qualityStep from "./steps/quality-step.js";
+import * as packageStep from "./steps/package-step.js";
 import * as jobContext from "./lib/job-context.js";
 import * as providerRuntime from "./lib/provider-runtime.js";
 
@@ -1313,21 +1314,7 @@ async function adimIlerlet(job) {
     }
 
     case "ONAY_BEKLIYOR_BASLIK": {
-      if (!job.secilen_basliklar || job.secilen_basliklar.length < BASLIK_SECIM_ADEDI) break;
-      // Kapak yazıları artık başlık adımında geliyor → ayrı bir "paket" Gemini çağrısı gerekmiyor.
-      // A/B/C paketi doğrudan seçimden kurulur; açıklama SRT hazır olunca ayrıca üretilir.
-      job.baslik_paketleri = job.secilen_basliklar.map((s) => ({
-        baslik: s.baslikDe || "",
-        baslikEn: s.baslikEn || "",
-        kapakYazisi: (s.kapaklar && s.kapaklar[0] && s.kapaklar[0].de) || "",
-        kapakYazisiEn: (s.kapaklar && s.kapaklar[0] && s.kapaklar[0].en) || "",
-        kapakYazisi2: (s.kapaklar && s.kapaklar[1] && s.kapaklar[1].de) || "",
-        kapakYazisi2En: (s.kapaklar && s.kapaklar[1] && s.kapaklar[1].en) || ""
-      }));
-      job.baslik = job.baslik_paketleri[0].baslik;
-      artifact.uretildi(job, "baslik", { senaryoRev: job.artifacts?.senaryo?.rev || 0, geminiRev: job.artifacts?.gemini?.rev || 0 });
-      await log.basari("ONAY_BEKLIYOR_BASLIK", `3 başlık A/B/C onaylandı (kapak yazılarıyla birlikte)`, { jobId: job.id });
-      job.durum = "GORSEL_PROMPT";
+      await packageStep.onayla(job);
       break;
     }
 
@@ -1337,26 +1324,7 @@ async function adimIlerlet(job) {
     }
 
     case "BASLIK_VE_PAKET": {
-      // Başlık seçili sağlayıcıda üretilir. Claude senkron sohbete yaslanabilir; Gemini gibi
-      // stateless sağlayıcılara güncel senaryo açıkça verilir.
-      // 20 öneri (10 kanal kalıbı + 10 özgün), her biri İngilizce karşılığı ve 2 kapak yazısıyla
-      // → operatör 3 seçer (A/B/C).
-      // Operatör senaryoyu düzenlediyse sohbetteki sürüm eski; güncel metin araya sokulur.
-      const runtime = await providerRuntime.forStep("baslik", job);
-      const ctx = runtime.context;
-      const baslikSaglayici = runtime.saglayici;
-      const bayatBaslik = scriptStep.saglayiciIcinGuncelSenaryo(job, baslikSaglayici);
-      if (bayatBaslik) await log.bilgi("BASLIK_VE_PAKET", `senaryo düzenlenmiş — güncel metin ${runtime.etiket}'ye yeniden veriliyor`, { jobId: job.id });
-      const r = await runtime.adapter.baslikUret(job.gemini_notu, runtime.oturum, bayatBaslik, ctx);
-      if (!r.oneriler || !r.oneriler.length) throw new Error(`${baslikSaglayici}: başlık önerisi çıkarılamadı — cevap beklenen biçimde değil`);
-      runtime.oturumYaz(r.oturum); // görsel promptları aynı sohbette devam eder
-      if (bayatBaslik) scriptStep.senaryoSohbetDurumlariniGuncelle(job, baslikSaglayici); // sohbet artık güncel metni gördü
-      const oneriler = r.oneriler;
-      job.baslik_onerileri = oneriler;
-      job.secilen_basliklar = null; // eski seçim yeni önerilere taşınmasın
-      const kanalKalibiSayisi = oneriler.filter((o) => o.kaynak === "proje").length;
-      await log.basari("BASLIK_VE_PAKET", `${oneriler.length} başlık önerisi hazır (${kanalKalibiSayisi} kanal kalıbı + ${oneriler.length - kanalKalibiSayisi} özgün)`, { jobId: job.id });
-      job.durum = "ONAY_BEKLIYOR_BASLIK";
+      await packageStep.calistir(job);
       break;
     }
 

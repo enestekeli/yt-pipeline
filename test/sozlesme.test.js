@@ -318,6 +318,23 @@ export default async function calistir() {
     dogru(step.includes('job.durum = "GEMINI_ONAY_BEKLIYOR"'), "quality step onay kapısına geçirmeli");
   });
 
+  await test("package step başlık üretimi ve seçimi background dışına taşır", async () => {
+    const fs = await import("node:fs");
+    const bg = fs.readFileSync("yt-extension/background.js", "utf8");
+    const step = fs.readFileSync("yt-extension/steps/package-step.js", "utf8");
+    const uret = bg.slice(bg.indexOf('case "BASLIK_VE_PAKET"'), bg.indexOf('case "BASLIK_VE_PAKET"') + 500);
+    const onay = bg.slice(bg.indexOf('case "ONAY_BEKLIYOR_BASLIK"'), bg.indexOf('case "ONAY_BEKLIYOR_BASLIK"') + 500);
+    dogru(bg.includes('import * as packageStep from "./steps/package-step.js"'), "background package step'i import etmeli");
+    dogru(uret.includes("packageStep.calistir(job"), "BASLIK_VE_PAKET package step'e devredilmeli");
+    dogru(onay.includes("packageStep.onayla(job"), "ONAY_BEKLIYOR_BASLIK package step'e devredilmeli");
+    dogru(step.includes('providerRuntime.forStep("baslik", job)'), "package step başlık provider runtime'ını kurmalı");
+    dogru(step.includes("runtime.adapter.baslikUret"), "package step başlık adapterini çağırmalı");
+    dogru(step.includes("paketleriKur"), "package step A/B/C paket kurulumunu kapsamalı");
+    dogru(step.includes('artifact.uretildi(job, "baslik"'), "package step başlık artifact izini yazmalı");
+    dogru(step.includes('job.durum = "ONAY_BEKLIYOR_BASLIK"'), "package step başlık seçim kapısına geçmeli");
+    dogru(step.includes('job.durum = "GORSEL_PROMPT"'), "package step seçimden sonra görsel prompta geçmeli");
+  });
+
   await test("test isinde konu bulma TEK fikir ister, yasak listesi gondermez", async () => {
     const fs = await import("node:fs");
     const bg = fs.readFileSync("yt-extension/background.js", "utf8");
