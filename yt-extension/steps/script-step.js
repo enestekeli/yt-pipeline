@@ -120,3 +120,39 @@ export async function calistir(job, { adimiCalistir, sonrakiDurum } = {}) {
   if (job.test_modu && !job.baslik) job.baslik = "TEST — " + String(job.konu || "deneme").slice(0, 60);
   job.durum = sonrakiDurum(job, "GEMINI_KONTROL");
 }
+
+// SENARYO_DUZELTILIYOR. Operatör kalite raporunu onaylayıp "düzeltilsin" dediğinde
+// aynı senaryo sağlayıcısıyla metin düzeltilir ve tekrar kalite kontrolüne gönderilir.
+export async function duzelt(job) {
+  // Gelen metin ilk yazımla AYNI uzunluk bekçisinden geçer; yarım kalan bir düzeltme
+  // eskiden kontrolsüzce job.senaryo'ya yazılabiliyordu.
+  //
+  // Sohbette metin yoksa AÇIKÇA gönderilir. Senaryoyu Gemini yazdıysa Claude sohbetinde
+  // o metin YOKTUR ve düzeltme, düzeltilecek metni görmeden yazılırdı.
+  const runtime = await providerRuntime.forStep("senaryo", job);
+  const ctx = runtime.context;
+  const duzeltSaglayici = runtime.saglayici;
+  const r = await runtime.adapter.senaryoDuzelt(
+    job.gemini_notu,
+    runtime.oturum,
+    saglayiciIcinGuncelSenaryo(job, duzeltSaglayici),
+    ctx
+  );
+  const { kelime, altSinir, yeterli } = await senaryoUzunlukKontrol(r.metin, ctx);
+  if (!yeterli) {
+    job.senaryo_ham = r.metin; // senaryo DEĞİŞTİRİLMEZ; ham cevap incelenebilsin diye saklanır
+    throw new Error(`düzeltilmiş senaryo çok kısa: ${kelime} kelime (beklenen en az ${altSinir}) — ${duzeltSaglayici} cevabı yarım kalmış olabilir`);
+  }
+
+  job.senaryo = r.metin;
+  delete job.senaryo_ham;
+  artifact.senaryoRevGuncelle(job);
+  runtime.oturumYaz(r.oturum);
+  senaryoSohbetDurumlariniGuncelle(job, duzeltSaglayici); // düzeltilmiş metni de sohbet yazdı → senkron
+  job.gemini_notu = null;
+  job.gemini_karar = null;
+  job.onayIstendi = false;
+  job.elleOnay = false; // eski onay yeni metne taşınmasın
+  await log.basari("SENARYO_DUZELTILIYOR", `senaryo düzeltildi (${kelime} kelime, ${duzeltSaglayici}), tekrar kalite kontrolüne gönderiliyor`, { jobId: job.id });
+  job.durum = "GEMINI_KONTROL";
+}

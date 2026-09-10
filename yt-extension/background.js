@@ -1344,34 +1344,7 @@ async function adimIlerlet(job) {
     }
 
     case "SENARYO_DUZELTILIYOR": {
-      // Operatör raporu görüp "düzeltilsin" dedi. Gelen metin ilk yazımla AYNI uzunluk
-      // bekçisinden geçer (yarım kalan bir düzeltme eskiden kontrolsüzce job.senaryo'ya
-      // yazılıyordu), sonra tekrar kaliteye gider.
-      //
-      // Sohbette metin yoksa AÇIKÇA gönderilir. Senaryoyu Gemini yazdıysa Claude sohbetinde
-      // o metin YOKTUR ve düzeltme, düzeltilecek metni görmeden yazılırdı.
-      // claudeIcinGuncelSenaryo üç durumu da kapsıyor: hash yok (eski iş) → null,
-      // hash null (metni başka sağlayıcı yazdı) → metin, hash var → karşılaştır.
-      const runtime = await providerRuntime.forStep("senaryo", job);
-      const ctx = runtime.context;
-      const duzeltSaglayici = runtime.saglayici;
-      const r = await runtime.adapter.senaryoDuzelt(job.gemini_notu, runtime.oturum, scriptStep.saglayiciIcinGuncelSenaryo(job, duzeltSaglayici), ctx);
-      const { kelime, altSinir, yeterli } = await scriptStep.senaryoUzunlukKontrol(r.metin, ctx);
-      if (!yeterli) {
-        job.senaryo_ham = r.metin; // senaryo DEĞİŞTİRİLMEZ; ham cevap incelenebilsin diye saklanır
-        throw new Error(`düzeltilmiş senaryo çok kısa: ${kelime} kelime (beklenen en az ${altSinir}) — ${duzeltSaglayici} cevabı yarım kalmış olabilir`);
-      }
-      job.senaryo = r.metin;
-      delete job.senaryo_ham;
-      artifact.senaryoRevGuncelle(job);
-      runtime.oturumYaz(r.oturum);
-      scriptStep.senaryoSohbetDurumlariniGuncelle(job, duzeltSaglayici); // düzeltilmiş metni de sohbet yazdı → senkron
-      job.gemini_notu = null;
-      job.gemini_karar = null;
-      job.onayIstendi = false;
-      job.elleOnay = false; // eski onay yeni metne taşınmasın
-      await log.basari("SENARYO_DUZELTILIYOR", `senaryo düzeltildi (${kelime} kelime, ${duzeltSaglayici}), tekrar kalite kontrolüne gönderiliyor`, { jobId: job.id });
-      job.durum = "GEMINI_KONTROL";
+      await scriptStep.duzelt(job);
       break;
     }
 
@@ -1389,7 +1362,7 @@ async function adimIlerlet(job) {
       const r = await runtime.adapter.baslikUret(job.gemini_notu, runtime.oturum, bayatBaslik, ctx);
       if (!r.oneriler || !r.oneriler.length) throw new Error(`${baslikSaglayici}: başlık önerisi çıkarılamadı — cevap beklenen biçimde değil`);
       runtime.oturumYaz(r.oturum); // görsel promptları aynı sohbette devam eder
-      if (bayatBaslik) sohbetMetniSenkronla(job, baslikSaglayici); // sohbet artık güncel metni gördü
+      if (bayatBaslik) scriptStep.senaryoSohbetDurumlariniGuncelle(job, baslikSaglayici); // sohbet artık güncel metni gördü
       const oneriler = r.oneriler;
       job.baslik_onerileri = oneriler;
       job.secilen_basliklar = null; // eski seçim yeni önerilere taşınmasın
@@ -1441,7 +1414,7 @@ async function adimIlerlet(job) {
       // Gemini'de oturum null döner; körlemesine yazmak Claude sohbetini siler.
       delete job._gorsel_format_hata;
       oturumYaz(job, gorselSaglayici, r.oturum);
-      if (bayatGorsel) sohbetMetniSenkronla(job, gorselSaglayici);
+      if (bayatGorsel) scriptStep.senaryoSohbetDurumlariniGuncelle(job, gorselSaglayici);
       await log.basari("GORSEL_PROMPT", `${job.gorsel_promptlar.length} görsel kuyruğu hazır (${r.promptlar.length} prompt x${carpan}, ${gorselSaglayici})`, { jobId: job.id });
       artifact.uretildi(job, "gorselPromptlar", { senaryoRev: job.artifacts?.senaryo?.rev || 0, geminiRev: job.artifacts?.gemini?.rev || 0 });
       job.onayIstendi = false;

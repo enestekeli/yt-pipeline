@@ -151,14 +151,17 @@ export default async function calistir() {
   });
 
   await test("düzeltme adımı seçilen sağlayıcı için güncel metni GEÇİRİR", () => {
-    const src = oku("background.js");
-    const bas = src.indexOf('case "SENARYO_DUZELTILIYOR"');
-    const govde = src.slice(bas, bas + 1600);
+    const bg = oku("background.js");
+    const src = oku("steps", "script-step.js");
+    const bas = src.indexOf("export async function duzelt");
+    const govde = src.slice(bas, bas + 1800);
+    dogru(bg.slice(bg.indexOf('case "SENARYO_DUZELTILIYOR"'), bg.indexOf('case "SENARYO_DUZELTILIYOR"') + 400).includes("scriptStep.duzelt(job)"),
+      "background düzeltmeyi script step'e devretmeli");
     dogru(govde.includes('providerRuntime.forStep("senaryo", job)'), "düzeltme sağlayıcısı ProviderRuntime ile çözülmeli");
     dogru(govde.includes("runtime.adapter.senaryoDuzelt"), "düzeltme adapteri runtime üzerinden gelmeli");
     dogru(govde.includes("runtime.oturum"), "düzeltme seçilen sağlayıcının oturumunu kullanmalı");
     dogru(govde.includes("saglayiciIcinGuncelSenaryo(job, duzeltSaglayici)"),
-      "background senaryoDuzelt'e seçilen sağlayıcının güncel metnini geçirmeli");
+      "script step senaryoDuzelt'e seçilen sağlayıcının güncel metnini geçirmeli");
   });
 
   await test("adimiCalistir sağlayıcıyı sonuçla birlikte döndürür (yarış koşulu)", () => {
