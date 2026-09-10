@@ -171,17 +171,20 @@ export default async function calistir() {
   });
 
   await test("adimiCalistir ProviderRuntime'a dışarıdaki job referansını geçirir", () => {
-    const src = oku("background.js");
-    const bas = src.indexOf("async function adimiCalistir");
-    const govde = src.slice(bas, bas + 1800);
+    const bg = oku("background.js");
+    const script = oku("steps", "script-step.js");
+    const bas = bg.indexOf("async function adimiCalistir");
+    const govde = bg.slice(bas, bas + 1800);
     dogru(/async function adimiCalistir\(adim, job,/.test(govde),
       "adimiCalistir jobId yerine mevcut job nesnesini almalı");
     dogru(!govde.includes("state.bul(jobId)"),
       "adimiCalistir içeride ikinci job nesnesi çekmemeli");
     dogru(govde.includes("providerRuntime.forStep(adim, job)"),
       "ProviderRuntime aynı job referansıyla kurulmalı");
-    for (const adim of ["senaryo", "kalite", "gorselPrompt", "aciklama", "scenePlan"]) {
-      dogru(src.includes(`adimiCalistir("${adim}", job,`),
+    dogru(script.includes('adimiCalistir("senaryo", job,'),
+      "senaryo: script step dışarıdaki job referansını geçmeli");
+    for (const adim of ["kalite", "gorselPrompt", "aciklama", "scenePlan"]) {
+      dogru(bg.includes(`adimiCalistir("${adim}", job,`),
         `${adim}: çağrı dışarıdaki job referansını geçmeli`);
     }
   });

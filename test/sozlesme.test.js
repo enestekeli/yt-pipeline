@@ -290,6 +290,20 @@ export default async function calistir() {
     dogru(runtime.includes("jobContext.olustur(job)"), "ProviderRuntime job context'i merkezi cozmeli");
   });
 
+  await test("script step senaryo yazımını background dışına taşır", async () => {
+    const fs = await import("node:fs");
+    const bg = fs.readFileSync("yt-extension/background.js", "utf8");
+    const step = fs.readFileSync("yt-extension/steps/script-step.js", "utf8");
+    const i = bg.indexOf('case "SENARYO_YAZILIYOR"');
+    const blok = bg.slice(i, i + 500);
+    dogru(bg.includes('import * as scriptStep from "./steps/script-step.js"'), "background script step'i import etmeli");
+    dogru(blok.includes("scriptStep.calistir(job"), "SENARYO_YAZILIYOR script step'e devredilmeli");
+    dogru(step.includes('adimiCalistir("senaryo", job, "senaryo"'), "script step senaryo sağlayıcı çalıştırmasını kapsamalı");
+    dogru(step.includes("senaryoUzunlukKontrol"), "script step uzunluk kontrolünü kapsamalı");
+    dogru(step.includes("senaryoSohbetDurumlariniGuncelle"), "script step sohbet tazeliğini kapsamalı");
+    dogru(step.includes("artifact.senaryoRevGuncelle(job)"), "script step senaryo artifact revizyonunu yazmalı");
+  });
+
   await test("test isinde konu bulma TEK fikir ister, yasak listesi gondermez", async () => {
     const fs = await import("node:fs");
     const bg = fs.readFileSync("yt-extension/background.js", "utf8");
