@@ -1,7 +1,7 @@
 {
  "id": "6365414B-ED8D-421f-8236-414787A1ADBD",
  "version": 360000,
- "new_version": "183.0.0",
+ "new_version": "185.0.0",
  "name": "",
  "duration": 15000000,
  "create_time": 0,
@@ -35,7 +35,8 @@
   "multi_language_current": "none",
   "multi_language_list": [],
   "subtitle_keywords_config": null,
-  "use_float_render": false
+  "use_float_render": false,
+  "hdr_vivid": false
  },
  "canvas_config": {
   "ratio": "original",
@@ -101,8 +102,8 @@
       "8A8309F8-8922-4a14-998E-0D0C1DEA3C67",
       "D147510C-874D-459d-A4A5-1E1EBFB1870F",
       "86C3CFC5-AEA1-4c06-89EB-8DEA9D0AE1E7",
-      "8FADAF48-9271-4b26-BF0D-654D1777C1A1",
-      "CD8564CB-8915-4b08-95B8-5EAD55628135"
+      "60CAF232-8B60-419e-AA5B-54E1A21CA838",
+      "238B0930-58E5-4f06-8A66-24593EF2FCF0"
      ],
      "render_index": 0,
      "keyframe_refs": [],
@@ -119,6 +120,7 @@
       "intensity": 1,
       "nits": 1000
      },
+     "hdr_vivid_settings": null,
      "enable_color_wheels": true,
      "track_attribute": 0,
      "is_placeholder": false,
@@ -245,8 +247,8 @@
       "AD84C606-68C5-4111-BDF8-3B3793413D61",
       "4ACE611F-8E2B-4e35-814D-B7123AC7F86C",
       "B09A27CD-5B56-4e90-8425-AD95C629DDE1",
-      "45BBF013-FF6D-47d6-A840-DCCC17B84C7D",
-      "C2B370B6-C9E9-45af-9E7F-2A3AA68F796A"
+      "ACC91C12-1873-43ab-9396-09DBDAF0B987",
+      "DBD7F00C-114A-4841-BDC9-4E22A13F8796"
      ],
      "render_index": 0,
      "keyframe_refs": [],
@@ -263,6 +265,7 @@
       "intensity": 1,
       "nits": 1000
      },
+     "hdr_vivid_settings": null,
      "enable_color_wheels": true,
      "track_attribute": 0,
      "is_placeholder": false,
@@ -388,8 +391,8 @@
       "A16929FF-839A-4684-909C-C2A94975D35C",
       "37E3D37D-4758-4b12-84A3-84B8D1E0E287",
       "C11EBFDF-BF2E-410d-B0AB-1FD3F7B46F41",
-      "046FD006-805F-4f47-9F95-61B412DADE2B",
-      "E822F43F-4424-408c-9B54-4A0B4401F839"
+      "124441EA-9D0D-4c51-B2FD-5591C61A4132",
+      "F791662D-E8C3-474a-A282-04B5CFCC669A"
      ],
      "render_index": 0,
      "keyframe_refs": [],
@@ -406,6 +409,7 @@
       "intensity": 1,
       "nits": 1000
      },
+     "hdr_vivid_settings": null,
      "enable_color_wheels": true,
      "track_attribute": 0,
      "is_placeholder": false,
@@ -502,6 +506,7 @@
      "enable_hsl_curves": true,
      "track_render_index": 1,
      "hdr_settings": null,
+     "hdr_vivid_settings": null,
      "enable_color_wheels": true,
      "track_attribute": 0,
      "is_placeholder": false,
@@ -587,6 +592,7 @@
      "enable_hsl_curves": true,
      "track_render_index": 1,
      "hdr_settings": null,
+     "hdr_vivid_settings": null,
      "enable_color_wheels": true,
      "track_attribute": 0,
      "is_placeholder": false,
@@ -672,6 +678,7 @@
      "enable_hsl_curves": true,
      "track_render_index": 1,
      "hdr_settings": null,
+     "hdr_vivid_settings": null,
      "enable_color_wheels": true,
      "track_attribute": 0,
      "is_placeholder": false,
@@ -743,7 +750,8 @@
       "90B09C8D-D209-49cb-8AFF-F9B9D24F50C3",
       "35A67571-F3FB-41c5-85B6-7CBB30C6EA57",
       "0FB7DBEA-8AC9-49c3-9DDC-1FE93AC89CAF",
-      "CE1332DA-928D-4c8f-A9A8-9033001163BB"
+      "6EAD4064-5EA5-42bc-A81F-35E4CC3E8937",
+      "012886D0-F9D3-4762-88EE-2C3AF70B888F"
      ],
      "render_index": 0,
      "keyframe_refs": [],
@@ -756,6 +764,7 @@
      "enable_hsl_curves": true,
      "track_render_index": 2,
      "hdr_settings": null,
+     "hdr_vivid_settings": null,
      "enable_color_wheels": true,
      "track_attribute": 0,
      "is_placeholder": false,
@@ -1328,7 +1337,8 @@
      "benefit_log_id": "",
      "benefit_log_extra": "",
      "benefit_amount": -1
-    }
+    },
+    "tts_language_info": null
    }
   ],
   "images": [],
@@ -2288,7 +2298,7 @@
   "audio_track_indexes": [],
   "loudnesses": [
    {
-    "id": "8FADAF48-9271-4b26-BF0D-654D1777C1A1",
+    "id": "60CAF232-8B60-419e-AA5B-54E1A21CA838",
     "enable": false,
     "time_range": null,
     "file_id": "",
@@ -2296,7 +2306,7 @@
     "loudness_param": null
    },
    {
-    "id": "45BBF013-FF6D-47d6-A840-DCCC17B84C7D",
+    "id": "ACC91C12-1873-43ab-9396-09DBDAF0B987",
     "enable": false,
     "time_range": null,
     "file_id": "",
@@ -2304,7 +2314,15 @@
     "loudness_param": null
    },
    {
-    "id": "046FD006-805F-4f47-9F95-61B412DADE2B",
+    "id": "124441EA-9D0D-4c51-B2FD-5591C61A4132",
+    "enable": false,
+    "time_range": null,
+    "file_id": "",
+    "target_loudness": 0,
+    "loudness_param": null
+   },
+   {
+    "id": "6EAD4064-5EA5-42bc-A81F-35E4CC3E8937",
     "enable": false,
     "time_range": null,
     "file_id": "",
@@ -2315,7 +2333,7 @@
   "vocal_beautifys": [],
   "vocal_separations": [
    {
-    "id": "CD8564CB-8915-4b08-95B8-5EAD55628135",
+    "id": "238B0930-58E5-4f06-8A66-24593EF2FCF0",
     "type": "vocal_separation",
     "choice": 0,
     "removed_sounds": [],
@@ -2325,7 +2343,7 @@
     "enter_from": ""
    },
    {
-    "id": "C2B370B6-C9E9-45af-9E7F-2A3AA68F796A",
+    "id": "DBD7F00C-114A-4841-BDC9-4E22A13F8796",
     "type": "vocal_separation",
     "choice": 0,
     "removed_sounds": [],
@@ -2335,7 +2353,7 @@
     "enter_from": ""
    },
    {
-    "id": "E822F43F-4424-408c-9B54-4A0B4401F839",
+    "id": "F791662D-E8C3-474a-A282-04B5CFCC669A",
     "type": "vocal_separation",
     "choice": 0,
     "removed_sounds": [],
@@ -2345,7 +2363,7 @@
     "enter_from": ""
    },
    {
-    "id": "CE1332DA-928D-4c8f-A9A8-9033001163BB",
+    "id": "012886D0-F9D3-4762-88EE-2C3AF70B888F",
     "type": "vocal_separation",
     "choice": 0,
     "removed_sounds": [],
@@ -2387,7 +2405,7 @@
   "os": "windows",
   "os_version": "10.0.19045",
   "app_id": 359289,
-  "app_version": "9.3.0",
+  "app_version": "9.4.0",
   "app_source": "cc",
   "device_id": "00000000000000000000000000000000",
   "hard_disk_id": "00000000000000000000000000000000",

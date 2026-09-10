@@ -18,6 +18,7 @@
   "enterprise_material": []
  },
  "draft_fold_path": "",
+ "draft_has_unfinished_aigc_video_effect": false,
  "draft_id": "",
  "draft_is_ae_produce": false,
  "draft_is_ai_packaging_used": false,
@@ -67,7 +68,7 @@
  "draft_removable_storage_device": "",
  "draft_root_path": "",
  "draft_segment_extra_info": [],
- "draft_timeline_materials_size_": 1216305,
+ "draft_timeline_materials_size_": 127047,
  "draft_type": "",
  "draft_web_article_video_enter_from": "",
  "pippit_avatar_url": "",

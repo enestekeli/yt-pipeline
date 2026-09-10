@@ -87,7 +87,15 @@ function main() {
   }
 
   const draft = JSON.parse(fs.readFileSync(path.join(KAYNAK, "draft_content.json"), "utf8"));
-  const surum = (draft.platform && draft.platform.app_version) || "?";
+  // ŞEMAYI SON YAZAN SÜRÜM BELİRLER, oluşturan değil.
+  // `platform.app_version` projeyi İLK kuran sürümde donuyor; proje daha yeni bir CapCut'ta
+  // açılıp kaydedildiğinde şema göç ediyor ama bu alan değişmiyor. Ölçülen vaka: draft
+  // 9.3.0'da kurulmuş, 9.4.0'da kaydedilmiş, new_version 183 → 185 olmuş; bu alan hâlâ
+  // 9.3.0 diyordu. Şablon 9.4 şemasıyla çıkarılıp SURUM.json'a 9.3.0 yazılınca
+  // surum.js kurulu 9.4 ile karşılaştırıp sonsuza kadar uyumsuz raporlardı — yani
+  // operatör doğru işi yapmasına rağmen guard susmazdı.
+  const platform = draft.last_modified_platform || draft.platform || {};
+  const surum = platform.app_version || (draft.platform && draft.platform.app_version) || "?";
 
   // Kalıpların gerçekten var olduğunu DOĞRULA. Eksik kalıpla çıkarılan şablon, üretimde
   // "proje açılıyor ama zoom yok" gibi sessiz hatalara dönüşür.
