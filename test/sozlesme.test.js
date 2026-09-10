@@ -280,10 +280,12 @@ export default async function calistir() {
   await test("test isinde konu bulma TEK fikir ister, yasak listesi gondermez", async () => {
     const fs = await import("node:fs");
     const bg = fs.readFileSync("yt-extension/background.js", "utf8");
+    const step = fs.readFileSync("yt-extension/steps/topic-step.js", "utf8");
     const cl = fs.readFileSync("yt-extension/adapters/claude.js", "utf8");
     const i = bg.indexOf('case "KONU_BULMA"');
     dogru(i > 0, "KONU_BULMA bulunmali");
-    const blok = bg.slice(i, i + 1400);
+    const blok = step.slice(step.indexOf("export async function calistir"));
+    dogru(bg.includes("topicStep.calistir(job)"), "background konu adimini step modulune devretmeli");
     dogru(blok.includes("job.test_modu"), "test dali olmali");
     const test_ = blok.indexOf("konuOnerisiTest");
     const kanal = blok.indexOf("youtube.kanalBasliklari");

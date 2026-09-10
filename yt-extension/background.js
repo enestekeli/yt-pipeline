@@ -9,7 +9,6 @@ import * as flow from "./adapters/flow.js";
 import * as ses from "./adapters/ses.js";
 import * as ffmpeg from "./adapters/ffmpeg.js";
 import * as capcut from "./adapters/capcut.js";
-import * as youtube from "./adapters/youtube.js";
 import * as gorseldb from "./lib/gorseldb.js";
 import * as parsers from "./lib/parsers.js";
 import * as paralel from "./lib/paralel.js";
@@ -28,6 +27,7 @@ import * as renderPlan from "./lib/render-plan.js";
 import { AKIS_DURUMLARI, TEST_ATLANAN_DURUMLAR, ONAY_DURUMLARI, BITMIS_DURUMLARI, SONLANDIRILMIS_DURUMLARI, MONTAJ_DURUMLARI, ILERLETEN_MESAJLAR, BASLIK_SECIM_ADEDI, JOB_PATCH_ALANLARI, ARTIFACT_YENILE_DURUM, ALTYAZI_PRESETLERI, ALTYAZI_ANIMASYONLARI, ALTYAZI_MODLARI, MEDYA_MODLARI } from "./lib/sozlesme.js";
 import * as artifact from "./lib/artifact.js";
 import { adimaDon, gorselRuntimeTemizle, montajTuruYenile } from "./lib/rewind.js";
+import * as topicStep from "./steps/topic-step.js";
 
 const MAX_DENEME = 3;   // aynı adımda hızlı deneme sayısı
 const MAX_BUYUK = 6;    // soğuma süreli tur sayısı (her tur MAX_DENEME hızlı deneme + ~1 dk bekleme)
@@ -391,26 +391,11 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     } else if (msg.tip === "konuYenile") {
       // "↻ Farklı fikirler": öncekilerden farklı 15 yeni fikir iste. Şimdiye dek gösterilen tüm
       // başlıkları biriktirip (job.gosterilen_konular) Claude'a yasaklat → tekrar gelmesin.
-      const j = await state.bul(msg.id);
-      if (!j || !j.konu_onerileri) { cevapla({ ok: false, hata: "iş bulunamadı" }); return; }
       try {
-        // Dışla: bu işte gösterilenler + KALICI global öneri listesi (tüm joblardan) → gerçekten farklı gelsin.
-        const global = await state.onerilmisKonular();
-        const gosterilen = [...new Set((j.gosterilen_konular || []).concat(j.konu_onerileri.map((o) => o.baslik)).concat(global))];
-        const konuSaglayici = await saglayici.saglayiciAl("konu");
-        const konuAdapter = adapterAl(konuSaglayici);
-        const r = await konuAdapter.konuYenile(gosterilen, oturumAl(j, konuSaglayici));
-        if (!r.oneriler || !r.oneriler.length) throw new Error("yeni fikir boş döndü");
-        await state.onerileriEkle(r.oneriler.map((o) => o.baslik)); // kalıcı listeye ekle
-        j.gosterilen_konular = gosterilen;
-        j.konu_onerileri = r.oneriler;
-        j.secilen_konu = null;
-        oturumYaz(j, konuSaglayici, r.oturum);
-        await state.kaydet(j);
-        await log.basari("ONAY_BEKLIYOR_KONU", `${r.oneriler.length} farklı fikir üretildi`, { jobId: j.id });
-        cevapla({ ok: true, oneriler: r.oneriler });
+        const oneriler = await topicStep.yenile(msg.id);
+        cevapla({ ok: true, oneriler });
       } catch (e) {
-        await log.hata("ONAY_BEKLIYOR_KONU", "yenileme hatası: " + String(e && e.message || e), { jobId: j.id });
+        await log.hata("ONAY_BEKLIYOR_KONU", "yenileme hatası: " + String(e && e.message || e), { jobId: msg.id });
         cevapla({ ok: false, hata: String(e && e.message || e) });
       }
     } else if (msg.tip === "gorselKullanimi") {
@@ -1286,45 +1271,7 @@ async function adimIlerlet(job) {
       break;
 
     case "KONU_BULMA": {
-      const konuSaglayici = await saglayici.saglayiciAl("konu");
-      const konuAdapter = adapterAl(konuSaglayici);
-      // TEST İŞİ: tek fikir, yasak listesi yok. Yayın yolundaki hazırlık (kanal başlıklarını
-      // çekmek, tüm işleri taramak, 400 başlıklık tekrar yasağı) deneme turunda hem gereksiz
-      // hem de isteğin girdisini şişiriyor. Fikir ONAY_BEKLIYOR_KONU'da kendiliğinden seçilir.
-      if (job.test_modu) {
-        const rt = await konuAdapter.konuOnerisiTest(oturumAl(job, konuSaglayici));
-        if (!rt.oneriler || !rt.oneriler.length) throw new Error(`${konuSaglayici}: test fikri boş döndü`);
-        job.konu_onerileri = rt.oneriler.slice(0, 1);
-        oturumYaz(job, konuSaglayici, rt.oturum);
-        await log.basari("KONU_BULMA", "TEST — tek fikir: " + String(job.konu_onerileri[0].baslik).slice(0, 80), { jobId: job.id });
-        job.onayIstendi = false;
-        job.durum = "ONAY_BEKLIYOR_KONU";
-        break;
-      }
-      // Merkezi konu promptu seçili sağlayıcıda 15 video fikri önerir (3 kategori).
-      // Zaten yapılmış videoları tekrar önermesin diye kanal başlıklarını + önceki işleri yasakla.
-      let mevcut = [];
-      try { mevcut = await youtube.kanalBasliklari(); } catch (e) { await log.yaz("youtube", job.id, String(e)); }
-      const mevcutBasliklar = mevcut.map((v) => v.title);
-      const uretilenler = (await state.tumJoblar())
-        .filter((j) => j.id !== job.id && (j.baslik || j.konu))
-        .map((j) => j.baslik || j.konu);
-      // KALICI: şimdiye dek ÖNERİLEN (seçilmemişler dahil) tüm fikirleri de yasakla → aynı fikirler
-      // her yeni videoda tekrar gelmesin (her job yeni Claude sohbeti açtığı için tek başına yetmiyordu).
-      const oncekiOneriler = await state.onerilmisKonular();
-      // Önceki öneriler ÖNCE — adapterlerde liste sınırı olduğundan
-      // en kritik liste (daha önce gösterilen fikirler) başta olsun, kanal videoları sonda.
-      const yasakli = [...oncekiOneriler, ...uretilenler, ...mevcutBasliklar].filter(Boolean);
-      await log.bilgi("KONU_BULMA", `${saglayici.saglayiciEtiketi(konuSaglayici)}'den 15 fikir isteniyor (${mevcut.length} kanal videosu + ${uretilenler.length} üretilmiş iş + ${oncekiOneriler.length} önceki öneri hariç; toplam yasak ${yasakli.length})`, { jobId: job.id });
-      const r = await konuAdapter.konuOnerileri(yasakli, oturumAl(job, konuSaglayici));
-      if (!r.oneriler || !r.oneriler.length) throw new Error(`${konuSaglayici}: fikir önerisi boş döndü (kanal/proje bağlamı ve sağlayıcı ayarı doğru mu?)`);
-      await state.onerileriEkle(r.oneriler.map((o) => o.baslik)); // yeni önerileri kalıcı listeye ekle
-      job.konu_onerileri = r.oneriler;
-      job.gosterilen_konular = yasakli; // yenilemede de bunları + gösterilenleri dışla
-      oturumYaz(job, konuSaglayici, r.oturum); // aynı sohbette senaryoya devam
-      await log.basari("KONU_BULMA", `${r.oneriler.length} fikir önerildi → seçim bekleniyor`, { jobId: job.id });
-      job.onayIstendi = false;
-      job.durum = "ONAY_BEKLIYOR_KONU";
+      await topicStep.calistir(job);
       break;
     }
 
