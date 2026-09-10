@@ -1011,6 +1011,42 @@ async function tik() {
   }
 }
 
+function timingReviewKarari(job, timingKaynak, scenePlanRedSebebi) {
+  const kaynak = String(timingKaynak || "").trim();
+  const policy = job && job.channelSnapshot && job.channelSnapshot.videoQuality
+    && job.channelSnapshot.videoQuality.timing && typeof job.channelSnapshot.videoQuality.timing === "object"
+    ? job.channelSnapshot.videoQuality.timing
+    : null;
+
+  // Geriye uyumluluk: kanal policy yoksa eski davranış korunur. Yalnız helper'ın açıkça
+  // reddettiği scene plan review'a düşer; scene plan üretilmemiş fallback eski akış gibi biter.
+  if (!policy) {
+    return scenePlanRedSebebi
+      ? { review: true, sebep: scenePlanRedSebebi, policy: null }
+      : { review: false, sebep: null, policy: null };
+  }
+
+  const required = String(policy.required || "").trim();
+  const accepted = Array.isArray(policy.accepted)
+    ? policy.accepted.map((x) => String(x || "").trim()).filter(Boolean)
+    : [];
+  const kabul = accepted.length ? accepted : (required ? [required] : ["semantic_scene_plan"]);
+  const fallbackPolicy = String(policy.fallbackPolicy || "review").trim();
+  const kaynakKabul = kaynak && kabul.includes(kaynak);
+
+  if (kaynakKabul) return { review: false, sebep: null, policy };
+  if (fallbackPolicy === "accept" && !required && !accepted.length && !scenePlanRedSebebi)
+    return { review: false, sebep: null, policy };
+  if (fallbackPolicy === "accept" && kaynak && accepted.includes(kaynak))
+    return { review: false, sebep: null, policy };
+
+  const hedef = accepted.length ? accepted.join(", ") : (required || "semantic_scene_plan");
+  const sebep = scenePlanRedSebebi
+    ? scenePlanRedSebebi
+    : `kanal timing policy ${hedef} istedi; helper ${kaynak || "bilinmeyen"} üretti`;
+  return { review: true, sebep, policy };
+}
+
 // CapCut motoru adımı. FFmpeg'den TEMELDEN farklı bitiyor: proje kuruluyor, sonra iş
 // operatörün Export'una bakıyor. Tik her uyandığında buradan geçip export'u yokluyor.
 //
@@ -1050,13 +1086,16 @@ async function capcutAdimi(job, scenePlan) {
     job.timing_rev = r.timingRev || null;
     job.scene_plan_red_sebebi = r.scenePlanRedSebebi || null;
     job.scene_plan_timing_girdi = r.timingGirdi || null;
+    const timingKarari = timingReviewKarari(job, r.timingKaynak, r.scenePlanRedSebebi);
     if (r.scenePlanRedSebebi) {
-      job.video_health = { timing: "degraded", reason: r.scenePlanRedSebebi, source: r.timingKaynak || null, revision: r.timingRev || null };
       delete job.scene_plan;
       job.scene_plan_hatasi = r.scenePlanRedSebebi;
+    }
+    if (timingKarari.review) {
+      job.video_health = { timing: "degraded", reason: timingKarari.sebep, source: r.timingKaynak || null, revision: r.timingRev || null };
     } else {
       delete job.video_health;
-      delete job.scene_plan_hatasi;
+      if (!r.scenePlanRedSebebi) delete job.scene_plan_hatasi;
     }
     job.render_asama = "export_bekliyor";
     await state.kaydet(job);
@@ -1093,18 +1132,19 @@ async function capcutAdimi(job, scenePlan) {
     return;
   }
 
+  const finalTimingKarari = timingReviewKarari(job, job.timing_kaynak, job.scene_plan_red_sebebi);
   job.final_video = "capcut. Çıktı: " + durum.dosya;
-  job.montaj_ozet = "capcut montaj (" + job.capcut_proje + ")" + (job.scene_plan_red_sebebi ? " · ⚠️ SENKRON REVIEW" : "");
+  job.montaj_ozet = "capcut montaj (" + job.capcut_proje + ")" + (finalTimingKarari.review ? " · ⚠️ SENKRON REVIEW" : "");
   // KAYNAK DAMGASI: CapCut yolunda "aynı girdi → aynı çıktı" garantisi YOK, operatör
   // timeline'a dokunmuş olabilir. İleride "neden yeniden render aldı/almadı" karmaşası
   // çıkmasın diye artifact'a yazılıyor.
   artifact.uretildi(job, "mp4", { motor: "capcut", proje: job.capcut_proje, operatorDuzenleyebilir: true, timingKaynak: job.timing_kaynak || null, timingRev: job.timing_rev || null });
   delete job.render_izni;
   job.render_asama = "tamam";
-  job.durum = job.scene_plan_red_sebebi ? "ONAY_BEKLIYOR_VIDEO" : "TAMAM";
+  job.durum = finalTimingKarari.review ? "ONAY_BEKLIYOR_VIDEO" : "TAMAM";
   const toplamSure = job.olusturuldu ? Date.now() - new Date(job.olusturuldu).getTime() : 0;
-  if (job.scene_plan_red_sebebi) {
-    await log.uyari("FFMPEG_MONTAJ", "CapCut çıktısı doğrulandı ama sahne planı reddedildiği için video review kapısında tutuluyor: " + durum.dosya, { jobId: job.id, sure: toplamSure });
+  if (finalTimingKarari.review) {
+    await log.uyari("FFMPEG_MONTAJ", "CapCut çıktısı doğrulandı ama kanal timing policy nedeniyle video review kapısında tutuluyor: " + durum.dosya, { jobId: job.id, sure: toplamSure });
   } else {
     await log.basari("FFMPEG_MONTAJ", "CapCut çıktısı doğrulandı: " + durum.dosya, { jobId: job.id, sure: toplamSure });
   }
@@ -1997,6 +2037,7 @@ async function adimIlerlet(job) {
       job.timing_rev = r.timingRev || null;
       job.scene_plan_red_sebebi = r.scenePlanRedSebebi || null;
       job.scene_plan_timing_girdi = r.timingGirdi || null;
+      const timingKarari = timingReviewKarari(job, r.timingKaynak, r.scenePlanRedSebebi);
       if (r.scenePlanRedSebebi) {
         await log.hata("FFMPEG_MONTAJ",
           `SAHNE PLANI REDDEDİLDİ → görseller altyazıyla SENKRON DEĞİL. Sebep: ${r.scenePlanRedSebebi}`
@@ -2010,26 +2051,28 @@ async function adimIlerlet(job) {
         // helper reddi için açık kalmıştı.)
         delete job.scene_plan;
         job.scene_plan_hatasi = r.scenePlanRedSebebi;
-        job.video_health = { timing: "degraded", reason: r.scenePlanRedSebebi, source: r.timingKaynak || null, revision: r.timingRev || null };
+      }
+      if (timingKarari.review) {
+        job.video_health = { timing: "degraded", reason: timingKarari.sebep, source: r.timingKaynak || null, revision: r.timingRev || null };
       } else {
         delete job.video_health;
-        delete job.scene_plan_hatasi;
+        if (!r.scenePlanRedSebebi) delete job.scene_plan_hatasi;
         if (r.timingKaynak === "semantic_scene_plan") {
           await log.bilgi("FFMPEG_MONTAJ", "zamanlama: sahne planı kullanıldı (görseller altyazıyla senkron)", { jobId: job.id });
         }
       }
       job.final_video = "ffmpeg. Çıktı: " + r.dosya;
-      job.montaj_ozet = "ffmpeg montaj" + (r.scenePlanRedSebebi ? " · ⚠️ SENKRON REVIEW" : "");
+      job.montaj_ozet = "ffmpeg montaj" + (timingKarari.review ? " · ⚠️ SENKRON REVIEW" : "");
       const toplamSureF = job.olusturuldu ? Date.now() - new Date(job.olusturuldu).getTime() : 0;
-      if (r.scenePlanRedSebebi) {
-        await log.uyari("FFMPEG_MONTAJ", "MP4 üretildi ama sahne planı reddedildiği için video review kapısında tutuluyor: " + r.dosya, { jobId: job.id, sure: toplamSureF });
+      if (timingKarari.review) {
+        await log.uyari("FFMPEG_MONTAJ", "MP4 üretildi ama kanal timing policy nedeniyle video review kapısında tutuluyor: " + r.dosya, { jobId: job.id, sure: toplamSureF });
       } else {
         await log.basari("FFMPEG_MONTAJ", "video hazır: " + r.dosya + " (" + Math.round((r.sure_ms || 0) / 1000) + " sn render)", { jobId: job.id, sure: toplamSureF });
       }
       artifact.uretildi(job, "mp4", { motor: "ffmpeg", audioRev: job.artifacts?.ses?.rev || 0, renderRev: FFMPEG_FILTRE_REV, timingKaynak: r.timingKaynak || null, timingRev: r.timingRev || null });
       delete job.render_izni;
       job.render_asama = "tamam";
-      job.durum = r.scenePlanRedSebebi ? "ONAY_BEKLIYOR_VIDEO" : "TAMAM";
+      job.durum = timingKarari.review ? "ONAY_BEKLIYOR_VIDEO" : "TAMAM";
       await state.kaydet(job);
       await ffmpeg.ilerlemeTemizle();
       // Medya SİLİNMİYOR (re-montaj/↺ için korunuyor; elle "Biteni temizle" ile silinir).

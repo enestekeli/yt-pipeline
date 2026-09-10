@@ -419,6 +419,12 @@ export default async function calistir() {
     esit(sonuc.promptlar.konu, "diskteki prompt");
   });
 
+  test("videoQuality policy disk profilinden gelir", () => {
+    const sonuc = kanalUygula({ kanalOnbellek: { videoQuality: { timing: { required: "semantic_scene_plan", fallbackPolicy: "review" } } } });
+    esit(sonuc.videoQuality.timing.required, "semantic_scene_plan");
+    esit(sonuc.videoQuality.timing.fallbackPolicy, "review");
+  });
+
   test("kanalUygula girdiyi DEĞİŞTİRMEZ", () => {
     // ayarlar() her çağrıda bunu koşuyor; girdiyi kirletirse depodan okunan nesne
     // çağrılar arasında birikerek bozulurdu.

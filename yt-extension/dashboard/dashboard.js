@@ -584,13 +584,27 @@ async function renderDetails(job, montajDurum) {
     const promptOnayi = job.durum === "ONAY_BEKLIYOR_PROMPT";
     const gorselOnayi = job.durum === "ONAY_BEKLIYOR_GORSEL";
     const videoOnayi  = job.durum === "ONAY_BEKLIYOR_VIDEO";
-    $("approvalTitle").textContent = promptOnayi ? "Görsel promptlarını kontrol et" : gorselOnayi ? "Flow görsellerini kontrol et" : "Storyboard montaja hazır";
+    const timingReview = videoOnayi && job.video_health && job.video_health.timing === "degraded";
+    $("approvalTitle").textContent = promptOnayi ? "Görsel promptlarını kontrol et" : gorselOnayi ? "Flow görsellerini kontrol et" : timingReview ? "Timing review gerekli" : "Storyboard montaja hazır";
     $("approvalText").textContent = promptOnayi
       ? "Onay verdiğinde Flow her prompt için x2 görsel üretmeye başlayacak."
       : gorselOnayi
         ? "Kareleri değiştir veya render dışında bırak; onaydan sonra ses üretimi başlayacak."
-        : "Altyazı stilini seç; onaydan sonra MP4 render başlayacak.";
-    $("approveButton").textContent = promptOnayi ? "Promptları onayla ve üretime geç" : gorselOnayi ? "Görselleri onayla ve sese geç" : "Onayla ve render al";
+        : timingReview
+          ? "MP4 üretildi, fakat kanal timing policy bu zamanlamanın operatör tarafından kontrol edilmesini istiyor."
+          : "Altyazı stilini seç; onaydan sonra MP4 render başlayacak.";
+    $("approveButton").textContent = promptOnayi ? "Promptları onayla ve üretime geç" : gorselOnayi ? "Görselleri onayla ve sese geç" : timingReview ? "Uyarıyı gördüm, MP4'ü kabul et" : "Onayla ve render al";
+
+    const timingPanel = $("timingReview");
+    if (timingPanel) {
+      timingPanel.hidden = !timingReview;
+      if (timingReview) {
+        $("timingReviewReason").textContent = job.video_health.reason || job.scene_plan_red_sebebi || "Timing fallback review gerektiriyor.";
+        $("timingReviewMeta").textContent = `Actual timing: ${job.video_health.source || job.timing_kaynak || "?"}`
+          + (job.video_health.revision || job.timing_rev ? ` · rev ${job.video_health.revision || job.timing_rev}` : "")
+          + (job.scene_plan_timing_girdi ? ` · ${job.scene_plan_timing_girdi}` : "");
+      }
+    }
 
     // Medya stratejisi paneli: yalnızca prompt onayında göster
     const medyaPanel = $("medyaStratejisiPanel");
@@ -1782,7 +1796,7 @@ $("kanalKaydet")?.addEventListener("click", async () => {
   const mevcut = (a.ayarlar) || {};
   const r = await chrome.runtime.sendMessage({
     tip: "kanalKaydet", kanal: ad,
-    ayarlar: { format: mevcut.format || {}, promptlar: mevcut.promptlar || {} }
+    ayarlar: { format: mevcut.format || {}, promptlar: mevcut.promptlar || {}, videoQuality: mevcut.videoQuality || {} }
   });
   if (!r || !r.ok) { kanalDurum("Kaydedilemedi: " + ((r && r.hata) || "bilinmeyen hata"), true); toast("Diske yazılamadı."); return; }
   kanalDurum("Diske yazıldı: " + (r.dizin || ("kanallar/" + ad + "/")));

@@ -101,9 +101,9 @@ export async function referansOku(dosya = "stil-referansi.png") {
 // "Hangi kanaldan ne girdi ne çıktı" sorusunun cevabı. ASLA yukarı hata fırlatmaz:
 // arşiv kaydının düşmemesi bir videonun üretimini durdurmak için sebep değil. Helper
 // kapalıyken o turun kaydı düşmez, akış kaydına bir satır girer ve üretim devam eder.
-export async function isKaydet(isKlasoru, dosya, icerik) {
+export async function isKaydet(isKlasoru, dosya, icerik, kanal = null) {
   try {
-    const kanalAd = await aktifKanal();
+    const kanalAd = String(kanal || (await aktifKanal()) || "").trim();
     if (!kanalAd) return null;
     const c = await cfg();
     const j = await istek(c, "/kanal/" + encodeURIComponent(kanalAd) + "/is", {
@@ -143,15 +143,18 @@ export async function arsivle(kayit, degisenler) {
   const klasor = isKlasorAdi(kayit);
   for (const alan of yazilacak) {
     const { dosya, bicim } = ARSIV[alan];
-    await isKaydet(klasor, dosya, bicim(kayit[alan]));
+    await isKaydet(klasor, dosya, bicim(kayit[alan]), kayit.channelId || null);
   }
   // meta.json her yazımda tazelenir: klasöre bakan kişi işin hangi aşamada olduğunu
   // dosya listesinden değil buradan okusun.
   await isKaydet(klasor, "meta.json", JSON.stringify({
-    id: kayit.id, baslik: kayit.baslik || null, konu: kayit.konu || null,
+    id: kayit.id, channelId: kayit.channelId || null,
+    channelRevision: kayit.channelRevision || null,
+    channelConfigHash: kayit.channelConfigHash || null,
+    baslik: kayit.baslik || null, konu: kayit.konu || null,
     durum: kayit.durum, test_modu: !!kayit.test_modu,
     olusturuldu: kayit.olusturuldu, guncellendi: kayit.guncellendi
-  }, null, 2));
+  }, null, 2), kayit.channelId || null);
 }
 
 // İş klasörü adı: tarih + başlık. Tarih önde çünkü klasör listesi kronolojik sıralanmalı —

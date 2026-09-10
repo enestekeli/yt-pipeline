@@ -713,8 +713,8 @@ Video aciklamasi.
       BACKGROUND.indexOf('case "GORSEL_DEGISTIRME"')
     );
     dogru(blok.includes("r.scenePlanRedSebebi"), "scene plan ret sebebi okunmalı");
-    dogru(blok.includes('job.durum = r.scenePlanRedSebebi ? "ONAY_BEKLIYOR_VIDEO" : "TAMAM"'),
-      "ret varsa video review kapısında kalmalı");
+    dogru(blok.includes('job.durum = timingKarari.review ? "ONAY_BEKLIYOR_VIDEO" : "TAMAM"'),
+      "ret veya kanal policy review isterse video review kapısında kalmalı");
     dogru(blok.includes("video_health"), "degrade kalite bilgisi job'a yazılmalı");
 
     const onayBlok = BACKGROUND.slice(
@@ -723,5 +723,13 @@ Video aciklamasi.
     );
     dogru(onayBlok.includes('job.video_health.timing === "degraded"'),
       "operatör degrade MP4'ü bilinçli kabul edebilmeli");
+  });
+
+  await test("video review ekranı timing sağlık uyarısını gösterir", () => {
+    const html = fs.readFileSync(path.join(kok, "dashboard", "index.html"), "utf8");
+    const js = fs.readFileSync(path.join(kok, "dashboard", "dashboard.js"), "utf8");
+    dogru(html.includes('id="timingReview"'), "timing review paneli olmalı");
+    dogru(js.includes('job.video_health && job.video_health.timing === "degraded"'), "panel video_health degraded alanına bakmalı");
+    dogru(js.includes("MP4'ü kabul et"), "onay düğmesi uyarılı kabul anlamına gelmeli");
   });
 }

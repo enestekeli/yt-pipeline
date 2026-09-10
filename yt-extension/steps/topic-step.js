@@ -34,9 +34,9 @@ async function yasakListesiTopla(job) {
 
   const mevcutBasliklar = mevcut.map((v) => v.title);
   const uretilenler = (await state.tumJoblar())
-    .filter((j) => j.id !== job.id && (j.baslik || j.konu))
+    .filter((j) => j.id !== job.id && state.ayniKanal(j, job) && (j.baslik || j.konu))
     .map((j) => j.baslik || j.konu);
-  const oncekiOneriler = await state.onerilmisKonular();
+  const oncekiOneriler = await state.onerilmisKonular(state.jobKanalId(job));
 
   // Önceki öneriler ÖNCE — adapterlerde liste sınırı olduğundan en kritik liste
   // (daha önce gösterilen fikirler) başta olsun, kanal videoları sonda.
@@ -70,7 +70,7 @@ export async function calistir(job) {
 
   const r = await konuAdapter.konuOnerileri(yasakli, oturumAl(job, konuSaglayici));
   if (!r.oneriler || !r.oneriler.length) throw new Error(`${konuSaglayici}: fikir önerisi boş döndü (kanal/proje bağlamı ve sağlayıcı ayarı doğru mu?)`);
-  await state.onerileriEkle(r.oneriler.map((o) => o.baslik));
+  await state.onerileriEkle(r.oneriler.map((o) => o.baslik), state.jobKanalId(job));
   job.konu_onerileri = r.oneriler;
   job.gosterilen_konular = yasakli;
   oturumYaz(job, konuSaglayici, r.oturum);
@@ -85,14 +85,14 @@ export async function yenile(jobId) {
   const j = await state.bul(jobId);
   if (!j || !j.konu_onerileri) throw new Error("iş bulunamadı");
 
-  const global = await state.onerilmisKonular();
-  const gosterilen = [...new Set((j.gosterilen_konular || []).concat(j.konu_onerileri.map((o) => o.baslik)).concat(global))];
+  const kanalOnerileri = await state.onerilmisKonular(state.jobKanalId(j));
+  const gosterilen = [...new Set((j.gosterilen_konular || []).concat(j.konu_onerileri.map((o) => o.baslik)).concat(kanalOnerileri))];
   const konuSaglayici = await saglayici.saglayiciAl("konu");
   const konuAdapter = adapterAl(konuSaglayici);
   const r = await konuAdapter.konuYenile(gosterilen, oturumAl(j, konuSaglayici));
   if (!r.oneriler || !r.oneriler.length) throw new Error("yeni fikir boş döndü");
 
-  await state.onerileriEkle(r.oneriler.map((o) => o.baslik));
+  await state.onerileriEkle(r.oneriler.map((o) => o.baslik), state.jobKanalId(j));
   j.gosterilen_konular = gosterilen;
   j.konu_onerileri = r.oneriler;
   j.secilen_konu = null;

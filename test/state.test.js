@@ -306,7 +306,7 @@ export async function regresyonlar() {
     chromeKur({ jobs: [{ id: "s5", durum: "SIRADA", schemaVersion: 5 }] });
     const state = await import("../yt-extension/lib/state.js?ms1");
     const j = await state.bul("s5");
-    esit(j.schemaVersion, 6, "sürüm 6'ya çekilmeli");
+    esit(j.schemaVersion, state.SEMA_SURUMU, "en güncel sürüme çekilmeli");
     esit(j.medya_stratejisi?.mod, "full_flow", "varsayılan mod full_flow");
     esit(Array.isArray(j.medya_plan), true, "medya_plan dizi olmalı");
     esit(j.medya_plan.length, 0, "başlangıçta boş");
@@ -327,6 +327,41 @@ export async function regresyonlar() {
     esit(Array.isArray(j.medya_plan), true, "medya_plan dizi olmalı");
     esit(j.medya_plan.length, 0, "medya_plan boş başlamalı");
     esit(j.schemaVersion, state.SEMA_SURUMU, "yeni job güncel şemada");
+  });
+
+  grup("state — kanal bağı");
+
+  await test("yeni job aktif kanal ve kanal snapshot'ı ile pinlenir", async () => {
+    chromeKur({ ayarlar: {
+      aktifKanal: "kanal-a",
+      kanalOnbellek: { format: { dil: "Almanca" }, videoQuality: { timing: { required: "semantic_scene_plan", fallbackPolicy: "review" } } }
+    } });
+    const state = await import("../yt-extension/lib/state.js?ch1");
+    const j = await state.jobEkle("kanal bağlı konu");
+    esit(j.channelId, "kanal-a", "job aktif kanala bağlanmalı");
+    dogru(j.channelConfigHash && j.channelConfigHash === j.channelRevision, "kanal hash/revision yazılmalı");
+    esit(j.channelSnapshot.format.dil, "Almanca", "snapshot kanal profilini taşımalı");
+    esit(j.channelSnapshot.videoQuality.timing.required, "semantic_scene_plan", "quality policy snapshot'a girmeli");
+  });
+
+  await test("kanal bazlı öneri geçmişleri birbirini kirletmez", async () => {
+    chromeKur({});
+    const state = await import("../yt-extension/lib/state.js?ch2");
+    await state.onerileriEkle(["Kanal A fikri"], "kanal-a");
+    await state.onerileriEkle(["Kanal B fikri"], "kanal-b");
+    esit(await state.onerilmisKonular("kanal-a"), ["Kanal A fikri"]);
+    esit(await state.onerilmisKonular("kanal-b"), ["Kanal B fikri"]);
+    esit(await state.onerileriTemizle("kanal-a"), 1);
+    esit(await state.onerilmisKonular("kanal-a"), []);
+    esit(await state.onerilmisKonular("kanal-b"), ["Kanal B fikri"], "başka kanal korunmalı");
+  });
+
+  await test("aynı kanal filtresi bağlı job'ları ayırır, eski unbound job global kalır", async () => {
+    chromeKur({});
+    const state = await import("../yt-extension/lib/state.js?ch3");
+    dogru(state.ayniKanal({ channelId: "a" }, { channelId: "a" }), "aynı kanal geçmeli");
+    dogru(!state.ayniKanal({ channelId: "b" }, { channelId: "a" }), "farklı kanal dışlanmalı");
+    dogru(state.ayniKanal({ channelId: "b" }, { channelId: null }), "eski unbound hedef global davranmalı");
   });
 }
 

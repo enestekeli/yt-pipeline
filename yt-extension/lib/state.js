@@ -13,7 +13,7 @@ const BITMIS = BITMIS_DURUMLARI;
 // Job modeli zamanla alan kazandı (flow_bekleyen, flow_x2, ses_task_id, gemini_karar,
 // montaj_revizyon, op...). Sürüm izi olmadan eski kayıtlar yeni kodda beklenmedik davranıyordu.
 // gocler[] sıralı çalışır: bir job'un sürümü neyse ondan sonraki tüm göçler uygulanır.
-export const SEMA_SURUMU = 6;
+export const SEMA_SURUMU = 7;
 
 const gocler = [
   // 0 → 1: ilk sürümleme. Sonradan eklenen alanların varlığını garanti et.
@@ -66,6 +66,16 @@ const gocler = [
     if (!Array.isArray(job.medya_plan))
       job.medya_plan = [];
     return job;
+  },
+  // 6 → 7: job → kanal bağı. Eski işler hangi kanalda başladığını bilmiyor; bunu sonradan
+  // güvenilir biçimde tahmin etmek mümkün değil. Bu yüzden null bırakılır. Yeni işler jobEkle()
+  // içinde aktif kanal ve kanal snapshot'ı ile pinlenir.
+  (job) => {
+    if (!("channelId" in job)) job.channelId = null;
+    if (!("channelRevision" in job)) job.channelRevision = null;
+    if (!("channelConfigHash" in job)) job.channelConfigHash = null;
+    if (!("channelSnapshot" in job)) job.channelSnapshot = null;
+    return job;
   }
 ];
 
@@ -94,6 +104,46 @@ const esit = (a, b) => {
   if (Object.is(a, b)) return true;
   try { return JSON.stringify(a) === JSON.stringify(b); } catch (e) { return false; }
 };
+
+const duzNesne = (d) => d != null && typeof d === "object" && !Array.isArray(d);
+
+function sirali(deger) {
+  if (Array.isArray(deger)) return deger.map(sirali);
+  if (!duzNesne(deger)) return deger;
+  const out = {};
+  for (const k of Object.keys(deger).sort()) out[k] = sirali(deger[k]);
+  return out;
+}
+
+function kisaHash(deger) {
+  const metin = JSON.stringify(sirali(deger == null ? null : deger));
+  let h = 2166136261;
+  for (let i = 0; i < metin.length; i++) {
+    h ^= metin.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(36);
+}
+
+export function jobKanalId(job) {
+  const id = String((job && job.channelId) || "").trim();
+  return id || null;
+}
+
+export function ayniKanal(a, b) {
+  const hedef = jobKanalId(b);
+  if (!hedef) return true; // eski/unbound işler geriye uyumluluk için eski global davranışı sürdürür
+  return jobKanalId(a) === hedef;
+}
+
+async function jobKanalSnapshot() {
+  const a = await ayarlar();
+  const channelId = String(a.aktifKanal || "").trim() || null;
+  const snapshot = duzNesne(a.kanalOnbellek) ? kopyala(a.kanalOnbellek) : null;
+  const hash = snapshot ? kisaHash(snapshot) : null;
+  return { channelId, channelRevision: hash, channelConfigHash: hash, channelSnapshot: snapshot };
+}
+
 
 function isaretle(job, taban = job) {
   if (!job) return job;
@@ -148,7 +198,9 @@ export async function tumJoblar() {
 
 export async function jobEkle(konu, secenekler = {}) {
   const simdi = new Date().toISOString();
+  const kanal = await jobKanalSnapshot();
   const job = {
+    ...kanal,
     // Test modu İŞ ÜZERİNDE sabitlenir, ayardan okunmaz: deneme işi çalışırken ayar
     // değişirse akış ortasında yayın adımlarına dönmemeli (motor sabitlemesiyle aynı gerekçe).
     test_modu: !!secenekler.testModu,
@@ -308,25 +360,35 @@ export async function ayarPatch(yama) {
 // Şimdiye dek Claude'un ÖNERDİĞİ tüm video fikirleri (seçilmemişler dahil). Her yeni öneride bunlar
 // yasaklanır → aynı fikirler tekrar gelmez. Joblar arası kalıcı; son 400 tutulur.
 const ONERI_KEY = "onerilmisKonular";
-export async function onerilmisKonular() {
-  return (await chrome.storage.local.get(ONERI_KEY))[ONERI_KEY] || [];
+const ONERI_KANAL_KEY = "onerilmisKonularKanallar";
+export async function onerilmisKonular(channelId = null) {
+  const kanal = String(channelId || "").trim();
+  if (!kanal) return (await chrome.storage.local.get(ONERI_KEY))[ONERI_KEY] || [];
+  const harita = (await chrome.storage.local.get(ONERI_KANAL_KEY))[ONERI_KANAL_KEY] || {};
+  return Array.isArray(harita[kanal]) ? harita[kanal] : [];
 }
 // Kalıcı öneri listesine ekler. YAZMA KUYRUĞUNDAN geçer: bu fonksiyon oku→değiştir→yaz
 // yapıyor ve kuyruk dışında kalan tek yazma yoluydu. İki iş aynı anda konu üretirse
 // (KONU_BULMA + başka bir işin "↻ farklı fikirler"i) biri diğerinin eklediklerini eziyordu.
 // Liste "daha önce önerilenleri tekrar etme" için kullanıldığından kayıp güncelleme,
 // silinmiş başlıkların yeniden önerilmesi demek.
-export async function onerileriEkle(basliklar) {
+export async function onerileriEkle(basliklar, channelId = null) {
   return kilitli(async () => {
     // Kilit içinde TAZELE: kuyrukta beklerken başkası eklemiş olabilir.
-    const mevcut = await onerilmisKonular();
+    const kanal = String(channelId || "").trim();
+    const mevcut = await onerilmisKonular(kanal || null);
     const yeni = mevcut.slice();
     for (const b of (basliklar || [])) {
       const t = String(b || "").trim();
       if (t && !yeni.some((x) => x.toLowerCase() === t.toLowerCase())) yeni.push(t);
     }
     const kirpik = yeni.slice(-400);
-    await chrome.storage.local.set({ [ONERI_KEY]: kirpik });
+    if (!kanal) {
+      await chrome.storage.local.set({ [ONERI_KEY]: kirpik });
+    } else {
+      const harita = (await chrome.storage.local.get(ONERI_KANAL_KEY))[ONERI_KANAL_KEY] || {};
+      await chrome.storage.local.set({ [ONERI_KANAL_KEY]: { ...harita, [kanal]: kirpik } });
+    }
     return kirpik;
   });
 }
@@ -337,10 +399,16 @@ export async function onerileriEkle(basliklar) {
 // gelmiyor" diye aramaz.
 //
 // Kuyruktan geçiyor: eşzamanlı bir onerileriEkle ile yarışırsa temizlik geri alınabilirdi.
-export async function onerileriTemizle() {
+export async function onerileriTemizle(channelId = null) {
   return kilitli(async () => {
-    const mevcut = await onerilmisKonular();
-    await chrome.storage.local.set({ [ONERI_KEY]: [] });
+    const kanal = String(channelId || "").trim();
+    const mevcut = await onerilmisKonular(kanal || null);
+    if (!kanal) {
+      await chrome.storage.local.set({ [ONERI_KEY]: [] });
+    } else {
+      const harita = (await chrome.storage.local.get(ONERI_KANAL_KEY))[ONERI_KANAL_KEY] || {};
+      await chrome.storage.local.set({ [ONERI_KANAL_KEY]: { ...harita, [kanal]: [] } });
+    }
     return mevcut.length;
   });
 }
