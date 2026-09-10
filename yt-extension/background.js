@@ -29,6 +29,7 @@ import * as artifact from "./lib/artifact.js";
 import { adimaDon, gorselRuntimeTemizle, montajTuruYenile } from "./lib/rewind.js";
 import * as topicStep from "./steps/topic-step.js";
 import * as jobContext from "./lib/job-context.js";
+import * as providerRuntime from "./lib/provider-runtime.js";
 
 const MAX_DENEME = 3;   // aynı adımda hızlı deneme sayısı
 const MAX_BUYUK = 6;    // soğuma süreli tur sayısı (her tur MAX_DENEME hızlı deneme + ~1 dk bekleme)
@@ -1205,23 +1206,13 @@ function saglayiciIcinGuncelSenaryo(job, saglayiciAdi) {
 
 // Adım → adapter modülü. Bilinmeyen sağlayıcıda SESSİZ KALMAZ: yönlendirme ayarı
 // desteklenmeyen bir değere kayarsa hata akışın başında görünsün.
-function adapterAl(saglayiciAdi) {
-  if (saglayiciAdi === "claude") return claude;
-  if (saglayiciAdi === "gemini") return gemini;
-  throw new Error("bilinmeyen sağlayıcı: " + saglayiciAdi);
-}
+const adapterAl = providerRuntime.adapterAl;
 
 // Sohbet oturumu YALNIZCA Claude'da anlamlı: istekler convId/parentId ile aynı
 // konuşmaya zincirleniyor. Gemini her çağrıda bağlamı açıkça aldığı için oturum
 // tutmaz — null dönmek "oturum yok" demenin doğru yolu, çağıranlar bunu bekliyor.
-function oturumAl(job, saglayiciAdi) {
-  if (saglayiciAdi === "claude") return job.claudeOturum;
-  return null;
-}
-
-function oturumYaz(job, saglayiciAdi, oturum) {
-  if (saglayiciAdi === "claude") job.claudeOturum = oturum;
-}
+const oturumAl = providerRuntime.oturumAl;
+const oturumYaz = providerRuntime.oturumYaz;
 
 // --- Faz 1: adım → sağlayıcı dağıtımı ---------------------------------------
 // Her çağrı telemetriye yazılır (sessiz; arayüzü yok, otomatik karar vermez).
@@ -1235,9 +1226,10 @@ function oturumYaz(job, saglayiciAdi, oturum) {
 // `job.claudeOturum = r.oturum` çalışır, r.oturum null'dur ve konu adımında kurulan
 // Claude sohbeti SİLİNİR — tam da önlemeye çalıştığımız hata, yarış yoluyla geri gelir.
 async function adimiCalistir(adim, jobId, promptAnahtari, calistir, ciktiCikar, promptImzasi) {
-  const secilenSaglayici = await saglayici.saglayiciAl(adim);
   const job = await state.bul(jobId);
-  const ctx = await jobContext.olustur(job);
+  const runtime = await providerRuntime.forStep(adim, job);
+  const secilenSaglayici = runtime.saglayici;
+  const ctx = runtime.context;
   // KONFİGÜRASYON PARMAK İZİ. Deney birimi "sağlayıcı + model + prompt", imza hepsini içerir:
   //   · Prompt Merkezi şablonu (operatör düzenleyebiliyor)
   //   · koda gömülü statik kurallar (scene plan gibi, şablonda görünmez)
@@ -1245,7 +1237,7 @@ async function adimiCalistir(adim, jobId, promptAnahtari, calistir, ciktiCikar, 
   //   · gerçek model
   // Çalışma anı verisi (senaryo metni, cue listesi) BİLEREK dışarıda: içeri girseydi
   // her video ayrı "sürüm" sayılır ve karşılaştırma imkânsızlaşırdı.
-  const model = await saglayici.modelAl(secilenSaglayici);
+  const model = runtime.model;
   const imzaParcalari = [
     promptAnahtari ? await promptlar.al(promptAnahtari, ctx) : "",
     promptImzasi || "",
@@ -1260,7 +1252,7 @@ async function adimiCalistir(adim, jobId, promptAnahtari, calistir, ciktiCikar, 
     model,
     promptSurum: imzaParcalari.length ? telemetri.promptSurumu(imzaParcalari.join("")) : "",
     ciktiCikar,
-  }, () => calistir(secilenSaglayici, ctx));
+  }, () => calistir(secilenSaglayici, ctx, runtime));
   return { sonuc, saglayici: secilenSaglayici };
 }
 
@@ -1468,10 +1460,10 @@ async function adimIlerlet(job) {
       // o metin YOKTUR ve düzeltme, düzeltilecek metni görmeden yazılırdı.
       // claudeIcinGuncelSenaryo üç durumu da kapsıyor: hash yok (eski iş) → null,
       // hash null (metni başka sağlayıcı yazdı) → metin, hash var → karşılaştır.
-      const ctx = await jobContext.olustur(job);
-      const duzeltSaglayici = await saglayici.saglayiciAl("senaryo");
-      const duzeltAdapter = adapterAl(duzeltSaglayici);
-      const r = await duzeltAdapter.senaryoDuzelt(job.gemini_notu, oturumAl(job, duzeltSaglayici), saglayiciIcinGuncelSenaryo(job, duzeltSaglayici), ctx);
+      const runtime = await providerRuntime.forStep("senaryo", job);
+      const ctx = runtime.context;
+      const duzeltSaglayici = runtime.saglayici;
+      const r = await runtime.adapter.senaryoDuzelt(job.gemini_notu, runtime.oturum, saglayiciIcinGuncelSenaryo(job, duzeltSaglayici), ctx);
       const { kelime, altSinir, yeterli } = await senaryoUzunlukKontrol(r.metin, ctx);
       if (!yeterli) {
         job.senaryo_ham = r.metin; // senaryo DEĞİŞTİRİLMEZ; ham cevap incelenebilsin diye saklanır
@@ -1480,7 +1472,7 @@ async function adimIlerlet(job) {
       job.senaryo = r.metin;
       delete job.senaryo_ham;
       artifact.senaryoRevGuncelle(job);
-      oturumYaz(job, duzeltSaglayici, r.oturum);
+      runtime.oturumYaz(r.oturum);
       senaryoSohbetDurumlariniGuncelle(job, duzeltSaglayici); // düzeltilmiş metni de sohbet yazdı → senkron
       job.gemini_notu = null;
       job.gemini_karar = null;
@@ -1497,14 +1489,14 @@ async function adimIlerlet(job) {
       // 20 öneri (10 kanal kalıbı + 10 özgün), her biri İngilizce karşılığı ve 2 kapak yazısıyla
       // → operatör 3 seçer (A/B/C).
       // Operatör senaryoyu düzenlediyse sohbetteki sürüm eski; güncel metin araya sokulur.
-      const ctx = await jobContext.olustur(job);
-      const baslikSaglayici = await saglayici.saglayiciAl("baslik");
-      const baslikAdapter = adapterAl(baslikSaglayici);
+      const runtime = await providerRuntime.forStep("baslik", job);
+      const ctx = runtime.context;
+      const baslikSaglayici = runtime.saglayici;
       const bayatBaslik = saglayiciIcinGuncelSenaryo(job, baslikSaglayici);
-      if (bayatBaslik) await log.bilgi("BASLIK_VE_PAKET", `senaryo düzenlenmiş — güncel metin ${saglayici.saglayiciEtiketi(baslikSaglayici)}'ye yeniden veriliyor`, { jobId: job.id });
-      const r = await baslikAdapter.baslikUret(job.gemini_notu, oturumAl(job, baslikSaglayici), bayatBaslik, ctx);
+      if (bayatBaslik) await log.bilgi("BASLIK_VE_PAKET", `senaryo düzenlenmiş — güncel metin ${runtime.etiket}'ye yeniden veriliyor`, { jobId: job.id });
+      const r = await runtime.adapter.baslikUret(job.gemini_notu, runtime.oturum, bayatBaslik, ctx);
       if (!r.oneriler || !r.oneriler.length) throw new Error(`${baslikSaglayici}: başlık önerisi çıkarılamadı — cevap beklenen biçimde değil`);
-      oturumYaz(job, baslikSaglayici, r.oturum); // görsel promptları aynı sohbette devam eder
+      runtime.oturumYaz(r.oturum); // görsel promptları aynı sohbette devam eder
       if (bayatBaslik) sohbetMetniSenkronla(job, baslikSaglayici); // sohbet artık güncel metni gördü
       const oneriler = r.oneriler;
       job.baslik_onerileri = oneriler;
@@ -1517,14 +1509,14 @@ async function adimIlerlet(job) {
 
     case "GORSEL_PROMPT": {
       // Sohbetteki metin bayatsa güncelini geç: sahneler seslendirilen metne göre yazılmalı.
-      const gorselPromptSaglayici = await saglayici.saglayiciAl("gorselPrompt");
-      const gorselPromptAdapter = adapterAl(gorselPromptSaglayici);
+      const gorselRuntime = await providerRuntime.forStep("gorselPrompt", job);
+      const gorselPromptSaglayici = gorselRuntime.saglayici;
       const bayatGorsel = saglayiciIcinGuncelSenaryo(job, gorselPromptSaglayici);
-      if (bayatGorsel) await log.bilgi("GORSEL_PROMPT", `senaryo düzenlenmiş — sahneler ${saglayici.saglayiciEtiketi(gorselPromptSaglayici)} tarafında güncel metne göre yazılacak`, { jobId: job.id });
+      if (bayatGorsel) await log.bilgi("GORSEL_PROMPT", `senaryo düzenlenmiş — sahneler ${gorselRuntime.etiket} tarafında güncel metne göre yazılacak`, { jobId: job.id });
       // KARE SAYISI METİNDEN TÜRER. Sabit sayı, süresi değişen videoda her seferinde elle
       // ayar gerektiriyordu: kelimeMin 3400→4200 olunca video 28 dk'dan 37 dk'ya çıktı ama
       // 60 kare sabit kaldı ve kare başına süre 28 sn'den 37 sn'ye fırladı (en uzunu 73 sn).
-      const ctx = await jobContext.olustur(job);
+      const ctx = gorselRuntime.context;
       const fmtGorsel = await format.formatOku(ctx);
       const kelimeSayisi = format.kelimeSay(job.senaryo);
       const kareAdedi = format.kareSayisiHesapla(kelimeSayisi, fmtGorsel);

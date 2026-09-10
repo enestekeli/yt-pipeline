@@ -277,6 +277,19 @@ export default async function calistir() {
     dogru(blok.includes("gorseldb.sesEkle(job.id, b)"), "yayin isinde URLden indirilip yazilmali");
   });
 
+  await test("topic step provider boilerplate'i ProviderRuntime'tan alir", async () => {
+    const fs = await import("node:fs");
+    const step = fs.readFileSync("yt-extension/steps/topic-step.js", "utf8");
+    const runtime = fs.readFileSync("yt-extension/lib/provider-runtime.js", "utf8");
+    dogru(step.includes('import * as providerRuntime from "../lib/provider-runtime.js"'), "topic step ProviderRuntime kullanmali");
+    dogru(step.includes('providerRuntime.forStep("konu", job)'), "konu calistirma runtime uzerinden cozulmeli");
+    dogru(!step.includes("function adapterAl"), "adapter helper kopyasi topic-step'te kalmamali");
+    dogru(!step.includes("function oturumAl"), "oturum okuma helper kopyasi topic-step'te kalmamali");
+    dogru(!step.includes("function oturumYaz"), "oturum yazma helper kopyasi topic-step'te kalmamali");
+    dogru(runtime.includes("export async function forStep"), "ProviderRuntime forStep disa acmali");
+    dogru(runtime.includes("jobContext.olustur(job)"), "ProviderRuntime job context'i merkezi cozmeli");
+  });
+
   await test("test isinde konu bulma TEK fikir ister, yasak listesi gondermez", async () => {
     const fs = await import("node:fs");
     const bg = fs.readFileSync("yt-extension/background.js", "utf8");

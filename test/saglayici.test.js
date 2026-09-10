@@ -154,8 +154,9 @@ export default async function calistir() {
     const src = oku("background.js");
     const bas = src.indexOf('case "SENARYO_DUZELTILIYOR"');
     const govde = src.slice(bas, bas + 1600);
-    dogru(govde.includes("const duzeltAdapter = adapterAl(duzeltSaglayici)"), "düzeltme adapteri seçilen sağlayıcıdan gelmeli");
-    dogru(govde.includes("oturumAl(job, duzeltSaglayici)"), "düzeltme seçilen sağlayıcının oturumunu kullanmalı");
+    dogru(govde.includes('providerRuntime.forStep("senaryo", job)'), "düzeltme sağlayıcısı ProviderRuntime ile çözülmeli");
+    dogru(govde.includes("runtime.adapter.senaryoDuzelt"), "düzeltme adapteri runtime üzerinden gelmeli");
+    dogru(govde.includes("runtime.oturum"), "düzeltme seçilen sağlayıcının oturumunu kullanmalı");
     dogru(govde.includes("saglayiciIcinGuncelSenaryo(job, duzeltSaglayici)"),
       "background senaryoDuzelt'e seçilen sağlayıcının güncel metnini geçirmeli");
   });
