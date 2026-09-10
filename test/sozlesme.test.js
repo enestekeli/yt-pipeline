@@ -304,6 +304,20 @@ export default async function calistir() {
     dogru(step.includes("artifact.senaryoRevGuncelle(job)"), "script step senaryo artifact revizyonunu yazmalı");
   });
 
+  await test("quality step kalite kontrolünü background dışına taşır", async () => {
+    const fs = await import("node:fs");
+    const bg = fs.readFileSync("yt-extension/background.js", "utf8");
+    const step = fs.readFileSync("yt-extension/steps/quality-step.js", "utf8");
+    const i = bg.indexOf('case "GEMINI_KONTROL"');
+    const blok = bg.slice(i, i + 500);
+    dogru(bg.includes('import * as qualityStep from "./steps/quality-step.js"'), "background quality step'i import etmeli");
+    dogru(blok.includes("qualityStep.calistir(job"), "GEMINI_KONTROL quality step'e devredilmeli");
+    dogru(step.includes('adimiCalistir("kalite", job, "geminiKontrol"'), "quality step kalite sağlayıcı çalıştırmasını kapsamalı");
+    dogru(step.includes("kararAyristir"), "quality step karar ayrıştırmayı kapsamalı");
+    dogru(step.includes('artifact.uretildi(job, "gemini"'), "quality step kalite artifact izini yazmalı");
+    dogru(step.includes('job.durum = "GEMINI_ONAY_BEKLIYOR"'), "quality step onay kapısına geçirmeli");
+  });
+
   await test("test isinde konu bulma TEK fikir ister, yasak listesi gondermez", async () => {
     const fs = await import("node:fs");
     const bg = fs.readFileSync("yt-extension/background.js", "utf8");

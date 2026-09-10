@@ -29,6 +29,7 @@ import * as artifact from "./lib/artifact.js";
 import { adimaDon, gorselRuntimeTemizle, montajTuruYenile } from "./lib/rewind.js";
 import * as topicStep from "./steps/topic-step.js";
 import * as scriptStep from "./steps/script-step.js";
+import * as qualityStep from "./steps/quality-step.js";
 import * as jobContext from "./lib/job-context.js";
 import * as providerRuntime from "./lib/provider-runtime.js";
 
@@ -1298,20 +1299,7 @@ async function adimIlerlet(job) {
     }
 
     case "GEMINI_KONTROL": {
-      const { sonuc: kaliteRaporu, saglayici: kaliteSaglayici } = await adimiCalistir("kalite", job, "geminiKontrol",
-        (s, ctx) => s === "gemini" ? gemini.kontrolEt(job.senaryo, ctx) : adapterAl(s).kaliteKontrol(job.senaryo, ctx));
-      job.gemini_notu = kaliteRaporu;
-      const karar = /###KARAR:\s*DÜZELT###/i.test(job.gemini_notu) ? "DÜZELT"
-                  : /###KARAR:\s*DEVAM###/i.test(job.gemini_notu) ? "DEVAM"
-                  : /\[KRİTİK\]/i.test(job.gemini_notu) ? "DÜZELT" : "DEVAM";
-      job.gemini_karar = karar;
-      const kritikSayisi = (job.gemini_notu.match(/\[KRİTİK\]/gi) || []).length;
-      const uyariSayisi = (job.gemini_notu.match(/\[UYARI\]/gi) || []).length;
-      await log.basari("GEMINI_KONTROL", `kalite raporu alındı — karar: ${karar}, kritik: ${kritikSayisi}, uyarı: ${uyariSayisi}`, { jobId: job.id });
-      artifact.uretildi(job, "gemini", { senaryoRev: job.artifacts?.senaryo?.rev || 0 });
-      // Her zaman onay kapısına git — temiz raporda da operatör görsün
-      job.durum = "GEMINI_ONAY_BEKLIYOR";
-      job.onayIstendi = false;
+      await qualityStep.calistir(job, { adimiCalistir });
       break;
     }
 
