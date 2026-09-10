@@ -1,0 +1,32 @@
+// YouTube açıklaması ve bölümleme adımı.
+import * as log from "../lib/log.js";
+import * as artifact from "../lib/artifact.js";
+import * as providerRuntime from "../lib/provider-runtime.js";
+
+export async function calistir(job, { adimiCalistir } = {}) {
+  if (typeof adimiCalistir !== "function") throw new Error("description-step: adım çalıştırıcı eksik");
+
+  // Tek YouTube açıklaması + bölümlendirme. Bölüm zaman damgaları SRT'den çıkarılır, bu
+  // yüzden adım seslendirmeden ÖNCE çalışamaz. Açıklama üretilemezse iş durmaz: video
+  // hazır, açıklama elle yazılabilir — render'ı metin yüzünden bloklamak kaliteyi düşürmez.
+  try {
+    const { sonuc: r } = await adimiCalistir("aciklama", job, "aciklama",
+      (s, ctx) => providerRuntime.adapterAl(s).aciklamaUret(job.senaryo, job.gemini_notu, job.baslik, job.altyazi_srt, ctx),
+      (x) => x && x.aciklama);
+    job.aciklama = r.aciklama;
+    job.kaynakca = r.kaynakca || "";
+    job.bolumler = r.bolumler;
+    const bolumSayisi = r.bolumler ? r.bolumler.split("\n").filter(Boolean).length : 0;
+    const kaynakSayisi = String(job.kaynakca || "").split("\n").filter(Boolean).length;
+    // Kaynak yoksa bu bir sinyal: metindeki iddiaların dayanağı zayıf demektir.
+    if (!kaynakSayisi) {
+      await log.uyari("ACIKLAMA_YAZILIYOR", "kaynakca bos dondu — metindeki iddialar dogrulanabilir bir calismaya dayanmiyor olabilir", { jobId: job.id });
+    }
+    artifact.uretildi(job, "aciklama", { senaryoRev: job.artifacts?.senaryo?.rev || 0, altyaziRev: job.artifacts?.altyazi?.rev || 0 });
+    await log.basari("ACIKLAMA_YAZILIYOR", `açıklama hazır (${r.aciklama.length} karakter, ${bolumSayisi} bölüm, ${kaynakSayisi} kaynak)`, { jobId: job.id });
+  } catch (e) {
+    await log.uyari("ACIKLAMA_YAZILIYOR", "açıklama üretilemedi → elle yazılabilir, akış devam ediyor: " + String(e && e.message || e), { jobId: job.id });
+  }
+  job.onayIstendi = false;
+  job.durum = "ONAY_BEKLIYOR_VIDEO";
+}

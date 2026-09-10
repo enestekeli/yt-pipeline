@@ -134,8 +134,8 @@ export default async function calistir() {
     dogru(VARSAYILAN.sorumlulukReddi === "", "din kanalinda tıbbi varsayilan disclaimer olmamali");
     const pr = fs.readFileSync("yt-extension/lib/parsers.js", "utf8");
     dogru(pr.includes("KAYNAKCA"), "kaynakca blogu ayristirici tarafinda desteklenmeli");
-    const bg = fs.readFileSync("yt-extension/background.js", "utf8");
-    dogru(bg.includes("job.kaynakca = r.kaynakca"), "kaynakca ise yazilmali");
+    const desc = fs.readFileSync("yt-extension/steps/description-step.js", "utf8");
+    dogru(desc.includes("job.kaynakca = r.kaynakca"), "kaynakca ise yazilmali");
     const dashboard = fs.readFileSync("yt-extension/dashboard/dashboard.js", "utf8");
     dogru(dashboard.includes("sorumlulukReddiOku"), "kopyalanan metne sorumluluk reddi eklenmeli");
     const sz = fs.readFileSync("yt-extension/lib/sozlesme.js", "utf8");
@@ -366,6 +366,19 @@ export default async function calistir() {
     dogru(step.includes("await state.kaydet(job)"), "Flow bekleyen URL'ler indirmeden önce kalıcılaşmalı");
   });
 
+  await test("description step açıklama üretimini background dışına taşır", async () => {
+    const fs = await import("node:fs");
+    const bg = fs.readFileSync("yt-extension/background.js", "utf8");
+    const step = fs.readFileSync("yt-extension/steps/description-step.js", "utf8");
+    const blok = bg.slice(bg.indexOf('case "ACIKLAMA_YAZILIYOR"'), bg.indexOf('case "ACIKLAMA_YAZILIYOR"') + 500);
+    dogru(bg.includes('import * as descriptionStep from "./steps/description-step.js"'), "background description step'i import etmeli");
+    dogru(blok.includes("descriptionStep.calistir(job"), "ACIKLAMA_YAZILIYOR description step'e devredilmeli");
+    dogru(step.includes('adimiCalistir("aciklama", job, "aciklama"'), "description step telemetry wrapper ile açıklama üretmeli");
+    dogru(step.includes("adapterAl(s).aciklamaUret"), "description step açıklama adapter çağrısını taşımalı");
+    dogru(step.includes('artifact.uretildi(job, "aciklama"'), "description step açıklama artifact izini yazmalı");
+    dogru(step.includes('job.durum = "ONAY_BEKLIYOR_VIDEO"'), "description step video onayına geçmeli");
+  });
+
   await test("test isinde konu bulma TEK fikir ister, yasak listesi gondermez", async () => {
     const fs = await import("node:fs");
     const bg = fs.readFileSync("yt-extension/background.js", "utf8");
@@ -520,7 +533,7 @@ Video aciklamasi.
     dogru(kaynak.includes("Açıklama + kaynakça + bölümler kopyala"), "toplu kopya kaynakcayi icermeli");
     dogru(kaynak.includes("sorumlulukReddiOku"), "kanal bazli sorumluluk metni opsiyonel eklenmeli");
     dogru(EKRANLAR["dashboard/dashboard.js"].includes('sorumlulukReddi: $("promptSorumlulukReddi").value.trim()'), "sorumluluk metni dashboarddan kaydedilmeli");
-    dogru(BACKGROUND.includes("job.kaynakca = r.kaynakca || \"\";"), "background kaynakcayi ise yazmali");
+    dogru(oku("steps", "description-step.js").includes("job.kaynakca = r.kaynakca || \"\";"), "description step kaynakcayi ise yazmali");
   });
 
   grup("sözleşme — durumlar");

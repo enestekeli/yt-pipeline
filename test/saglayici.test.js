@@ -178,6 +178,7 @@ export default async function calistir() {
     const script = oku("steps", "script-step.js");
     const quality = oku("steps", "quality-step.js");
     const visual = oku("steps", "visual-step.js");
+    const description = oku("steps", "description-step.js");
     const bas = bg.indexOf("async function adimiCalistir");
     const govde = bg.slice(bas, bas + 1800);
     dogru(/async function adimiCalistir\(adim, job,/.test(govde),
@@ -192,7 +193,9 @@ export default async function calistir() {
       "kalite: quality step dışarıdaki job referansını geçmeli");
     dogru(visual.includes('adimiCalistir("gorselPrompt", job,'),
       "gorselPrompt: visual step dışarıdaki job referansını geçmeli");
-    for (const adim of ["aciklama", "scenePlan"]) {
+    dogru(description.includes('adimiCalistir("aciklama", job,'),
+      "aciklama: description step dışarıdaki job referansını geçmeli");
+    for (const adim of ["scenePlan"]) {
       dogru(bg.includes(`adimiCalistir("${adim}", job,`),
         `${adim}: çağrı dışarıdaki job referansını geçmeli`);
     }
