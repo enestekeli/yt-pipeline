@@ -33,6 +33,11 @@ const MAKS_DOSYA = 64 * 1024 * 1024;
 const MAKS_JSON = 2 * 1024 * 1024;
 // Timing algoritması sürümü: değişince önbellekteki eski MP4'ler geçersizleşir.
 const TIMING_REV = 4;
+const TIMING_SOURCE = {
+  SEMANTIC_SCENE_PLAN: "semantic_scene_plan",
+  SPEECH_AWARE_FALLBACK: "speech_aware_fallback",
+  EQUAL_DISTRIBUTION: "equal_distribution"
+};
 // Saniye başına sabit zoom artışı: kısa sahnede hızlı, uzun sahnede ağır zoom — tempo tutarlı.
 const ZOOM_HIZI = 0.02;
 const ALTYAZI_PRESETLERI    = new Set(["classic", "youtube_bold", "documentary", "impact", "box", "minimal", "neon"]);
@@ -47,8 +52,8 @@ fs.mkdirSync(CIKTI_DIR, { recursive: true });
 fs.mkdirSync(YUKLEME_DIR, { recursive: true });
 
 const aktifRenderlar = new Map();
-// isId → { kaynak, scenePlanRedSebebi, girdiOzeti }. Zamanlamanın GERÇEKTE neye düştüğünü
-// /tamamla cevabıyla uzantıya taşır; V2a'ya sessizce kayma buradan görünür olur.
+// isId → { kaynak, revizyon, scenePlanRedSebebi, girdiOzeti }. Zamanlamanın GERÇEKTE neye düştüğünü
+// /tamamla cevabıyla uzantıya taşır; fallback zamanlamaya sessizce kayma buradan görünür olur.
 const timingBilgisi = new Map();
 const aktifYuklemeler = new Set();
 const renderIlerlemesi = new Map(); // isId → { yuzde, sn, ts }
@@ -567,7 +572,8 @@ function capcutSahneleri(srt, gorselSayisi, sesSn, ayar, scenePlan, bilgi) {
   // CapCut da FFmpeg ile AYNI zamanlayıcıyı kullanıyor, dolayısıyla aynı sessiz düşüş
   // riskini taşıyor: plan reddedilirse sahneler esitSure'ye kayıyor ve görseller
   // altyazıdan bağımsız yerleşiyor. Sebep çağırana taşınmazsa yalnızca konsolda kalır.
-  if (bilgi && !bilgi.kaynak) bilgi.kaynak = plan.gecerli ? (plan.kaynak || "v2a") : "esit-dagilim";
+  if (bilgi && !bilgi.kaynak) bilgi.kaynak = plan.gecerli ? (plan.kaynak || TIMING_SOURCE.SPEECH_AWARE_FALLBACK) : TIMING_SOURCE.EQUAL_DISTRIBUTION;
+  if (bilgi && !bilgi.revizyon) bilgi.revizyon = plan.timingRev || TIMING_REV;
   const zoomHedef = a.zoom === false ? 1 : (Number(a.zoomHedef) || 1.4);
   // zoomSon: sabit bitiş değeri varsa dinamik formülü atla (tüm karelere aynı zoom uygulanır).
   const zoomSonSabit = (a.zoom !== false && Number(a.zoomSon) > 1) ? Number(a.zoomSon) : null;
@@ -922,10 +928,10 @@ function scenePlanSureleri(plan, cues, sesSn) {
 }
 
 // scenePlan defensive validator — extension doğrulasa bile server kendi kontrol yapar.
-// Hatalıysa exception değil false döner; caller V2a'ya düşer.
+// Hatalıysa exception değil false döner; caller speech_aware_fallback zamanlamaya düşer.
 // RET SEBEBİ DÖNER, null = geçerli.
 // Eskiden düz `false` dönüyordu: on ayrı ret koşulundan hangisine takıldığı hiçbir yere
-// yazılmıyordu ve operatör yalnızca "gecersiz — V2a'ya donuluyor" satırını görüyordu.
+// yazılmıyordu ve operatör yalnızca genel fallback satırını görüyordu.
 // Sebep görünmeyince plan önbellekte kalıyor, her render aynı şekilde düşüyor ve neyin
 // düzeltileceği bilinemiyor. Sebep artık log'a taşınıyor.
 function scenePlanRedSebebi(scenePlan, cues, gorselSayisi, sesSn) {
@@ -971,7 +977,7 @@ function scenePlanGecerli(scenePlan, cues, gorselSayisi, sesSn) {
 
 // scenePlan geçerliyse SRT cue zamanlarından timing üret.
 // Süreler boundary modeliyle: sum(targetOutputSureler) === sesSn.
-// gecisler: komşu kliplerin min süresinin %12'si (mevcut V2a mantığıyla aynı).
+// gecisler: komşu kliplerin min süresinin %12'si (speech_aware_fallback mantığıyla aynı).
 function srtSceneTiming(scenePlan, cues, sesSn, gecisHedefSn) {
   const plan = scenePlan.plan;
   const targetOutputSureler = scenePlanSureleri(plan, cues, sesSn);
@@ -980,7 +986,7 @@ function srtSceneTiming(scenePlan, cues, sesSn, gecisHedefSn) {
     const g = Math.min(gecisHedefSn, Math.min(targetOutputSureler[i - 1], targetOutputSureler[i]) * 0.12);
     gecisler.push(Math.max(0.1, g));
   }
-  return { gecerli: true, kaynak: "scene-plan", targetOutputSureler, gecisler };
+  return { gecerli: true, kaynak: TIMING_SOURCE.SEMANTIC_SCENE_PLAN, timingRev: TIMING_REV, targetOutputSureler, gecisler };
 }
 
 // `bilgi` verilirse ret sebebi ve kullanılan zamanlama kaynağı oraya yazılır.
@@ -998,11 +1004,11 @@ function timingPlani(srt, gorselSayisi, sesSn, gecisHedefSn, scenePlan, bilgi) {
       const redSebebi = scenePlanRedSebebi(scenePlan, cueler, gorselSayisi, sesSn);
       if (redSebebi === null) {
         console.log("[timing] scene plan gecerli — SRT cue mapping kullaniliyor (v" + (scenePlan.scenePlanVersion || 1) + ")");
-        if (bilgi) bilgi.kaynak = "scene-plan";
+        if (bilgi) { bilgi.kaynak = TIMING_SOURCE.SEMANTIC_SCENE_PLAN; bilgi.revizyon = TIMING_REV; }
         return srtSceneTiming(scenePlan, cueler, sesSn, gecisHedefSn);
       }
       const girdiOzeti = gorselSayisi + " gorsel · " + cueler.length + " cue · ses " + sesSn.toFixed(1) + "s · ortalama " + (sesSn / gorselSayisi).toFixed(1) + "s/gorsel";
-      console.log("[timing] scene plan REDDEDILDI → V2a'ya donuluyor. Sebep: " + redSebebi);
+      console.log("[timing] scene plan REDDEDILDI → speech_aware_fallback deneniyor. Sebep: " + redSebebi);
       console.log("[timing]   girdi: " + girdiOzeti);
       if (bilgi) { bilgi.scenePlanRedSebebi = redSebebi; bilgi.girdiOzeti = girdiOzeti; }
     }
@@ -1067,7 +1073,7 @@ function timingPlani(srt, gorselSayisi, sesSn, gecisHedefSn, scenePlan, bilgi) {
       const g = Math.min(gecisHedefSn, Math.min(targetOutputSureler[i - 1], targetOutputSureler[i]) * 0.12);
       gecisler.push(Math.max(0.1, g));
     }
-    return { gecerli: true, kaynak: "v" + TIMING_REV, targetOutputSureler, gecisler };
+    return { gecerli: true, kaynak: TIMING_SOURCE.SPEECH_AWARE_FALLBACK, timingRev: TIMING_REV, targetOutputSureler, gecisler };
   } catch (e) {
     console.log("[timing] SRT analizi basarisiz → esit dagilima donuluyor:", String(e.message || e));
     return { gecerli: false };
@@ -1099,13 +1105,14 @@ async function montajYap(isId, meta, geciciCikti) {
 
   // SRT'den akilli sahne zamanlama: her gecis noktasini konusmadan cikar.
   // plan.gecerli = false ise asagidaki esit dagilim fallback'i calisir.
-  const timingBilgi = { kaynak: null, scenePlanRedSebebi: null, girdiOzeti: null };
+  const timingBilgi = { kaynak: null, revizyon: TIMING_REV, scenePlanRedSebebi: null, girdiOzeti: null };
   const plan = gecisAcik && meta.srt && meta.srt.trim()
     ? timingPlani(meta.srt, gorselSayisi, sesSn, istenenGecisSn, meta.scenePlan || null, timingBilgi)
     : { gecerli: false };
   // Uzantı bu bilgiyi /tamamla cevabında okuyup işe yazacak (bkz. timingBilgisi map).
-  if (!timingBilgi.kaynak) timingBilgi.kaynak = plan.gecerli ? (plan.kaynak || "v2a") : "esit-dagilim";
-  if (meta.scenePlan && timingBilgi.kaynak !== "scene-plan" && !timingBilgi.scenePlanRedSebebi) {
+  if (!timingBilgi.kaynak) timingBilgi.kaynak = plan.gecerli ? (plan.kaynak || TIMING_SOURCE.SPEECH_AWARE_FALLBACK) : TIMING_SOURCE.EQUAL_DISTRIBUTION;
+  if (!timingBilgi.revizyon) timingBilgi.revizyon = plan.timingRev || TIMING_REV;
+  if (meta.scenePlan && timingBilgi.kaynak !== TIMING_SOURCE.SEMANTIC_SCENE_PLAN && !timingBilgi.scenePlanRedSebebi) {
     timingBilgi.scenePlanRedSebebi = "scene plan gönderildi ama zamanlama ona düşmedi (geçiş kapalı ya da SRT yok)";
   }
   timingBilgisi.set(isId, timingBilgi);
@@ -1419,7 +1426,15 @@ async function renderla(isId) {
     // Yalnızca parmak izi TUTUYORSA yeniden kullan. İzi bilinmeyen eski çıktılar yeniden render edilir.
     const oncekiCiktiMeta = ciktiMetaOku(isId);
     if (oncekiCiktiMeta && oncekiCiktiMeta.izi === izi && (await ciktiDogrula(cikti))) {
-      return { dosya: cikti, sure_ms: 0, yenidenKullanildi: true };
+      return {
+        dosya: cikti,
+        sure_ms: 0,
+        yenidenKullanildi: true,
+        timingKaynak: oncekiCiktiMeta.timingKaynak || null,
+        timingRev: oncekiCiktiMeta.timingRev || null,
+        scenePlanRedSebebi: oncekiCiktiMeta.scenePlanRedSebebi || null,
+        timingGirdi: oncekiCiktiMeta.timingGirdi || null
+      };
     }
 
     const geciciCikti = cikti + "." + isId.slice(0, 8) + ".part.mp4";
@@ -1440,14 +1455,17 @@ async function renderla(isId) {
     try { fs.rmSync(cikti, { force: true }); } catch (e) {}
     fs.renameSync(geciciCikti, cikti); // doğrulanmış dosyayı tek atomik adımla görünür yap
     // Parmak izini MP4 görünür olduktan SONRA yaz — yarıda kalan render "geçerli" sayılmasın.
-    ciktiMetaYaz(isId, { izi, jobId: meta.jobId, dosyaAdi: meta.dosyaAdi, uretildi: Date.now() });
-    try { fs.rmSync(isKlasoru(isId), { recursive: true, force: true }); } catch (e) {}
     const tb = timingBilgisi.get(isId) || {};
-    timingBilgisi.delete(isId);
+    const timingMeta = {
+      timingKaynak: tb.kaynak || null,
+      timingRev: tb.revizyon || TIMING_REV,
+      scenePlanRedSebebi: tb.scenePlanRedSebebi || null,
+      timingGirdi: tb.girdiOzeti || null
+    };
+    ciktiMetaYaz(isId, { izi, jobId: meta.jobId, dosyaAdi: meta.dosyaAdi, uretildi: Date.now(), ...timingMeta });
+    try { fs.rmSync(isKlasoru(isId), { recursive: true, force: true }); } catch (e) {}
     return { dosya: cikti, sure_ms: sure, yenidenKullanildi: false,
-             timingKaynak: tb.kaynak || null,
-             scenePlanRedSebebi: tb.scenePlanRedSebebi || null,
-             timingGirdi: tb.girdiOzeti || null };
+             ...timingMeta };
   })();
   aktifRenderlar.set(isId, islem);
   try { return await islem; }
@@ -1456,6 +1474,7 @@ async function renderla(isId) {
     renderIlerlemesi.delete(isId);
     iptalIstenenler.delete(isId);
     aktifSurecler.delete(isId);
+    timingBilgisi.delete(isId);
   }
 }
 
@@ -1758,7 +1777,7 @@ const sunucu = http.createServer(async (req, res) => {
       // güvenmek, ses dosyası değiştiğinde sessizce yanlış zamanlama demek.
       const sesSn = await sesSuresiOlc(sesYol);
       if (!sesSn) throw new Error("ses süresi ölçülemedi");
-      const timingBilgi = { kaynak: null, scenePlanRedSebebi: null, girdiOzeti: null };
+      const timingBilgi = { kaynak: null, revizyon: TIMING_REV, scenePlanRedSebebi: null, girdiOzeti: null };
       const sahneler = capcutSahneleri(meta.srt, meta.gorselSayisi, sesSn, meta.ayar, meta.scenePlan, timingBilgi);
       const altyazilar = capcutAltyazilari(meta.srt, meta.ayar);
 
@@ -1830,6 +1849,7 @@ const sunucu = http.createServer(async (req, res) => {
       cevap(res, 200, { ok: true, proje: meta.projeAdi, klasor: r.klasor, sahne: r.sahne, altyazi: r.altyazi, sure: r.toplamSn,
         animasyonDusen: r.animasyonDusen, animasyonUyari: animUyari,
         timingKaynak: timingBilgi.kaynak || null,
+        timingRev: timingBilgi.revizyon || TIMING_REV,
         scenePlanRedSebebi: timingBilgi.scenePlanRedSebebi || null,
         timingGirdi: timingBilgi.girdiOzeti || null });
       return;
@@ -1895,7 +1915,11 @@ const sunucu = http.createServer(async (req, res) => {
         const yeniIz = parmakIzi(gorselSayisi, veri.srt, veri.ayar, veri.scenePlan || null);
         const ciktiMeta = ciktiMetaOku(isId);
         if (ciktiMeta && ciktiMeta.izi === yeniIz) {
-          cevap(res, 200, { ok: true, tamam: true, dosya: cikti, sure_ms: 0, yenidenKullanildi: true });
+          cevap(res, 200, { ok: true, tamam: true, dosya: cikti, sure_ms: 0, yenidenKullanildi: true,
+            timingKaynak: ciktiMeta.timingKaynak || null,
+            timingRev: ciktiMeta.timingRev || null,
+            scenePlanRedSebebi: ciktiMeta.scenePlanRedSebebi || null,
+            timingGirdi: ciktiMeta.timingGirdi || null });
           return;
         }
         // Eski MP4 SİLİNMEZ. Yeni render .part.mp4'e yapılır, ffprobe ile doğrulanır ve atomik
@@ -2078,6 +2102,7 @@ module.exports = {
     scenePlanSureleri,
     scenePlanGecerli,
     scenePlanRedSebebi,
+    TIMING_SOURCE,
     srtSceneTiming,
     TIMING_REV
   }

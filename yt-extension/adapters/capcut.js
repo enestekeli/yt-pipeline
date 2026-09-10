@@ -58,7 +58,7 @@ export function medyaIzi(job) {
 // ve scene plan'ın kurgu zekâsı yalnızca bir motorda çalışırdı.
 //
 // DÖNÜŞ SÖZLEŞMESİ — HER DALDA AYNI ŞEKİL:
-//   { isId, proje, projeHazir, yenidenKuruldu }
+//   { isId, proje, projeHazir, yenidenKuruldu, timingKaynak, timingRev, scenePlanRedSebebi, timingGirdi }
 // MP4 YOK: proje kuruldu demek iş bitti demek değil (bkz. dosya başı).
 //
 // Şeklin sabit olması şart: fonksiyonun bir dalı zengin, diğeri eksik obje döndürseydi
@@ -103,7 +103,17 @@ export async function projeKur(job, plan) {
   // açılmayabilir ve bunu ancak tüm medya taşındıktan sonra, projeyi elle açınca görürsün.
   // Fırlatmak yerine çağırana bildiriliyor — karar (FFmpeg'e düşmek) akışın işi.
   if (hazirlik.uyum && hazirlik.uyum.ok === false) {
-    return { isId, uyumsuz: hazirlik.uyum, proje: null, projeHazir: false, yenidenKuruldu: false };
+    return {
+      isId,
+      uyumsuz: hazirlik.uyum,
+      proje: null,
+      projeHazir: false,
+      yenidenKuruldu: false,
+      timingKaynak: null,
+      timingRev: null,
+      scenePlanRedSebebi: null,
+      timingGirdi: null
+    };
   }
   // SÜRÜM BİLİNMİYOR: akış durmuyor (kurulum yolunu okuyamamak şemanın bozulduğu anlamına
   // gelmez) ama SESSİZ de kalmıyor. CapCut kurulum yapısını değiştirip tarayıcımız sürümü
@@ -136,7 +146,16 @@ export async function projeKur(job, plan) {
   //     henüz yakalamamışsa, GERÇEK export yeni damgadan eski kalır ve bayat sayılır.
   // Worker ölüp adım tekrarlandığında (MV3'te olağan) tam olarak bu yola giriliyordu.
   if (hazirlik.devam === true && hazirlik.projeHazir === true) {
-    return { isId, proje: hazirlik.projeAdi, projeHazir: true, yenidenKuruldu: false };
+    return {
+      isId,
+      proje: hazirlik.projeAdi,
+      projeHazir: true,
+      yenidenKuruldu: false,
+      timingKaynak: null,
+      timingRev: null,
+      scenePlanRedSebebi: null,
+      timingGirdi: null
+    };
   }
 
   const sonuc = await api(c, `/capcut/${isId}/olustur`, { method: "POST" }, 120000);
@@ -154,7 +173,7 @@ export async function projeKur(job, plan) {
   // görünüyor, sahne sayısı doğru, süre doğru — yalnızca izleyen fark ediyor.
   if (sonuc.scenePlanRedSebebi) {
     await log.hata("CAPCUT_PROJE",
-      `SAHNE PLANI REDDEDİLDİ → görseller altyazıyla SENKRON DEĞİL, eşit dağıtıma düşüldü. Sebep: ${sonuc.scenePlanRedSebebi}`
+      `SAHNE PLANI REDDEDİLDİ → görseller altyazıyla SENKRON DEĞİL, fallback zamanlamaya düşüldü. Sebep: ${sonuc.scenePlanRedSebebi}`
       + (sonuc.timingGirdi ? ` | girdi: ${sonuc.timingGirdi}` : ""),
       { jobId: job.id });
   }
@@ -163,7 +182,16 @@ export async function projeKur(job, plan) {
     + ` · zamanlama: ${sonuc.timingKaynak || "?"}`
     + (sonuc.animasyonDusen ? ` · ${sonuc.animasyonDusen} altyazıda animasyon düşürüldü (segmentten uzun)` : ""),
     { jobId: job.id });
-  return { isId, proje: sonuc.proje, projeHazir: true, yenidenKuruldu: true };
+  return {
+    isId,
+    proje: sonuc.proje,
+    projeHazir: true,
+    yenidenKuruldu: true,
+    timingKaynak: sonuc.timingKaynak || null,
+    timingRev: sonuc.timingRev || null,
+    scenePlanRedSebebi: sonuc.scenePlanRedSebebi || null,
+    timingGirdi: sonuc.timingGirdi || null
+  };
 }
 
 // Export durumu. Dönen durum:

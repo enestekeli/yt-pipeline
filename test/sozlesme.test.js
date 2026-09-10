@@ -706,4 +706,22 @@ Video aciklamasi.
     );
     dogru(onayBlok.includes("job.render_izni = true"), "video onayı render izni üretmeli");
   });
+
+  await test("FFMPEG_MONTAJ: scene plan reddedilirse otomatik TAMAM olmaz", () => {
+    const blok = BACKGROUND.slice(
+      BACKGROUND.indexOf('case "FFMPEG_MONTAJ"'),
+      BACKGROUND.indexOf('case "GORSEL_DEGISTIRME"')
+    );
+    dogru(blok.includes("r.scenePlanRedSebebi"), "scene plan ret sebebi okunmalı");
+    dogru(blok.includes('job.durum = r.scenePlanRedSebebi ? "ONAY_BEKLIYOR_VIDEO" : "TAMAM"'),
+      "ret varsa video review kapısında kalmalı");
+    dogru(blok.includes("video_health"), "degrade kalite bilgisi job'a yazılmalı");
+
+    const onayBlok = BACKGROUND.slice(
+      BACKGROUND.indexOf('case "ONAY_BEKLIYOR_VIDEO"'),
+      BACKGROUND.indexOf('case "FFMPEG_MONTAJ"')
+    );
+    dogru(onayBlok.includes('job.video_health.timing === "degraded"'),
+      "operatör degrade MP4'ü bilinçli kabul edebilmeli");
+  });
 }

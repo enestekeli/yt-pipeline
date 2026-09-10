@@ -187,7 +187,7 @@ export default async function calistir() {
 
   await test("hiçbir klip idealSure * 1.7'yi geçmez", () => {
     // Çarpık kelime dağılımı: ilk cue 1 kelime (çok uzun sessizlik bölgesinde),
-    // son cue 100 kelime. V2a idealT ilk boundary'yi çok erken atar; MAX_KLIP onu kısıtlar.
+    // son cue 100 kelime. speech_aware_fallback idealT ilk boundary'yi çok erken atar; MAX_KLIP onu kısıtlar.
     const azKelime = "bir";
     const cokKelime = Array(100).fill("kelime").join(" ");
     const srt = srtUret([
@@ -405,7 +405,7 @@ export default async function calistir() {
     dogru(Math.abs(sonuc.targetOutputSureler[1] - 34.5) < 0.01, "klip[1] = 34.5s");
   });
 
-  await test("kaynak alanı 'scene-plan' döner", () => {
+  await test("kaynak alanı semantic_scene_plan döner", () => {
     const plan = {
       scenePlanVersion: 1,
       plan: [
@@ -414,10 +414,11 @@ export default async function calistir() {
       ]
     };
     const sonuc = srtSceneTiming(plan, ornek3Cue, 45, 0.7);
-    esit(sonuc.kaynak, "scene-plan", "kaynak 'scene-plan' olmali");
+    esit(sonuc.kaynak, "semantic_scene_plan", "kaynak semantic_scene_plan olmali");
+    esit(sonuc.timingRev, TIMING_REV, "timing rev ayrı taşınmalı");
   });
 
-  await test("timingPlani scenePlan geçerliyse onu kullanır ve kaynak='scene-plan'", () => {
+  await test("timingPlani scenePlan geçerliyse semantic_scene_plan kullanır", () => {
     const plan = {
       scenePlanVersion: 1,
       plan: [
@@ -428,19 +429,21 @@ export default async function calistir() {
     };
     const sonuc = timingPlani(ornek3CueSrt, 3, 45, 0.7, plan);
     dogru(sonuc.gecerli, "plan gecerli kabul edilmeli");
-    esit(sonuc.kaynak, "scene-plan", "kaynak 'scene-plan' olmali");
+    esit(sonuc.kaynak, "semantic_scene_plan", "kaynak semantic_scene_plan olmali");
+    esit(sonuc.timingRev, TIMING_REV, "timing rev ayrı taşınmalı");
     // boundary model: klip[0] = 0→10.5 = 10.5s
     dogru(Math.abs(sonuc.targetOutputSureler[0] - 10.5) < 0.01, "klip[0] = 10.5s");
     const toplam = sonuc.targetOutputSureler.reduce((a, b) => a + b, 0);
     dogru(Math.abs(toplam - 45) < 0.001, "toplam = sesSn");
   });
 
-  await test("timingPlani geçersiz scenePlan'da V2a'ya düşer ve kaynak V2a'dır", () => {
+  await test("timingPlani geçersiz scenePlan'da speech_aware_fallback'a düşer", () => {
     const bozukPlan = { scenePlanVersion: 1, plan: [] }; // boş → geçersiz
     const sonuc = timingPlani(ornek3CueSrt, 3, 45, 0.7, bozukPlan);
     dogru(typeof sonuc.gecerli === "boolean", "crash olmamali");
     if (sonuc.gecerli) {
-      dogru(sonuc.kaynak !== "scene-plan", "V2a fallback: kaynak scene-plan olmamali");
+      esit(sonuc.kaynak, "speech_aware_fallback", "fallback kaynağı semantik olmalı");
+      esit(sonuc.timingRev, TIMING_REV, "fallback revizyonu ayrı taşınmalı");
     }
   });
 

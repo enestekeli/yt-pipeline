@@ -103,7 +103,7 @@ export async function montajla(jobId, gen, altyaziSrt, ekAyar, beklenenGorselSay
   // Sahne planı `gorsel_promptlar` üzerinden kuruluyor; helper'a giden sayı ise
   // IndexedDB'deki GERÇEK medya setinden geliyor. Bir kare üretilememiş ya da DB'ye
   // yazılamamışsa ikisi ayrışır, helper planı `plan.length !== gorselSayisi` ile reddeder
-  // ve iş sessizce V2a'ya düşerdi. Render'ı dakikalarca sürdürüp sonunda öğrenmek yerine
+  // ve iş sessizce fallback zamanlamaya düşerdi. Render'ı dakikalarca sürdürüp sonunda öğrenmek yerine
   // burada, hiçbir şey yüklenmeden söylenir.
   const planUzunlugu = (scenePlan && Array.isArray(scenePlan.plan)) ? scenePlan.plan.length : null;
   if (planUzunlugu !== null && planUzunlugu !== gorseller.length) {
@@ -206,6 +206,7 @@ export async function montajla(jobId, gen, altyaziSrt, ekAyar, beklenenGorselSay
     // reddedebiliyor ve eskiden bunu yalnızca kendi konsoluna yazıyordu; uzantı senkronsuz
     // videoyu başarılı sanıyordu.
     timingKaynak: sonuc.timingKaynak || null,
+    timingRev: sonuc.timingRev || null,
     scenePlanRedSebebi: sonuc.scenePlanRedSebebi || null,
     timingGirdi: sonuc.timingGirdi || null
   };
@@ -236,3 +237,4 @@ export async function yerelSes(metin, sesAdi) {
   if (!blob.size) throw new Error("ffmpeg: yerel TTS boş ses döndü");
   return { blob, url: r.url, srt: r.srt, sure: r.sure, kelime: r.kelime };
 }
+
