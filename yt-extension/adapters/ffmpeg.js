@@ -237,4 +237,3 @@ export async function yerelSes(metin, sesAdi) {
   if (!blob.size) throw new Error("ffmpeg: yerel TTS boş ses döndü");
   return { blob, url: r.url, srt: r.srt, sure: r.sure, kelime: r.kelime };
 }
-
