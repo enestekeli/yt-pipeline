@@ -107,6 +107,34 @@ export default async function calistir() {
     esit(await promptlar.al("senaryo", ctx), "Snapshot Snapshot Dil 1111", "prompt snapshot formatıyla doldurulmalı");
   });
 
+  await test("gerçek job context aktif kanalın effective değerlerini sızdırmaz", async () => {
+    chromeKur({ ayarlar: {
+      aktifKanal: "kanal-b",
+      format: { dil: "Makine Dil", personaAktif: false },
+      kanalOnbellek: {
+        format: { dil: "Kanal B", personaAktif: true, persona: "B Persona", gorselStil: "B_STYLE" },
+        promptlar: { senaryo: "B prompt {dil} {personaBloku} {gorselStilBloku}" }
+      }
+    } });
+    const jobContext = await import("../yt-extension/lib/job-context.js?leak1");
+    const ctx = await jobContext.olustur({
+      id: "job-a",
+      channelId: "kanal-a",
+      channelSnapshot: {
+        format: { dil: "Kanal A", kelimeMin: 2222 },
+        promptlar: { senaryo: "A prompt {dil} {kelimeMin} {personaBloku} {gorselStilBloku}" }
+      }
+    });
+    const f = await format.formatOku(ctx);
+    esit(f.dil, "Kanal A", "snapshot formatı kullanılmalı");
+    esit(f.personaAktif, false, "aktif kanal B persona ayarı sızmamalı");
+    dogru(!String(f.persona || "").includes("B Persona"), "aktif kanal B persona değeri sızmamalı");
+    const p = await promptlar.al("senaryo", ctx);
+    dogru(p.includes("A prompt Kanal A 2222"), "A snapshot promptu kullanılmalı");
+    dogru(!p.includes("B Persona"), "B persona prompta girmemeli");
+    dogru(!p.includes("B_STYLE"), "B görsel stili prompta girmemeli");
+  });
+
   // Boş alan = "bu kanalda böyle bir tarif yok". Yarım kalan bir başlık ("GÖRSEL STİL:"
   // altında hiçbir şey) modele boş bölüm doldurtuyordu; şablonun geri kalanı da artık
   // var olmayan bir bölüme atıf yapmamalı.

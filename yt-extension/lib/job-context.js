@@ -8,7 +8,7 @@ const kopyala = (d) => d === undefined ? undefined : JSON.parse(JSON.stringify(d
 // JobContext: üretim sırasında kanal kaynaklı alanlar job'ın pinli snapshot'ından gelir.
 // Makine/oturum alanları (helper portu, API key, Chrome state, provider sekmesi) canlı kalır.
 export async function olustur(job) {
-  const canlı = await state.ayarlar();
+  const canlı = await state.hamAyarlar();
   const snapshot = duzNesne(job && job.channelSnapshot) ? kopyala(job.channelSnapshot) : null;
   const ayarlar = snapshot ? kanalUygula({ ...canlı, kanalOnbellek: snapshot }) : canlı;
   return {

@@ -342,8 +342,12 @@ export async function bitmisleriSil(durumlar = BITMIS) {
 // her çağrıda helper'a gitmek her adımı yerel bir HTTP isteğine bağlardı ve helper
 // kapalıyken pipeline komple dururdu. Disk asıl kaynak ama okuma noktası burası değil:
 // tazeleme bilinen anlarda olur (açılış, dashboard, "Yükle"), bkz. lib/kanal-istemci.js.
+export async function hamAyarlar() {
+  return (await chrome.storage.local.get("ayarlar")).ayarlar || {};
+}
+
 export async function ayarlar() {
-  return kanalUygula((await chrome.storage.local.get("ayarlar")).ayarlar || {});
+  return kanalUygula(await hamAyarlar());
 }
 
 // Ayarlar tek bir anahtarda yaşıyor ama onu beş ayrı yer yazıyor: Ayarlar ekranı, Prompt
