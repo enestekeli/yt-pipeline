@@ -1273,8 +1273,10 @@ async function saglikCalistir() {
   $("saglikPanel").hidden = false;
   // Bekleme durumunu hemen göster: kontrol sekme açtığı için 10-20 sn sürebiliyor.
   saglikYaz([
-    { ad: "Claude", adim: "konu · senaryo · başlık · görsel promptları", bekliyor: true },
-    { ad: "Gemini", adim: "kalite kontrolü · açıklama", bekliyor: true },
+    { ad: "Kanal profili", adim: "aktif kanal · disk profili · referans", bekliyor: true },
+    { ad: "Kanal üretim ayarları", adim: "YouTube · Flow · provider bağlamı", bekliyor: true },
+    { ad: "Claude", adim: "seçili Claude adımları", bekliyor: true },
+    { ad: "Gemini", adim: "seçili Gemini adımları", bekliyor: true },
     { ad: "Flow", adim: "görsel üretimi (KREDİLİ)", bekliyor: true },
     { ad: "GenAIPro", adim: "seslendirme · altyazı (KREDİLİ)", bekliyor: true },
     { ad: "FFmpeg yardımcısı", adim: "montaj", bekliyor: true },

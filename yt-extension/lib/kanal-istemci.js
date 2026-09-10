@@ -33,6 +33,21 @@ export async function listele() {
   return Array.isArray(j.kanallar) ? j.kanallar : [];
 }
 
+// Disk profilini yalnızca OKUR. profilYenile() gibi chrome.storage önbelleğini değiştirmez.
+// Sağlık kontrolü bunu kullanır: operatöre "diskte ne var" bilgisini gösterirken
+// mevcut çalışma ayarlarını yan etkisiz bırakmak gerekir.
+export async function profilOku(ad) {
+  const kanalAd = String(ad || (await aktifKanal())).trim();
+  if (!kanalAd) throw new Error("kanal seçilmedi");
+  const c = await cfg();
+  const j = await istek(c, "/kanal/" + encodeURIComponent(kanalAd), { method: "GET" });
+  return {
+    kanal: j.kanal || kanalAd,
+    dizin: j.dizin || "",
+    ayarlar: j.ayarlar && typeof j.ayarlar === "object" ? j.ayarlar : {}
+  };
+}
+
 // Diskten oku → önbelleğe yaz. Uzantı açılışında, dashboard açılışında ve "Yükle"
 // butonunda çağrılır; boru hattının içinden ÇAĞRILMAZ.
 //

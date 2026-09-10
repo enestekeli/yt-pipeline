@@ -546,6 +546,18 @@ Video aciklamasi.
     }
   });
 
+  await test("sağlık kontrolü kanal profilini ve üretim ayarlarını da gösterir", () => {
+    const src = oku("lib", "saglik.js");
+    dogru(src.includes("kanalProfilSaglik"), "kanal profil sağlık kontrolü bulunmalı");
+    dogru(src.includes("kanalUretimAyarlariSaglik"), "kanal üretim ayarları sağlık kontrolü bulunmalı");
+    dogru(src.includes("profilOku"), "disk profili yan etkisiz okunmalı");
+    dogru(src.includes("referansOku"), "aktif kanal referans görseli kontrol edilmeli");
+    dogru(src.includes("tumSaglayicilar"), "provider yönlendirmesi kontrol edilmeli");
+    const ekran = oku("dashboard", "dashboard.js");
+    dogru(ekran.includes("Kanal profili"), "dashboard bekleme durumunda kanal profilini göstermeli");
+    dogru(ekran.includes("Kanal üretim ayarları"), "dashboard bekleme durumunda kanal üretim ayarlarını göstermeli");
+  });
+
   await test("Claude canary org uyuşmazlığında BAŞARISIZ döner", () => {
     // v0.31.44'te gerçek bug: org listede yoksa tanı "listede YOK" diyor ama ok:true
     // dönüyordu. Üretim isteği org'u doğrudan URL'ye koyduğu için canary yeşil kalıp
