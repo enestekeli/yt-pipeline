@@ -160,10 +160,10 @@ export default async function calistir() {
 
   await test("gorsel adimi hesaplanan kare sayisini adapterlere gecirir", async () => {
     const fs = await import("node:fs");
-    const bg = fs.readFileSync("yt-extension/background.js", "utf8");
-    dogru(bg.includes("format.kareSayisiHesapla(kelimeSayisi, fmtGorsel)"), "hesap cagrilmali");
-    dogru(bg.includes("gemini.gorselPromptYaz(job.senaryo, job.gemini_notu, kareAdedi, ctx)"), "gemini'ye kare adedi ve context gecmeli");
-    dogru(bg.includes("claude.gorselPromptYaz(bayatGorsel, job.gemini_notu, job.claudeOturum, kareAdedi"), "claude'a gecmeli");
+    const step = fs.readFileSync("yt-extension/steps/visual-step.js", "utf8");
+    dogru(step.includes("format.kareSayisiHesapla(kelimeSayisi, fmtGorsel)"), "hesap cagrilmali");
+    dogru(step.includes("gemini.gorselPromptYaz(job.senaryo, job.gemini_notu, kareAdedi, ctx)"), "gemini'ye kare adedi ve context gecmeli");
+    dogru(step.includes("claude.gorselPromptYaz(bayatGorsel, job.gemini_notu, job.claudeOturum, kareAdedi"), "claude'a gecmeli");
     // Ayristirici esigi de ayni sayiya baglanmali; sabit ayara bakarsa yanlis esikte durur.
     const cl = fs.readFileSync("yt-extension/adapters/claude.js", "utf8");
     dogru(cl.includes("gorselPromptlariAyristir(r.metin, kare)"), "ayristirici esigi hesaplanan sayiyi kullanmali");
@@ -335,6 +335,21 @@ export default async function calistir() {
     dogru(step.includes('job.durum = "GORSEL_PROMPT"'), "package step seçimden sonra görsel prompta geçmeli");
   });
 
+  await test("visual step görsel prompt hazırlığını background dışına taşır", async () => {
+    const fs = await import("node:fs");
+    const bg = fs.readFileSync("yt-extension/background.js", "utf8");
+    const step = fs.readFileSync("yt-extension/steps/visual-step.js", "utf8");
+    const blok = bg.slice(bg.indexOf('case "GORSEL_PROMPT"'), bg.indexOf('case "GORSEL_PROMPT"') + 500);
+    dogru(bg.includes('import * as visualStep from "./steps/visual-step.js"'), "background visual step'i import etmeli");
+    dogru(blok.includes("visualStep.promptlariHazirla(job"), "GORSEL_PROMPT visual step'e devredilmeli");
+    dogru(step.includes('providerRuntime.forStep("gorselPrompt", job)'), "visual step görsel provider runtime'ını kurmalı");
+    dogru(step.includes('adimiCalistir("gorselPrompt", job, "gorsel"'), "visual step telemetry wrapper ile prompt üretmeli");
+    dogru(step.includes("format.kareSayisiHesapla"), "visual step kare sayısını metinden hesaplamalı");
+    dogru(step.includes("flowPromptlariniCogalt(r.promptlar, carpan)"), "visual step prompt çoğaltmayı kapsamalı");
+    dogru(step.includes('artifact.uretildi(job, "gorselPromptlar"'), "visual step görsel prompt artifact izini yazmalı");
+    dogru(step.includes('job.durum = "ONAY_BEKLIYOR_PROMPT"'), "visual step prompt onay kapısına geçmeli");
+  });
+
   await test("test isinde konu bulma TEK fikir ister, yasak listesi gondermez", async () => {
     const fs = await import("node:fs");
     const bg = fs.readFileSync("yt-extension/background.js", "utf8");
@@ -369,10 +384,10 @@ export default async function calistir() {
 
   await test("gorsel adimi hesaplanan kare sayisini adapterlere gecirir", async () => {
     const fs = await import("node:fs");
-    const bg = fs.readFileSync("yt-extension/background.js", "utf8");
-    dogru(bg.includes("format.kareSayisiHesapla(kelimeSayisi, fmtGorsel)"), "hesap cagrilmali");
-    dogru(bg.includes("gemini.gorselPromptYaz(job.senaryo, job.gemini_notu, kareAdedi, ctx)"), "gemini'ye kare adedi ve context gecmeli");
-    dogru(bg.includes("claude.gorselPromptYaz(bayatGorsel, job.gemini_notu, job.claudeOturum, kareAdedi"), "claude'a gecmeli");
+    const step = fs.readFileSync("yt-extension/steps/visual-step.js", "utf8");
+    dogru(step.includes("format.kareSayisiHesapla(kelimeSayisi, fmtGorsel)"), "hesap cagrilmali");
+    dogru(step.includes("gemini.gorselPromptYaz(job.senaryo, job.gemini_notu, kareAdedi, ctx)"), "gemini'ye kare adedi ve context gecmeli");
+    dogru(step.includes("claude.gorselPromptYaz(bayatGorsel, job.gemini_notu, job.claudeOturum, kareAdedi"), "claude'a gecmeli");
     const cl = fs.readFileSync("yt-extension/adapters/claude.js", "utf8");
     dogru(cl.includes("gorselPromptlariAyristir(r.metin, kare)"), "ayristirici esigi hesaplanan sayiyi kullanmali");
     dogru(!cl.includes("gorselPromptlariAyristir(r.metin, f.gorselAdet)"), "sabit ayara bakan cagri kalmamali");
@@ -380,14 +395,16 @@ export default async function calistir() {
 
   await test("x2 carpani ayardan gelir, ise SABITLENIR, testte her zaman 1", async () => {
     const fs = await import("node:fs");
-    const kaynak = fs.readFileSync("yt-extension/background.js", "utf8");
+    const kaynak = fs.readFileSync("yt-extension/steps/visual-step.js", "utf8");
+    const bg = fs.readFileSync("yt-extension/background.js", "utf8");
     const { VARSAYILAN } = await import("../yt-extension/lib/format.js");
     esit(VARSAYILAN.flowCarpan, 2, "varsayilan iki varyant");
-    dogru(kaynak.includes("function promptCarpani(job)"), "promptCarpani tanimli olmali");
+    dogru(kaynak.includes("function promptCarpani(job)"), "promptCarpani visual stepte tanimli olmali");
     dogru(kaynak.includes("job.flow_prompt_carpan = carpan;"), "carpan ise sabitlenmeli");
     dogru(kaynak.includes("Number(fmtGorsel.flowCarpan)"), "carpan ayardan okunmali");
     dogru(kaynak.includes("if (job && job.test_modu) return 1;"), "test isinde her zaman 1");
     dogru(kaynak.includes("flowPromptlariniCogalt(job.gorsel_promptlar, carpan)"), "cogaltma carpani acikca gecmeli");
+    dogru(bg.includes("visualStep.flowX2Uygula(job)"), "background onay/flow yolunda visual helperi kullanmali");
     dogru(kaynak.includes("flowPromptlariniCogalt(r.capalar || [], carpan)"), "capalar da ayni carpandan gecmeli");
     const d = fs.readFileSync("yt-extension/dashboard/dashboard.js", "utf8");
     dogru(d.includes('flowCarpan: $("promptFlowX2").checked ? 2 : 1'), "kutu carpana cevrilmeli");

@@ -1,0 +1,94 @@
+// Görsel prompt hazırlık adımı.
+//
+// Senaryodan storyboard/Flow promptlarını üretir, kare sayısını metinden hesaplar ve
+// Flow kuyruğunu iş üzerinde sabitler. Flow üretim blokları şimdilik orkestratörde kalır.
+
+import * as log from "../lib/log.js";
+import * as format from "../lib/format.js";
+import * as artifact from "../lib/artifact.js";
+import * as providerRuntime from "../lib/provider-runtime.js";
+import * as scriptStep from "./script-step.js";
+import * as claude from "../adapters/claude.js";
+import * as gemini from "../adapters/gemini.js";
+import { gorselRuntimeTemizle } from "../lib/rewind.js";
+
+export const FLOW_PROMPT_CARPAN = 2;
+
+// Çarpan İŞ ÜZERİNDE sabitlenir: akış ortasında ayar değişirse yarısı x2 yarısı x1
+// üretilmiş bir kuyruk kalırdı ve indeks hizası bozulurdu.
+export function promptCarpani(job) {
+  if (job && job.test_modu) return 1;
+  const pinli = Number(job && job.flow_prompt_carpan);
+  return Number.isFinite(pinli) && pinli >= 1 ? pinli : FLOW_PROMPT_CARPAN;
+}
+
+export function flowPromptlariniCogalt(promptlar, carpan = FLOW_PROMPT_CARPAN) {
+  const liste = (promptlar || []).filter(Boolean);
+  if (carpan <= 1) return liste;
+  return liste.flatMap((p) => Array.from({ length: carpan }, () => p));
+}
+
+export function flowX2Uygula(job) {
+  if (!job || job.flow_x2 || Number(job.flow_index || 0) > 0 || !Array.isArray(job.gorsel_promptlar)) return false;
+  const carpan = promptCarpani(job);
+  job.gorsel_promptlar = flowPromptlariniCogalt(job.gorsel_promptlar, carpan);
+  if (Array.isArray(job.gorsel_capalar) && job.gorsel_capalar.length) {
+    job.gorsel_capalar = flowPromptlariniCogalt(job.gorsel_capalar, carpan);
+  }
+  // Çarpan 1 olsa da işaretleniyor: aksi halde her tikte yeniden denenirdi.
+  job.flow_x2 = true;
+  job.flow_prompt_carpan = carpan;
+  job.flow_bekleyen = null;
+  return true;
+}
+
+// GORSEL_PROMPT. Görsel promptları seçili sağlayıcıyla üretir; state kaydı orkestratörde kalır.
+export async function promptlariHazirla(job, { adimiCalistir } = {}) {
+  if (typeof adimiCalistir !== "function") throw new Error("visual-step: adım çalıştırıcı eksik");
+
+  // Sohbetteki metin bayatsa güncelini geç: sahneler seslendirilen metne göre yazılmalı.
+  const gorselRuntime = await providerRuntime.forStep("gorselPrompt", job);
+  const gorselPromptSaglayici = gorselRuntime.saglayici;
+  const bayatGorsel = scriptStep.saglayiciIcinGuncelSenaryo(job, gorselPromptSaglayici);
+  if (bayatGorsel) await log.bilgi("GORSEL_PROMPT", `senaryo düzenlenmiş — sahneler ${gorselRuntime.etiket} tarafında güncel metne göre yazılacak`, { jobId: job.id });
+
+  // KARE SAYISI METİNDEN TÜRER. Sabit sayı, süresi değişen videoda her seferinde elle ayar gerektiriyordu.
+  const ctx = gorselRuntime.context;
+  const fmtGorsel = await format.formatOku(ctx);
+  const kelimeSayisi = format.kelimeSay(job.senaryo);
+  const kareAdedi = format.kareSayisiHesapla(kelimeSayisi, fmtGorsel);
+  job.gorsel_adet = kareAdedi;
+  await log.bilgi("GORSEL_PROMPT", `${kelimeSayisi} kelime / ${fmtGorsel.kelimeBasinaKare || "-"} = ${kareAdedi} kare istenecek`, { jobId: job.id });
+
+  const gorselFormatHata = !!job._gorsel_format_hata;
+  let _gorselSonuc, _gorselSaglayici;
+  try {
+    ({ sonuc: _gorselSonuc, saglayici: _gorselSaglayici } = await adimiCalistir("gorselPrompt", job, "gorsel",
+      (s) => s === "gemini"
+        ? gemini.gorselPromptYaz(job.senaryo, job.gemini_notu, kareAdedi, ctx)
+        : claude.gorselPromptYaz(bayatGorsel, job.gemini_notu, job.claudeOturum, kareAdedi, gorselFormatHata, ctx),
+      (x) => (x && x.promptlar || []).join(" | ")));
+  } catch (e) {
+    job._gorsel_format_hata = true;
+    throw e;
+  }
+
+  const r = _gorselSonuc;
+  const gorselSaglayici = _gorselSaglayici;
+  // Çarpanı burada AYARDAN okuyup işe sabitliyoruz; sonraki adımlar pinli değeri okur.
+  const carpan = job.test_modu ? 1 : Math.max(1, Number(fmtGorsel.flowCarpan) || FLOW_PROMPT_CARPAN);
+  job.flow_prompt_carpan = carpan;
+  job.gorsel_promptlar = flowPromptlariniCogalt(r.promptlar, carpan);
+  // Çapalar promptlarla AYNI çoğaltmadan geçmeli: x2 uygulanınca indeksler kayar.
+  job.gorsel_capalar = flowPromptlariniCogalt(r.capalar || [], carpan);
+  gorselRuntimeTemizle(job);
+  job.flow_x2 = true;
+  // Oturum ve "sohbet metni gördü" işareti YALNIZCA Claude yolunda geçerli.
+  delete job._gorsel_format_hata;
+  providerRuntime.oturumYaz(job, gorselSaglayici, r.oturum);
+  if (bayatGorsel) scriptStep.senaryoSohbetDurumlariniGuncelle(job, gorselSaglayici);
+  await log.basari("GORSEL_PROMPT", `${job.gorsel_promptlar.length} görsel kuyruğu hazır (${r.promptlar.length} prompt x${carpan}, ${gorselSaglayici})`, { jobId: job.id });
+  artifact.uretildi(job, "gorselPromptlar", { senaryoRev: job.artifacts?.senaryo?.rev || 0, geminiRev: job.artifacts?.gemini?.rev || 0 });
+  job.onayIstendi = false;
+  job.durum = "ONAY_BEKLIYOR_PROMPT";
+}

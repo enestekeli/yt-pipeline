@@ -26,11 +26,12 @@ import { MONTAJ_MOTORLARI, VARSAYILAN_MONTAJ_MOTORU } from "./lib/sozlesme.js";
 import * as renderPlan from "./lib/render-plan.js";
 import { AKIS_DURUMLARI, TEST_ATLANAN_DURUMLAR, ONAY_DURUMLARI, BITMIS_DURUMLARI, SONLANDIRILMIS_DURUMLARI, MONTAJ_DURUMLARI, ILERLETEN_MESAJLAR, BASLIK_SECIM_ADEDI, JOB_PATCH_ALANLARI, ARTIFACT_YENILE_DURUM, ALTYAZI_PRESETLERI, ALTYAZI_ANIMASYONLARI, ALTYAZI_MODLARI, MEDYA_MODLARI } from "./lib/sozlesme.js";
 import * as artifact from "./lib/artifact.js";
-import { adimaDon, gorselRuntimeTemizle, montajTuruYenile } from "./lib/rewind.js";
+import { adimaDon, montajTuruYenile } from "./lib/rewind.js";
 import * as topicStep from "./steps/topic-step.js";
 import * as scriptStep from "./steps/script-step.js";
 import * as qualityStep from "./steps/quality-step.js";
 import * as packageStep from "./steps/package-step.js";
+import * as visualStep from "./steps/visual-step.js";
 import * as jobContext from "./lib/job-context.js";
 import * as providerRuntime from "./lib/provider-runtime.js";
 
@@ -40,8 +41,6 @@ const MAX_BUYUK = 6;    // soğuma süreli tur sayısı (her tur MAX_DENEME hız
 // Flow'u fazla zorlamadan paralellik sağlar. Dönen URL'ler
 // Flow cevabındaki sıraya göre aynı indekslere yazılır.
 const FLOW_GRUP = 3;
-// x2 aktif: her sahne promptu Flow'a iki ayrı request olarak gider, iki farklı seed ile iki kare üretir.
-const FLOW_PROMPT_CARPAN = 2;
 // Gruplar arası minimum bekleme: Flow'un "Resource exhausted" oran limitine takılmamak için.
 // Sıradaki grup bu bekleme dolmadan ateşlenemez; 15 grup × 10 sn ≈ 2.5 dk ek süre.
 const FLOW_GRUP_ARALIK_MS = 10_000;
@@ -106,35 +105,6 @@ function sonrakiDurum(job, hedef) {
   if (i < 0) return hedef;
   while (i < AKIS_DURUMLARI.length && TEST_ATLANAN_DURUMLAR.includes(AKIS_DURUMLARI[i])) i++;
   return i < AKIS_DURUMLARI.length ? AKIS_DURUMLARI[i] : hedef;
-}
-
-// Çarpan İŞ ÜZERİNDE sabitlenir (motor ve test bayrağıyla aynı gerekçe): akış ortasında ayar
-// değişirse yarısı x2 yarısı x1 üretilmiş bir kuyruk kalırdı ve indeks hizası bozulurdu.
-// job.flow_prompt_carpan GORSEL_PROMPT adımında yazılıyor; burada yalnızca okunuyor.
-function promptCarpani(job) {
-  if (job && job.test_modu) return 1;
-  const pinli = Number(job && job.flow_prompt_carpan);
-  return Number.isFinite(pinli) && pinli >= 1 ? pinli : FLOW_PROMPT_CARPAN;
-}
-
-function flowPromptlariniCogalt(promptlar, carpan = FLOW_PROMPT_CARPAN) {
-  const liste = (promptlar || []).filter(Boolean);
-  if (carpan <= 1) return liste;
-  return liste.flatMap((p) => Array.from({ length: carpan }, () => p));
-}
-
-function flowX2Uygula(job) {
-  if (!job || job.flow_x2 || Number(job.flow_index || 0) > 0 || !Array.isArray(job.gorsel_promptlar)) return false;
-  const carpan = promptCarpani(job);
-  job.gorsel_promptlar = flowPromptlariniCogalt(job.gorsel_promptlar, carpan);
-  if (Array.isArray(job.gorsel_capalar) && job.gorsel_capalar.length) {
-    job.gorsel_capalar = flowPromptlariniCogalt(job.gorsel_capalar, carpan);
-  }
-  // Çarpan 1 olsa da işaretleniyor: aksi halde her tikte yeniden denenirdi.
-  job.flow_x2 = true;
-  job.flow_prompt_carpan = carpan;
-  job.flow_bekleyen = null;
-  return true;
 }
 
 function alarmKur() {
@@ -465,7 +435,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         j.durum = "EK_GORSEL_YAZILIYOR";
         j.hata = null;
         await state.kaydet(j);
-        await log.bilgi("EK_GORSEL_YAZILIYOR", `${adet * FLOW_PROMPT_CARPAN} kare (${adet} prompt x${FLOW_PROMPT_CARPAN}) kuyruğa alındı`, { jobId: j.id });
+        await log.bilgi("EK_GORSEL_YAZILIYOR", `${adet * visualStep.FLOW_PROMPT_CARPAN} kare (${adet} prompt x${visualStep.FLOW_PROMPT_CARPAN}) kuyruğa alındı`, { jobId: j.id });
         cevapla({ ok: true });
         ilerlet();
       }
@@ -1329,57 +1299,12 @@ async function adimIlerlet(job) {
     }
 
     case "GORSEL_PROMPT": {
-      // Sohbetteki metin bayatsa güncelini geç: sahneler seslendirilen metne göre yazılmalı.
-      const gorselRuntime = await providerRuntime.forStep("gorselPrompt", job);
-      const gorselPromptSaglayici = gorselRuntime.saglayici;
-      const bayatGorsel = scriptStep.saglayiciIcinGuncelSenaryo(job, gorselPromptSaglayici);
-      if (bayatGorsel) await log.bilgi("GORSEL_PROMPT", `senaryo düzenlenmiş — sahneler ${gorselRuntime.etiket} tarafında güncel metne göre yazılacak`, { jobId: job.id });
-      // KARE SAYISI METİNDEN TÜRER. Sabit sayı, süresi değişen videoda her seferinde elle
-      // ayar gerektiriyordu: kelimeMin 3400→4200 olunca video 28 dk'dan 37 dk'ya çıktı ama
-      // 60 kare sabit kaldı ve kare başına süre 28 sn'den 37 sn'ye fırladı (en uzunu 73 sn).
-      const ctx = gorselRuntime.context;
-      const fmtGorsel = await format.formatOku(ctx);
-      const kelimeSayisi = format.kelimeSay(job.senaryo);
-      const kareAdedi = format.kareSayisiHesapla(kelimeSayisi, fmtGorsel);
-      job.gorsel_adet = kareAdedi;
-      await log.bilgi("GORSEL_PROMPT", `${kelimeSayisi} kelime / ${fmtGorsel.kelimeBasinaKare || "-"} = ${kareAdedi} kare istenecek`, { jobId: job.id });
-      const gorselFormatHata = !!job._gorsel_format_hata;
-      let _gorselSonuc, _gorselSaglayici;
-      try {
-        ({ sonuc: _gorselSonuc, saglayici: _gorselSaglayici } = await adimiCalistir("gorselPrompt", job, "gorsel",
-          (s) => s === "gemini"
-            ? gemini.gorselPromptYaz(job.senaryo, job.gemini_notu, kareAdedi, ctx)
-            : claude.gorselPromptYaz(bayatGorsel, job.gemini_notu, job.claudeOturum, kareAdedi, gorselFormatHata, ctx),
-          (x) => (x && x.promptlar || []).join(" | ")));
-      } catch (e) {
-        job._gorsel_format_hata = true;
-        throw e;
-      }
-      const r = _gorselSonuc;
-      const gorselSaglayici = _gorselSaglayici;
-      // Çarpanı burada AYARDAN okuyup işe sabitliyoruz; sonraki adımlar pinli değeri okur.
-      const carpan = job.test_modu ? 1 : Math.max(1, Number(fmtGorsel.flowCarpan) || FLOW_PROMPT_CARPAN);
-      job.flow_prompt_carpan = carpan;
-      job.gorsel_promptlar = flowPromptlariniCogalt(r.promptlar, carpan);
-      // Çapalar promptlarla AYNI çoğaltmadan geçmeli: x2 uygulanınca indeksler kayar ve
-      // çapa listesi hizasını kaybederse her görsel yanlış cümleye bağlanır.
-      job.gorsel_capalar = flowPromptlariniCogalt(r.capalar || [], carpan);
-      gorselRuntimeTemizle(job);
-      job.flow_x2 = true;
-      // Oturum ve "sohbet metni gördü" işareti YALNIZCA Claude yolunda geçerli.
-      // Gemini'de oturum null döner; körlemesine yazmak Claude sohbetini siler.
-      delete job._gorsel_format_hata;
-      oturumYaz(job, gorselSaglayici, r.oturum);
-      if (bayatGorsel) scriptStep.senaryoSohbetDurumlariniGuncelle(job, gorselSaglayici);
-      await log.basari("GORSEL_PROMPT", `${job.gorsel_promptlar.length} görsel kuyruğu hazır (${r.promptlar.length} prompt x${carpan}, ${gorselSaglayici})`, { jobId: job.id });
-      artifact.uretildi(job, "gorselPromptlar", { senaryoRev: job.artifacts?.senaryo?.rev || 0, geminiRev: job.artifacts?.gemini?.rev || 0 });
-      job.onayIstendi = false;
-      job.durum = "ONAY_BEKLIYOR_PROMPT";
+      await visualStep.promptlariHazirla(job, { adimiCalistir });
       break;
     }
 
     case "ONAY_BEKLIYOR_PROMPT":
-      if (flowX2Uygula(job)) {
+      if (visualStep.flowX2Uygula(job)) {
         await log.bilgi("ONAY_BEKLIYOR_PROMPT", `x${job.flow_prompt_carpan} aktif: görsel kuyruğu ${job.gorsel_promptlar.length} kareye ayarlandı`, { jobId: job.id });
       }
       if (await onayKapisi(job)) job.durum = "MEDYA_PLAN";
@@ -1403,8 +1328,8 @@ async function adimIlerlet(job) {
     }
 
     case "FLOW_URETIM": {
-      if (flowX2Uygula(job)) {
-        await log.bilgi("FLOW_URETIM", `x${FLOW_PROMPT_CARPAN} aktif: görsel kuyruğu ${job.gorsel_promptlar.length} kareye çıkarıldı`, { jobId: job.id });
+      if (visualStep.flowX2Uygula(job)) {
+        await log.bilgi("FLOW_URETIM", `x${visualStep.FLOW_PROMPT_CARPAN} aktif: görsel kuyruğu ${job.gorsel_promptlar.length} kareye çıkarıldı`, { jobId: job.id });
       }
       // Her tik'te bir Flow grubu üret. Üretilen imzalı URL'ler indirmeden ÖNCE kaydedilir. İndirme yarıda kalırsa aynı URL'ler
       // yeniden denenir; yeni Flow isteği/kredi harcaması yapılmaz ve flow_index ilerlemez.
@@ -1952,10 +1877,10 @@ async function adimIlerlet(job) {
       const oncekiAdet = (job.gorsel_promptlar || []).length;
       await log.bilgi("EK_GORSEL_YAZILIYOR", `Claude'dan ${adet} ek sahne isteniyor`, { jobId: job.id });
       const r = await claude.ekGorselPromptYaz(job.senaryo, job.gorsel_promptlar, adet, job.claudeOturum);
-      const eklenecekPromptlar = flowPromptlariniCogalt(r.promptlar);
+      const eklenecekPromptlar = visualStep.flowPromptlariniCogalt(r.promptlar);
       job.gorsel_promptlar = (job.gorsel_promptlar || []).concat(eklenecekPromptlar);
       job.flow_x2 = true;
-      job.flow_prompt_carpan = FLOW_PROMPT_CARPAN;
+      job.flow_prompt_carpan = visualStep.FLOW_PROMPT_CARPAN;
       job.claudeOturum = r.oturum;
       job.flow_index = Math.min(Number(job.flow_index || 0), oncekiAdet);
       job.flow_bekleyen = null;
@@ -1964,7 +1889,7 @@ async function adimIlerlet(job) {
       job.final_video = null;
       delete job.ek_gorsel_adet;
       job.durum = "FLOW_URETIM";
-      await log.basari("EK_GORSEL_YAZILIYOR", `${eklenecekPromptlar.length} yeni görsel kuyruğa eklendi (${r.promptlar.length} prompt x${FLOW_PROMPT_CARPAN})`, { jobId: job.id });
+      await log.basari("EK_GORSEL_YAZILIYOR", `${eklenecekPromptlar.length} yeni görsel kuyruğa eklendi (${r.promptlar.length} prompt x${visualStep.FLOW_PROMPT_CARPAN})`, { jobId: job.id });
       break;
     }
 
