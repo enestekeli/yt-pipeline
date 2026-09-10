@@ -1796,7 +1796,7 @@ $("kanalKaydet")?.addEventListener("click", async () => {
   const mevcut = (a.ayarlar) || {};
   const r = await chrome.runtime.sendMessage({
     tip: "kanalKaydet", kanal: ad,
-    ayarlar: { format: mevcut.format || {}, promptlar: mevcut.promptlar || {}, videoQuality: mevcut.videoQuality || {} }
+    ayarlar: { format: mevcut.format || {}, promptlar: mevcut.promptlar || {}, videoQuality: mevcut.videoQuality || {}, youtube: { kanalUrl: (mevcut.youtube && mevcut.youtube.kanalUrl) || "" } }
   });
   if (!r || !r.ok) { kanalDurum("Kaydedilemedi: " + ((r && r.hata) || "bilinmeyen hata"), true); toast("Diske yazılamadı."); return; }
   kanalDurum("Diske yazıldı: " + (r.dizin || ("kanallar/" + ad + "/")));

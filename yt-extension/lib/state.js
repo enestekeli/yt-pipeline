@@ -139,9 +139,11 @@ export function ayniKanal(a, b) {
 async function jobKanalSnapshot() {
   const a = await ayarlar();
   const channelId = String(a.aktifKanal || "").trim() || null;
-  const snapshot = duzNesne(a.kanalOnbellek) ? kopyala(a.kanalOnbellek) : null;
-  const hash = snapshot ? kisaHash(snapshot) : null;
-  return { channelId, channelRevision: hash, channelConfigHash: hash, channelSnapshot: snapshot };
+  const snapshot = duzNesne(a.kanalOnbellek) ? kopyala(a.kanalOnbellek) : {};
+  if (duzNesne(a.youtube) && String(a.youtube.kanalUrl || "").trim()) snapshot.youtube = { kanalUrl: String(a.youtube.kanalUrl || "").trim() };
+  const snapshotVar = Object.keys(snapshot).length > 0;
+  const hash = snapshotVar ? kisaHash(snapshot) : null;
+  return { channelId, channelRevision: hash, channelConfigHash: hash, channelSnapshot: snapshotVar ? snapshot : null };
 }
 
 

@@ -84,8 +84,8 @@ export async function profilKaydet(ad, ayarlar) {
   return j.dizin || "";
 }
 
-export async function referansOku(dosya = "stil-referansi.png") {
-  const kanalAd = await aktifKanal();
+export async function referansOku(dosya = "stil-referansi.png", kanal = null) {
+  const kanalAd = String(kanal || (await aktifKanal()) || "").trim();
   if (!kanalAd) return null;
   const dosyaAd = String(dosya || "").trim();
   if (!dosyaAd) return null;

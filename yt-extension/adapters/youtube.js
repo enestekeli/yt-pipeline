@@ -25,8 +25,9 @@ const MAX_DEVAM_ADIMI = 20; // her adım ~30 video getirir; 100+ videolu kanalla
 // ikisi de eksik sonuç veren) önbellekler otomatik geçersiz sayılsın diye versiyonlandı.
 // Dönüş tipi: {id: string|null, title: string}[]
 // id: analytics eşleşmesi için; eski önbellekten yüklenen kayıtlarda null olabilir.
-export async function kanalBasliklari(zorla = false) {
-  const a = await state.ayarlar();
+export async function kanalBasliklari(zorla = false, ctx = null) {
+  if (zorla && typeof zorla === "object") { ctx = zorla; zorla = false; }
+  const a = ctx && ctx.ayarlar ? ctx.ayarlar : await state.ayarlar();
   // Kanal URL'si AYARDAN gelir; kodda gömülü varsayılan yok. Başka bir kanala geçildiğinde
   // ayar boşsa sessizce ESKİ kanalın videolarını taramak, yeni kanalın konu önerilerini
   // yanlış geçmişe göre üretmek demekti.
@@ -67,7 +68,7 @@ export async function kanalBasliklari(zorla = false) {
       basliklarZamanV3: Date.now(),
       basliklarKanalV3: kanal,
     });
-    await state.ayarPatch({ youtube: yeni });
+    if (!ctx || !ctx.channelId) await state.ayarPatch({ youtube: yeni });
     return videolar;
   }
 

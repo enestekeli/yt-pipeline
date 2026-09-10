@@ -14,9 +14,9 @@ import { scenePlanUret } from "../lib/sahneplan.js";
 
 const HAZIRLIK_TIMEOUT = 12000;
 
-export async function kontrolEt(senaryo) {
+export async function kontrolEt(senaryo, ctx = null) {
   // Yayın öncesi kalite kontrolü. Prompt merkezi şablondan (promptlar.geminiKontrol) — editörden düzenlenebilir.
-  const soru = promptlar.doldur(await promptlar.al("geminiKontrol"), { senaryo });
+  const soru = promptlar.doldur(await promptlar.al("geminiKontrol", ctx), { senaryo });
   const rapor = await gonder(soru);
   // Rapor beklenen biçimde mi? Orkestratör kararı ###KARAR### ve [KRİTİK]/[UYARI]/[OK]
   // işaretlerinden okuyor; hiçbiri yoksa okuduğumuz şey rapor DEĞİLDİR (yanlış DOM düğümü,
@@ -62,7 +62,7 @@ function fikirAyikla(metin) {
   return oneriler;
 }
 
-export async function konuOnerileri(mevcutBasliklar) {
+export async function konuOnerileri(mevcutBasliklar, _oturum = null, ctx = null) {
   const liste = (mevcutBasliklar || []).slice(0, 400).map((b) => "- " + b).join("\n");
   const projeNotu = `
 
@@ -75,19 +75,19 @@ ${liste}`
     : `
 
 Kanal yeni veya arşiv alınamadı — tekrar yasağı yok. Varsayım uydurma; yalnızca verilen kanal/proje bağlamından hareket et.`);
-  const metin = await gonder(promptlar.doldur(await promptlar.al("konu"), { yasak }));
+  const metin = await gonder(promptlar.doldur(await promptlar.al("konu", ctx), { yasak }));
   const oneriler = fikirAyikla(metin);
   return { oneriler: tamSayiDogrula(oneriler, 15, "konu"), oturum: null, ham: metin };
 }
 
-export async function konuOnerisiTest() {
-  const metin = await gonder(await promptlar.al("konuTest"));
+export async function konuOnerisiTest(_oturum = null, ctx = null) {
+  const metin = await gonder(await promptlar.al("konuTest", ctx));
   return { oneriler: fikirAyikla(metin), oturum: null, ham: metin };
 }
 
-export async function konuYenile(oncekiBasliklar) {
+export async function konuYenile(oncekiBasliklar, _oturum = null, ctx = null) {
   const liste = (oncekiBasliklar || []).slice(-300).map((b) => "- " + b).join("\n") || "(önceki liste alınamadı, yine de daha önce önerdiklerini tekrar etme)";
-  const metin = await gonder(promptlar.doldur(await promptlar.al("konuYenile"), { liste }));
+  const metin = await gonder(promptlar.doldur(await promptlar.al("konuYenile", ctx), { liste }));
   const oneriler = fikirAyikla(metin);
   return { oneriler: tamSayiDogrula(oneriler, 15, "yenilenen konu"), oturum: null, ham: metin };
 }
@@ -120,9 +120,9 @@ export function zamanCizelgesiKur(srt, azamiSatir = 160) {
 
 // Tek YouTube açıklaması + SRT'den türetilmiş bölümler. Seslendirme bittikten sonra çalışır.
 // Dönen: { aciklama, bolumler } — bolumler "MM:SS Ad" satırlarından oluşan düz metin.
-export async function aciklamaUret(senaryo, geminiNotu, baslik, srt) {
+export async function aciklamaUret(senaryo, geminiNotu, baslik, srt, ctx = null) {
   const zamanCizelgesi = zamanCizelgesiKur(srt);
-  const istek = promptlar.doldur(await promptlar.al("aciklama"), {
+  const istek = promptlar.doldur(await promptlar.al("aciklama", ctx), {
     senaryo: String(senaryo || "").slice(0, 10000),
     geminiNotu: geminiNotu ? `\n\nEditör notu: ${geminiNotu}` : "",
     baslik: String(baslik || ""),
@@ -173,12 +173,12 @@ export async function gonder(mesaj, lang = "tr") {
 // bağlanıyor ve "YUKARIDA yazdığın metin" diyebiliyor; burada öyle bir bağlam yok.
 // Bu yüzden metne ihtiyaç duyan her adım metni AÇIKÇA gönderir.
 
-export async function senaryoYaz(secim) {
-  const f = await formatOku();
+export async function senaryoYaz(secim, _oturum = null, ctx = null) {
+  const f = await formatOku(ctx);
   const baslik = (secim && typeof secim === "object") ? (secim.baslik || "") : String(secim || "");
   const aciklama = (secim && typeof secim === "object") ? (secim.aciklama || "") : "";
   const konuBasi = aciklama ? `"${baslik}"\n${aciklama}` : `"${baslik}"`;
-  const istek = promptlar.doldur(await promptlar.al("senaryo"), { konuBasi, dil: f.dil, kelimeMin: f.kelimeMin });
+  const istek = promptlar.doldur(await promptlar.al("senaryo", ctx), { konuBasi, dil: f.dil, kelimeMin: f.kelimeMin });
   const metin = await gonder(istek);
   const m = metin.match(/###\s*METIN\s*###([\s\S]*?)(?:###\s*BITIS\s*###|$)/i);
   const temiz = String(m ? m[1] : metin).trim();
@@ -204,8 +204,8 @@ ${String(mevcutMetin || "").slice(-12000)}
   return { metin: String(mevcutMetin || "").trimEnd() + "\n\n" + devam, oturum: null };
 }
 
-export async function senaryoDuzelt(geminiNotu, _oturum, guncelSenaryo) {
-  const f = await formatOku();
+export async function senaryoDuzelt(geminiNotu, _oturum, guncelSenaryo, ctx = null) {
+  const f = await formatOku(ctx);
   const kaynak = String(guncelSenaryo || "").trim();
   if (!kaynak) throw new Error("gemini: düzeltilecek güncel senaryo verilmedi");
   const istek =
@@ -229,7 +229,7 @@ Düzeltilmiş metni AYNEN şu iki işaretin arasına yaz, dışına hiçbir şey
   return { metin: temiz, oturum: null };
 }
 
-export async function baslikUret(geminiNotu, _oturum, guncelSenaryo) {
+export async function baslikUret(geminiNotu, _oturum, guncelSenaryo, ctx = null) {
   const senaryo = String(guncelSenaryo || "").trim();
   if (!senaryo) throw new Error("gemini: başlık üretimi için senaryo verilmedi");
   const istek =
@@ -239,7 +239,7 @@ export async function baslikUret(geminiNotu, _oturum, guncelSenaryo) {
 ${senaryo.slice(0, 24000)}
 ###BITIS###
 
-` + promptlar.doldur(await promptlar.al("baslik"), {
+` + promptlar.doldur(await promptlar.al("baslik", ctx), {
     geminiNotu: geminiNotu ? `
 
 Editör notu (dikkate al): ${geminiNotu}` : ""
@@ -248,8 +248,8 @@ Editör notu (dikkate al): ${geminiNotu}` : ""
   return { oneriler: parsers.baslikOnerileriAyristir(metin), oturum: null, ham: metin };
 }
 
-export async function gorselPromptYaz(senaryo, geminiNotu, adet) {
-  const f = await formatOku();
+export async function gorselPromptYaz(senaryo, geminiNotu, adet, ctx = null) {
+  const f = await formatOku(ctx);
   const kare = Number(adet) > 0 ? Number(adet) : f.gorselAdet;
   // Claude'da bu prompt sohbetteki metne yaslanıyor; Gemini'de metni başa koymak şart.
   const istek =
@@ -259,7 +259,7 @@ export async function gorselPromptYaz(senaryo, geminiNotu, adet) {
 ${String(senaryo || "").slice(0, 24000)}
 ###BITIS###
 
-` + promptlar.doldur(await promptlar.al("gorsel"), {
+` + promptlar.doldur(await promptlar.al("gorsel", ctx), {
     adet: kare,
     geminiNotu: geminiNotu ? `\n\nEditör notu (dikkate al): ${geminiNotu}` : ""
   });

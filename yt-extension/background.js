@@ -28,6 +28,7 @@ import { AKIS_DURUMLARI, TEST_ATLANAN_DURUMLAR, ONAY_DURUMLARI, BITMIS_DURUMLARI
 import * as artifact from "./lib/artifact.js";
 import { adimaDon, gorselRuntimeTemizle, montajTuruYenile } from "./lib/rewind.js";
 import * as topicStep from "./steps/topic-step.js";
+import * as jobContext from "./lib/job-context.js";
 
 const MAX_DENEME = 3;   // aynı adımda hızlı deneme sayısı
 const MAX_BUYUK = 6;    // soğuma süreli tur sayısı (her tur MAX_DENEME hızlı deneme + ~1 dk bekleme)
@@ -1154,13 +1155,13 @@ async function capcutAdimi(job, scenePlan) {
 // Senaryo uzunluk bekçisi. Yarım kalan bir Claude cevabı (akış kesintisi, token limiti) tam
 // metinden ayırt edilemeden ilerlerse seslendirmeye kadar gidip KREDİ harcıyordu. Hem ilk yazım
 // hem de Gemini düzeltmesi sonrası aynı eşikten geçer — düzeltme yolu eskiden kontrolsüzdü.
-async function senaryoUzunlukKontrol(metin) {
+async function senaryoUzunlukKontrol(metin, ctx = null) {
   const kelime = String(metin || "").trim().split(/\s+/).filter(Boolean).length;
-  // format.formatOku() SAĞLAYICIDAN BAĞIMSIZ: dil/kelimeMin ayarlardan okunuyor, adapter'ın
+  // format.formatOku(ctx) SAĞLAYICIDAN BAĞIMSIZ: dil/kelimeMin işin kanal snapshot'ından okunuyor, adapter'ın
   // bununla ilgisi yok. Adapter üzerinden çağırmak iki hata üretiyordu: burada
   // `senaryoSaglayici` kapsam dışıydı (bu fonksiyonun parametresi değil), ve Gemini
   // `formatOku` export etmediği için senaryo Gemini'ye yönlendirildiğinde çöküyordu.
-  const fmt = await format.formatOku();
+  const fmt = await format.formatOku(ctx);
   const altSinir = Math.max(1, Math.round((fmt.kelimeMin || 0) * 0.7));
   return { kelime, altSinir, yeterli: kelime >= altSinir };
 }
@@ -1235,6 +1236,8 @@ function oturumYaz(job, saglayiciAdi, oturum) {
 // Claude sohbeti SİLİNİR — tam da önlemeye çalıştığımız hata, yarış yoluyla geri gelir.
 async function adimiCalistir(adim, jobId, promptAnahtari, calistir, ciktiCikar, promptImzasi) {
   const secilenSaglayici = await saglayici.saglayiciAl(adim);
+  const job = await state.bul(jobId);
+  const ctx = await jobContext.olustur(job);
   // KONFİGÜRASYON PARMAK İZİ. Deney birimi "sağlayıcı + model + prompt", imza hepsini içerir:
   //   · Prompt Merkezi şablonu (operatör düzenleyebiliyor)
   //   · koda gömülü statik kurallar (scene plan gibi, şablonda görünmez)
@@ -1244,7 +1247,7 @@ async function adimiCalistir(adim, jobId, promptAnahtari, calistir, ciktiCikar, 
   // her video ayrı "sürüm" sayılır ve karşılaştırma imkânsızlaşırdı.
   const model = await saglayici.modelAl(secilenSaglayici);
   const imzaParcalari = [
-    promptAnahtari ? await promptlar.al(promptAnahtari) : "",
+    promptAnahtari ? await promptlar.al(promptAnahtari, ctx) : "",
     promptImzasi || "",
     saglayici.sarmalayiciImzasi(secilenSaglayici, adim),
     secilenSaglayici,
@@ -1257,7 +1260,7 @@ async function adimiCalistir(adim, jobId, promptAnahtari, calistir, ciktiCikar, 
     model,
     promptSurum: imzaParcalari.length ? telemetri.promptSurumu(imzaParcalari.join("")) : "",
     ciktiCikar,
-  }, () => calistir(secilenSaglayici));
+  }, () => calistir(secilenSaglayici, ctx));
   return { sonuc, saglayici: secilenSaglayici };
 }
 
@@ -1348,7 +1351,7 @@ async function adimIlerlet(job) {
 
     case "SENARYO_YAZILIYOR": {
       const { sonuc: r, saglayici: senaryoSaglayici } = await adimiCalistir("senaryo", job.id, "senaryo",
-        (s) => adapterAl(s).senaryoYaz(job.secilen_konu || job.konu, oturumAl(job, s)),
+        (s, ctx) => adapterAl(s).senaryoYaz(job.secilen_konu || job.konu, oturumAl(job, s), ctx),
         (x) => x && x.metin);
       // Oturumu YALNIZCA Claude yazdıysa güncelle. Gemini'de oturum null döner ve bunu
       // körlemesine yazmak konu bulma adımında kurulan Claude sohbetini siler.
@@ -1356,17 +1359,18 @@ async function adimIlerlet(job) {
       // Kelime sayısı eskiden yalnızca loglanıyordu; yarım kalan bir cevap seslendirmeye kadar
       // ilerleyip kredi harcayabiliyordu. Claude yazdıysa aynı sohbette devam isteği gönderilir
       // (en fazla 1 kez); Gemini yazdıysa hata fırlatılır, retry mekanizması devralır.
-      let { kelime, altSinir, yeterli } = await senaryoUzunlukKontrol(r.metin);
+      const ctx = await jobContext.olustur(job);
+      let { kelime, altSinir, yeterli } = await senaryoUzunlukKontrol(r.metin, ctx);
       if (!yeterli) {
         if (senaryoSaglayici === "claude") {
-          const fmt = await format.formatOku();
+          const fmt = await format.formatOku(ctx);
           const hedef = Math.max(1, Number(fmt.kelimeMin) || 0);
           await log.uyari("SENARYO_YAZILIYOR", `metin kısa: ${kelime} kelime (min ${altSinir}) — aynı sohbette devam isteniyor`, { jobId: job.id });
           const devam = await adapterAl(senaryoSaglayici).senaryoDevamEt(r.metin, kelime, hedef, r.oturum);
           r.metin = devam.metin;
           r.oturum = devam.oturum;
           oturumYaz(job, senaryoSaglayici, devam.oturum);
-          const kontrol = await senaryoUzunlukKontrol(r.metin);
+          const kontrol = await senaryoUzunlukKontrol(r.metin, ctx);
           kelime = kontrol.kelime; altSinir = kontrol.altSinir; yeterli = kontrol.yeterli;
         }
         if (!yeterli) {
@@ -1411,7 +1415,7 @@ async function adimIlerlet(job) {
 
     case "GEMINI_KONTROL": {
       const { sonuc: kaliteRaporu, saglayici: kaliteSaglayici } = await adimiCalistir("kalite", job.id, "geminiKontrol",
-        (s) => s === "gemini" ? gemini.kontrolEt(job.senaryo) : adapterAl(s).kaliteKontrol(job.senaryo));
+        (s, ctx) => s === "gemini" ? gemini.kontrolEt(job.senaryo, ctx) : adapterAl(s).kaliteKontrol(job.senaryo, ctx));
       job.gemini_notu = kaliteRaporu;
       const karar = /###KARAR:\s*DÜZELT###/i.test(job.gemini_notu) ? "DÜZELT"
                   : /###KARAR:\s*DEVAM###/i.test(job.gemini_notu) ? "DEVAM"
@@ -1464,10 +1468,11 @@ async function adimIlerlet(job) {
       // o metin YOKTUR ve düzeltme, düzeltilecek metni görmeden yazılırdı.
       // claudeIcinGuncelSenaryo üç durumu da kapsıyor: hash yok (eski iş) → null,
       // hash null (metni başka sağlayıcı yazdı) → metin, hash var → karşılaştır.
+      const ctx = await jobContext.olustur(job);
       const duzeltSaglayici = await saglayici.saglayiciAl("senaryo");
       const duzeltAdapter = adapterAl(duzeltSaglayici);
-      const r = await duzeltAdapter.senaryoDuzelt(job.gemini_notu, oturumAl(job, duzeltSaglayici), saglayiciIcinGuncelSenaryo(job, duzeltSaglayici));
-      const { kelime, altSinir, yeterli } = await senaryoUzunlukKontrol(r.metin);
+      const r = await duzeltAdapter.senaryoDuzelt(job.gemini_notu, oturumAl(job, duzeltSaglayici), saglayiciIcinGuncelSenaryo(job, duzeltSaglayici), ctx);
+      const { kelime, altSinir, yeterli } = await senaryoUzunlukKontrol(r.metin, ctx);
       if (!yeterli) {
         job.senaryo_ham = r.metin; // senaryo DEĞİŞTİRİLMEZ; ham cevap incelenebilsin diye saklanır
         throw new Error(`düzeltilmiş senaryo çok kısa: ${kelime} kelime (beklenen en az ${altSinir}) — ${duzeltSaglayici} cevabı yarım kalmış olabilir`);
@@ -1492,11 +1497,12 @@ async function adimIlerlet(job) {
       // 20 öneri (10 kanal kalıbı + 10 özgün), her biri İngilizce karşılığı ve 2 kapak yazısıyla
       // → operatör 3 seçer (A/B/C).
       // Operatör senaryoyu düzenlediyse sohbetteki sürüm eski; güncel metin araya sokulur.
+      const ctx = await jobContext.olustur(job);
       const baslikSaglayici = await saglayici.saglayiciAl("baslik");
       const baslikAdapter = adapterAl(baslikSaglayici);
       const bayatBaslik = saglayiciIcinGuncelSenaryo(job, baslikSaglayici);
       if (bayatBaslik) await log.bilgi("BASLIK_VE_PAKET", `senaryo düzenlenmiş — güncel metin ${saglayici.saglayiciEtiketi(baslikSaglayici)}'ye yeniden veriliyor`, { jobId: job.id });
-      const r = await baslikAdapter.baslikUret(job.gemini_notu, oturumAl(job, baslikSaglayici), bayatBaslik);
+      const r = await baslikAdapter.baslikUret(job.gemini_notu, oturumAl(job, baslikSaglayici), bayatBaslik, ctx);
       if (!r.oneriler || !r.oneriler.length) throw new Error(`${baslikSaglayici}: başlık önerisi çıkarılamadı — cevap beklenen biçimde değil`);
       oturumYaz(job, baslikSaglayici, r.oturum); // görsel promptları aynı sohbette devam eder
       if (bayatBaslik) sohbetMetniSenkronla(job, baslikSaglayici); // sohbet artık güncel metni gördü
@@ -1518,7 +1524,8 @@ async function adimIlerlet(job) {
       // KARE SAYISI METİNDEN TÜRER. Sabit sayı, süresi değişen videoda her seferinde elle
       // ayar gerektiriyordu: kelimeMin 3400→4200 olunca video 28 dk'dan 37 dk'ya çıktı ama
       // 60 kare sabit kaldı ve kare başına süre 28 sn'den 37 sn'ye fırladı (en uzunu 73 sn).
-      const fmtGorsel = await format.formatOku();
+      const ctx = await jobContext.olustur(job);
+      const fmtGorsel = await format.formatOku(ctx);
       const kelimeSayisi = format.kelimeSay(job.senaryo);
       const kareAdedi = format.kareSayisiHesapla(kelimeSayisi, fmtGorsel);
       job.gorsel_adet = kareAdedi;
@@ -1528,8 +1535,8 @@ async function adimIlerlet(job) {
       try {
         ({ sonuc: _gorselSonuc, saglayici: _gorselSaglayici } = await adimiCalistir("gorselPrompt", job.id, "gorsel",
           (s) => s === "gemini"
-            ? gemini.gorselPromptYaz(job.senaryo, job.gemini_notu, kareAdedi)
-            : claude.gorselPromptYaz(bayatGorsel, job.gemini_notu, job.claudeOturum, kareAdedi, gorselFormatHata),
+            ? gemini.gorselPromptYaz(job.senaryo, job.gemini_notu, kareAdedi, ctx)
+            : claude.gorselPromptYaz(bayatGorsel, job.gemini_notu, job.claudeOturum, kareAdedi, gorselFormatHata, ctx),
           (x) => (x && x.promptlar || []).join(" | ")));
       } catch (e) {
         job._gorsel_format_hata = true;
@@ -1610,7 +1617,7 @@ async function adimIlerlet(job) {
         await log.bilgi("FLOW_URETIM", `görsel ${idx + 1}-${idx + grup.length} / ${job.gorsel_promptlar.length} üretiliyor`, { jobId: job.id });
         job.flow_son_istek = Date.now(); // opBasla ile birlikte kalıcı olur
         await opBasla(job, "FLOW_URETIM"); // KREDİ harcanmak üzere — worker ölürse iz kalsın
-        const urller = await flow.uretCoklu(grup);
+        const urller = await flow.uretCoklu(grup, await jobContext.olustur(job));
         if (!urller.length) throw new Error("flow: üretim URL'si dönmedi");
         bekleyen = { idx, urller };
         job.flow_bekleyen = bekleyen;
@@ -1663,7 +1670,7 @@ async function adimIlerlet(job) {
       // ses + KELİME DÜZEYİ SRT döndürüyor; şekil GenAIPro'nunkiyle aynı olduğu için aşağıdaki
       // ayrıştırma hattı (kelimeZamanlariSrtden / mikroSrtToNormalSrt) değişmeden çalışıyor.
       if (job.test_modu) {
-        const f = await claude.formatOku();
+        const f = await claude.formatOku(await jobContext.olustur(job));
         const sesAdi = (await state.ayarlar()).yerel_tts_ses
           || (String(f.dil).toLowerCase().startsWith("türk") ? "tr-TR-AhmetNeural" : "en-US-AndrewNeural");
         const y = await ffmpeg.yerelSes(job.anlatim, sesAdi);
@@ -1809,7 +1816,7 @@ async function adimIlerlet(job) {
       // hazır, açıklama elle yazılabilir — render'ı metin yüzünden bloklamak kaliteyi düşürmez.
       try {
         const { sonuc: r } = await adimiCalistir("aciklama", job.id, "aciklama",
-          (s) => adapterAl(s).aciklamaUret(job.senaryo, job.gemini_notu, job.baslik, job.altyazi_srt),
+          (s, ctx) => adapterAl(s).aciklamaUret(job.senaryo, job.gemini_notu, job.baslik, job.altyazi_srt, ctx),
           (x) => x && x.aciklama);
         job.aciklama = r.aciklama;
         job.kaynakca = r.kaynakca || "";
@@ -1864,7 +1871,7 @@ async function adimIlerlet(job) {
         const sesVar = (kayitlar || []).some((x) => x && x.tur === "ses");
         if (!sesVar && job.test_modu && job.anlatim) {
           // Test işinde yeniden üretmek bedava ve indirmeden güvenli: ses gövdede geliyor.
-          const f2 = await claude.formatOku();
+          const f2 = await claude.formatOku(await jobContext.olustur(job));
           const sesAdi2 = (await state.ayarlar()).yerel_tts_ses
             || (String(f2.dil).toLowerCase().startsWith("türk") ? "tr-TR-AhmetNeural" : "en-US-AndrewNeural");
           const y2 = await ffmpeg.yerelSes(job.anlatim, sesAdi2);
@@ -2099,7 +2106,7 @@ async function adimIlerlet(job) {
       if (!bekleyen) {
         await log.bilgi("GORSEL_DEGISTIRME", `gorsel ${idx + 1} yeniden üretiliyor (Flow kredisi)`, { jobId: job.id });
         await opBasla(job, "GORSEL_DEGISTIRME");
-        const urller = await flow.uretCoklu([job.gorsel_promptlar[idx]]);
+        const urller = await flow.uretCoklu([job.gorsel_promptlar[idx]], await jobContext.olustur(job));
         if (!urller.length) throw new Error("flow: yeni gorsel URL'si donmedi");
         bekleyen = { idx, url: urller[0] };
         job.gorsel_degistir_bekleyen = bekleyen;

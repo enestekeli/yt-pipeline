@@ -20,7 +20,7 @@ export { formatOku };
 // başlıkları/metinleri ekli) → sistem MUTLAKA o projede koşmalı (ayarlarda Claude Proje URL).
 // Sadece arayüzde seçim yapılabilsin diye SONA parse-edilebilir ###FIKIR### blokları eklendi;
 // analitik talimat metni müşterinin yazdığıyla aynı. Dönen: { oneriler:[{baslik,aciklama,neden}], oturum }.
-export async function konuOnerileri(mevcutBasliklar, oturum) {
+export async function konuOnerileri(mevcutBasliklar, oturum, ctx = null) {
   // Önce önceki öneriler (kesilmesin diye öne al), sonra kanal videoları. Limit yüksek tutulur.
   const liste = (mevcutBasliklar || []).slice(0, 400).map((b) => "- " + b).join("\n");
   // KANAL ARŞİVİ ile PROJE İÇERİĞİ ayrı şeylerdir. Eskiden aynıydılar (proje = kanalın kendi
@@ -33,7 +33,7 @@ export async function konuOnerileri(mevcutBasliklar, oturum) {
   const yasak = projeNotu + (liste
     ? `\n\nÇOK ÖNEMLİ: Aşağıdaki videolar kanalda ZATEN VAR. Bunlarla aynı ya da bunlara çok benzer bir fikir ÖNERME; sadece henüz işlenmemiş, gerçekten YENİ açılar bul:\n${liste}`
     : `\n\nKanal YENİ — henüz yayınlanmış hiç video yok, dolayısıyla tekrar yasağı da yok.`);
-  const istek = promptlar.doldur(await promptlar.al("konu"), { yasak });
+  const istek = promptlar.doldur(await promptlar.al("konu", ctx), { yasak });
   const r = await gonder(istek, oturum);
   const oneriler = fikirAyikla(r.metin);
   return { oneriler: tamSayiDogrula(oneriler, 15, "konu"), oturum: r.oturum, ham: r.metin };
@@ -73,8 +73,8 @@ function fikirAyikla(metin) {
 // TEST işi için tek fikir. Normal konu promptu projeyi baştan sona analiz ettirip 15 fikir
 // istiyor ve 400 başlıklık yasak listesi gönderiyor; deneme turunda ikisi de boşa gidiyor.
 // Yasak listesi bilerek YOK: aynı konunun ikinci kez çıkması testte zarar değil.
-export async function konuOnerisiTest(oturum) {
-  const istek = await promptlar.al("konuTest");
+export async function konuOnerisiTest(oturum, ctx = null) {
+  const istek = await promptlar.al("konuTest", ctx);
   const r = await gonder(istek, oturum);
   return { oneriler: fikirAyikla(r.metin), oturum: r.oturum, ham: r.metin };
 }
@@ -82,9 +82,9 @@ export async function konuOnerisiTest(oturum) {
 // Farklı 15 fikir daha iste (operatör "↻ Farklı fikirler"e bastığında). Aynı sohbette devam
 // eder → Claude öncekileri zaten biliyor; ayrıca tekrarı kesin önlemek için önceki başlıkları
 // da açıkça yasaklarız. Dönen: { oneriler:[{baslik,aciklama,neden,kategori}], oturum }.
-export async function konuYenile(oncekiBasliklar, oturum) {
+export async function konuYenile(oncekiBasliklar, oturum, ctx = null) {
   const liste = (oncekiBasliklar || []).slice(-300).map((b) => "- " + b).join("\n") || "(önceki liste alınamadı, yine de daha önce önerdiklerini tekrar etme)";
-  const istek = promptlar.doldur(await promptlar.al("konuYenile"), { liste });
+  const istek = promptlar.doldur(await promptlar.al("konuYenile", ctx), { liste });
   const r = await gonder(istek, oturum);
   const oneriler = fikirAyikla(r.metin);
   return { oneriler: tamSayiDogrula(oneriler, 15, "yenilenen konu"), oturum: r.oturum, ham: r.metin };
@@ -94,12 +94,12 @@ export async function konuYenile(oncekiBasliklar, oturum) {
 // {baslik, aciklama} ya da düz konu metni. Talimat müşterinin yazdığıyla birebir; sadece
 // otomasyon için çıktı işaretleri (###METIN###/###BITIS###) ve TTS güvenliği notu eklendi.
 // oturum = { convId, parentId } | null. Aynı sohbette devam için background bunu job'da saklar.
-export async function senaryoYaz(secim, oturum) {
-  const f = await formatOku();
+export async function senaryoYaz(secim, oturum, ctx = null) {
+  const f = await formatOku(ctx);
   const baslik = (secim && typeof secim === "object") ? (secim.baslik || "") : String(secim || "");
   const aciklama = (secim && typeof secim === "object") ? (secim.aciklama || "") : "";
   const konuBasi = aciklama ? `"${baslik}"\n${aciklama}` : `"${baslik}"`;
-  const istek = promptlar.doldur(await promptlar.al("senaryo"), { konuBasi, dil: f.dil, kelimeMin: f.kelimeMin });
+  const istek = promptlar.doldur(await promptlar.al("senaryo", ctx), { konuBasi, dil: f.dil, kelimeMin: f.kelimeMin });
   const r = await gonder(istek, oturum);
   const m = r.metin.match(/###\s*METIN\s*###([\s\S]*?)(?:###\s*BITIS\s*###|$)/i);
   return { metin: temizle(m ? m[1] : r.metin), oturum: r.oturum };
@@ -128,8 +128,8 @@ export async function senaryoDevamEt(mevcutMetin, kelime, hedefKelime, oturum) {
 // yolluyordu ve "aynı sohbette devam eder" varsayımına dayanıyordu — Faz 1'de senaryo
 // başka sağlayıcıya verilebildiği için o varsayım artık geçerli değil. Claude "yukarıdaki
 // senaryoyu düzelt" diyeceği bir metin bulamadan düzeltme yazmaya çalışıyordu.
-export async function senaryoDuzelt(geminiNotu, oturum, guncelSenaryo) {
-  const f = await formatOku();
+export async function senaryoDuzelt(geminiNotu, oturum, guncelSenaryo, ctx = null) {
+  const f = await formatOku(ctx);
   const personaTalimat = f.personaAktif && String(f.persona || "").trim()
     ? ` Metinde anlatıcı kendini tanıtıyorsa isim YALNIZCA "${f.persona}" olmalı — başka bir isim geçiyorsa onu "${f.persona}" ile değiştir.`
     : "";
@@ -185,8 +185,8 @@ ${String(guncelSenaryo).trim()}
 // guncelSenaryo: sohbetteki metin bayatladıysa veya metni başka sağlayıcı yazdıysa güncel
 // metin; senkronsa null. Çağıran karşılaştırmayı yapar.
 // Dönen: { oneriler: [{baslikDe, baslikEn, kapaklar:[{de,en}], kaynak}], oturum }
-export async function baslikUret(geminiNotu, oturum, guncelSenaryo) {
-  const istek = guncelMetinBloku(guncelSenaryo) + promptlar.doldur(await promptlar.al("baslik"), {
+export async function baslikUret(geminiNotu, oturum, guncelSenaryo, ctx = null) {
+  const istek = guncelMetinBloku(guncelSenaryo) + promptlar.doldur(await promptlar.al("baslik", ctx), {
     geminiNotu: geminiNotu ? `\n\nEditör notu (dikkate al): ${geminiNotu}` : ""
   });
   const r = await gonder(istek, oturum);
@@ -199,8 +199,8 @@ export async function baslikUret(geminiNotu, oturum, guncelSenaryo) {
 // İkisi de senaryoyu AÇIKÇA gönderir: bu adımlar akışın ilerisinde çalışıyor ve
 // sohbetteki metin operatör tarafından düzenlenmiş olabilir.
 
-export async function kaliteKontrol(senaryo) {
-  const soru = promptlar.doldur(await promptlar.al("geminiKontrol"), { senaryo });
+export async function kaliteKontrol(senaryo, ctx = null) {
+  const soru = promptlar.doldur(await promptlar.al("geminiKontrol", ctx), { senaryo });
   const r = await gonder(soru, null);
   const rapor = r.metin;
   // Gemini sürümüyle aynı fail-closed kural: işaretsiz metin rapor DEĞİLDİR.
@@ -211,9 +211,9 @@ export async function kaliteKontrol(senaryo) {
   return rapor;
 }
 
-export async function aciklamaUret(senaryo, geminiNotu, baslik, srt) {
+export async function aciklamaUret(senaryo, geminiNotu, baslik, srt, ctx = null) {
   const zamanCizelgesi = parsers.zamanCizelgesiKur(srt);
-  const istek = promptlar.doldur(await promptlar.al("aciklama"), {
+  const istek = promptlar.doldur(await promptlar.al("aciklama", ctx), {
     senaryo: String(senaryo || "").slice(0, 10000),
     geminiNotu: geminiNotu ? `\n\nEditör notu: ${geminiNotu}` : "",
     baslik: String(baslik || ""),
@@ -223,8 +223,8 @@ export async function aciklamaUret(senaryo, geminiNotu, baslik, srt) {
   return parsers.aciklamaAyristir(r.metin);
 }
 
-export async function gorselPromptYaz(guncelSenaryo, geminiNotu, oturum, adet, formatHata = false) {
-  const f = await formatOku();
+export async function gorselPromptYaz(guncelSenaryo, geminiNotu, oturum, adet, formatHata = false, ctx = null) {
+  const f = await formatOku(ctx);
   const kare = Number(adet) > 0 ? Number(adet) : f.gorselAdet;
   const duzeltMesaji =
     `Your previous visual prompt response was not formatted as a numbered list. ` +
@@ -235,7 +235,7 @@ export async function gorselPromptYaz(guncelSenaryo, geminiNotu, oturum, adet, f
   if (formatHata && oturum) {
     r = await gonder(duzeltMesaji, oturum);
   } else {
-    const istek = guncelMetinBloku(guncelSenaryo) + promptlar.doldur(await promptlar.al("gorsel"), {
+    const istek = guncelMetinBloku(guncelSenaryo) + promptlar.doldur(await promptlar.al("gorsel", ctx), {
       adet: kare,
       geminiNotu: geminiNotu ? `\n\nEditör notu (dikkate al): ${geminiNotu}` : ""
     });

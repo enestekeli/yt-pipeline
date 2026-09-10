@@ -110,14 +110,14 @@ async function secim() {
 }
 
 // TEK görsel üretir (geriye dönük uyumluluk için; orkestratör artık uretCoklu kullanıyor).
-export async function uretTek(prompt) {
-  const urller = await uretCoklu([prompt]);
+export async function uretTek(prompt, ctx = null) {
+  const urller = await uretCoklu([prompt], ctx);
   return urller[0];
 }
 
 // ÇOKLU görsel: Flow'un batchGenerateImages endpoint'i zaten requests[] dizisi alıyor.
 // Tek istekte birden fazla prompt göndermek üretimi kat kat hızlandırır (22 istek yerine ~6).
-export async function uretCoklu(promptlar) {
+export async function uretCoklu(promptlar, ctx = null) {
   // KRİTİK: promptun başındaki Türkçe etiketi ("[flackernde Lampe]") ve sondaki teknik notu ("no text.")
   // TEMİZLE — Flow'a saf İngilizce sahne açıklaması gitsin, yoksa etiket harflerini görsele yazmaya
   // kalkışabilir. Etiket promptlar.js şablonunda operatörün İçeriği aç sayfasında sahneyi anlaması için.
@@ -154,7 +154,7 @@ export async function uretCoklu(promptlar) {
       // DİNAMİK: manuel ID girilmediyse aktif kanal klasöründeki stil referansı seçili
       // projeye yüklenir ve ID proje başına cache'lenir.
       // Bu aşama üretim isteği ATMAZ: kredi harcanmadığı için güvenle tekrarlanabilir.
-      referanslar = await referanslariHazirla(tabId, cfg, bearer, hesap);
+      referanslar = await referanslariHazirla(tabId, cfg, bearer, hesap, ctx);
     } catch (e) {
       const msg = String((e && e.message) || e);
       if (deneme === 0 && sekmeHatasi(msg)) {
@@ -223,9 +223,9 @@ export async function uretCoklu(promptlar) {
 }
 
 // Geriye dönük: tüm promptları sırayla üret (artık orkestratör uretTek kullanıyor).
-export async function uret(gorselPromptlar) {
+export async function uret(gorselPromptlar, ctx = null) {
   const urller = [];
-  for (const p of gorselPromptlar) urller.push(await uretTek(p));
+  for (const p of gorselPromptlar) urller.push(await uretTek(p, ctx));
   return urller;
 }
 
@@ -242,12 +242,12 @@ export async function uret(gorselPromptlar) {
 // Cache artık dosyanın kimliğiyle (iz) etiketli: dosya değişince iz değişir, cache düşer
 // ve yenisi yüklenir. Yükleme üretim isteği ATMAZ — kredi harcamadığı için fazladan bir
 // yükleme, yanlış referansla üretim yapmaktan her zaman ucuzdur.
-async function referanslariHazirla(tabId, cfg, bearer, hesap) {
+async function referanslariHazirla(tabId, cfg, bearer, hesap, ctx = null) {
   const manuel = String(cfg.referansMediaId || "").trim();
   if (/^(-|yok|none|kapali|kapalı)$/i.test(manuel)) return []; // otomatik referans kapalı
   if (manuel) return manuel.split(/[\s,]+/).filter(Boolean); // elle verilen ID(ler) aynen kullanılır
 
-  const ref = await kanalReferansOku();
+  const ref = await kanalReferansOku(ctx);
   // Kanal görseli YOKSA referanssız üretilir — ve cache'e de BAKILMAZ. Dosyayı silmek,
   // "artık bu referansı kullanma" demenin en doğrudan yolu; cache onu geri getirmemeli.
   if (!ref) return [];
@@ -279,9 +279,9 @@ async function referanslariHazirla(tabId, cfg, bearer, hesap) {
 // kanallar/<aktif>/referans/stil-referansi.png. Dosya yoksa üretim referanssız sürer.
 const REFERANS_DOSYA_ADI = "stil-referansi.png";
 
-async function kanalReferansOku() {
+async function kanalReferansOku(ctx = null) {
   try {
-    return await kanalIstemci.referansOku(REFERANS_DOSYA_ADI);
+    return await kanalIstemci.referansOku(REFERANS_DOSYA_ADI, ctx && ctx.channelId);
   } catch (e) { return null; }
 }
 

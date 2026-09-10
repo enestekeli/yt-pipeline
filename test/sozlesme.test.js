@@ -162,7 +162,7 @@ export default async function calistir() {
     const fs = await import("node:fs");
     const bg = fs.readFileSync("yt-extension/background.js", "utf8");
     dogru(bg.includes("format.kareSayisiHesapla(kelimeSayisi, fmtGorsel)"), "hesap cagrilmali");
-    dogru(bg.includes("gemini.gorselPromptYaz(job.senaryo, job.gemini_notu, kareAdedi)"), "gemini'ye gecmeli");
+    dogru(bg.includes("gemini.gorselPromptYaz(job.senaryo, job.gemini_notu, kareAdedi, ctx)"), "gemini'ye kare adedi ve context gecmeli");
     dogru(bg.includes("claude.gorselPromptYaz(bayatGorsel, job.gemini_notu, job.claudeOturum, kareAdedi"), "claude'a gecmeli");
     // Ayristirici esigi de ayni sayiya baglanmali; sabit ayara bakarsa yanlis esikte durur.
     const cl = fs.readFileSync("yt-extension/adapters/claude.js", "utf8");
@@ -294,7 +294,7 @@ export default async function calistir() {
     // gereksiz hem de istegin girdisini sisiriyor.
     dogru(kanal < 0 || test_ < kanal, "test dali yasak listesi hazirligindan once donmeli");
     dogru(cl.includes("export async function konuOnerisiTest"), "adapter fonksiyonu olmali");
-    dogru(cl.includes('promptlar.al("konuTest")'), "ayri prompt kullanilmali");
+    dogru(cl.includes('promptlar.al("konuTest", ctx)'), "ayri prompt context ile kullanilmali");
   });
 
   await test("kare sayisi METINDEN turer, sabit ayardan degil", async () => {
@@ -313,7 +313,7 @@ export default async function calistir() {
     const fs = await import("node:fs");
     const bg = fs.readFileSync("yt-extension/background.js", "utf8");
     dogru(bg.includes("format.kareSayisiHesapla(kelimeSayisi, fmtGorsel)"), "hesap cagrilmali");
-    dogru(bg.includes("gemini.gorselPromptYaz(job.senaryo, job.gemini_notu, kareAdedi)"), "gemini'ye gecmeli");
+    dogru(bg.includes("gemini.gorselPromptYaz(job.senaryo, job.gemini_notu, kareAdedi, ctx)"), "gemini'ye kare adedi ve context gecmeli");
     dogru(bg.includes("claude.gorselPromptYaz(bayatGorsel, job.gemini_notu, job.claudeOturum, kareAdedi"), "claude'a gecmeli");
     const cl = fs.readFileSync("yt-extension/adapters/claude.js", "utf8");
     dogru(cl.includes("gorselPromptlariAyristir(r.metin, kare)"), "ayristirici esigi hesaplanan sayiyi kullanmali");

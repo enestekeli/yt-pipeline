@@ -38,8 +38,9 @@ export default async function calistir() {
   function youtubeChromeKur(sayfaSonucu, baslangic = {}) {
     const api = chromeKur(baslangic);
     let sonTabId = 0;
+    api.sonYoutubeUrl = null;
     api.tabs = {
-      async create() { sonTabId += 1; return { id: sonTabId }; },
+      async create(opts = {}) { sonTabId += 1; api.sonYoutubeUrl = opts.url || null; return { id: sonTabId }; },
       async remove() {},
       onUpdated: {
         addListener(fn) { setTimeout(() => fn(sonTabId, { status: "complete" }), 0); },
@@ -69,6 +70,23 @@ export default async function calistir() {
     const l = await sonLog(api);
     esit(l.seviye, "uyari", "gerçek arıza uyarı olmalı");
     dogru(/başarısız/i.test(l.mesaj), "mesaj arızayı söylemeli: " + l.mesaj);
+  });
+
+  await test("YouTube taraması job context kanal URL'sini kullanır ve canlı önbelleği kirletmez", async () => {
+    const api = youtubeChromeKur({ ok: true, videolar: [{ id: "v1", title: "Snapshot videosu" }] }, {
+      ayarlar: { youtube: { kanalUrl: "https://www.youtube.com/@CanliKanal" } }
+    });
+    const yt = await import("../yt-extension/adapters/youtube.js?ctx1");
+    const ctx = {
+      channelId: "kanal-a",
+      ayarlar: { youtube: { kanalUrl: "https://www.youtube.com/@SnapshotKanal" } }
+    };
+    const sonuc = await yt.kanalBasliklari(false, ctx);
+    esit(sonuc[0].title, "Snapshot videosu");
+    esit(api.sonYoutubeUrl, "https://www.youtube.com/@SnapshotKanal/videos", "taranan URL snapshot kanalından gelmeli");
+    const y = (await api.storage.local.get("ayarlar")).ayarlar.youtube;
+    esit(y.kanalUrl, "https://www.youtube.com/@CanliKanal", "canlı aktif kanal cache yazımıyla kirlenmemeli");
+    dogru(!y.videolarV3, "contextli job canlı YouTube önbelleği yazmamalı");
   });
 
   // Boş sonucu önbelleğe almak, ilk video yüklendiğinde 12 saat boyunca görülmemesi demek —
@@ -334,7 +352,8 @@ export async function regresyonlar() {
   await test("yeni job aktif kanal ve kanal snapshot'ı ile pinlenir", async () => {
     chromeKur({ ayarlar: {
       aktifKanal: "kanal-a",
-      kanalOnbellek: { format: { dil: "Almanca" }, videoQuality: { timing: { required: "semantic_scene_plan", fallbackPolicy: "review" } } }
+      kanalOnbellek: { format: { dil: "Almanca" }, videoQuality: { timing: { required: "semantic_scene_plan", fallbackPolicy: "review" } } },
+      youtube: { kanalUrl: "https://www.youtube.com/@KanalA", videolarV3: [{ title: "cache" }], basliklarZamanV3: 123 }
     } });
     const state = await import("../yt-extension/lib/state.js?ch1");
     const j = await state.jobEkle("kanal bağlı konu");
@@ -342,6 +361,8 @@ export async function regresyonlar() {
     dogru(j.channelConfigHash && j.channelConfigHash === j.channelRevision, "kanal hash/revision yazılmalı");
     esit(j.channelSnapshot.format.dil, "Almanca", "snapshot kanal profilini taşımalı");
     esit(j.channelSnapshot.videoQuality.timing.required, "semantic_scene_plan", "quality policy snapshot'a girmeli");
+    esit(j.channelSnapshot.youtube.kanalUrl, "https://www.youtube.com/@KanalA", "YouTube kanal kimliği snapshot'a girmeli");
+    dogru(!j.channelSnapshot.youtube.videolarV3, "YouTube tarama cache'i snapshot'a girmemeli");
   });
 
   await test("kanal bazlı öneri geçmişleri birbirini kirletmez", async () => {

@@ -21,7 +21,7 @@ const duzNesne = (d) => d != null && typeof d === "object" && !Array.isArray(d);
 //
 // Profil yoksa (helper hiç çalışmamış, kanal seçilmemiş) yerel ayarlar aynen döner:
 // kurulum helper'sız da açılabilmeli, yoksa ilk çalıştırmada hiçbir ekran yüklenmez.
-export const KANAL_ALANLARI = ["format", "promptlar", "videoQuality"];
+export const KANAL_ALANLARI = ["format", "promptlar", "videoQuality", "youtube"];
 
 export function kanalUygula(yerel) {
   const y = duzNesne(yerel) ? yerel : {};

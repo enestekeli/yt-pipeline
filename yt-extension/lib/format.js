@@ -52,9 +52,9 @@ export const VARSAYILAN = {
   zoomSon: 1.1
 };
 
-export async function formatOku() {
-  const a = await state.ayarlar();
-  return Object.assign({}, VARSAYILAN, (a.format || {}));
+export async function formatOku(ctx = null) {
+  const a = ctx && ctx.ayarlar ? ctx.ayarlar : await state.ayarlar();
+  return Object.assign({}, VARSAYILAN, (ctx && ctx.format) || (a.format || {}));
 }
 
 // Metnin kelime sayısından kare sayısı. Saf fonksiyon; kanal metinlerinden bağımsızdır.

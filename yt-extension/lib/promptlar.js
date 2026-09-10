@@ -352,10 +352,10 @@ Metni yeniden yazma, sadece rapor ver. Raporun EN SONUNA şunu ekle — başka h
 //
 // hepsi() bunu YAPMIYOR: editörde ham şablon görünmeli ki operatör {dil} yer tutucusunu
 // görsün ve isterse kendi override'ında sabit bir dil yazsın.
-async function kanalDegerleri() {
+async function kanalDegerleri(ctx = null) {
   // Varsayılanlar format.js'ten okunuyor, burada TEKRARLANMIYOR: o dosya tam olarak
   // "iki adapter ayrı varsayılan tutunca biri eskide kalıyor" sorunu için yazılmıştı.
-  const f = await format.formatOku();
+  const f = await format.formatOku(ctx);
   const personaBloku = f.personaAktif && String(f.persona || "").trim()
     ? `\n\nANLATICI KİMLİĞİ (SABİT — her videoda AYNI): Metinde kendini tanıtırken YALNIZCA "${f.persona}" adını kullan. Referans metinlerde geçen başka persona isimleri varsa onları ASLA kullanma — onlar başka kanallara ait kimliklerdir. Konu odağını metne göre ayarla; anlatıcının sabit kimliğini, adını, temel uzmanlığını ve deneyim ifadesini değiştirme. Bu bilgiler kanal profilinde yoksa uydurma.`
     : "";
@@ -402,11 +402,11 @@ async function kanalDegerleri() {
   };
 }
 
-export async function al(anahtar) {
-  const a = await state.ayarlar();
-  const ov = (a.promptlar || {})[anahtar];
+export async function al(anahtar, ctx = null) {
+  const a = ctx && ctx.ayarlar ? ctx.ayarlar : await state.ayarlar();
+  const ov = ((ctx && ctx.promptlar) || a.promptlar || {})[anahtar];
   const ham = (typeof ov === "string" && ov.trim()) ? ov : ((VARSAYILAN[anahtar] || {}).metin || "");
-  return doldur(ham, await kanalDegerleri());
+  return doldur(ham, await kanalDegerleri(ctx));
 }
 
 // {token} yer tutucularını değerlerle doldur (regex değil, düz metin değişimi — güvenli).

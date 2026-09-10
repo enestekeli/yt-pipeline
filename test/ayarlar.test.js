@@ -10,6 +10,7 @@ import * as promptlar from "../yt-extension/lib/promptlar.js";
 // Varsayılan dili testte SABİT yazmak, kanal değiştiğinde testi kırar ve "tek kaynak"
 // ilkesinin kendisini deler. Test, format.js neyse onu doğrular.
 import { VARSAYILAN as FORMAT_VARSAYILAN } from "../yt-extension/lib/format.js";
+import * as format from "../yt-extension/lib/format.js";
 
 export default async function calistir() {
   grup("promptlar — kanal düzeyi yer tutucular");
@@ -83,6 +84,27 @@ export default async function calistir() {
     dogru((await promptlar.al("senaryo")).includes("NIS_IMZASI"), "niş senaryo promptuna geçmeli");
     dogru((await promptlar.al("senaryo")).includes("REGISTER_IMZASI"), "senaryo register'ı senaryo promptuna geçmeli");
     dogru(!gorsel.includes("REGISTER_IMZASI"), "senaryo register'ı görsel promptuna sızmamalı");
+  });
+
+  await test("prompt ve format job context snapshot'ından okunur", async () => {
+    chromeKur({ ayarlar: {
+      aktifKanal: "kanal-b",
+      format: { dil: "Canlı Dil" },
+      promptlar: { senaryo: "Canlı {dil}" },
+      kanalOnbellek: { format: { dil: "Canlı Kanal" }, promptlar: { senaryo: "Canlı kanal {dil}" } }
+    } });
+    const ctx = {
+      ayarlar: {
+        format: { dil: "Snapshot Dil", kelimeMin: 1111 },
+        promptlar: { senaryo: "Snapshot {dil} {kelimeMin}" }
+      },
+      format: { dil: "Snapshot Dil", kelimeMin: 1111 },
+      promptlar: { senaryo: "Snapshot {dil} {kelimeMin}" }
+    };
+    const f = await format.formatOku(ctx);
+    esit(f.dil, "Snapshot Dil", "format canlı aktif kanaldan değil snapshot'tan gelmeli");
+    esit(f.kelimeMin, 1111, "snapshot format değeri korunmalı");
+    esit(await promptlar.al("senaryo", ctx), "Snapshot Snapshot Dil 1111", "prompt snapshot formatıyla doldurulmalı");
   });
 
   // Boş alan = "bu kanalda böyle bir tarif yok". Yarım kalan bir başlık ("GÖRSEL STİL:"
@@ -160,7 +182,7 @@ export default async function calistir() {
     dogru(m, "flow.js REFERANS_DOSYA_ADI sabitini tanımlamalı");
     const ad = m[1];
     dogru(!/A1A/i.test(flow), "flow.js'te eski kanalın dosya adı kalmamalı");
-    dogru(flow.includes("kanalIstemci.referansOku(REFERANS_DOSYA_ADI)"), "flow.js referansı aktif kanal istemcisinden okumalı");
+    dogru(flow.includes("kanalIstemci.referansOku(REFERANS_DOSYA_ADI, ctx && ctx.channelId)"), "flow.js referansı job kanalından okumalı");
     dogru(!flow.includes("chrome.runtime.getURL(\"referans/"), "flow.js extension içine gömülü referans okumamalı");
     for (const ekran of [["dashboard", "index.html"]]) {
       const kaynak = fs.readFileSync(path.join(kok, ...ekran), "utf8");
