@@ -350,6 +350,22 @@ export default async function calistir() {
     dogru(step.includes('job.durum = "ONAY_BEKLIYOR_PROMPT"'), "visual step prompt onay kapısına geçmeli");
   });
 
+  await test("media step medya planı, Flow üretimi ve görsel onayını background dışına taşır", async () => {
+    const fs = await import("node:fs");
+    const bg = fs.readFileSync("yt-extension/background.js", "utf8");
+    const step = fs.readFileSync("yt-extension/steps/media-step.js", "utf8");
+    dogru(bg.includes('import * as mediaStep from "./steps/media-step.js"'), "background media step'i import etmeli");
+    dogru(bg.includes("await mediaStep.planla(job)"), "MEDYA_PLAN media step'e devredilmeli");
+    dogru(bg.includes("await mediaStep.flowUret(job"), "FLOW_URETIM media step'e devredilmeli");
+    dogru(bg.includes("await mediaStep.gorselleriOnayla(job"), "ONAY_BEKLIYOR_GORSEL media step'e devredilmeli");
+    dogru(step.includes("export async function planla(job)"), "media step planla fonksiyonunu taşımalı");
+    dogru(step.includes("export async function flowUret(job"), "media step Flow üretimini taşımalı");
+    dogru(step.includes("export async function gorselleriOnayla(job"), "media step görsel onay kapısını taşımalı");
+    dogru(step.includes("visualStep.flowX2Uygula(job)"), "Flow kuyruğu x2 guard'ı media stepte çalışmalı");
+    dogru(step.includes('await opBasla(job, "FLOW_URETIM")'), "Flow üretimi kredi koruma izini korumalı");
+    dogru(step.includes("await state.kaydet(job)"), "Flow bekleyen URL'ler indirmeden önce kalıcılaşmalı");
+  });
+
   await test("test isinde konu bulma TEK fikir ister, yasak listesi gondermez", async () => {
     const fs = await import("node:fs");
     const bg = fs.readFileSync("yt-extension/background.js", "utf8");
@@ -413,8 +429,9 @@ export default async function calistir() {
   await test("test isinde onay kapilari kendiliginden acilir", async () => {
     const fs = await import("node:fs");
     const kaynak = fs.readFileSync("yt-extension/background.js", "utf8");
+    const medya = fs.readFileSync("yt-extension/steps/media-step.js", "utf8");
     dogru(kaynak.includes("if (job.test_modu) return true;"), "onayKapisi test modunda gecmeli");
-    dogru(kaynak.includes("if (job.elleOnay || job.test_modu) {"), "gorsel onay kapisi da gecmeli");
+    dogru(medya.includes("await onayKapisi(job)"), "gorsel onay kapisi da merkezi onayKapisi ile gecmeli");
   });
 
   await test("test isinde seslendirme YEREL — GenAIPro kredisi sorulmaz", async () => {
@@ -671,12 +688,9 @@ Video aciklamasi.
   });
 
   await test("MEDYA_PLAN full_flow: slot sözleşmesi (idx, sahneAmaci, kaynakTipi, secimNedeni, aramaSorgusu, flowPrompt, asset)", () => {
-    // background.js MEDYA_PLAN case'inin ürettiği yapıyı kaynak taramasıyla doğrula.
+    // media-step.js MEDYA_PLAN davranışının ürettiği yapıyı kaynak taramasıyla doğrula.
     // Adapter gelince bu yapı genişlemeye hazır; buradaki test kontrat stabilitesini sağlar.
-    const medyaBlok = BACKGROUND.slice(
-      BACKGROUND.indexOf('case "MEDYA_PLAN"'),
-      BACKGROUND.indexOf('case "FLOW_URETIM"')
-    );
+    const medyaBlok = oku("steps", "media-step.js");
     dogru(medyaBlok.includes("idx: i"), "slot.idx 0-based olmalı (idx: i)");
     dogru(medyaBlok.includes("sahneAmaci: null"), "slot.sahneAmaci başlangıçta null");
     dogru(medyaBlok.includes("kaynakTipi: \"flow\""), "full_flow slotları flow kaynağı");
@@ -687,10 +701,7 @@ Video aciklamasi.
   });
 
   await test("MEDYA_PLAN flow_foto: adapter yokken sessizce FLOW_URETIM'e geçmez", () => {
-    const medyaBlok = BACKGROUND.slice(
-      BACKGROUND.indexOf('case "MEDYA_PLAN"'),
-      BACKGROUND.indexOf('case "FLOW_URETIM"')
-    );
+    const medyaBlok = oku("steps", "media-step.js");
     dogru(medyaBlok.includes("flow_foto"), "flow_foto dalı bulunmalı");
     dogru(medyaBlok.includes("throw"), "flow_foto hata fırlatmalı — sessizce geçmemeli");
     dogru(!medyaBlok.includes("flow_foto\") job.durum = \"FLOW_URETIM\""), "flow_foto FLOW_URETIM'e yönlendirmemeli");
@@ -760,7 +771,7 @@ Video aciklamasi.
     // Bekleme `await setTimeout` ile yapıldığında iki zarar birden vardı: indirmede geçen süre
     // beklemeden sayılmıyor (grup başına boşa 3-8 sn) ve MV3 worker'ı bekleme boyunca meşgul
     // kalıyordu. Kural artık istekten isteğe ölçülüyor ve bekleme tik zincirine bırakılıyor.
-    const blok = BACKGROUND.slice(BACKGROUND.indexOf('case "FLOW_URETIM"'), BACKGROUND.indexOf('case "ONAY_BEKLIYOR_GORSEL"'));
+    const blok = oku("steps", "media-step.js");
     dogru(!/setTimeout\(r, FLOW_GRUP_ARALIK_MS\)/.test(blok), "grup arası bekleme worker'ı bloke etmemeli");
     dogru(blok.includes("orkestra.beklemeKalani("), "bekleme kuralı orkestra'dan gelmeli");
     dogru(blok.includes("job.flow_son_istek = Date.now()"), "ölçü üretim isteğinin zamanından başlamalı");

@@ -11,7 +11,6 @@ import * as ffmpeg from "./adapters/ffmpeg.js";
 import * as capcut from "./adapters/capcut.js";
 import * as gorseldb from "./lib/gorseldb.js";
 import * as parsers from "./lib/parsers.js";
-import * as paralel from "./lib/paralel.js";
 import * as saglik from "./lib/saglik.js";
 import * as saglayici from "./lib/saglayici.js";
 import { PROMPT_IMZASI } from "./lib/sahneplan.js";
@@ -32,21 +31,12 @@ import * as scriptStep from "./steps/script-step.js";
 import * as qualityStep from "./steps/quality-step.js";
 import * as packageStep from "./steps/package-step.js";
 import * as visualStep from "./steps/visual-step.js";
+import * as mediaStep from "./steps/media-step.js";
 import * as jobContext from "./lib/job-context.js";
 import * as providerRuntime from "./lib/provider-runtime.js";
 
 const MAX_DENEME = 3;   // aynı adımda hızlı deneme sayısı
 const MAX_BUYUK = 6;    // soğuma süreli tur sayısı (her tur MAX_DENEME hızlı deneme + ~1 dk bekleme)
-// Flow batch üretimi: tek istek içinde en fazla 3 sahne promptu gönderilir. x2 ile 6 request eder;
-// Flow'u fazla zorlamadan paralellik sağlar. Dönen URL'ler
-// Flow cevabındaki sıraya göre aynı indekslere yazılır.
-const FLOW_GRUP = 3;
-// Gruplar arası minimum bekleme: Flow'un "Resource exhausted" oran limitine takılmamak için.
-// Sıradaki grup bu bekleme dolmadan ateşlenemez; 15 grup × 10 sn ≈ 2.5 dk ek süre.
-const FLOW_GRUP_ARALIK_MS = 10_000;
-// Grup içi indirme eşzamanlılığı. Grup 6 kare taşıyor; 3 ile süre yarıya iner ve karşı
-// tarafa aynı anda 6 istek gitmez. Sorun görülürse 1 yapmak sıralı davranışa döndürür.
-const FLOW_INDIRME_ESZAMANLI = 3;
 // Render semantiği sürümü. Aynı SRT/ayar/medya girdileriyle farklı MP4 üretecek
 // FFmpeg filtre veya ASS compiler davranışı değişirse artır (girdi değişmese bile).
 // Örnekler: highlight rengi, gap davranışı, xfade parametresi, font size vb.
@@ -1311,91 +1301,17 @@ async function adimIlerlet(job) {
       break;
 
     case "MEDYA_PLAN": {
-      const mod = job.medya_stratejisi?.mod || "full_flow";
-      if (mod === "flow_foto") throw new Error("medya araştırma adapteri henüz hazır değil (flow_foto)");
-      job.medya_plan = (job.gorsel_promptlar || []).map((p, i) => ({
-        idx: i,
-        sahneAmaci: null,
-        kaynakTipi: "flow",
-        secimNedeni: "Operatör Full Flow medya stratejisini seçti.",
-        aramaSorgusu: null,
-        flowPrompt: p,
-        asset: null,
-      }));
-      await log.basari("MEDYA_PLAN", `${job.medya_plan.length} sahne planlandı (full_flow)`, { jobId: job.id });
-      job.durum = "FLOW_URETIM";
+      await mediaStep.planla(job);
       break;
     }
 
     case "FLOW_URETIM": {
-      if (visualStep.flowX2Uygula(job)) {
-        await log.bilgi("FLOW_URETIM", `x${visualStep.FLOW_PROMPT_CARPAN} aktif: görsel kuyruğu ${job.gorsel_promptlar.length} kareye çıkarıldı`, { jobId: job.id });
-      }
-      // Her tik'te bir Flow grubu üret. Üretilen imzalı URL'ler indirmeden ÖNCE kaydedilir. İndirme yarıda kalırsa aynı URL'ler
-      // yeniden denenir; yeni Flow isteği/kredi harcaması yapılmaz ve flow_index ilerlemez.
-      job.video_urller = job.video_urller || [];
-      const idx = job.flow_index || 0;
-      if (idx >= job.gorsel_promptlar.length) {
-        job.onayIstendi = false;
-        job.durum = "ONAY_BEKLIYOR_GORSEL";
-        break;
-      }
-      const grup = job.gorsel_promptlar.slice(idx, idx + FLOW_GRUP);
-      let bekleyen = job.flow_bekleyen;
-      if (!bekleyen || bekleyen.idx !== idx || !Array.isArray(bekleyen.urller) || !bekleyen.urller.length) {
-        // Oran limiti ÜRETİM İSTEKLERİ arasında ölçülür (bkz. orkestra.beklemeKalani).
-        // Bekleme burada uyuyarak değil, tik zincirine bırakılarak yapılır: worker bloke olmaz,
-        // worker ölürse sonraki tik aynı kuralı kaldığı yerden uygular.
-        const kalanBekleme = orkestra.beklemeKalani(job.flow_son_istek, FLOW_GRUP_ARALIK_MS);
-        if (kalanBekleme > 0) {
-          job.sonrakiKontrol = Date.now() + kalanBekleme;
-          await state.kaydet(job);
-          break;
-        }
-        await log.bilgi("FLOW_URETIM", `görsel ${idx + 1}-${idx + grup.length} / ${job.gorsel_promptlar.length} üretiliyor`, { jobId: job.id });
-        job.flow_son_istek = Date.now(); // opBasla ile birlikte kalıcı olur
-        await opBasla(job, "FLOW_URETIM"); // KREDİ harcanmak üzere — worker ölürse iz kalsın
-        const urller = await flow.uretCoklu(grup, await jobContext.olustur(job));
-        if (!urller.length) throw new Error("flow: üretim URL'si dönmedi");
-        bekleyen = { idx, urller };
-        job.flow_bekleyen = bekleyen;
-        await opBitir(job);
-        await state.kaydet(job); // KRİTİK: indirme hatasında aynı üretilmiş grubu yeniden kullan
-      }
-
-      const urller = bekleyen.urller;
-      await log.bilgi("FLOW_URETIM", `${urller.length} görsel indiriliyor`, { jobId: job.id });
-      // Görselleri indir; eksikse hiçbir ilerleme kaydetme.
-      // Bunlar Flow'a ÜRETİM isteği değil, imzalı içerik URL'lerinden indirme — üretim
-      // istekleri zaten FLOW_GRUP_ARALIK_MS ile aralıklı. Yine de temkinli bir sınır:
-      // amaç süreyi kısaltmak, karşı tarafı zorlamak değil.
-      const bloblar = await paralel.havuz(urller, FLOW_INDIRME_ESZAMANLI,
-        (url, i) => blobIndir(url, `görsel ${idx + i + 1}`));
-
-      // IndexedDB yazımları mantıksal anahtarla idempotenttir; worker ölürse aynı kayıtlar güncellenir.
-      for (let i = 0; i < bloblar.length; i++) await gorseldb.ekle(job.id, job.image_generation ?? null, idx + i, bloblar[i]);
-      for (let i = 0; i < urller.length; i++) job.video_urller[idx + i] = urller[i];
-      // Her görsel için artifact kaydı: hangi prompt hash'iyle üretildiği saklanır.
-      for (let i = 0; i < bloblar.length; i++) {
-        artifact.gorselUretildi(job, idx + i, artifact.hash((job.gorsel_promptlar || [])[idx + i]));
-      }
-      // Tek URL başarıyla saklandıktan sonra sıradaki prompta ilerle.
-      job.flow_index = idx + urller.length;
-      delete job.flow_bekleyen;
-      await log.basari("FLOW_URETIM", `${urller.length} görsel indirildi (toplam ${job.flow_index}/${job.gorsel_promptlar.length})`, { jobId: job.id });
-      // Sıradaki grubun beklemesi ADIM BAŞINDA hesaplanır: indirmede geçen süre de
-      // oran limiti penceresinden sayılır, worker burada bloke edilmez.
+      await mediaStep.flowUret(job, { state, opBasla, opBitir, blobIndir });
       break;
     }
 
     case "ONAY_BEKLIYOR_GORSEL": {
-      // Bu kapı özellikle storyboard revizyonu için otomatik geçmez. Operatör dashboard'da kareleri
-      // değiştirip/kullanım dışı bırakabilsin; elle onay verince ses üretimine geçilir.
-      if (job.elleOnay || job.test_modu) {
-        job.elleOnay = false;
-        job.onayIstendi = false;
-        job.durum = "SESLENDIRME";
-      }
+      await mediaStep.gorselleriOnayla(job, { onayKapisi });
       break;
     }
 
