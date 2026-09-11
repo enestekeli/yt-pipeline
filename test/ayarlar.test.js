@@ -196,6 +196,53 @@ export default async function calistir() {
     dogru(!hepsi.includes("B visual style"), "aktif kanal B visual-style policy'si promptlara sızmamalı");
   });
 
+  // ÖNCEKİ TEST YALNIZCA VARSAYILAN ŞABLONU KANITLIYOR.
+  // promptlar.al() override varsa varsayılanı HİÇ okumuyor. Dr. Ernest'te research ve
+  // narrative için diskte override var; policy yer tutucuları oraya da yazılmazsa gerçek
+  // işte policy metni prompta hiç girmez — testler yeşil kalır, üretim policy'siz çalışır.
+  // Bu yüzden test sentetik bir override kurmuyor, GERÇEK dosyaları okuyor: biri yer
+  // tutucuyu silerse burası kırılır.
+  await test("kanal override promptları da policy bloklarını tüketir (gerçek dosyalar)", async () => {
+    const kok = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+    const oku = (ad) => fs.readFileSync(
+      path.join(kok, "kanallar", "dr-ernest-clyde", "promptlar", ad + ".txt"), "utf8");
+    const overrideler = { research: oku("research"), narrative: oku("narrative") };
+
+    chromeKur({ ayarlar: { aktifKanal: "baska-kanal", kanalOnbellek: {
+      policies: { "evidence-standard": { content: "SIZAN evidence" } }
+    } } });
+    const jobContext = await import("../yt-extension/lib/job-context.js?override-policy");
+    const ctx = await jobContext.olustur({
+      id: "job-dr-ernest",
+      channelId: "dr-ernest-clyde",
+      channelSnapshot: {
+        format: { dil: "English", kelimeMin: 3400 },
+        promptlar: overrideler,
+        policies: {
+          "evidence-standard": { content: "PINNED evidence standard" },
+          "script-style": { content: "PINNED script style" },
+          "content-tracker": { content: "PINNED content tracker" }
+        }
+      }
+    });
+
+    const research = await promptlar.al("research", ctx);
+    dogru(research.includes("ResearchArtifact"), "override metni kullanılmalı (varsayılana düşmemeli)");
+    dogru(research.includes("PINNED evidence standard"), "override research evidence-standard policy'sini görmeli");
+    dogru(!research.includes("SIZAN evidence"), "aktif kanalın policy'si pinli işe sızmamalı");
+
+    const narrative = await promptlar.al("narrative", ctx);
+    dogru(narrative.includes("NarrativeArtifact"), "override metni kullanılmalı (varsayılana düşmemeli)");
+    dogru(narrative.includes("PINNED script style"), "override narrative script-style policy'sini görmeli");
+    dogru(narrative.includes("PINNED content tracker"), "override narrative content-tracker policy'sini görmeli");
+
+    // Çözülmemiş yer tutucu kalırsa modele ham "{...}" gider; bunu sessizce yollamak
+    // policy'yi hiç göndermemekten daha kötü çünkü prompt bozuk görünür.
+    for (const [ad, metin] of [["research", research], ["narrative", narrative]]) {
+      dogru(!/\{[a-zA-Z]+PolicyBloku\}/.test(metin), `${ad} promptunda çözülmemiş policy yer tutucusu kalmamalı`);
+    }
+  });
+
   // Boş alan = "bu kanalda böyle bir tarif yok". Yarım kalan bir başlık ("GÖRSEL STİL:"
   // altında hiçbir şey) modele boş bölüm doldurtuyordu; şablonun geri kalanı da artık
   // var olmayan bir bölüme atıf yapmamalı.

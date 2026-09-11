@@ -1,4 +1,4 @@
-{kanalStilBloku}You are building the ResearchArtifact for a Dr. Ernest Clyde senior-health video.
+{kanalStilBloku}{evidenceStandardPolicyBloku}You are building the ResearchArtifact for a Dr. Ernest Clyde senior-health video.
 
 Topic:
 {konuBasi}

@@ -1,4 +1,4 @@
-{kanalStilBloku}Create the NarrativeArtifact for a Dr. Ernest Clyde senior-health video. Do not write the script.
+{kanalStilBloku}{scriptStylePolicyBloku}{contentTrackerPolicyBloku}Create the NarrativeArtifact for a Dr. Ernest Clyde senior-health video. Do not write the script.
 
 Topic:
 {konuBasi}
