@@ -57,5 +57,11 @@ export function sonrakiDurum(job, hedef) {
     const giris = legacyState.ADIM_GIRIS_DURUMU[tanim.adimlar[i]];
     if (giris) return giris;
   }
+
+  // Hedef workflow dışındaysa ve mevcut/ hedef adım workflow içinde bir sınıra denk geldiyse
+  // akış gerçekten bitmiştir. Eski hedefe düşmek, örn. script-only workflow sonunda
+  // GEMINI_KONTROL'e gidip engine tarafından reddedilen, sonra background default'unda HATA'ya
+  // düşen takılmayı üretirdi.
+  if (baslangic >= 0 || hedefIndex >= 0) return "TAMAM";
   return hedef;
 }

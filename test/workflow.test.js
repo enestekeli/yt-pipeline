@@ -167,6 +167,28 @@ export default async function calistir() {
       "visual onayından sonra media yoksa audio'ya geçmeli");
   });
 
+  await test("workflow sonuna gelindiyse eski hedefe düşmek yerine TAMAM olur", () => {
+    const job = {
+      durum: "SENARYO_YAZILIYOR",
+      channelSnapshot: {
+        workflow: { id: "script-only", adimlar: ["topic", "script"] },
+      },
+    };
+    esit(workflowEngine.sonrakiDurum(job, "GEMINI_KONTROL"), "TAMAM",
+      "script-only workflow sonunda quality hedefi hata üretmek yerine terminal olmalı");
+  });
+
+  await test("son approval state workflow sonunda terminal olabilir", () => {
+    const job = {
+      durum: "GEMINI_ONAY_BEKLIYOR",
+      channelSnapshot: {
+        workflow: { id: "quality-only", adimlar: ["topic", "script", "quality"] },
+      },
+    };
+    esit(workflowEngine.sonrakiDurum(job, "BASLIK_VE_PAKET"), "TAMAM",
+      "quality onayı workflow'un son adımıysa package hedefi yerine terminale geçmeli");
+  });
+
   await test("PackageStep sınır geçişi workflow engine üzerinden atlar", async () => {
     chromeStubKur();
     const job = {
