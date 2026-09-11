@@ -126,6 +126,9 @@ export async function isKaydet(isKlasoru, dosya, icerik, kanal = null) {
 // "ne girdi ne çıktı", "makine ne yaptı" değil.
 const ARSIV = {
   konu: { dosya: "01-konu.txt", bicim: (v) => String(v || "") },
+  evidencePack: { dosya: "02a-evidence-pack.json", bicim: (v) => JSON.stringify(v, null, 2) },
+  research: { dosya: "02b-research.json", bicim: (v) => JSON.stringify(v, null, 2) },
+  narrative: { dosya: "02c-narrative.json", bicim: (v) => JSON.stringify(v, null, 2) },
   senaryo: { dosya: "02-senaryo.txt", bicim: (v) => String(v || "") },
   baslik_onerileri: { dosya: "03-baslik-onerileri.json", bicim: (v) => JSON.stringify(v, null, 2) },
   baslik_paketleri: { dosya: "03-secilen-basliklar.json", bicim: (v) => JSON.stringify(v, null, 2) },

@@ -95,14 +95,15 @@ export async function konuYenile(oncekiBasliklar, oturum, ctx = null) {
 // {baslik, aciklama} ya da düz konu metni. Talimat müşterinin yazdığıyla birebir; sadece
 // otomasyon için çıktı işaretleri (###METIN###/###BITIS###) ve TTS güvenliği notu eklendi.
 // oturum = { convId, parentId } | null. Aynı sohbette devam için background bunu job'da saklar.
-export async function researchYap(secim, ctx = null) {
+export async function researchYap(secim, ctx = null, evidencePack = null) {
   const baslik = (secim && typeof secim === "object") ? (secim.baslik || "") : String(secim || "");
   const aciklama = (secim && typeof secim === "object") ? (secim.aciklama || "") : "";
   const konuBasi = aciklama ? `"${baslik}"\n${aciklama}` : `"${baslik}"`;
-  const outputContract = `Return ONLY valid JSON with this shape: {"topic":"","summary":"","keyFindings":[""],"claims":[{"claim":"","evidence":"","sourceIds":[""]}],"sources":[{"title":"","url":"","note":""}],"uncertainties":[""],"generatedAt":"ISO-8601","metadata":{}}`;
-  const istek = promptlar.doldur(await promptlar.al("research", ctx), { konuBasi, outputContract });
+  const evidencePackJson = JSON.stringify(evidencePack || { sources: [], evidence: [] }, null, 2);
+  const outputContract = `Return ONLY valid JSON with this ResearchArtifact V2 shape: {"topic":"","summary":"","keyFindings":[""],"claims":[{"id":"claim_1","claim":"","evidenceIds":["evidence_1"],"sourceIds":["source_1"],"confidence":"medium","status":"supported|partially_supported|unsupported|uncertain","metadata":{}}],"sources":[],"evidence":[],"uncertainties":[""],"generatedAt":"ISO-8601","metadata":{}}. Use only source/evidence IDs from EVIDENCE_PACK for supported claims. Do not invent verified sources.`;
+  const istek = promptlar.doldur(await promptlar.al("research", ctx), { konuBasi, evidencePackJson, outputContract });
   const r = await gonder(istek, null);
-  return content.researchDogrula(content.jsonAyikla(r.metin, "research"), baslik);
+  return content.researchDogrula(content.jsonAyikla(r.metin, "research"), baslik, evidencePack, ctx && ctx.evidencePolicy);
 }
 
 export async function narrativeHazirla(secim, research, ctx = null) {
@@ -110,10 +111,10 @@ export async function narrativeHazirla(secim, research, ctx = null) {
   const aciklama = (secim && typeof secim === "object") ? (secim.aciklama || "") : "";
   const konuBasi = aciklama ? `"${baslik}"\n${aciklama}` : `"${baslik}"`;
   const researchJson = JSON.stringify(research || {}, null, 2);
-  const outputContract = `Return ONLY valid JSON with this shape: {"promise":"","angle":"","centralMechanism":"","beats":[{"order":1,"beat":"","purpose":"","evidence":""}],"opening":"","payoff":"","exclusions":[""],"metadata":{}}`;
+  const outputContract = `Return ONLY valid JSON with this shape: {"promise":"","angle":"","centralMechanism":"","beats":[{"order":1,"beat":"","purpose":"","claimIds":["claim_1"],"evidenceBoundaries":[""]}],"opening":"","payoff":"","exclusions":[""],"metadata":{}}`;
   const istek = promptlar.doldur(await promptlar.al("narrative", ctx), { konuBasi, researchJson, outputContract });
   const r = await gonder(istek, null);
-  return content.narrativeDogrula(content.jsonAyikla(r.metin, "narrative"));
+  return content.narrativeDogrula(content.jsonAyikla(r.metin, "narrative"), research);
 }
 
 export async function senaryoYaz(secim, oturum, ctx = null, upstream = null) {
@@ -150,7 +151,7 @@ export async function senaryoDevamEt(mevcutMetin, kelime, hedefKelime, oturum) {
 // yolluyordu ve "aynı sohbette devam eder" varsayımına dayanıyordu — Faz 1'de senaryo
 // başka sağlayıcıya verilebildiği için o varsayım artık geçerli değil. Claude "yukarıdaki
 // senaryoyu düzelt" diyeceği bir metin bulamadan düzeltme yazmaya çalışıyordu.
-export async function senaryoDuzelt(geminiNotu, oturum, guncelSenaryo, ctx = null) {
+export async function senaryoDuzelt(geminiNotu, oturum, guncelSenaryo, ctx = null, upstream = null) {
   const f = await formatOku(ctx);
   const personaTalimat = f.personaAktif && String(f.persona || "").trim()
     ? ` Metinde anlatıcı kendini tanıtıyorsa isim YALNIZCA "${f.persona}" olmalı — başka bir isim geçiyorsa onu "${f.persona}" ile değiştir.`
@@ -164,7 +165,7 @@ ${String(guncelSenaryo).trim()}
 
 `
     : "";
-  const istek = metinBloku +
+  const istek = metinBloku + content.scriptGirdiBloku(upstream) +
 `Editörümüz senaryoda bazı sorunlar tespit etti. Lütfen AŞAĞIDAKİ RAPORU dikkate alarak senaryoyu düzelt ve tam metni yeniden yaz. Düzeltmeler dışında metni değiştirme, kelime sayısını koru (minimum ${f.kelimeMin} kelime). Seslendirme karakterleri (tire, yıldız, köşeli parantez vb.) kullanma.${personaTalimat}
 
 Gemini Raporu:

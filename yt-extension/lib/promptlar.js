@@ -92,15 +92,18 @@ NEDEN: (neden kanala uyduğu + kanalın hangi mevcut videosunun izleyicisi bunu 
     ad: "Araştırma artifact'ı",
     sira: "2a",
     nezaman: "Konu seçildikten sonra, workflow'da research adımı varsa çalışır. Kanal özel kanıt politikası kanal paketindeki prompt override'ından gelir.",
-    aciklama: "Seçili konu için kanıt, belirsizlik ve kaynak notlarını yapılandırır. Çıktı JSON ResearchArtifact olmalıdır. {konuBasi}, {outputContract}, {kanalStilBloku} kullanılabilir.",
-    yerTutucular: ["{konuBasi}", "{outputContract}", "{kanalStilBloku}"],
+    aciklama: "Seçili konu için kanıt, belirsizlik ve kaynak notlarını yapılandırır. Çıktı JSON ResearchArtifact V2 olmalıdır. {konuBasi}, {evidencePackJson}, {outputContract}, {kanalStilBloku} kullanılabilir.",
+    yerTutucular: ["{konuBasi}", "{evidencePackJson}", "{outputContract}", "{kanalStilBloku}"],
     metin:
 `{kanalStilBloku}You are preparing the research layer for a YouTube video script. Work only from the channel/project context available to you and from the topic below. Do not invent sources, studies, names, numbers, or credentials. If a point is plausible but not verified in the available context, put it in uncertainties instead of presenting it as a fact.
 
 Topic:
 {konuBasi}
 
-Produce a compact research artifact that a scriptwriter can use. Separate facts from interpretation. Claims should be specific enough to be checked later. Sources may be project/reference documents, named studies already present in context, channel examples, or clearly labelled "context only" references. If no real source is available, leave sources empty and explain the uncertainty.
+EVIDENCE_PACK:
+{evidencePackJson}
+
+Produce a compact ResearchArtifact V2 that a scriptwriter can use. Separate facts from interpretation. Claims should be specific enough to be checked later. Use only source/evidence IDs from EVIDENCE_PACK for supported or partially_supported claims. If a useful point is not backed by the pack, mark it unsupported or uncertain and explain the boundary in uncertainties. Do not invent verified sources or upgrade model guesses into facts.
 
 {outputContract}`
   },
@@ -121,7 +124,7 @@ ResearchArtifact:
 {researchJson}
 
 Rules:
-- Preserve uncertainty boundaries from the research. Do not upgrade uncertain notes into facts.
+- Preserve claim status, source IDs and evidence IDs from the research. Do not upgrade unsupported or uncertain claims into facts.
 - The central mechanism must explain why the viewer should care, not merely name the topic.
 - Beats must be ordered and each beat must have a purpose.
 - Exclusions must list tempting angles or claims the script should avoid.

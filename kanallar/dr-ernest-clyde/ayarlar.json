@@ -13,5 +13,15 @@
     "narrative": "claude",
     "senaryo": "claude",
     "kalite": "gemini"
+  },
+  "evidencePolicy": {
+    "requireEvidenceForSupportedClaims": true,
+    "requireVerifiedSourcesForSupportedClaims": true,
+    "minEvidenceForSupportedClaims": 1,
+    "failOnEvidencePolicyViolation": true,
+    "notes": [
+      "Senior-health claims marked supported must point to channel-local or otherwise fetched/read evidence.",
+      "Medication, dosage, disease-treatment and emergency-symptom claims must stay bounded unless evidence is present."
+    ]
   }
 }

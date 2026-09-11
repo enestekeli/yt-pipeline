@@ -229,6 +229,9 @@ export const MEDYA_KAYNAK_TURLERI = ["flow", "real_photo"];
 // Kural: görsel değişimi sesi etkilemez — ses senaryodan üretilir; bu bağlantı yoktur.
 export const INVALIDASYON_DAG = {
   // --- Job alanı → doğrudan etkilenen artifact'lar ---
+  source:           ["research"],
+  evidence:         ["research"],
+  evidencePack:     ["research"],
   research:         ["narrative", "senaryo"],
   narrative:        ["senaryo"],
   senaryo:          ["gemini", "gorselPromptlar", "ses"],   // doğrudan; baslik/images/mp4 BFS ile
@@ -251,6 +254,9 @@ export const INVALIDASYON_DAG = {
 // "Buradan yeniden üret" → artifact adı : başlatılacak durum.
 // images ve altyazi özel akışla işlenir (background.js'de).
 export const ARTIFACT_YENILE_DURUM = {
+  source:          "ARASTIRMA_YAPILIYOR",
+  evidence:        "ARASTIRMA_YAPILIYOR",
+  evidencePack:    "ARASTIRMA_YAPILIYOR",
   research:        "ARASTIRMA_YAPILIYOR",
   narrative:       "ANLATI_HAZIRLANIYOR",
   gemini:          "GEMINI_KONTROL",

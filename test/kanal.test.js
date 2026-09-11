@@ -75,6 +75,24 @@ export default async function kanalTestleri() {
     esit(kanal.oku(kok, "kanal-a").format.dil, "Türkçe");
   });
 
+  test("evidence klasörü channel reference source olarak okunur", () => {
+    const kok = gecici();
+    kanal.yaz(kok, "kanal-a", { format: { dil: "Türkçe" } });
+    const evDizin = path.join(kok, "kanallar", "kanal-a", "evidence");
+    fs.mkdirSync(evDizin, { recursive: true });
+    fs.writeFileSync(path.join(evDizin, "kaynak.md"), "Doğrulanmış kanal referans metni.", "utf8");
+
+    const geri = kanal.oku(kok, "kanal-a");
+    esit(geri.evidenceSources[0].id, "kaynak", "dosya adı source id olmalı");
+    esit(geri.evidenceSources[0].provenance, "channel_reference", "provenance gerçek kanal referansı olmalı");
+    esit(geri.evidenceSources[0].verified, true, "kanal referansı verified okunmalı");
+    dogru(geri.evidenceSources[0].metadata.path.endsWith("kanallar/kanal-a/evidence/kaynak.md"), "göreli path metadata'ya yazılmalı");
+
+    kanal.yaz(kok, "kanal-a", geri);
+    const ham = fs.readFileSync(path.join(kok, "kanallar", "kanal-a", "ayarlar.json"), "utf8");
+    dogru(!ham.includes("evidenceSources"), "okuma cache'i ayarlar.json'a gömülmemeli");
+  });
+
   test("workflow:null açık silme isteğidir", () => {
     const kok = gecici();
     const wYol = path.join(kok, "kanallar", "kanal-a", "workflow.json");

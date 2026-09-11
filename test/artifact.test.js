@@ -52,6 +52,15 @@ export default async function calistir() {
   });
 
 
+  await test("source/evidence değişimi → research, narrative, senaryo ve downstream stale", () => {
+    const job = tumUretilmis();
+    invalidate(job, ["evidence"]);
+    esit(isStaleni(job, "research"), true, "research");
+    esit(isStaleni(job, "narrative"), true, "narrative");
+    esit(isStaleni(job, "gemini"), true, "senaryo downstream kalite");
+    esit(isStaleni(job, "mp4"), true, "mp4");
+  });
+
   await test("research değişimi → narrative, senaryo ve tüm downstream stale", () => {
     const job = tumUretilmis();
     invalidate(job, ["research"]);

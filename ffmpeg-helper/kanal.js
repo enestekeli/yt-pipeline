@@ -44,6 +44,7 @@ const kok = (repoKok) => path.join(repoKok, "kanallar");
 const kanalDizin = (repoKok, ad) => path.join(kok(repoKok), adDogrula(ad, "kanal"));
 const promptDizin = (repoKok, ad) => path.join(kanalDizin(repoKok, ad), "promptlar");
 const referansDizin = (repoKok, ad) => path.join(kanalDizin(repoKok, ad), "referans");
+const evidenceDizin = (repoKok, ad) => path.join(kanalDizin(repoKok, ad), "evidence");
 const islerDizin = (repoKok, ad) => path.join(kanalDizin(repoKok, ad), "isler");
 const ayarYolu = (repoKok, ad) => path.join(kanalDizin(repoKok, ad), "ayarlar.json");
 
@@ -76,6 +77,60 @@ function promptlariOku(repoKok, ad) {
   return out;
 }
 
+
+function evidenceId(dosya) {
+  return String(dosya || "")
+    .replace(/\.[^.]+$/, "")
+    .replace(/[^a-zA-Z0-9_.:-]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 80) || "source";
+}
+
+function evidenceOku(repoKok, ad) {
+  const d = evidenceDizin(repoKok, ad);
+  if (!fs.existsSync(d)) return [];
+  const out = [];
+  for (const dosya of fs.readdirSync(d).sort()) {
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,100}\.(txt|md|json)$/i.test(dosya) || dosya.includes("..")) continue;
+    const tam = path.join(d, dosya);
+    const st = fs.statSync(tam);
+    if (!st.isFile()) continue;
+    if (st.size > 512 * 1024) throw new Error("evidence dosyası çok büyük: " + dosya);
+    const ham = fs.readFileSync(tam, "utf8");
+    const ext = path.extname(dosya).toLowerCase();
+    if (ext === ".json") {
+      const parsed = ham.trim() ? JSON.parse(ham) : {};
+      const kaynaklar = Array.isArray(parsed.sources) ? parsed.sources : [parsed];
+      for (const [i, k] of kaynaklar.entries()) {
+        if (!k || typeof k !== "object") continue;
+        out.push(Object.assign({}, k, {
+          id: k.id || evidenceId(dosya) + (kaynaklar.length > 1 ? "_" + (i + 1) : ""),
+          provenance: k.provenance || "channel_reference",
+          sourceType: k.sourceType || "reference_file",
+          fetched: true,
+          verified: k.verified !== false,
+          retrievedAt: k.retrievedAt || new Date(st.mtimeMs).toISOString(),
+          content: k.content || k.excerpt || k.text || "",
+          metadata: Object.assign({}, k.metadata || {}, { path: path.relative(repoKok, tam).split(path.sep).join("/"), size: st.size })
+        }));
+      }
+    } else {
+      out.push({
+        id: evidenceId(dosya),
+        title: dosya.replace(/\.[^.]+$/, ""),
+        sourceType: "reference_file",
+        provenance: "channel_reference",
+        fetched: true,
+        verified: true,
+        retrievedAt: new Date(st.mtimeMs).toISOString(),
+        content: ham,
+        metadata: { path: path.relative(repoKok, tam).split(path.sep).join("/"), size: st.size }
+      });
+    }
+  }
+  return out;
+}
+
 function oku(repoKok, ad) {
   const yol = ayarYolu(repoKok, ad);
   let ayarlar = {};
@@ -87,6 +142,9 @@ function oku(repoKok, ad) {
   }
   const promptlar = promptlariOku(repoKok, ad);
   if (Object.keys(promptlar).length) ayarlar.promptlar = Object.assign({}, ayarlar.promptlar, promptlar);
+
+  const evidenceSources = evidenceOku(repoKok, ad);
+  if (evidenceSources.length) ayarlar.evidenceSources = evidenceSources;
 
   const wYol = path.join(kanalDizin(repoKok, ad), "workflow.json");
   if (fs.existsSync(wYol)) {
@@ -113,8 +171,10 @@ function yaz(repoKok, ad, ayarlar) {
   const workflow = workflowVerildi && veri.workflow && typeof veri.workflow === "object" ? veri.workflow : null;
   delete veri.promptlar; // .txt dosyalarına gidiyor, JSON'da tekrarlanmıyor
   delete veri.workflow; // workflow.json dosyasına gidiyor
+  delete veri.evidenceSources; // evidence/ klasöründen türeyen okuma cache'i ayarlar.json'a gömülmez
 
   dosyaYaz(ayarYolu(repoKok, ad), JSON.stringify(veri, null, 2) + "\n");
+
 
   const wYol = path.join(kanalDizin(repoKok, ad), "workflow.json");
   if (workflowVerildi) {
@@ -176,4 +236,4 @@ function referansOku(repoKok, ad, dosya = "stil-referansi.png") {
   };
 }
 
-module.exports = { slug, liste, oku, yaz, isYaz, referansOku, kok, kanalDizin, referansDizin, adDogrula };
+module.exports = { slug, liste, oku, yaz, isYaz, referansOku, kok, kanalDizin, referansDizin, evidenceDizin, adDogrula };

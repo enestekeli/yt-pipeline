@@ -137,7 +137,8 @@ export async function duzelt(job, runtime) {
     job.gemini_notu,
     saglayiciRuntime.oturum,
     saglayiciIcinGuncelSenaryo(job, duzeltSaglayici),
-    ctx
+    ctx,
+    { research: job.research || null, narrative: job.narrative || null }
   );
   const { kelime, altSinir, yeterli } = await senaryoUzunlukKontrol(r.metin, ctx);
   if (!yeterli) {

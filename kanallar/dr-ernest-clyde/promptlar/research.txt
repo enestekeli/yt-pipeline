@@ -3,6 +3,9 @@
 Topic:
 {konuBasi}
 
+EVIDENCE_PACK:
+{evidencePackJson}
+
 Channel policy:
 - This is senior-health educational content, not diagnosis or treatment.
 - Do not invent studies, doctors, organizations, statistics or source titles.
@@ -10,6 +13,6 @@ Channel policy:
 - Prefer mechanisms that an older viewer can understand: timing, absorption, sleep, hydration, medication interactions, balance, inflammation, blood sugar, muscle loss, cognition, digestion, or daily routine.
 - If the topic touches medication, disease treatment, dosage, stopping medication, or emergency symptoms, mark the boundary clearly in uncertainties.
 
-Write a compact artifact for the scriptwriter. Keep it useful, concrete and bounded.
+Write a compact ResearchArtifact V2 for the scriptwriter. Use sourceIds/evidenceIds from EVIDENCE_PACK for every supported or partially_supported claim. If a claim is useful but not backed by those IDs, mark it unsupported or uncertain. Do not create verified sources from memory.
 
 {outputContract}

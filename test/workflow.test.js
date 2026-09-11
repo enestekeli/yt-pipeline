@@ -18,12 +18,22 @@ function sentetikRuntime(metin) {
       adim,
       saglayici: "gemini",
       model: "sentetik",
-      context: { channelSnapshot: job.channelSnapshot, format: job.channelSnapshot?.format || {}, promptlar: job.channelSnapshot?.promptlar || {} },
+      context: {
+        channelSnapshot: job.channelSnapshot,
+        format: job.channelSnapshot?.format || {},
+        promptlar: job.channelSnapshot?.promptlar || {},
+        evidenceSources: job.channelSnapshot?.evidenceSources || [],
+        evidencePolicy: job.channelSnapshot?.evidencePolicy || {},
+      },
       adapter: {
         konuOnerisiTest: async () => ({ oneriler: [{ baslik: "Sentetik konu", aciklama: "test açıklaması", neden: "test" }], oturum: null }),
-        researchYap: async (_konu, ctx) => {
-          calls.push({ adim: "research", ctx });
-          return { topic: "Sentetik konu", summary: "Snapshot research", keyFindings: ["pinli bulgu"], claims: [{ claim: "pinli iddia" }], sources: [], uncertainties: ["pinli belirsizlik"], generatedAt: "2026-09-11T00:00:00.000Z" };
+        researchYap: async (_konu, ctx, evidencePack) => {
+          calls.push({ adim: "research", ctx, evidencePack });
+          const ev = evidencePack?.evidence?.[0];
+          const claim = ev
+            ? { id: "claim_1", claim: "pinli iddia", evidenceIds: [ev.id], sourceIds: [ev.sourceId], confidence: "medium", status: "supported" }
+            : { id: "claim_1", claim: "pinli iddia", evidenceIds: [], sourceIds: [], confidence: "low", status: "uncertain" };
+          return { topic: "Sentetik konu", summary: "Snapshot research", keyFindings: ["pinli bulgu"], claims: [claim], sources: [], evidence: [], uncertainties: ["pinli belirsizlik"], generatedAt: "2026-09-11T00:00:00.000Z" };
         },
         narrativeHazirla: async (_konu, research, ctx) => {
           calls.push({ adim: "narrative", research, ctx });
@@ -359,6 +369,7 @@ export default async function calistir() {
         workflow: { id: "ci", adimlar: ["topic", "research", "narrative", "script"] },
         format: { kelimeMin: 100, dil: "Türkçe", kanalStil: "PINLI KANAL" },
         promptlar: { research: "PINLI RESEARCH", narrative: "PINLI NARRATIVE" },
+        evidenceSources: [{ id: "source_1", title: "Pinli kaynak", content: "Pinli evidence metni", provenance: "channel_reference", verified: true }],
       },
     };
     const runtime = sentetikRuntime(metin);
@@ -366,7 +377,8 @@ export default async function calistir() {
     esit(job.durum, "TAMAM", "content-intelligence workflow terminale ulaşmalı");
     dogru(ziyaret.includes("ARASTIRMA_YAPILIYOR"), "research step çalışmalı");
     dogru(ziyaret.includes("ANLATI_HAZIRLANIYOR"), "narrative step çalışmalı");
-    dogru(job.research && job.research.summary === "Snapshot research", "ResearchArtifact job'a yazılmalı");
+    dogru(job.evidencePack && job.evidencePack.sources[0].id === "source_1", "EvidencePack job'a yazılmalı");
+    dogru(job.research && job.research.claims[0].evidenceIds[0] === "evidence_1", "ResearchArtifact evidence id ile bağlanmalı");
     dogru(job.narrative && job.narrative.centralMechanism === "pinli mekanizma", "NarrativeArtifact job'a yazılmalı");
     const scriptCall = runtime.calls.find((c) => c.adim === "senaryo");
     dogru(scriptCall && scriptCall.research && scriptCall.narrative, "ScriptStep upstream artifact'ları görmeli");
@@ -382,6 +394,7 @@ export default async function calistir() {
         workflow: { id: "pinned", adimlar: ["topic", "research", "narrative", "script"] },
         format: { kelimeMin: 100, kanalStil: "PINLI KANAL" },
         promptlar: { research: "PINLI PROMPT" },
+        evidenceSources: [{ id: "source_1", title: "Pinli kaynak", content: "Pinli evidence", provenance: "channel_reference", verified: true }],
       },
     };
     const runtime = sentetikRuntime("metin");
@@ -389,6 +402,7 @@ export default async function calistir() {
     const call = runtime.calls.find((c) => c.adim === "research");
     esit(call.ctx.channelSnapshot.format.kanalStil, "PINLI KANAL", "aktif kanal değil pinli snapshot kullanılmalı");
     esit(call.ctx.channelSnapshot.promptlar.research, "PINLI PROMPT", "research promptu snapshot'tan gelmeli");
+    esit(call.evidencePack.sources[0].id, "source_1", "evidence pack pinli snapshot kaynağından kurulmalı");
   });
 
   await test("sentetik script-only workflow engine loop ile render'a uğramadan TAMAM olur", async () => {

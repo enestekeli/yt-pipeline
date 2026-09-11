@@ -174,13 +174,14 @@ export async function gonder(mesaj, lang = "tr") {
 // bağlanıyor ve "YUKARIDA yazdığın metin" diyebiliyor; burada öyle bir bağlam yok.
 // Bu yüzden metne ihtiyaç duyan her adım metni AÇIKÇA gönderir.
 
-export async function researchYap(secim, ctx = null) {
+export async function researchYap(secim, ctx = null, evidencePack = null) {
   const baslik = (secim && typeof secim === "object") ? (secim.baslik || "") : String(secim || "");
   const aciklama = (secim && typeof secim === "object") ? (secim.aciklama || "") : "";
   const konuBasi = aciklama ? `"${baslik}"\n${aciklama}` : `"${baslik}"`;
-  const outputContract = `Return ONLY valid JSON with this shape: {"topic":"","summary":"","keyFindings":[""],"claims":[{"claim":"","evidence":"","sourceIds":[""]}],"sources":[{"title":"","url":"","note":""}],"uncertainties":[""],"generatedAt":"ISO-8601","metadata":{}}`;
-  const metin = await gonder(promptlar.doldur(await promptlar.al("research", ctx), { konuBasi, outputContract }));
-  return content.researchDogrula(content.jsonAyikla(metin, "research"), baslik);
+  const evidencePackJson = JSON.stringify(evidencePack || { sources: [], evidence: [] }, null, 2);
+  const outputContract = `Return ONLY valid JSON with this ResearchArtifact V2 shape: {"topic":"","summary":"","keyFindings":[""],"claims":[{"id":"claim_1","claim":"","evidenceIds":["evidence_1"],"sourceIds":["source_1"],"confidence":"medium","status":"supported|partially_supported|unsupported|uncertain","metadata":{}}],"sources":[],"evidence":[],"uncertainties":[""],"generatedAt":"ISO-8601","metadata":{}}. Use only source/evidence IDs from EVIDENCE_PACK for supported claims. Do not invent verified sources.`;
+  const metin = await gonder(promptlar.doldur(await promptlar.al("research", ctx), { konuBasi, evidencePackJson, outputContract }));
+  return content.researchDogrula(content.jsonAyikla(metin, "research"), baslik, evidencePack, ctx && ctx.evidencePolicy);
 }
 
 export async function narrativeHazirla(secim, research, ctx = null) {
@@ -188,9 +189,9 @@ export async function narrativeHazirla(secim, research, ctx = null) {
   const aciklama = (secim && typeof secim === "object") ? (secim.aciklama || "") : "";
   const konuBasi = aciklama ? `"${baslik}"\n${aciklama}` : `"${baslik}"`;
   const researchJson = JSON.stringify(research || {}, null, 2);
-  const outputContract = `Return ONLY valid JSON with this shape: {"promise":"","angle":"","centralMechanism":"","beats":[{"order":1,"beat":"","purpose":"","evidence":""}],"opening":"","payoff":"","exclusions":[""],"metadata":{}}`;
+  const outputContract = `Return ONLY valid JSON with this shape: {"promise":"","angle":"","centralMechanism":"","beats":[{"order":1,"beat":"","purpose":"","claimIds":["claim_1"],"evidenceBoundaries":[""]}],"opening":"","payoff":"","exclusions":[""],"metadata":{}}`;
   const metin = await gonder(promptlar.doldur(await promptlar.al("narrative", ctx), { konuBasi, researchJson, outputContract }));
-  return content.narrativeDogrula(content.jsonAyikla(metin, "narrative"));
+  return content.narrativeDogrula(content.jsonAyikla(metin, "narrative"), research);
 }
 
 export async function senaryoYaz(secim, _oturum = null, ctx = null, upstream = null) {
@@ -224,11 +225,11 @@ ${String(mevcutMetin || "").slice(-12000)}
   return { metin: String(mevcutMetin || "").trimEnd() + "\n\n" + devam, oturum: null };
 }
 
-export async function senaryoDuzelt(geminiNotu, _oturum, guncelSenaryo, ctx = null) {
+export async function senaryoDuzelt(geminiNotu, _oturum, guncelSenaryo, ctx = null, upstream = null) {
   const f = await formatOku(ctx);
   const kaynak = String(guncelSenaryo || "").trim();
   if (!kaynak) throw new Error("gemini: düzeltilecek güncel senaryo verilmedi");
-  const istek =
+  const istek = content.scriptGirdiBloku(upstream) +
 `Aşağıdaki senaryoyu editör raporuna göre düzelt. Düzeltmeler dışında metni değiştirme, kelime sayısını koru (minimum ${f.kelimeMin} kelime). Seslendirme karakterleri (tire, yıldız, köşeli parantez vb.) kullanma.
 
 Editör raporu:
