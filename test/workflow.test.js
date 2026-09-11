@@ -1,6 +1,18 @@
 import { test, grup, esit, dogru } from "./yardimci.js";
 import * as workflow from "../yt-extension/lib/workflow.js";
 import * as workflowEngine from "../yt-extension/lib/workflow-engine.js";
+import * as packageStep from "../yt-extension/steps/package-step.js";
+import * as mediaStep from "../yt-extension/steps/media-step.js";
+import * as qualityStep from "../yt-extension/steps/quality-step.js";
+
+function chromeStubKur() {
+  globalThis.chrome = globalThis.chrome || {};
+  globalThis.chrome.storage = globalThis.chrome.storage || {};
+  globalThis.chrome.storage.local = globalThis.chrome.storage.local || {
+    get: async () => ({}),
+    set: async () => {},
+  };
+}
 
 export default async function calistir() {
   grup("workflow — tanımlar ve doğrulama");
@@ -118,5 +130,48 @@ export default async function calistir() {
     };
     esit(workflowEngine.sonrakiDurum(job, "GEMINI_KONTROL"), "GEMINI_KONTROL",
       "varsayılan akışta kalite adımı atlanmamalı");
+  });
+
+  await test("PackageStep sınır geçişi workflow engine üzerinden atlar", async () => {
+    chromeStubKur();
+    const job = {
+      id: "w-package",
+      durum: "ONAY_BEKLIYOR_BASLIK",
+      secilen_basliklar: [
+        { baslikDe: "A", baslikEn: "A", kapaklar: [] },
+        { baslikDe: "B", baslikEn: "B", kapaklar: [] },
+        { baslikDe: "C", baslikEn: "C", kapaklar: [] },
+      ],
+      channelSnapshot: {
+        workflow: { id: "package-audio", adimlar: ["topic", "script", "package", "audio", "render"] },
+      },
+      artifacts: { senaryo: { rev: 1 }, gemini: { rev: 0 } },
+    };
+    await packageStep.onayla(job, { sonrakiDurum: workflowEngine.sonrakiDurum });
+    esit(job.durum, "SESLENDIRME", "package sonrası visual/media yoksa audio entry state'ine geçmeli");
+  });
+
+  await test("MediaStep onay sınırı workflow engine üzerinden atlar", async () => {
+    const job = {
+      id: "w-media",
+      durum: "ONAY_BEKLIYOR_GORSEL",
+      channelSnapshot: {
+        workflow: { id: "media-render", adimlar: ["media", "render"] },
+      },
+    };
+    await mediaStep.gorselleriOnayla(job, {
+      onayKapisi: async () => true,
+      sonrakiDurum: workflowEngine.sonrakiDurum,
+    });
+    esit(job.durum, "ONAY_BEKLIYOR_VIDEO", "media sonrası audio/description yoksa render onayına geçmeli");
+  });
+
+  await test("QualityStep StepRuntime importuyla gerçekten çalışır", async () => {
+    chromeStubKur();
+    const job = { id: "w-quality", durum: "GEMINI_KONTROL", senaryo: "metin", artifacts: { senaryo: { rev: 1 } } };
+    await qualityStep.calistir(job, {
+      adimiCalistir: async () => ({ sonuc: "###KARAR: DEVAM###\nTemiz." }),
+    });
+    esit(job.durum, "GEMINI_ONAY_BEKLIYOR", "quality step çalışıp onay kapısına geçmeli");
   });
 }

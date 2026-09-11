@@ -5,7 +5,7 @@ import * as providerRuntime from "../lib/provider-runtime.js";
 import * as stepRuntime from "../lib/step-runtime.js";
 
 export async function calistir(job, runtime) {
-  const { adimiCalistir } = stepRuntime.gerekli(runtime, ["adimiCalistir"]);
+  const { adimiCalistir, sonrakiDurum } = stepRuntime.gerekli(runtime, ["adimiCalistir", "sonrakiDurum"]);
 
   // Tek YouTube açıklaması + bölümlendirme. Bölüm zaman damgaları SRT'den çıkarılır, bu
   // yüzden adım seslendirmeden ÖNCE çalışamaz. Açıklama üretilemezse iş durmaz: video
@@ -29,5 +29,5 @@ export async function calistir(job, runtime) {
     await log.uyari("ACIKLAMA_YAZILIYOR", "açıklama üretilemedi → elle yazılabilir, akış devam ediyor: " + String(e && e.message || e), { jobId: job.id });
   }
   job.onayIstendi = false;
-  job.durum = "ONAY_BEKLIYOR_VIDEO";
+  job.durum = sonrakiDurum(job, "ONAY_BEKLIYOR_VIDEO");
 }

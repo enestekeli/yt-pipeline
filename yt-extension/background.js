@@ -1037,14 +1037,14 @@ async function adimIlerlet(job) {
       }
       job.konu = job.secilen_konu.baslik || job.konu;
       await log.basari("ONAY_BEKLIYOR_KONU", "seçilen: " + String(job.konu).slice(0, 90), { jobId: job.id });
-      job.durum = "SENARYO_YAZILIYOR";
+      job.durum = sonrakiDurum(job, "SENARYO_YAZILIYOR");
       break;
     }
 
     case "GEMINI_ONAY_BEKLIYOR": {
       if (job.elleOnay) {
         job.elleOnay = false;
-        job.durum = "BASLIK_VE_PAKET";
+        job.durum = sonrakiDurum(job, "BASLIK_VE_PAKET");
         break;
       }
       break;
@@ -1054,7 +1054,7 @@ async function adimIlerlet(job) {
       if (visualStep.flowX2Uygula(job)) {
         await log.bilgi("ONAY_BEKLIYOR_PROMPT", `x${job.flow_prompt_carpan} aktif: görsel kuyruğu ${job.gorsel_promptlar.length} kareye ayarlandı`, { jobId: job.id });
       }
-      if (await onayKapisi(job)) job.durum = "MEDYA_PLAN";
+      if (await onayKapisi(job)) job.durum = sonrakiDurum(job, "MEDYA_PLAN");
       break;
 
     case "GORSEL_DEGISTIRME": {

@@ -21,7 +21,8 @@ export function paketleriKur(secilenBasliklar) {
 }
 
 // ONAY_BEKLIYOR_BASLIK. Operatörün seçtiği üç başlığı A/B/C paketine çevirir.
-export async function onayla(job, _runtime) {
+export async function onayla(job, runtime) {
+  const { sonrakiDurum } = stepRuntime.gerekli(runtime, ["sonrakiDurum"]);
   if (!job.secilen_basliklar || job.secilen_basliklar.length < BASLIK_SECIM_ADEDI) return false;
   // Kapak yazıları artık başlık adımında geliyor → ayrı bir paket LLM çağrısı gerekmiyor.
   // A/B/C paketi doğrudan seçimden kurulur; açıklama SRT hazır olunca ayrıca üretilir.
@@ -29,7 +30,7 @@ export async function onayla(job, _runtime) {
   job.baslik = job.baslik_paketleri[0].baslik;
   artifact.uretildi(job, "baslik", { senaryoRev: job.artifacts?.senaryo?.rev || 0, geminiRev: job.artifacts?.gemini?.rev || 0 });
   await log.basari("ONAY_BEKLIYOR_BASLIK", `3 başlık A/B/C onaylandı (kapak yazılarıyla birlikte)`, { jobId: job.id });
-  job.durum = "GORSEL_PROMPT";
+  job.durum = sonrakiDurum(job, "GORSEL_PROMPT");
   return true;
 }
 

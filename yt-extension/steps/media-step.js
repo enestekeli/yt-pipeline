@@ -90,10 +90,10 @@ export async function flowUret(job, runtime) {
 }
 
 export async function gorselleriOnayla(job, runtime) {
-  const { onayKapisi } = stepRuntime.gerekli(runtime, ["onayKapisi"]);
+  const { onayKapisi, sonrakiDurum } = stepRuntime.gerekli(runtime, ["onayKapisi", "sonrakiDurum"]);
   // Bu kapı özellikle storyboard revizyonu için otomatik geçmez. Operatör dashboard'da kareleri değiştirebilir.
   if (await onayKapisi(job)) {
     job.onayIstendi = false;
-    job.durum = "SESLENDIRME";
+    job.durum = sonrakiDurum(job, "SESLENDIRME");
   }
 }

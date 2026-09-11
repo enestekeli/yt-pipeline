@@ -330,7 +330,7 @@ export default async function calistir() {
     dogru(step.includes("paketleriKur"), "package step A/B/C paket kurulumunu kapsamalı");
     dogru(step.includes('artifact.uretildi(job, "baslik"'), "package step başlık artifact izini yazmalı");
     dogru(step.includes('job.durum = "ONAY_BEKLIYOR_BASLIK"'), "package step başlık seçim kapısına geçmeli");
-    dogru(step.includes('job.durum = "GORSEL_PROMPT"'), "package step seçimden sonra görsel prompta geçmeli");
+    dogru(step.includes('job.durum = sonrakiDurum(job, "GORSEL_PROMPT")'), "package step seçimden sonra workflow-aware görsel prompt hedefine geçmeli");
   });
 
   await test("visual step görsel prompt hazırlığını background dışına taşır", async () => {
@@ -379,7 +379,7 @@ export default async function calistir() {
     dogru(step.includes('adimiCalistir("aciklama", job, "aciklama"'), "description step telemetry wrapper ile açıklama üretmeli");
     dogru(step.includes("adapterAl(s).aciklamaUret"), "description step açıklama adapter çağrısını taşımalı");
     dogru(step.includes('artifact.uretildi(job, "aciklama"'), "description step açıklama artifact izini yazmalı");
-    dogru(step.includes('job.durum = "ONAY_BEKLIYOR_VIDEO"'), "description step video onayına geçmeli");
+    dogru(step.includes('job.durum = sonrakiDurum(job, "ONAY_BEKLIYOR_VIDEO")'), "description step workflow-aware video onayına geçmeli");
   });
 
   await test("audio step seslendirmeyi background dışına taşır", async () => {
@@ -963,4 +963,5 @@ Video aciklamasi.
     dogru(js.includes("MP4'ü kabul et"), "onay düğmesi uyarılı kabul anlamına gelmeli");
   });
 }
+
 

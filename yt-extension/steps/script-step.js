@@ -129,7 +129,7 @@ export async function duzelt(job, runtime) {
   //
   // Sohbette metin yoksa AÇIKÇA gönderilir. Senaryoyu Gemini yazdıysa Claude sohbetinde
   // o metin YOKTUR ve düzeltme, düzeltilecek metni görmeden yazılırdı.
-  stepRuntime.gerekli(runtime, ["saglayiciCoz"]);
+  const { sonrakiDurum } = stepRuntime.gerekli(runtime, ["saglayiciCoz", "sonrakiDurum"]);
   const saglayiciRuntime = await runtime.saglayiciCoz("senaryo", job);
   const ctx = saglayiciRuntime.context;
   const duzeltSaglayici = saglayiciRuntime.saglayici;
@@ -155,5 +155,5 @@ export async function duzelt(job, runtime) {
   job.onayIstendi = false;
   job.elleOnay = false; // eski onay yeni metne taşınmasın
   await log.basari("SENARYO_DUZELTILIYOR", `senaryo düzeltildi (${kelime} kelime, ${duzeltSaglayici}), tekrar kalite kontrolüne gönderiliyor`, { jobId: job.id });
-  job.durum = "GEMINI_KONTROL";
+  job.durum = sonrakiDurum(job, "GEMINI_KONTROL");
 }

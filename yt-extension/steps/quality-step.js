@@ -6,6 +6,7 @@
 import * as log from "../lib/log.js";
 import * as artifact from "../lib/artifact.js";
 import * as providerRuntime from "../lib/provider-runtime.js";
+import * as stepRuntime from "../lib/step-runtime.js";
 import * as gemini from "../adapters/gemini.js";
 
 const adapterAl = providerRuntime.adapterAl;
