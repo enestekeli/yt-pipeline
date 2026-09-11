@@ -44,6 +44,7 @@ export function dogrula(tanim) {
     return hatalar;
   }
   const gorulen = new Set();
+  let sonSira = -1;
   for (const id of adimlar) {
     if (typeof id !== "string" || !id) { hatalar.push(`geçersiz adım kimliği: ${String(id)}`); continue; }
     // Eski durum adları BÜYÜK_HARF_ALT_ÇİZGİ; adım kimlikleri küçük harf. Yanlışlıkla
@@ -55,6 +56,9 @@ export function dogrula(tanim) {
     if (!registry.adimBul(id)) { hatalar.push(`adım kaydında yok: ${id}`); continue; }
     if (gorulen.has(id)) { hatalar.push(`adım iki kez geçiyor: ${id}`); continue; }
     gorulen.add(id);
+    const sira = VARSAYILAN_URETIM.adimlar.indexOf(id);
+    if (sira < sonSira) hatalar.push(`workflow adım sırası ters: ${id}`);
+    else sonSira = sira;
   }
   return hatalar;
 }

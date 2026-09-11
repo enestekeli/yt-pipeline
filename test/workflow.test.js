@@ -4,6 +4,7 @@ import * as workflowEngine from "../yt-extension/lib/workflow-engine.js";
 import * as packageStep from "../yt-extension/steps/package-step.js";
 import * as mediaStep from "../yt-extension/steps/media-step.js";
 import * as qualityStep from "../yt-extension/steps/quality-step.js";
+import * as legacyState from "../yt-extension/steps/legacy-state.js";
 
 function chromeStubKur() {
   globalThis.chrome = globalThis.chrome || {};
@@ -64,6 +65,16 @@ export default async function calistir() {
     const hatalar = workflow.dogrula(hatali);
     dogru(hatalar.length > 0, "Bilinmeyen adım hata vermeli");
     dogru(hatalar[0].includes("adım kaydında yok"), "Hata mesajı bilinmeyen adımı belirtmeli");
+  });
+
+  await test("workflow sırası varsayılan üretim sırasını tersine çeviremez", () => {
+    const hatali = {
+      id: "ters-sira",
+      adimlar: ["topic", "quality", "script", "render"],
+    };
+    const hatalar = workflow.dogrula(hatali);
+    dogru(hatalar.some((h) => h.includes("workflow adım sırası ters")), "Ters sıra hata vermeli");
+    esit(workflow.gecerliMi(hatali), false, "Ters sıradaki workflow geçerli sayılmamalı");
   });
 
   grup("workflow engine — V1");
@@ -130,6 +141,30 @@ export default async function calistir() {
     };
     esit(workflowEngine.sonrakiDurum(job, "GEMINI_KONTROL"), "GEMINI_KONTROL",
       "varsayılan akışta kalite adımı atlanmamalı");
+  });
+
+  await test("orkestratör onay durumu kendi step sahibinden devam eder", () => {
+    const job = {
+      durum: "GEMINI_ONAY_BEKLIYOR",
+      channelSnapshot: {
+        workflow: { id: "quality-audio", adimlar: ["topic", "script", "quality", "audio", "render"] },
+      },
+    };
+    esit(legacyState.durumSahibi("GEMINI_ONAY_BEKLIYOR"), "quality", "kalite onayı quality adımına ait olmalı");
+    esit(workflowEngine.sonrakiDurum(job, "BASLIK_VE_PAKET"), "SESLENDIRME",
+      "quality onayından sonra package/visual/media yoksa topic'e değil audio'ya geçmeli");
+  });
+
+  await test("prompt onayı visual sahibinden devam eder", () => {
+    const job = {
+      durum: "ONAY_BEKLIYOR_PROMPT",
+      channelSnapshot: {
+        workflow: { id: "visual-audio", adimlar: ["topic", "script", "visual", "audio", "render"] },
+      },
+    };
+    esit(legacyState.durumSahibi("ONAY_BEKLIYOR_PROMPT"), "visual", "prompt onayı visual adımına ait olmalı");
+    esit(workflowEngine.sonrakiDurum(job, "MEDYA_PLAN"), "SESLENDIRME",
+      "visual onayından sonra media yoksa audio'ya geçmeli");
   });
 
   await test("PackageStep sınır geçişi workflow engine üzerinden atlar", async () => {

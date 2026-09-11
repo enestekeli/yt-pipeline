@@ -1,9 +1,10 @@
 // WorkflowEngine V1: pinli kanal workflow'unu çöz ve legacy durum yürütmesini tek kapıdan geçir.
 //
-// Bu sürüm bilinçli olarak küçük: eski durum makinesi hâlâ orkestratörde yaşıyor, fakat
-// üretim adımına ait bir durum çalıştırılmadan önce işin kendi channelSnapshot.workflow'u
+// Eski durum makinesi hâlâ orkestratörde yaşıyor, fakat üretim adımına ait bir durum
+// çalıştırılmadan ya da sınır geçişi yapılmadan önce işin kendi channelSnapshot.workflow'u
 // okunuyor. Canlı aktif kanal workflow'u kullanılmaz; yarım iş, başladığı kanal snapshot'ı
-// ile devam eder. Workflow yoksa ya da geçersizse bugünkü üretim hattı fallback olur.
+// ile devam eder. Workflow yoksa default üretim hattı kullanılır; explicit bozuk workflow
+// fail-closed hata verir.
 import * as workflow from "./workflow.js";
 import * as registry from "../steps/registry.js";
 import * as legacyState from "../steps/legacy-state.js";
@@ -48,8 +49,8 @@ export function sonrakiDurum(job, hedef) {
   const tanim = workflowCoz(job);
   if (adimWorkflowtaMi(tanim, hedefEsleme.adim)) return hedef;
 
-  const mevcutEsleme = legacyState.durumEslemesi(job && job.durum);
-  const baslangic = mevcutEsleme ? tanim.adimlar.indexOf(mevcutEsleme.adim) : -1;
+  const mevcutAdim = legacyState.durumSahibi(job && job.durum);
+  const baslangic = mevcutAdim ? tanim.adimlar.indexOf(mevcutAdim) : -1;
   const hedefIndex = tanim.adimlar.indexOf(hedefEsleme.adim);
   const sonrakiIndex = Math.max(baslangic, hedefIndex, -1) + 1;
   for (let i = sonrakiIndex; i < tanim.adimlar.length; i++) {

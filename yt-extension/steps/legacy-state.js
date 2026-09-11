@@ -52,9 +52,26 @@ export const ORKESTRATOR_DURUMLARI = Object.freeze([
   "ONAY_BEKLIYOR_PROMPT",   // operatör storyboard'ı onaylar (x2 çoğaltma burada sabitlenir)
 ]);
 
+// Orkestratör durumları bir step handler'ı değildir, ama workflow geçişinde "nereden
+// geliyoruz?" sorusunun cevabı gerekir. Bu sahiplik bilinmezse engine workflow başından
+// aramaya başlayıp kalite onayından sonra topic'e geri sarabilir.
+export const ORKESTRATOR_ADIM_SAHIBI = Object.freeze({
+  ONAY_BEKLIYOR_KONU: "topic",
+  GEMINI_ONAY_BEKLIYOR: "quality",
+  ONAY_BEKLIYOR_PROMPT: "visual",
+});
+
 // Durumun adım karşılığı. Eşleşme yoksa null — çağıran kendi switch'ine devam eder.
 export function durumEslemesi(durum) {
   return Object.prototype.hasOwnProperty.call(DURUM_ADIMLARI, durum) ? DURUM_ADIMLARI[durum] : null;
+}
+
+export function durumSahibi(durum) {
+  const esleme = durumEslemesi(durum);
+  if (esleme) return esleme.adim;
+  return Object.prototype.hasOwnProperty.call(ORKESTRATOR_ADIM_SAHIBI, durum)
+    ? ORKESTRATOR_ADIM_SAHIBI[durum]
+    : null;
 }
 
 export function durumAdimi(durum) {
