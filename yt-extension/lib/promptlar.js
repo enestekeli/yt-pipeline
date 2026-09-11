@@ -92,10 +92,10 @@ NEDEN: (neden kanala uyduğu + kanalın hangi mevcut videosunun izleyicisi bunu 
     ad: "Araştırma artifact'ı",
     sira: "2a",
     nezaman: "Konu seçildikten sonra, workflow'da research adımı varsa çalışır. Kanal özel kanıt politikası kanal paketindeki prompt override'ından gelir.",
-    aciklama: "Seçili konu için kanıt, belirsizlik ve kaynak notlarını yapılandırır. Çıktı JSON ResearchArtifact V2 olmalıdır. {konuBasi}, {evidencePackJson}, {outputContract}, {kanalStilBloku} kullanılabilir.",
-    yerTutucular: ["{konuBasi}", "{evidencePackJson}", "{outputContract}", "{kanalStilBloku}"],
+    aciklama: "Seçili konu için kanıt, belirsizlik ve kaynak notlarını yapılandırır. Çıktı JSON ResearchArtifact V2 olmalıdır. {konuBasi}, {evidencePackJson}, {outputContract}, {kanalStilBloku}, {evidenceStandardPolicyBloku} kullanılabilir.",
+    yerTutucular: ["{konuBasi}", "{evidencePackJson}", "{outputContract}", "{kanalStilBloku}", "{evidenceStandardPolicyBloku}"],
     metin:
-`{kanalStilBloku}You are preparing the research layer for a YouTube video script. Work only from the channel/project context available to you and from the topic below. Do not invent sources, studies, names, numbers, or credentials. If a point is plausible but not verified in the available context, put it in uncertainties instead of presenting it as a fact.
+`{kanalStilBloku}{evidenceStandardPolicyBloku}You are preparing the research layer for a YouTube video script. Work only from the channel/project context available to you and from the topic below. Do not invent sources, studies, names, numbers, or credentials. If a point is plausible but not verified in the available context, put it in uncertainties instead of presenting it as a fact.
 
 Topic:
 {konuBasi}
@@ -112,10 +112,10 @@ Produce a compact ResearchArtifact V2 that a scriptwriter can use. Separate fact
     ad: "Anlatı artifact'ı",
     sira: "2b",
     nezaman: "ResearchArtifact üretildikten sonra, workflow'da narrative adımı varsa çalışır.",
-    aciklama: "Araştırmayı senaryo mimarisine çevirir: vaat, açı, merkezi mekanizma ve beat sırası. Çıktı JSON NarrativeArtifact olmalıdır. {konuBasi}, {researchJson}, {outputContract}, {kanalStilBloku} kullanılabilir.",
-    yerTutucular: ["{konuBasi}", "{researchJson}", "{outputContract}", "{kanalStilBloku}"],
+    aciklama: "Araştırmayı senaryo mimarisine çevirir: vaat, açı, merkezi mekanizma ve beat sırası. Çıktı JSON NarrativeArtifact olmalıdır. {konuBasi}, {researchJson}, {outputContract}, {kanalStilBloku}, {scriptStylePolicyBloku}, {contentTrackerPolicyBloku} kullanılabilir.",
+    yerTutucular: ["{konuBasi}", "{researchJson}", "{outputContract}", "{kanalStilBloku}", "{scriptStylePolicyBloku}", "{contentTrackerPolicyBloku}"],
     metin:
-`{kanalStilBloku}Turn the topic and ResearchArtifact into a narrative plan for a YouTube script. Do not write the script. Build the promise, angle, central mechanism, opening and payoff so the later script can stay focused.
+`{kanalStilBloku}{scriptStylePolicyBloku}{contentTrackerPolicyBloku}Turn the topic and ResearchArtifact into a narrative plan for a YouTube script. Do not write the script. Build the promise, angle, central mechanism, opening and payoff so the later script can stay focused.
 
 Topic:
 {konuBasi}
@@ -140,10 +140,10 @@ Rules:
     // rehook ve kapanış gibi yapısal kurallar burada kalır. Kanalın alan dili, persona,
     // register ve tempo tercihleri ayarlardan gelir; yeni kanala geçmek için bu varsayılan
     // promptu elle düzenlemek gerekmemeli.
-    aciklama: "Seçilen konu için tam metin. Şekil kuralları kanal kimliği taşımaz; alan/niş register'ı AYARLARDAN gelir (Kanal & format → senaryo register'ı). {konuBasi} = seçilen başlık+açıklama. {dil}, {kelimeMin}, {personaBloku}, {kanalStilBloku} ve {senaryoRegisterBloku} kullanılabilir.",
-    yerTutucular: ["{konuBasi}", "{dil}", "{kelimeMin}", "{personaBloku}", "{kanalStilBloku}", "{senaryoRegisterBloku}"],
+    aciklama: "Seçilen konu için tam metin. Şekil kuralları kanal kimliği taşımaz; alan/niş register'ı AYARLARDAN gelir (Kanal & format → senaryo register'ı). {konuBasi} = seçilen başlık+açıklama. {dil}, {kelimeMin}, {personaBloku}, {kanalStilBloku}, {senaryoRegisterBloku}, {personaPolicyBloku} ve {scriptStylePolicyBloku} kullanılabilir.",
+    yerTutucular: ["{konuBasi}", "{dil}", "{kelimeMin}", "{personaBloku}", "{kanalStilBloku}", "{senaryoRegisterBloku}", "{personaPolicyBloku}", "{scriptStylePolicyBloku}"],
     metin:
-`{kanalStilBloku}{senaryoRegisterBloku}VIDEO LANGUAGE: {dil}. The entire script must be written in {dil} — no exceptions, no mixed language.
+`{kanalStilBloku}{senaryoRegisterBloku}{personaPolicyBloku}{scriptStylePolicyBloku}VIDEO LANGUAGE: {dil}. The entire script must be written in {dil} — no exceptions, no mixed language.
 
 {konuBasi}
 
@@ -213,10 +213,10 @@ MINIMUM {kelimeMin} words — hard lower limit. No spelling errors. No grammar e
     ad: "Başlık üretimi (20 öneri)",
     sira: "4",
     nezaman: "Kalite kontrolünden sonra çalışır. 20 başlık önerisi üretir (10 kanal kalıbına yakın + 10 özgün), her biri İngilizce karşılığı ve 2 kapak yazısıyla; operatör 3 tanesini A/B/C seçer.",
-    aciklama: "Başlık üretimi: 10 tanesi kanal başlık kalıbına yakın, 10 tanesi özgün. Kanal başlık kalıbı sağlayıcıya verilen proje/kanal bağlamından veya kanal ayarlarından çıkarılır. Kapak yazısı kalıbı AYARLARDAN gelir (Kanal & format → kapak formülü). {geminiNotu} = editör notu (varsa).",
-    yerTutucular: ["{geminiNotu}", "{kapakFormuluBloku}"],
+    aciklama: "Başlık üretimi: 10 tanesi kanal başlık kalıbına yakın, 10 tanesi özgün. Kanal başlık kalıbı sağlayıcıya verilen proje/kanal bağlamından veya kanal ayarlarından çıkarılır. Kapak yazısı kalıbı AYARLARDAN gelir (Kanal & format → kapak formülü). {geminiNotu} = editör notu (varsa). {visualStylePolicyBloku} kullanılabilir.",
+    yerTutucular: ["{geminiNotu}", "{kapakFormuluBloku}", "{visualStylePolicyBloku}"],
     metin:
-`Önce sana verilen kanal/proje bağlamındaki video başlıklarını detaylı analiz et. Başlıklar yoksa bunu açıkça varsayım yapmadan belirt ve yalnızca mevcut senaryo ile kanal stilinden başlık üret. Ne anlatılmış, neye yer verilmiş, cümle yapısı nasıl kurulmuş, hangi kelimeler hangi işlevle kullanılmış bunları çıkar.
+`{visualStylePolicyBloku}Önce sana verilen kanal/proje bağlamındaki video başlıklarını detaylı analiz et. Başlıklar yoksa bunu açıkça varsayım yapmadan belirt ve yalnızca mevcut senaryo ile kanal stilinden başlık üret. Ne anlatılmış, neye yer verilmiş, cümle yapısı nasıl kurulmuş, hangi kelimeler hangi işlevle kullanılmış bunları çıkar.
 
 Ardından YUKARIDA yazdığın video metni için başlık önerileri ver.
 
@@ -312,9 +312,9 @@ Video senaryosu:
     // harf sistemi açıksa ({sahneTipleriBloku}) ayrıca ekleniyor — kanal değiştirmek için bu promptu
     // ellemek gerekmiyor, ki elleyince yukarıdaki kazanımlar sessizce kayboluyordu.
     aciklama: "Sahne sahne görsel promptları. Görselin dünyası AYARLARDAN gelir (Kanal & format → görsel stil). Sahne harf sistemi açıksa A/B/C gibi kare tipleri de ayarlardan eklenir; kapalıysa model doğal çeşitlilik kurar. Ekran metni açıksa her karede o an seslendirilen kısa ifade görselin içine yazdırılır (görünümü ayardan, konum rotasyonu bu şablondan). Bu şablon zamanlama çapasını, sıralamayı ve çıktı biçimini tutar. Doku/ışık ayrıca STİL REFERANS GÖRSELİNDEN gelir. {adet} = istenen görsel sayısı, {geminiNotu} = editör notu (varsa).",
-    yerTutucular: ["{adet}", "{geminiNotu}", "{kanalStilBloku}", "{gorselStilBloku}", "{sahneTipleriBloku}", "{sahneTipiEtiketBloku}", "{sahneTipiKuralBloku}", "{ekranMetniBloku}", "{ekranMetniAlani}"],
+    yerTutucular: ["{adet}", "{geminiNotu}", "{kanalStilBloku}", "{gorselStilBloku}", "{sahneTipleriBloku}", "{sahneTipiEtiketBloku}", "{sahneTipiKuralBloku}", "{ekranMetniBloku}", "{ekranMetniAlani}", "{visualStylePolicyBloku}"],
     metin:
-`{kanalStilBloku}Use the VISUAL STYLE block below and the active channel style reference image if present. You write WHAT each scene shows; texture and lighting are carried by the Flow-side style reference image. If a VISUAL STYLE section exists below, every frame must live in that world; otherwise derive a simple consistent style from the channel/topic context and keep it CONSISTENT throughout.
+`{kanalStilBloku}{visualStylePolicyBloku}Use the VISUAL STYLE block below and the active channel style reference image if present. You write WHAT each scene shows; texture and lighting are carried by the Flow-side style reference image. If a VISUAL STYLE section exists below, every frame must live in that world; otherwise derive a simple consistent style from the channel/topic context and keep it CONSISTENT throughout.
 
 Write scene-by-scene image generation prompts for the video script above — EXACTLY {adet} prompts.
 
@@ -367,10 +367,10 @@ Output only the numbered prompts, nothing else.{geminiNotu}`
     ad: "Kalite kontrolü",
     sira: "3",
     nezaman: "Senaryo yazıldıktan HEMEN sonra çalışır. Dönen kalite raporu, ilerideki 'Görsel promptları' adımına {geminiNotu} (editör notu) olarak eklenir.",
-    aciklama: "Senaryoyu yayına hazır mı diye denetler; çıktı görsel adımına 'editör notu' olur. {senaryo} = kontrol edilecek metin.",
-    yerTutucular: ["{senaryo}"],
+    aciklama: "Senaryoyu yayına hazır mı diye denetler; çıktı görsel adımına 'editör notu' olur. {senaryo} = kontrol edilecek metin. {scriptQcPolicyBloku}, {evidenceStandardPolicyBloku} ve {personaPolicyBloku} kullanılabilir.",
+    yerTutucular: ["{senaryo}", "{scriptQcPolicyBloku}", "{evidenceStandardPolicyBloku}", "{personaPolicyBloku}"],
     metin:
-`Aşağıda {dil} bir YouTube uzun-form anlatı videosunun seslendirme metni var. Yayına hazır mı diye denetle. Her maddeyi şu formatla yaz: [OK] / [UYARI] / [KRİTİK] etiketi, sonra kısa açıklama. Sorun yoksa sadece [OK] yaz.
+`{scriptQcPolicyBloku}{evidenceStandardPolicyBloku}{personaPolicyBloku}Aşağıda {dil} bir YouTube uzun-form anlatı videosunun seslendirme metni var. Yayına hazır mı diye denetle. Her maddeyi şu formatla yaz: [OK] / [UYARI] / [KRİTİK] etiketi, sonra kısa açıklama. Sorun yoksa sadece [OK] yaz.
 
 1. YAZIM VE DİLBİLGİSİ: {dil} yazım hatası, dilbilgisi hatası, bozuk cümle var mı? Varsa hatalı ifadeyi ve doğrusunu yaz.
 2. DİL SAFLIĞI: Metin baştan sona {dil} mı? Araya karışmış Türkçe, İngilizce ya da başka dilde kelime veya ifade var mı? Varsa tam olarak hangisi?
@@ -408,6 +408,17 @@ async function kanalDegerleri(ctx = null) {
   // prompta HİÇBİR ŞEY eklemez — yarım kalmış bir başlık modele boş bölüm doldurtuyordu.
   const blok = (metin, baslik) =>
     metin && metin.trim() ? `${baslik}:\n${metin.trim()}\n\n` : "";
+  const policyMetni = (id) => {
+    const policies = ctx && ctx.policies && typeof ctx.policies === "object"
+      ? ctx.policies
+      : ctx && ctx.ayarlar && ctx.ayarlar.policies && typeof ctx.ayarlar.policies === "object"
+        ? ctx.ayarlar.policies
+        : null;
+    const p = policies ? policies[id] : null;
+    if (!p || typeof p !== "object") return "";
+    return String(p.content || p.text || "").trim();
+  };
+  const policyBloku = (id, baslik) => blok(policyMetni(id), baslik || `KANAL POLICY — ${id}`);
 
   return {
     dil: f.dil,
@@ -416,6 +427,12 @@ async function kanalDegerleri(ctx = null) {
     gorselAdet: f.gorselAdet,
     persona: f.persona,
     personaBloku,
+    personaPolicyBloku: policyBloku("persona"),
+    evidenceStandardPolicyBloku: policyBloku("evidence-standard"),
+    scriptStylePolicyBloku: policyBloku("script-style"),
+    scriptQcPolicyBloku: policyBloku("script-qc"),
+    visualStylePolicyBloku: policyBloku("visual-style"),
+    contentTrackerPolicyBloku: policyBloku("content-tracker"),
     kanalStilBloku: blok(f.kanalStil, "KANAL NİŞİ VE STİL"),
     senaryoRegisterBloku: blok(f.senaryoRegister, "SENARYO REGISTER'I"),
     gorselStilBloku: blok(f.gorselStil, "GÖRSEL STİL (her karede geçerli)"),

@@ -140,6 +140,62 @@ export default async function calistir() {
     dogru(!JSON.stringify(ctx.policies).includes("B policy persona"), "aktif kanal B policy metni sızmamalı");
   });
 
+  await test("policy dosyaları ilgili promptlara pinli context'ten eklenir", async () => {
+    chromeKur({ ayarlar: {
+      aktifKanal: "kanal-b",
+      kanalOnbellek: {
+        policies: {
+          persona: { content: "B persona policy" },
+          "script-style": { content: "B script style" },
+          "visual-style": { content: "B visual style" }
+        }
+      }
+    } });
+    const jobContext = await import("../yt-extension/lib/job-context.js?policy-consume");
+    const ctx = await jobContext.olustur({
+      id: "job-a",
+      channelId: "kanal-a",
+      channelSnapshot: {
+        format: { dil: "Türkçe", kelimeMin: 1000 },
+        policies: {
+          persona: { content: "A persona policy" },
+          "evidence-standard": { content: "A evidence standard" },
+          "script-style": { content: "A script style" },
+          "script-qc": { content: "A script qc" },
+          "visual-style": { content: "A visual style" },
+          "content-tracker": { content: "A content tracker" }
+        }
+      }
+    });
+
+    const research = await promptlar.al("research", ctx);
+    dogru(research.includes("A evidence standard"), "research evidence-standard policy'sini görmeli");
+    dogru(!research.includes("A script style"), "research script-style policy'sini almamalı");
+
+    const narrative = await promptlar.al("narrative", ctx);
+    dogru(narrative.includes("A script style"), "narrative script-style policy'sini görmeli");
+    dogru(narrative.includes("A content tracker"), "narrative content-tracker policy'sini görmeli");
+
+    const senaryo = await promptlar.al("senaryo", ctx);
+    dogru(senaryo.includes("A persona policy"), "script persona policy'sini görmeli");
+    dogru(senaryo.includes("A script style"), "script script-style policy'sini görmeli");
+
+    const kalite = await promptlar.al("geminiKontrol", ctx);
+    dogru(kalite.includes("A script qc"), "quality script-qc policy'sini görmeli");
+    dogru(kalite.includes("A evidence standard"), "quality evidence-standard policy'sini görmeli");
+    dogru(kalite.includes("A persona policy"), "quality persona policy'sini görmeli");
+
+    const baslik = await promptlar.al("baslik", ctx);
+    const gorsel = await promptlar.al("gorsel", ctx);
+    dogru(baslik.includes("A visual style"), "package visual-style policy'sini görmeli");
+    dogru(gorsel.includes("A visual style"), "visual prompt visual-style policy'sini görmeli");
+
+    const hepsi = [research, narrative, senaryo, kalite, baslik, gorsel].join("\n");
+    dogru(!hepsi.includes("B persona policy"), "aktif kanal B persona policy'si promptlara sızmamalı");
+    dogru(!hepsi.includes("B script style"), "aktif kanal B script-style policy'si promptlara sızmamalı");
+    dogru(!hepsi.includes("B visual style"), "aktif kanal B visual-style policy'si promptlara sızmamalı");
+  });
+
   // Boş alan = "bu kanalda böyle bir tarif yok". Yarım kalan bir başlık ("GÖRSEL STİL:"
   // altında hiçbir şey) modele boş bölüm doldurtuyordu; şablonun geri kalanı da artık
   // var olmayan bir bölüme atıf yapmamalı.
