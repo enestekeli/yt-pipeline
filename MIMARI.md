@@ -538,6 +538,36 @@ Kapsam dışı (canlı oturum gerektirir): Claude, Gemini, Flow ve GenAIPro'nun 
 
 ---
 
+## 13.1 Canlı kanıt edinimi — manuel smoke test
+
+Birim testler ağ katmanını enjekte eder; **CI internete çıkmaz.** Gerçek uçtan uca akışı
+doğrulamak operatörün işi ve tek seferlik:
+
+1. Helper'ı başlat: `npm run helper` (uç: `POST /evidence/dogrula`).
+2. Chrome'da Claude.ai oturumu açık olsun; kanal Dr. Ernest olsun.
+3. Kanal ayarında `evidencePolicy.autoAcquire` açık (varsayılan: açık).
+4. Yeni iş aç, konu olarak zararsız bir tanesini seç:
+   `orthostatic hypotension immediately after standing in adults over 60`
+5. Akış kaydında sırayla şunlar görünmeli:
+   - `N aday kaynak bulundu → doğrulanıyor`
+   - `kanıt edinimi: M kaynak doğrulandı, K reddedildi`
+   - `research artifact üretildi (… , S kaynak)`
+6. Doğrulama: `job.evidencePack.sources` içindeki canlı kaynaklarda
+   `provenance: "fetched_url"`, `verified: true`, `locator` gerçek bir DOI/PMID/URL olmalı.
+
+Doğrulayıcıyı tek başına denemek için (helper açıkken):
+
+```bash
+curl -s -X POST http://127.0.0.1:8765/evidence/dogrula -H "Content-Type: application/json" -H "Authorization: Bearer $(curl -s http://127.0.0.1:8765/session | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).token')" -d '{"adaylar":[{"tempId":"c1","doi":"10.1161/HYP.0000000000000236"},{"tempId":"c2","pmid":"38205630"},{"tempId":"c3","url":"http://127.0.0.1/x"}]}'
+```
+
+`c3` **PRIVATE_ADDRESS** ile reddedilmeli — reddedilmiyorsa SSRF koruması devrede değildir.
+
+Üretilen araştırma çıktıları ve smoke test kaynakları `kanallar/<kanal>/evidence/`
+altına **yazılmaz**; orası kalıcı kanal korpusu ve yalnız elle beslenir.
+
+---
+
 ## 14. Bilinen Sınırlar
 
 - ~~Zoom titreşimi~~ **çözüldü (v0.21.4).** `zoompan` crop koordinatlarını tam piksele yuvarladığı için kamera 2-3 kare durup 1 px sıçrıyordu. Zoom `perspective` filtresine taşındı: kayan noktalı koordinat + cubic interpolasyon ile alt piksel hareket. Ölçüm (ardışık kare PSNR yayılımı): zoompan 6,5 dB düzensiz → perspective 0,5 dB düzgün; ayrıca 4× süpersampling gerekmediği için ~3,7× hızlı. Bedeli: azami zoom'da referansa göre ~1,8 dB daha yumuşak görüntü (süpersampling ve unsharp ile telafi denendi, ikisi de işe yaramadı).
@@ -550,6 +580,9 @@ Kapsam dışı (canlı oturum gerektirir): Claude, Gemini, Flow ve GenAIPro'nun 
 - **GenAIPro API anahtarı** `chrome.storage.local`'da düz metin tutulur.
 - **CapCut efektleri makineye bağlı.** Katalogdan seçilen animasyon başka bilgisayarda indirilmemiş olabilir; helper şablondakine düşer ve akış kaydına uyarı yazar (operatör bunu görmezse "seçtim ama olmadı" der).
 - **Kurulum betikleri Windows'a özgü.** `kur.bat` ve `start.bat` cmd betiği; macOS/Linux karşılığı yok.
+- **Canlı kanıt edinimi "erişilebilirlik" doğrular, doğruluk değil.** `verified: true`, kaynağın *var olduğu ve gerçekten alındığı* anlamına gelir — bilimsel sonucun doğrulandığı değil. Yayının konuyu gerçekten desteklediğine dair karar hâlâ modelin `supports` beyanına ve kanal kanıt politikasına dayanır; kod bunu kanıtlamaz.
+- **Web araması modelin kararına bağlı.** Edinim promptu canlı arama talep eder ama tetiklenmeyi garanti edemez (belgelenmemiş tool payload'ı uydurulmuyor). Model hafızadan uydurursa adaylar doğrulamada elenir — yani sessiz kalite kaybı değil, görünür bir ret olur; ama o turda kanıt gelmez ve `requireLiveWebResearch` açıksa adım durur.
+- **DOI/PMID doğrulaması yalnızca çözülebilirliğe bakar.** `doi.org` ve PubMed 200 dönüyorsa kabul edilir; makalenin geri çekilmiş (retracted) olup olmadığı kontrol edilmez.
 
 ---
 

@@ -36,6 +36,9 @@ export const KILITLI_ADIMLAR = {};
 export const PROMPT_ADIM = {
   konu: "konu",
   konuYenile: "konu",
+  // Kanıt edinimi research adımının A fazı — ayrı bir workflow adımı değil, bu yüzden
+  // aynı "research" yönlendirmesine bağlı. Prompt Merkezi hedefi buradan okuyor.
+  evidenceAcquisition: "research",
   research: "research",
   narrative: "narrative",
   senaryo: "senaryo",

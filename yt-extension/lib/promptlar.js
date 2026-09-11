@@ -88,6 +88,35 @@ NEDEN: (neden kanala uyduğu + kanalın hangi mevcut videosunun izleyicisi bunu 
   },
 
 
+  evidenceAcquisition: {
+    ad: "Kanıt edinimi (canlı web)",
+    sira: "2z",
+    nezaman: "research adımının A fazında, kanal evidencePolicy.autoAcquire açıksa çalışır. Kapalıysa hiç çağrılmaz ve eski davranış korunur.",
+    aciklama: "Konu için CANLI web araması yaptırıp aday kaynakları toplar. Doğrulama uygulamada yapılır; model hiçbir kaynağı verified işaretleyemez. {konuBasi}, {azamiKaynak}, {outputContract}, {kanalStilBloku}, {evidenceStandardPolicyBloku} kullanılabilir.",
+    yerTutucular: ["{konuBasi}", "{azamiKaynak}", "{outputContract}", "{kanalStilBloku}", "{evidenceStandardPolicyBloku}"],
+    metin:
+`{kanalStilBloku}{evidenceStandardPolicyBloku}You MUST use live web search for this task.
+
+Do not answer only from model memory or Project files. Project reference files describe channel style, policy and format — they are NOT scientific evidence and must never be returned as sources here.
+
+Find the strongest verifiable sources relevant to the topic below, following the channel evidence policy above. Prefer sources that expose a stable identifier: a DOI, a PubMed ID, or a durable public URL.
+
+Topic:
+{konuBasi}
+
+Return at most {azamiKaynak} source candidates.
+
+Rules:
+- Return structured source candidates only. Do not summarize the topic, do not write findings.
+- Do NOT mark anything as verified, fetched or trusted. Verification is performed by the application after your response; any such field you write is ignored.
+- Do not invent DOIs, PMIDs, URLs, titles or publishers. If you are unsure of an identifier, leave it empty rather than guessing.
+- A missing DOI/PMID is acceptable when a stable public URL exists.
+- "supports" must quote or closely paraphrase what the source actually states, with a location when available.
+- Put anything you could not confirm into uncertainties instead of presenting it as a source.
+
+{outputContract}`
+  },
+
   research: {
     ad: "Araştırma artifact'ı",
     sira: "2a",

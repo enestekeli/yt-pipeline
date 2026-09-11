@@ -535,6 +535,7 @@ function srtToAss(srt, stili, genislik, yukseklik, kelimeZamanlari, kelimeOncele
 // İkinci render motoru. FFmpeg yolu aynen duruyor; CapCut yolu projeyi hazırlayıp operatörün
 // Export'una bırakıyor (ayrıntı: capcut/taslak.js). Aynı iş 238,7 sn yerine 30 sn render
 // ediliyor, karşılığında unattended çalışma kaybediliyor — seçim ayardan yapılıyor.
+const evidenceDogrulayici = require("./evidence.js");
 const capcutTaslak = require("./capcut/taslak.js");
 const capcutExport = require("./capcut/export-izle.js");
 const capcutAltyaziModulu = require("./capcut/altyazi.js");
@@ -1655,6 +1656,22 @@ const sunucu = http.createServer(async (req, res) => {
         fs.createReadStream(yol).pipe(res);
         return;
       }
+    }
+
+    // --- Kanıt doğrulama ---------------------------------------------------
+    // Modelin BULDUĞU aday kaynakların gerçekten var olup olmadığını burada belirliyoruz.
+    // URL'ler model üretimi olduğu için evidence.js SSRF denetimini her hop'ta uyguluyor;
+    // bu uç o denetimi ASLA atlamamalı (bkz. ffmpeg-helper/evidence.js tehdit modeli).
+    if (req.method === "POST" && url === "/evidence/dogrula") {
+      const veri = await jsonOku(req);
+      const adaylar = Array.isArray(veri.adaylar) ? veri.adaylar : [];
+      if (!adaylar.length) throw new Error("doğrulanacak aday yok");
+      if (adaylar.length > 25) throw new Error("aday sayısı sınırı aşıldı (en çok 25)");
+      const sonuclar = await evidenceDogrulayici.hepsiniDogrula(adaylar);
+      const gecen = sonuclar.filter((s) => s.ok).length;
+      console.log("[evidence] " + gecen + "/" + sonuclar.length + " aday doğrulandı");
+      cevap(res, 200, { ok: true, sonuclar });
+      return;
     }
 
     // --- CapCut uçları ---------------------------------------------------

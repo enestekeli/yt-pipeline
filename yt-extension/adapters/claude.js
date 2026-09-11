@@ -8,6 +8,7 @@ import * as parsers from "../lib/parsers.js";
 import { scenePlanUret } from "../lib/sahneplan.js";
 import { formatOku } from "../lib/format.js";
 import * as content from "../lib/content-intelligence.js";
+import * as evidenceAcquisition from "../lib/evidence-acquisition.js";
 
 const HAZIRLIK_TIMEOUT = 12000;
 
@@ -95,6 +96,22 @@ export async function konuYenile(oncekiBasliklar, oturum, ctx = null) {
 // {baslik, aciklama} ya da düz konu metni. Talimat müşterinin yazdığıyla birebir; sadece
 // otomasyon için çıktı işaretleri (###METIN###/###BITIS###) ve TTS güvenliği notu eklendi.
 // oturum = { convId, parentId } | null. Aynı sohbette devam için background bunu job'da saklar.
+// Canlı web araması ile ADAY kaynak keşfi. Mevcut completion mekanizması aynen kullanılıyor
+// (project_uuid + tool_search_mode:"auto"); arama, aranmayı promptun kendisi talep ettiği
+// için tetikleniyor — belgelenmemiş tool payload'ı uydurulmuyor.
+// Dönen: { adaylar, searchNotes, uncertainties } — hiçbiri güvenilir kaynak DEĞİL.
+export async function evidenceAcquire(secim, ctx = null, azamiKaynak = 10) {
+  const baslik = (secim && typeof secim === "object") ? (secim.baslik || "") : String(secim || "");
+  const aciklama = (secim && typeof secim === "object") ? (secim.aciklama || "") : "";
+  const konuBasi = aciklama ? `"${baslik}"\n${aciklama}` : `"${baslik}"`;
+  const outputContract = `Return ONLY valid JSON with this shape: {"discoveredSources":[{"tempId":"candidate_1","title":"","url":"","publisher":"","publishedAt":"","sourceType":"","doi":"","pmid":"","studyType":"","population":"","evidenceLevel":"A|B|C|D|unrated","independentGroup":"","supports":[{"statement":"","location":""}]}],"searchNotes":[""],"uncertainties":[""]}. No prose before or after the JSON.`;
+  const istek = promptlar.doldur(await promptlar.al("evidenceAcquisition", ctx), {
+    konuBasi, outputContract, azamiKaynak: String(azamiKaynak),
+  });
+  const r = await gonder(istek, null);
+  return evidenceAcquisition.adaylariAyikla(r.metin, azamiKaynak);
+}
+
 export async function researchYap(secim, ctx = null, evidencePack = null) {
   const baslik = (secim && typeof secim === "object") ? (secim.baslik || "") : String(secim || "");
   const aciklama = (secim && typeof secim === "object") ? (secim.aciklama || "") : "";
