@@ -1,5 +1,6 @@
 import { test, grup, esit, dogru } from "./yardimci.js";
 import * as workflow from "../yt-extension/lib/workflow.js";
+import * as workflowEngine from "../yt-extension/lib/workflow-engine.js";
 
 export default async function calistir() {
   grup("workflow — tanımlar ve doğrulama");
@@ -51,5 +52,40 @@ export default async function calistir() {
     const hatalar = workflow.dogrula(hatali);
     dogru(hatalar.length > 0, "Bilinmeyen adım hata vermeli");
     dogru(hatalar[0].includes("adım kaydında yok"), "Hata mesajı bilinmeyen adımı belirtmeli");
+  });
+
+  grup("workflow engine — V1");
+
+  await test("iş pinli channelSnapshot.workflow ile çözülür", () => {
+    const job = {
+      durum: "SENARYO_YAZILIYOR",
+      channelSnapshot: {
+        workflow: { id: "pinned-minimal", adimlar: ["topic", "script", "render"] },
+      },
+    };
+    const canliKanal = { workflow: workflow.VARSAYILAN_URETIM };
+
+    esit(workflowEngine.workflowCoz(job).id, "pinned-minimal", "canlı kanal değil iş snapshot'ı kullanılmalı");
+    esit(canliKanal.workflow.id, "default-production", "test canlı kanal objesini sadece sızıntı kontrolü için tutar");
+    esit(workflowEngine.durumAdimi(job).id, "script", "mevcut legacy durum generic script adımına çözülmeli");
+  });
+
+  await test("workflow yoksa veya bozuksa varsayılan üretime düşer", () => {
+    esit(workflowEngine.workflowCoz({}).id, workflow.VARSAYILAN_URETIM.id, "workflow yoksa default");
+    const bozuk = {
+      channelSnapshot: { workflow: { id: "bozuk", adimlar: ["KONU_BULMA"] } },
+    };
+    esit(workflowEngine.workflowCoz(bozuk).id, workflow.VARSAYILAN_URETIM.id, "geçersiz workflow default'a düşmeli");
+  });
+
+  await test("workflow dışındaki legacy üretim durumu engine tarafından çalıştırılmaz", async () => {
+    const job = {
+      durum: "GEMINI_KONTROL",
+      channelSnapshot: {
+        workflow: { id: "minimal", adimlar: ["topic", "script", "render"] },
+      },
+    };
+    esit(workflowEngine.durumAdimi(job), null, "quality adımı minimal workflow dışında kalmalı");
+    esit(await workflowEngine.durumuIlerlet(job, {}), false, "workflow dışı adım çalıştırılmamalı");
   });
 }

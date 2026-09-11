@@ -20,7 +20,7 @@ import * as yasam from "./lib/yasam.js";
 import { AKIS_DURUMLARI, TEST_ATLANAN_DURUMLAR, ONAY_DURUMLARI, BITMIS_DURUMLARI, SONLANDIRILMIS_DURUMLARI, MONTAJ_DURUMLARI, ILERLETEN_MESAJLAR, BASLIK_SECIM_ADEDI, JOB_PATCH_ALANLARI, ARTIFACT_YENILE_DURUM, ALTYAZI_PRESETLERI, ALTYAZI_ANIMASYONLARI, ALTYAZI_MODLARI, MEDYA_MODLARI } from "./lib/sozlesme.js";
 import * as artifact from "./lib/artifact.js";
 import { adimaDon, montajTuruYenile } from "./lib/rewind.js";
-import * as legacyState from "./steps/legacy-state.js";
+import * as workflowEngine from "./lib/workflow-engine.js";
 // Doğrudan kalan iki import: bunlar adım YÜRÜTMESİ değil, mesaj kanalından çağrılan
 // yardımcılar (↻ farklı fikirler, storyboard x2 çoğaltma, ek görsel promptları).
 import * as topicStep from "./steps/topic-step.js";
@@ -1012,11 +1012,11 @@ async function adimIlerlet(job) {
   // (ör. SESLENDIRME polling'i) bunu kendisi yeniden kurar.
   delete job.sonrakiKontrol;
 
-  // ADIM KAYDI ÖNCE. Üretim durumlarının hangi adıma ait olduğu artık VERİDE:
-  // eski durum adı steps/legacy-state.js'te generic adım kimliğine çevriliyor, işleyici
-  // steps/registry.js'ten geliyor. Aşağıda kalan dallar orkestratörün kendi işi:
-  // kuyruğa alma, operatör seçimi, onay kapıları ve ana akış dışı yan durumlar.
-  if (await legacyState.durumuIlerlet(job, adimRuntime)) return;
+  // WORKFLOW ENGINE ÖNCE. Üretim durumları artık işin pinli kanal workflow'u üzerinden
+  // generic adıma çözülüyor; eski durum adı legacy adapter'da kalıyor, işleyici registry'den
+  // geliyor. Aşağıda kalan dallar orkestratörün kendi işi: kuyruğa alma, operatör seçimi,
+  // onay kapıları ve ana akış dışı yan durumlar.
+  if (await workflowEngine.durumuIlerlet(job, adimRuntime)) return;
 
   switch (job.durum) {
     case "SIRADA":

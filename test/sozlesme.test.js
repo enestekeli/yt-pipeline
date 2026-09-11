@@ -496,7 +496,7 @@ export default async function calistir() {
     // Dağıtım TEK yerden: adım kaydı aynı DEĞİŞMEZ referansı her işleyiciye geçirir.
     // Elle kurulan torba ({ state, opBasla... }) çağrı yerinde tekrarlandığı için
     // sözleşme sapmasının ana kaynağıydı.
-    dogru(bg.includes("await legacyState.durumuIlerlet(job, adimRuntime)"), "üretim durumları adım kaydından yürütülmeli");
+    dogru(bg.includes("await workflowEngine.durumuIlerlet(job, adimRuntime)"), "üretim durumları workflow engine üzerinden yürütülmeli");
     dogru(!/\{ state, opBasla, opBitir, blobIndir \}/.test(bg), "elle kurulan bağımlılık torbası kalmamalı");
     dogru(!/adimRuntime\s*\)/.test(bg.slice(bg.indexOf("switch (job.durum)"))), "switch içinde doğrudan adım çağrısı kalmamalı");
   });
@@ -526,7 +526,7 @@ export default async function calistir() {
     const registry = fs.readFileSync("yt-extension/steps/legacy-state.js", "utf8");
     dogru(registry.includes("KONU_BULMA:           { adim: \"topic\",       islem: \"uret\" }"), "KONU_BULMA adim kaydinda topic step'e eslenmeli");
     const blok = step.slice(step.indexOf("export async function calistir"));
-    dogru(bg.includes("legacyState.durumuIlerlet(job, adimRuntime)"), "background konu adimini adim kaydina devretmeli");
+    dogru(bg.includes("workflowEngine.durumuIlerlet(job, adimRuntime)"), "background konu adimini workflow enginee devretmeli");
     dogru(blok.includes("job.test_modu"), "test dali olmali");
     const test_ = blok.indexOf("konuOnerisiTest");
     const kanal = blok.indexOf("youtube.kanalBasliklari");
@@ -963,3 +963,4 @@ Video aciklamasi.
     dogru(js.includes("MP4'ü kabul et"), "onay düğmesi uyarılı kabul anlamına gelmeli");
   });
 }
+
