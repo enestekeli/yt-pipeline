@@ -4,6 +4,7 @@ import * as workflowEngine from "../yt-extension/lib/workflow-engine.js";
 import * as packageStep from "../yt-extension/steps/package-step.js";
 import * as mediaStep from "../yt-extension/steps/media-step.js";
 import * as qualityStep from "../yt-extension/steps/quality-step.js";
+import * as scriptStep from "../yt-extension/steps/script-step.js";
 import * as legacyState from "../yt-extension/steps/legacy-state.js";
 
 function chromeStubKur() {
@@ -187,6 +188,45 @@ export default async function calistir() {
     };
     esit(workflowEngine.sonrakiDurum(job, "BASLIK_VE_PAKET"), "TAMAM",
       "quality onayı workflow'un son adımıysa package hedefi yerine terminale geçmeli");
+  });
+
+  await test("ScriptStep minimal workflow'da render onayına executable akar", async () => {
+    chromeStubKur();
+    const metin = Array.from({ length: 900 }, (_, i) => `kelime${i}`).join(" ");
+    const job = {
+      id: "w-script-minimal",
+      durum: "SENARYO_YAZILIYOR",
+      konu: "minimal test",
+      channelSnapshot: {
+        workflow: { id: "minimal", adimlar: ["topic", "script", "render"] },
+        format: { kelimeMin: 100, dil: "Türkçe" },
+      },
+    };
+    await scriptStep.calistir(job, {
+      adimiCalistir: async () => ({ sonuc: { metin, oturum: null }, saglayici: "gemini" }),
+      sonrakiDurum: workflowEngine.sonrakiDurum,
+    });
+    esit(job.durum, "ONAY_BEKLIYOR_VIDEO", "script sonrası workflow quality/package/visual/media/audio/description adımlarını atlayıp render onayına gitmeli");
+    dogru(job.senaryo === metin, "script step gerçek senaryo çıktısını yazmalı");
+  });
+
+  await test("ScriptStep workflow sonunda executable terminale geçer", async () => {
+    chromeStubKur();
+    const metin = Array.from({ length: 900 }, (_, i) => `kelime${i}`).join(" ");
+    const job = {
+      id: "w-script-only",
+      durum: "SENARYO_YAZILIYOR",
+      konu: "script only test",
+      channelSnapshot: {
+        workflow: { id: "script-only", adimlar: ["topic", "script"] },
+        format: { kelimeMin: 100, dil: "Türkçe" },
+      },
+    };
+    await scriptStep.calistir(job, {
+      adimiCalistir: async () => ({ sonuc: { metin, oturum: null }, saglayici: "gemini" }),
+      sonrakiDurum: workflowEngine.sonrakiDurum,
+    });
+    esit(job.durum, "TAMAM", "script workflow'un son adımıysa eski quality hedefine düşmeden terminal olmalı");
   });
 
   await test("PackageStep sınır geçişi workflow engine üzerinden atlar", async () => {
