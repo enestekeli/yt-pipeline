@@ -7,6 +7,63 @@ import * as qualityStep from "../yt-extension/steps/quality-step.js";
 import * as scriptStep from "../yt-extension/steps/script-step.js";
 import * as legacyState from "../yt-extension/steps/legacy-state.js";
 
+
+function sentetikRuntime(metin) {
+  return {
+    saglayiciCoz: async () => ({
+      saglayici: "gemini",
+      context: {},
+      adapter: {
+        konuOnerisiTest: async () => ({ oneriler: [{ baslik: "Sentetik konu", neden: "test" }], oturum: null }),
+      },
+      oturum: null,
+      oturumYaz: () => {},
+    }),
+    adimiCalistir: async (adim) => {
+      if (adim === "senaryo") return { sonuc: { metin, oturum: null }, saglayici: "gemini" };
+      throw new Error(`sentetik runtime bilinmeyen adım çağrısı: ${adim}`);
+    },
+    onayKapisi: async (job) => !!job.elleOnay,
+    sonrakiDurum: workflowEngine.sonrakiDurum,
+  };
+}
+
+async function sentetikWorkflowDongusu(job, runtime, limit = 20) {
+  const ziyaret = [];
+  for (let i = 0; i < limit; i++) {
+    ziyaret.push(job.durum);
+    if (["TAMAM", "HATA", "IPTAL"].includes(job.durum)) return ziyaret;
+
+    if (job.durum === "ONAY_BEKLIYOR_VIDEO") {
+      // Bu harness workflow engine döngüsünü test eder; ağır FFmpeg/CapCut render ayrı E2E'de.
+      // Render entry state'e gelindiyse sentetik olarak doğrulanmış çıktı kabul edilir.
+      job.final_video = "sentetik.mp4";
+      job.render_asama = "tamam";
+      job.durum = "TAMAM";
+      continue;
+    }
+
+    if (await workflowEngine.durumuIlerlet(job, runtime)) continue;
+
+    if (job.durum === "SIRADA") {
+      job.durum = workflowEngine.sonrakiDurum(job, job.konu?.trim() ? "SENARYO_YAZILIYOR" : "KONU_BULMA");
+      continue;
+    }
+
+    if (job.durum === "ONAY_BEKLIYOR_KONU") {
+      const secim = job.konu_onerileri && job.konu_onerileri[0];
+      if (!secim) throw new Error("sentetik workflow: konu önerisi yok");
+      job.secilen_konu = secim;
+      job.konu = secim.baslik;
+      job.durum = workflowEngine.sonrakiDurum(job, "SENARYO_YAZILIYOR");
+      continue;
+    }
+
+    throw new Error(`sentetik workflow beklenmeyen durum: ${job.durum}`);
+  }
+  throw new Error(`sentetik workflow limit aşıldı: ${ziyaret.join(" → ")}`);
+}
+
 function chromeStubKur() {
   globalThis.chrome = globalThis.chrome || {};
   globalThis.chrome.storage = globalThis.chrome.storage || {};
@@ -227,6 +284,43 @@ export default async function calistir() {
       sonrakiDurum: workflowEngine.sonrakiDurum,
     });
     esit(job.durum, "TAMAM", "script workflow'un son adımıysa eski quality hedefine düşmeden terminal olmalı");
+  });
+
+  await test("sentetik minimal workflow engine loop ile topic → script → render → TAMAM akar", async () => {
+    chromeStubKur();
+    const metin = Array.from({ length: 900 }, (_, i) => `kelime${i}`).join(" ");
+    const job = {
+      id: "w-loop-minimal",
+      durum: "SIRADA",
+      test_modu: true,
+      channelSnapshot: {
+        workflow: { id: "minimal", adimlar: ["topic", "script", "render"] },
+        format: { kelimeMin: 100, dil: "Türkçe" },
+      },
+    };
+    const ziyaret = await sentetikWorkflowDongusu(job, sentetikRuntime(metin));
+    esit(job.durum, "TAMAM", "minimal workflow terminale ulaşmalı");
+    esit(job.senaryo, metin, "script çıktısı lifecycle boyunca job'da kalmalı");
+    dogru(ziyaret.includes("KONU_BULMA"), "topic handler registry üzerinden çalışmalı");
+    dogru(ziyaret.includes("SENARYO_YAZILIYOR"), "script handler registry üzerinden çalışmalı");
+    dogru(ziyaret.includes("ONAY_BEKLIYOR_VIDEO"), "render entry state'e giriş yapılmalı");
+  });
+
+  await test("sentetik script-only workflow engine loop ile render'a uğramadan TAMAM olur", async () => {
+    chromeStubKur();
+    const metin = Array.from({ length: 900 }, (_, i) => `kelime${i}`).join(" ");
+    const job = {
+      id: "w-loop-script-only",
+      durum: "SIRADA",
+      test_modu: true,
+      channelSnapshot: {
+        workflow: { id: "script-only", adimlar: ["topic", "script"] },
+        format: { kelimeMin: 100, dil: "Türkçe" },
+      },
+    };
+    const ziyaret = await sentetikWorkflowDongusu(job, sentetikRuntime(metin));
+    esit(job.durum, "TAMAM", "script-only workflow terminale ulaşmalı");
+    dogru(!ziyaret.includes("ONAY_BEKLIYOR_VIDEO"), "workflow'da render yoksa video onay kapısına gidilmemeli");
   });
 
   await test("PackageStep sınır geçişi workflow engine üzerinden atlar", async () => {
