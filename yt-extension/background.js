@@ -71,11 +71,13 @@ console.log("[YT Pipeline] sürüm:", chrome.runtime.getManifest().version, "- T
 // atlanmayan ilk duruma geçilir. Atlama listesi sözleşmede bildirimsel duruyor; burada
 // "eğer test ise şuraya git" diye elle dallanmak, listeye yeni durum eklenince unutulurdu.
 function sonrakiDurum(job, hedef) {
-  if (!job || !job.test_modu) return hedef;
+  if (!job) return hedef;
+  if (!job.test_modu) return workflowEngine.sonrakiDurum(job, hedef);
   let i = AKIS_DURUMLARI.indexOf(hedef);
-  if (i < 0) return hedef;
+  if (i < 0) return workflowEngine.sonrakiDurum(job, hedef);
   while (i < AKIS_DURUMLARI.length && TEST_ATLANAN_DURUMLAR.includes(AKIS_DURUMLARI[i])) i++;
-  return i < AKIS_DURUMLARI.length ? AKIS_DURUMLARI[i] : hedef;
+  const testHedef = i < AKIS_DURUMLARI.length ? AKIS_DURUMLARI[i] : hedef;
+  return workflowEngine.sonrakiDurum(job, testHedef);
 }
 
 function alarmKur() {

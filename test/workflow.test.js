@@ -72,10 +72,19 @@ export default async function calistir() {
 
   await test("workflow yoksa veya bozuksa varsayılan üretime düşer", () => {
     esit(workflowEngine.workflowCoz({}).id, workflow.VARSAYILAN_URETIM.id, "workflow yoksa default");
+    esit(workflowEngine.workflowCoz({ channelSnapshot: { workflow: null } }).id,
+      workflow.VARSAYILAN_URETIM.id, "workflow null ise default");
+  });
+
+  await test("explicit bozuk workflow sessizce varsayılana düşmez", () => {
     const bozuk = {
       channelSnapshot: { workflow: { id: "bozuk", adimlar: ["KONU_BULMA"] } },
     };
-    esit(workflowEngine.workflowCoz(bozuk).id, workflow.VARSAYILAN_URETIM.id, "geçersiz workflow default'a düşmeli");
+    let patladi = false;
+    try { workflowEngine.workflowCoz(bozuk); } catch (e) {
+      patladi = String(e && e.message || e).includes("geçersiz workflow");
+    }
+    dogru(patladi, "explicit bozuk workflow fail-closed olmalı");
   });
 
   await test("workflow dışındaki legacy üretim durumu engine tarafından çalıştırılmaz", async () => {
@@ -87,5 +96,27 @@ export default async function calistir() {
     };
     esit(workflowEngine.durumAdimi(job), null, "quality adımı minimal workflow dışında kalmalı");
     esit(await workflowEngine.durumuIlerlet(job, {}), false, "workflow dışı adım çalıştırılmamalı");
+  });
+
+  await test("workflow dışı hedef sonraki workflow entry state'ine atlanır", () => {
+    const job = {
+      durum: "SENARYO_YAZILIYOR",
+      channelSnapshot: {
+        workflow: { id: "minimal", adimlar: ["topic", "script", "render"] },
+      },
+    };
+    esit(workflowEngine.sonrakiDurum(job, "GEMINI_KONTROL"), "ONAY_BEKLIYOR_VIDEO",
+      "script sonrası quality/package/visual/media/audio/description yoksa render onayına gidilmeli");
+  });
+
+  await test("workflow içindeki hedef aynen korunur", () => {
+    const job = {
+      durum: "SENARYO_YAZILIYOR",
+      channelSnapshot: {
+        workflow: workflow.VARSAYILAN_URETIM,
+      },
+    };
+    esit(workflowEngine.sonrakiDurum(job, "GEMINI_KONTROL"), "GEMINI_KONTROL",
+      "varsayılan akışta kalite adımı atlanmamalı");
   });
 }

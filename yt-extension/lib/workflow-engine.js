@@ -11,8 +11,12 @@ import * as legacyState from "../steps/legacy-state.js";
 const duzNesne = (d) => d != null && typeof d === "object" && !Array.isArray(d);
 
 export function workflowCoz(job) {
-  const aday = duzNesne(job && job.channelSnapshot) ? job.channelSnapshot.workflow : null;
-  return workflow.gecerliMi(aday) ? aday : workflow.VARSAYILAN_URETIM;
+  const snapshot = duzNesne(job && job.channelSnapshot) ? job.channelSnapshot : null;
+  const workflowVerildi = snapshot && Object.prototype.hasOwnProperty.call(snapshot, "workflow");
+  if (!workflowVerildi || snapshot.workflow == null) return workflow.VARSAYILAN_URETIM;
+  const hatalar = workflow.dogrula(snapshot.workflow);
+  if (hatalar.length) throw new Error("geçersiz workflow: " + hatalar.join(" · "));
+  return snapshot.workflow;
 }
 
 export function adimWorkflowtaMi(tanim, adimId) {
@@ -35,4 +39,22 @@ export async function durumuIlerlet(job, runtime) {
   if (!adimWorkflowtaMi(tanim, esleme.adim)) return false;
   await registry.islemBul(esleme.adim, esleme.islem)(job, runtime);
   return true;
+}
+
+export function sonrakiDurum(job, hedef) {
+  const hedefEsleme = legacyState.durumEslemesi(hedef);
+  if (!hedefEsleme) return hedef;
+
+  const tanim = workflowCoz(job);
+  if (adimWorkflowtaMi(tanim, hedefEsleme.adim)) return hedef;
+
+  const mevcutEsleme = legacyState.durumEslemesi(job && job.durum);
+  const baslangic = mevcutEsleme ? tanim.adimlar.indexOf(mevcutEsleme.adim) : -1;
+  const hedefIndex = tanim.adimlar.indexOf(hedefEsleme.adim);
+  const sonrakiIndex = Math.max(baslangic, hedefIndex, -1) + 1;
+  for (let i = sonrakiIndex; i < tanim.adimlar.length; i++) {
+    const giris = legacyState.ADIM_GIRIS_DURUMU[tanim.adimlar[i]];
+    if (giris) return giris;
+  }
+  return hedef;
 }

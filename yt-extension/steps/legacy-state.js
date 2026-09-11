@@ -25,6 +25,20 @@ export const DURUM_ADIMLARI = Object.freeze({
   FFMPEG_MONTAJ:        { adim: "render",      islem: "uret" },
 });
 
+// Generic adımın eski durum makinesindeki giriş noktası. WorkflowEngine migration
+// döneminde workflow dışı adımları atlarken buradan eski runtime state'e döner.
+export const ADIM_GIRIS_DURUMU = Object.freeze({
+  topic: "KONU_BULMA",
+  script: "SENARYO_YAZILIYOR",
+  quality: "GEMINI_KONTROL",
+  package: "BASLIK_VE_PAKET",
+  visual: "GORSEL_PROMPT",
+  media: "MEDYA_PLAN",
+  audio: "SESLENDIRME",
+  description: "ACIKLAMA_YAZILIYOR",
+  render: "ONAY_BEKLIYOR_VIDEO",
+});
+
 // Tabloya GİRMEYEN akış durumları. Burada olmak "unutuldu" değil, "orkestratörün kendi
 // işi" demek: kuyruğa alma, operatör seçimi ve onay kapıları. Sözleşme testi bu listeyle
 // tablonun birlikte TÜM akış durumlarını kapsadığını doğrular — biri eklenip diğerine
