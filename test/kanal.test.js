@@ -56,6 +56,38 @@ export default async function kanalTestleri() {
     esit(kanal.oku(kok, "kanal-a").promptlar, undefined);
   });
 
+  test("workflow ayrı dosyadan okunur ve normal ayar kaydıyla korunur", () => {
+    const kok = gecici();
+    const wYol = path.join(kok, "kanallar", "kanal-a", "workflow.json");
+    const workflow = { id: "ozel", adimlar: ["topic", "script", "render"] };
+
+    kanal.yaz(kok, "kanal-a", { format: { dil: "Almanca" }, workflow });
+
+    dogru(fs.existsSync(wYol), "workflow.json yazılmalı");
+    esit(kanal.oku(kok, "kanal-a").workflow.id, "ozel");
+    const ham = fs.readFileSync(path.join(kok, "kanallar", "kanal-a", "ayarlar.json"), "utf8");
+    dogru(!ham.includes("workflow"), "workflow ayarlar.json'a gömülmemeli");
+
+    kanal.yaz(kok, "kanal-a", { format: { dil: "Türkçe" } });
+
+    dogru(fs.existsSync(wYol), "workflow alanı verilmediyse mevcut workflow.json korunmalı");
+    esit(kanal.oku(kok, "kanal-a").workflow.adimlar.join(","), "topic,script,render");
+    esit(kanal.oku(kok, "kanal-a").format.dil, "Türkçe");
+  });
+
+  test("workflow:null açık silme isteğidir", () => {
+    const kok = gecici();
+    const wYol = path.join(kok, "kanallar", "kanal-a", "workflow.json");
+
+    kanal.yaz(kok, "kanal-a", { workflow: { id: "ozel", adimlar: ["topic"] } });
+    dogru(fs.existsSync(wYol), "önce workflow yazılmalı");
+
+    kanal.yaz(kok, "kanal-a", { workflow: null });
+
+    dogru(!fs.existsSync(wYol), "workflow:null workflow dosyasını silmeli");
+    esit(kanal.oku(kok, "kanal-a").workflow, undefined);
+  });
+
   test("bozuk ayarlar.json SESSİZCE boş dönmez, hata verir", () => {
     const kok = gecici();
     kanal.yaz(kok, "kanal-a", { format: { dil: "Almanca" } });
