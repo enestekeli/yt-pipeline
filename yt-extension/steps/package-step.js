@@ -5,7 +5,7 @@
 
 import * as log from "../lib/log.js";
 import * as artifact from "../lib/artifact.js";
-import * as providerRuntime from "../lib/provider-runtime.js";
+import * as stepRuntime from "../lib/step-runtime.js";
 import * as scriptStep from "./script-step.js";
 import { BASLIK_SECIM_ADEDI } from "../lib/sozlesme.js";
 
@@ -21,7 +21,7 @@ export function paketleriKur(secilenBasliklar) {
 }
 
 // ONAY_BEKLIYOR_BASLIK. Operatörün seçtiği üç başlığı A/B/C paketine çevirir.
-export async function onayla(job) {
+export async function onayla(job, _runtime) {
   if (!job.secilen_basliklar || job.secilen_basliklar.length < BASLIK_SECIM_ADEDI) return false;
   // Kapak yazıları artık başlık adımında geliyor → ayrı bir paket LLM çağrısı gerekmiyor.
   // A/B/C paketi doğrudan seçimden kurulur; açıklama SRT hazır olunca ayrıca üretilir.
@@ -34,16 +34,17 @@ export async function onayla(job) {
 }
 
 // BASLIK_VE_PAKET. Seçili başlık sağlayıcısında 20 öneri üretir; seçim dashboard'da yapılır.
-export async function calistir(job) {
+export async function calistir(job, runtime) {
+  stepRuntime.gerekli(runtime, ["saglayiciCoz"]);
   // Claude senkron sohbete yaslanabilir; Gemini gibi stateless sağlayıcılara güncel senaryo açıkça verilir.
-  const runtime = await providerRuntime.forStep("baslik", job);
-  const ctx = runtime.context;
-  const baslikSaglayici = runtime.saglayici;
+  const saglayiciRuntime = await runtime.saglayiciCoz("baslik", job);
+  const ctx = saglayiciRuntime.context;
+  const baslikSaglayici = saglayiciRuntime.saglayici;
   const bayatBaslik = scriptStep.saglayiciIcinGuncelSenaryo(job, baslikSaglayici);
-  if (bayatBaslik) await log.bilgi("BASLIK_VE_PAKET", `senaryo düzenlenmiş — güncel metin ${runtime.etiket}'ye yeniden veriliyor`, { jobId: job.id });
-  const r = await runtime.adapter.baslikUret(job.gemini_notu, runtime.oturum, bayatBaslik, ctx);
+  if (bayatBaslik) await log.bilgi("BASLIK_VE_PAKET", `senaryo düzenlenmiş — güncel metin ${saglayiciRuntime.etiket}'ye yeniden veriliyor`, { jobId: job.id });
+  const r = await saglayiciRuntime.adapter.baslikUret(job.gemini_notu, saglayiciRuntime.oturum, bayatBaslik, ctx);
   if (!r.oneriler || !r.oneriler.length) throw new Error(`${baslikSaglayici}: başlık önerisi çıkarılamadı — cevap beklenen biçimde değil`);
-  runtime.oturumYaz(r.oturum); // görsel promptları aynı sohbette devam eder
+  saglayiciRuntime.oturumYaz(r.oturum); // görsel promptları aynı sohbette devam eder
   if (bayatBaslik) scriptStep.senaryoSohbetDurumlariniGuncelle(job, baslikSaglayici); // sohbet artık güncel metni gördü
   const oneriler = r.oneriler;
   job.baslik_onerileri = oneriler;

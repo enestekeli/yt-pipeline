@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { test, grup, esit, dogru } from "./yardimci.js";
+import { test, grup, esit, dogru, patlar } from "./yardimci.js";
 
 const kok = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "yt-extension");
 const oku = (...p) => fs.readFileSync(path.join(kok, ...p), "utf8");
@@ -155,48 +155,52 @@ export default async function calistir() {
     const src = oku("steps", "script-step.js");
     const bas = src.indexOf("export async function duzelt");
     const govde = src.slice(bas, bas + 1800);
-    dogru(bg.slice(bg.indexOf('case "SENARYO_DUZELTILIYOR"'), bg.indexOf('case "SENARYO_DUZELTILIYOR"') + 400).includes("scriptStep.duzelt(job)"),
+    dogru(bg.slice(bg.indexOf('case "SENARYO_DUZELTILIYOR"'), bg.indexOf('case "SENARYO_DUZELTILIYOR"') + 400).includes("scriptStep.duzelt(job, adimRuntime)"),
       "background düzeltmeyi script step'e devretmeli");
-    dogru(govde.includes('providerRuntime.forStep("senaryo", job)'), "düzeltme sağlayıcısı ProviderRuntime ile çözülmeli");
-    dogru(govde.includes("runtime.adapter.senaryoDuzelt"), "düzeltme adapteri runtime üzerinden gelmeli");
-    dogru(govde.includes("runtime.oturum"), "düzeltme seçilen sağlayıcının oturumunu kullanmalı");
+    dogru(govde.includes('runtime.saglayiciCoz("senaryo", job)'), "düzeltme sağlayıcısı StepRuntime ile çözülmeli");
+    dogru(govde.includes("saglayiciRuntime.adapter.senaryoDuzelt"), "düzeltme adapteri runtime üzerinden gelmeli");
+    dogru(govde.includes("saglayiciRuntime.oturum"), "düzeltme seçilen sağlayıcının oturumunu kullanmalı");
     dogru(govde.includes("saglayiciIcinGuncelSenaryo(job, duzeltSaglayici)"),
       "script step senaryoDuzelt'e seçilen sağlayıcının güncel metnini geçirmeli");
   });
 
-  await test("adimiCalistir sağlayıcıyı sonuçla birlikte döndürür (yarış koşulu)", () => {
+  await test("saglayiciCalistir sağlayıcıyı sonuçla birlikte döndürür (yarış koşulu)", () => {
     // Üretim sürerken operatör ayarı değiştirirse ikinci okuma farklı değer verir ve
     // Gemini sonucu Claude'a atfedilir; job.claudeOturum = null yazılıp sohbet silinir.
-    const src = oku("background.js");
-    // Yalnızca GERÇEK çağrıyı say: yorumlarda da "saglayiciAl()" geçiyor, önek şart.
-    dogru(/return \{ sonuc, saglayici: secilenSaglayici \}/.test(src),
-      "adimiCalistir sağlayıcıyı sonuçla birlikte döndürmeli");
+    const src = oku("lib", "step-runtime.js");
+    dogru(/return \{ sonuc, saglayici: secilenSaglayici, runtime: saglayiciRuntime \}/.test(src),
+      "saglayiciCalistir sağlayıcıyı VE çözülmüş runtime'ı sonuçla birlikte döndürmeli");
+    // Çözümlemeyi bu fonksiyon YAPMAZ: çözülmüş runtime'ı alır, ikinci okuma imkânsızlaşır.
+    const bas = src.indexOf("export async function saglayiciCalistir");
+    const govde = src.slice(bas, src.indexOf("export function kur"));
+    dogru(!govde.includes("providerRuntime.forStep("), "ölçüm sarmalayıcısı sağlayıcıyı yeniden çözmemeli");
   });
 
   await test("adimiCalistir ProviderRuntime'a dışarıdaki job referansını geçirir", () => {
-    const bg = oku("background.js");
+    const bg = oku("lib", "step-runtime.js");
     const script = oku("steps", "script-step.js");
     const quality = oku("steps", "quality-step.js");
     const visual = oku("steps", "visual-step.js");
     const description = oku("steps", "description-step.js");
-    const bas = bg.indexOf("async function adimiCalistir");
-    const govde = bg.slice(bas, bas + 1800);
-    dogru(/async function adimiCalistir\(adim, job,/.test(govde),
+    const bas = bg.indexOf("async adimiCalistir");
+    const govde = bg.slice(bas, bas + 900);
+    dogru(/async adimiCalistir\(adim, is,/.test(govde),
       "adimiCalistir jobId yerine mevcut job nesnesini almalı");
-    dogru(!govde.includes("state.bul(jobId)"),
+    dogru(!govde.includes("state.bul("),
       "adimiCalistir içeride ikinci job nesnesi çekmemeli");
-    dogru(govde.includes("providerRuntime.forStep(adim, job)"),
+    dogru(govde.includes("providerRuntime.forStep(adim, is)"),
       "ProviderRuntime aynı job referansıyla kurulmalı");
     dogru(script.includes('adimiCalistir("senaryo", job,'),
       "senaryo: script step dışarıdaki job referansını geçmeli");
     dogru(quality.includes('adimiCalistir("kalite", job,'),
       "kalite: quality step dışarıdaki job referansını geçmeli");
-    dogru(visual.includes('adimiCalistir("gorselPrompt", job,'),
+    dogru(visual.includes("saglayiciCalistir(gorselRuntime, job,"),
       "gorselPrompt: visual step dışarıdaki job referansını geçmeli");
     dogru(description.includes('adimiCalistir("aciklama", job,'),
       "aciklama: description step dışarıdaki job referansını geçmeli");
+    const render = oku("steps", "render-step.js");
     for (const adim of ["scenePlan"]) {
-      dogru(bg.includes(`adimiCalistir("${adim}", job,`),
+      dogru(render.includes(`adimiCalistir("${adim}", job,`),
         `${adim}: çağrı dışarıdaki job referansını geçmeli`);
     }
   });
@@ -328,7 +332,28 @@ export default async function calistir() {
     stubKur();
     esit(await saglayici.modelAl("claude"), "claude-sonnet-5", "ayar yoksa varsayılan model");
     dogru((await saglayici.modelAl("gemini")).length > 0, "gemini için de bir değer dönmeli");
-    dogru(oku("background.js").includes("model,"), "adimiCalistir modeli telemetriye geçirmeli");
+    dogru(oku("lib", "step-runtime.js").includes("model,"), "saglayiciCalistir modeli telemetriye geçirmeli");
+  });
+
+  await test("StepRuntime eksik bağımlılıkla kurulmaz, kurulduktan sonra değişmez", async () => {
+    const stepRuntime = await import("../yt-extension/lib/step-runtime.js");
+    const temel = {
+      state: { ayarlar: async () => ({}), kaydet: async () => {} },
+      opBasla: async () => {}, opBitir: async () => {},
+      blobIndir: async () => {}, onayKapisi: async () => true, sonrakiDurum: (j, h) => h,
+    };
+    await patlar(async () => stepRuntime.kur({ ...temel, state: null }), /state eksik/, "state zorunlu");
+    await patlar(async () => stepRuntime.kur({ ...temel, opBasla: null }), /opBasla eksik/, "ücretli işlem izi zorunlu");
+
+    const rt = stepRuntime.kur(temel);
+    esit(rt.zamanlama.sesPollAralikMs, stepRuntime.ZAMANLAMA.sesPollAralikMs, "bütçe tek kaynaktan gelmeli");
+    // Adımlar aynı referansı paylaşıyor: biri nesneyi değiştirirse diğerleri etkilenir.
+    try { rt.state = null; } catch (e) { /* strict modda atar */ }
+    dogru(rt.state !== null, "yürütme nesnesi değişmez olmalı");
+
+    // Eksik alan çağrı yerinde değil ADIMIN içinde patlamalı.
+    patlar(() => stepRuntime.gerekli(null, ["state"]), /step runtime eksik/, "boş runtime reddedilmeli");
+    patlar(() => stepRuntime.gerekli({}, ["blobIndir"]), /blobIndir eksik/, "eksik alan adı söylenmeli");
   });
 
   await test("kalite durumu metni sağlayıcıya göre değişir", () => {
@@ -340,7 +365,7 @@ export default async function calistir() {
   await test("scene plan telemetride prompt sürümü TAŞIR", () => {
     dogru(oku("lib", "sahneplan.js").includes("PROMPT_IMZASI"),
       "koda gömülü prompt imza dışa açmalı");
-    dogru(oku("background.js").includes("PROMPT_IMZASI"),
+    dogru(oku("steps", "render-step.js").includes("PROMPT_IMZASI"),
       "scene plan çağrısı imzayı telemetriye geçirmeli");
   });
 

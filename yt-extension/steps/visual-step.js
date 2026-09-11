@@ -7,6 +7,7 @@ import * as log from "../lib/log.js";
 import * as format from "../lib/format.js";
 import * as artifact from "../lib/artifact.js";
 import * as providerRuntime from "../lib/provider-runtime.js";
+import * as stepRuntime from "../lib/step-runtime.js";
 import * as scriptStep from "./script-step.js";
 import * as claude from "../adapters/claude.js";
 import * as gemini from "../adapters/gemini.js";
@@ -43,11 +44,16 @@ export function flowX2Uygula(job) {
 }
 
 // GORSEL_PROMPT. Görsel promptları seçili sağlayıcıyla üretir; state kaydı orkestratörde kalır.
-export async function promptlariHazirla(job, { adimiCalistir } = {}) {
-  if (typeof adimiCalistir !== "function") throw new Error("visual-step: adım çalıştırıcı eksik");
+export async function promptlariHazirla(job, runtime) {
+  stepRuntime.gerekli(runtime, ["saglayiciCoz", "saglayiciCalistir"]);
 
+  // TEK ÇÖZÜMLEME. Bu adım çağrıdan ÖNCE sağlayıcıya bakmak zorunda (bayat metin kararı,
+  // ctx'ten kare sayısı, log etiketi). Eskiden burada bir forStep, telemetri sarmalayıcısı
+  // içinde bir forStep daha çalışıyordu: operatör arada sağlayıcı ayarını değiştirirse
+  // prompt A'ya göre kurulup istek B'ye gidiyor, oturum da B'ye yazılıyordu. Çözülmüş
+  // runtime doğrudan geçirilerek ikinci okuma kapatıldı.
   // Sohbetteki metin bayatsa güncelini geç: sahneler seslendirilen metne göre yazılmalı.
-  const gorselRuntime = await providerRuntime.forStep("gorselPrompt", job);
+  const gorselRuntime = await runtime.saglayiciCoz("gorselPrompt", job);
   const gorselPromptSaglayici = gorselRuntime.saglayici;
   const bayatGorsel = scriptStep.saglayiciIcinGuncelSenaryo(job, gorselPromptSaglayici);
   if (bayatGorsel) await log.bilgi("GORSEL_PROMPT", `senaryo düzenlenmiş — sahneler ${gorselRuntime.etiket} tarafında güncel metne göre yazılacak`, { jobId: job.id });
@@ -63,11 +69,13 @@ export async function promptlariHazirla(job, { adimiCalistir } = {}) {
   const gorselFormatHata = !!job._gorsel_format_hata;
   let _gorselSonuc, _gorselSaglayici;
   try {
-    ({ sonuc: _gorselSonuc, saglayici: _gorselSaglayici } = await adimiCalistir("gorselPrompt", job, "gorsel",
-      (s) => s === "gemini"
+    ({ sonuc: _gorselSonuc, saglayici: _gorselSaglayici } = await runtime.saglayiciCalistir(gorselRuntime, job, {
+      promptAnahtari: "gorsel",
+      calistir: (s) => s === "gemini"
         ? gemini.gorselPromptYaz(job.senaryo, job.gemini_notu, kareAdedi, ctx)
         : claude.gorselPromptYaz(bayatGorsel, job.gemini_notu, job.claudeOturum, kareAdedi, gorselFormatHata, ctx),
-      (x) => (x && x.promptlar || []).join(" | ")));
+      ciktiCikar: (x) => (x && x.promptlar || []).join(" | "),
+    }));
   } catch (e) {
     job._gorsel_format_hata = true;
     throw e;

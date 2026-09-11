@@ -2,9 +2,10 @@
 import * as log from "../lib/log.js";
 import * as artifact from "../lib/artifact.js";
 import * as providerRuntime from "../lib/provider-runtime.js";
+import * as stepRuntime from "../lib/step-runtime.js";
 
-export async function calistir(job, { adimiCalistir } = {}) {
-  if (typeof adimiCalistir !== "function") throw new Error("description-step: adım çalıştırıcı eksik");
+export async function calistir(job, runtime) {
+  const { adimiCalistir } = stepRuntime.gerekli(runtime, ["adimiCalistir"]);
 
   // Tek YouTube açıklaması + bölümlendirme. Bölüm zaman damgaları SRT'den çıkarılır, bu
   // yüzden adım seslendirmeden ÖNCE çalışamaz. Açıklama üretilemezse iş durmaz: video

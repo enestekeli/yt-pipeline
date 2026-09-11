@@ -9,6 +9,7 @@ import * as parsers from "../lib/parsers.js";
 import * as artifact from "../lib/artifact.js";
 import * as jobContext from "../lib/job-context.js";
 import * as providerRuntime from "../lib/provider-runtime.js";
+import * as stepRuntime from "../lib/step-runtime.js";
 
 const adapterAl = providerRuntime.adapterAl;
 const oturumAl = providerRuntime.oturumAl;
@@ -55,9 +56,8 @@ export function saglayiciIcinGuncelSenaryo(job, saglayiciAdi) {
 }
 
 // SENARYO_YAZILIYOR. Job nesnesini yerinde değiştirir; state.kaydet() çağıran orkestratörde kalır.
-export async function calistir(job, { adimiCalistir, sonrakiDurum } = {}) {
-  if (typeof adimiCalistir !== "function") throw new Error("script-step: adım çalıştırıcı eksik");
-  if (typeof sonrakiDurum !== "function") throw new Error("script-step: durum ilerletici eksik");
+export async function calistir(job, runtime) {
+  const { adimiCalistir, sonrakiDurum } = stepRuntime.gerekli(runtime, ["adimiCalistir", "sonrakiDurum"]);
 
   const { sonuc: r, saglayici: senaryoSaglayici } = await adimiCalistir("senaryo", job, "senaryo",
     (s, ctx) => adapterAl(s).senaryoYaz(job.secilen_konu || job.konu, oturumAl(job, s), ctx),
@@ -123,18 +123,19 @@ export async function calistir(job, { adimiCalistir, sonrakiDurum } = {}) {
 
 // SENARYO_DUZELTILIYOR. Operatör kalite raporunu onaylayıp "düzeltilsin" dediğinde
 // aynı senaryo sağlayıcısıyla metin düzeltilir ve tekrar kalite kontrolüne gönderilir.
-export async function duzelt(job) {
+export async function duzelt(job, runtime) {
   // Gelen metin ilk yazımla AYNI uzunluk bekçisinden geçer; yarım kalan bir düzeltme
   // eskiden kontrolsüzce job.senaryo'ya yazılabiliyordu.
   //
   // Sohbette metin yoksa AÇIKÇA gönderilir. Senaryoyu Gemini yazdıysa Claude sohbetinde
   // o metin YOKTUR ve düzeltme, düzeltilecek metni görmeden yazılırdı.
-  const runtime = await providerRuntime.forStep("senaryo", job);
-  const ctx = runtime.context;
-  const duzeltSaglayici = runtime.saglayici;
-  const r = await runtime.adapter.senaryoDuzelt(
+  stepRuntime.gerekli(runtime, ["saglayiciCoz"]);
+  const saglayiciRuntime = await runtime.saglayiciCoz("senaryo", job);
+  const ctx = saglayiciRuntime.context;
+  const duzeltSaglayici = saglayiciRuntime.saglayici;
+  const r = await saglayiciRuntime.adapter.senaryoDuzelt(
     job.gemini_notu,
-    runtime.oturum,
+    saglayiciRuntime.oturum,
     saglayiciIcinGuncelSenaryo(job, duzeltSaglayici),
     ctx
   );
@@ -147,7 +148,7 @@ export async function duzelt(job) {
   job.senaryo = r.metin;
   delete job.senaryo_ham;
   artifact.senaryoRevGuncelle(job);
-  runtime.oturumYaz(r.oturum);
+  saglayiciRuntime.oturumYaz(r.oturum);
   senaryoSohbetDurumlariniGuncelle(job, duzeltSaglayici); // düzeltilmiş metni de sohbet yazdı → senkron
   job.gemini_notu = null;
   job.gemini_karar = null;

@@ -7,27 +7,17 @@ import * as gorseldb from "../lib/gorseldb.js";
 import * as parsers from "../lib/parsers.js";
 import * as artifact from "../lib/artifact.js";
 import * as jobContext from "../lib/job-context.js";
+import * as stepRuntime from "../lib/step-runtime.js";
 
-export async function seslendir(job, {
-  state,
-  opBasla,
-  opBitir,
-  blobIndir,
-  sonrakiDurum,
-  sesPollAralikMs,
-  sesAzamiBeklemeMs,
-  altyaziAzamiBeklemeMs,
-  altyaziTekrarAralikMs,
-} = {}) {
-  if (!state || typeof state.ayarlar !== "function" || typeof state.kaydet !== "function") throw new Error("audio-step: state eksik");
-  if (typeof opBasla !== "function") throw new Error("audio-step: opBasla eksik");
-  if (typeof opBitir !== "function") throw new Error("audio-step: opBitir eksik");
-  if (typeof blobIndir !== "function") throw new Error("audio-step: blobIndir eksik");
-  if (typeof sonrakiDurum !== "function") throw new Error("audio-step: sonrakiDurum eksik");
-  const SES_POLL_ARALIK_MS = Number(sesPollAralikMs) || 15000;
-  const SES_AZAMI_BEKLEME_MS = Number(sesAzamiBeklemeMs) || 30 * 60 * 1000;
-  const ALTYAZI_AZAMI_BEKLEME_MS = Number(altyaziAzamiBeklemeMs) || 12 * 60 * 1000;
-  const ALTYAZI_TEKRAR_ARALIK_MS = Number(altyaziTekrarAralikMs) || 4 * 60 * 1000;
+export async function seslendir(job, runtime) {
+  const { state, opBasla, opBitir, blobIndir, sonrakiDurum, zamanlama } =
+    stepRuntime.gerekli(runtime, ["state", "opBasla", "opBitir", "blobIndir", "sonrakiDurum", "zamanlama"]);
+  // Bütçeler TEK KAYNAKTAN (lib/step-runtime.js → ZAMANLAMA): render adımı da aynı
+  // değerleri okuyor, birini değiştirmek diğerini sessizce ıskalamıyor.
+  const SES_POLL_ARALIK_MS = zamanlama.sesPollAralikMs;
+  const SES_AZAMI_BEKLEME_MS = zamanlama.sesAzamiBeklemeMs;
+  const ALTYAZI_AZAMI_BEKLEME_MS = zamanlama.altyaziAzamiBeklemeMs;
+  const ALTYAZI_TEKRAR_ARALIK_MS = zamanlama.altyaziTekrarAralikMs;
 
 // Senaryo zaten TTS'e hazır üretiliyor (işaretsiz, temiz metin) → ayrı anlatım adımı yok.
 if (!job.anlatim) job.anlatim = job.senaryo;

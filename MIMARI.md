@@ -68,7 +68,7 @@ Ana akış dışı yan durumlar: `GORSEL_DEGISTIRME` (tek kare yeniden üretimi)
 ```
 yt-extension/
 ├── manifest.json           # MV3, action tıklaması dashboard'u açar
-├── background.js           # Orkestratör: mesaj kanalı + durum makinesi + retry (1842 satır)
+├── background.js           # Orkestratör: mesaj kanalı + durum makinesi + retry (1204 satır)
 ├── lib/
 │   ├── sozlesme.js         # TEK KAYNAK: durumlar, onay girdileri, mesaj tipleri, DAG
 │   ├── orkestra.js         # Karar çekirdeği: hata sınıfı, tekrar politikası, op-lease kanıtı
@@ -82,6 +82,9 @@ yt-extension/
 │   ├── rewind.js           # Adıma dönüş politikası ve maliyet tablosu
 │   ├── sahneplan.js        # SRT cue'larını görsellere dağıtan sahne planı (sağlayıcısız)
 │   ├── render-plan.js      # VideoRenderPlan — motordan bağımsız render sözleşmesi
+│   ├── provider-runtime.js # Adımın sağlayıcısı/adapteri/oturumu/context'i — TEK çözümleme
+│   ├── step-runtime.js     # StepRuntime: adımların orkestratörden aldığı DEĞİŞMEZ nesne
+│   │                       #   (state, ücretli işlem izi, indirme, onay, geçiş, zamanlama)
 │   ├── parsers.js          # Başlık/fikir/SRT/VTT ayrıştırıcıları, scene plan onarımı
 │   ├── gorseldb.js         # IndexedDB: görsel ve ses Blob'ları
 │   ├── saglik.js           # Sağlayıcı canary'leri — kredi harcamadan canlı sözleşme testi
@@ -98,6 +101,16 @@ yt-extension/
 │   ├── helper-istemci.js   # Yerel yardımcı ortak istemcisi (port, token, 401, timeout)
 │   ├── ffmpeg.js           # FFmpeg montaj motoru — extension tarafı
 │   └── capcut.js           # CapCut Desktop montaj motoru — extension tarafı
+├── steps/                  # Üretim adımları: iş mantığı background'dan ÇIKARILMIŞ hâli
+│   ├── topic-step.js       # KONU_BULMA + "farklı fikirler"
+│   ├── script-step.js      # SENARYO_YAZILIYOR + SENARYO_DUZELTILIYOR (uzunluk bekçisi)
+│   ├── quality-step.js     # Kalite raporu, [KRİTİK]/[UYARI] sayımı, karar ayrıştırma
+│   ├── package-step.js     # Başlık önerileri + A/B/C paketi
+│   ├── visual-step.js      # Görsel promptları, kare sayısı, x2 çoğaltma + çapa hizası
+│   ├── media-step.js       # MEDYA_PLAN, FLOW_URETIM, görsel onay kapısı
+│   ├── audio-step.js       # Yerel/ücretli TTS, task kalıcılığı, altyazı yoklama
+│   ├── description-step.js # YouTube açıklaması + bölümler
+│   └── render-step.js      # Video onay kapısı, sahne planı, FFmpeg/CapCut motorları
 ├── referans/               # Gömülü stil referansı: stil-referansi.png (bkz. §12.1)
 └── dashboard/              # ANA ARAYÜZ: kontrol, ayarlar, promptlar, iş içeriği, sağlık
 
@@ -149,7 +162,7 @@ test/                       # Bağımlılıksız test koşucusu — `npm test`
 | `FFMPEG_MONTAJ` | yerel yardımcı (ffmpeg motoru) ya da operatör Export'u (capcut motoru) | `TAMAM` |
 | `HATA` | operatör | yeniden dene veya sil |
 
-Sabitler (`background.js`): `MAX_DENEME = 3` hızlı deneme, `MAX_BUYUK = 6` soğuma turu; `FLOW_GRUP = 3` görsel/istek, `FLOW_GRUP_ARALIK_MS = 10 sn` istekten isteğe; ses için `SES_AZAMI_BEKLEME_MS = 30 dk`, altyazı için `ALTYAZI_AZAMI_BEKLEME_MS = 12 dk` + montajda 6 dk kurtarma penceresi.
+Sabitler: `MAX_DENEME = 3` hızlı deneme, `MAX_BUYUK = 6` soğuma turu (`background.js`); `FLOW_GRUP = 3` görsel/istek, `FLOW_GRUP_ARALIK_MS = 10 sn` istekten isteğe (`steps/media-step.js`). Zamanlama bütçeleri TEK KAYNAKTAN — `lib/step-runtime.js` → `ZAMANLAMA`: ses için `sesAzamiBeklemeMs = 30 dk`, altyazı için `altyaziAzamiBeklemeMs = 12 dk`, montajda `altyaziKurtarmaSuresiMs = 6 dk` kurtarma penceresi, yoklama `sesPollAralikMs = 15 sn`. Adımlar bunları `runtime.zamanlama` üzerinden okur; ikinci bir yerel varsayılan tanımlamak yasak (biri değişince diğeri sessizce ıskalanıyordu).
 
 ---
 

@@ -28,8 +28,8 @@ export function isaretSayilari(rapor) {
 
 // GEMINI_KONTROL. Tarihsel ad böyle kalsa da sağlayıcı artık seçilebilir: Gemini kendi
 // adapter yolunu, Claude ve diğerleri ortak kaliteKontrol sözleşmesini kullanır.
-export async function calistir(job, { adimiCalistir } = {}) {
-  if (typeof adimiCalistir !== "function") throw new Error("quality-step: adım çalıştırıcı eksik");
+export async function calistir(job, runtime) {
+  const { adimiCalistir } = stepRuntime.gerekli(runtime, ["adimiCalistir"]);
 
   const { sonuc: kaliteRaporu } = await adimiCalistir("kalite", job, "geminiKontrol",
     (s, ctx) => s === "gemini" ? gemini.kontrolEt(job.senaryo, ctx) : adapterAl(s).kaliteKontrol(job.senaryo, ctx));

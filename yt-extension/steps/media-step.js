@@ -7,6 +7,7 @@ import * as paralel from "../lib/paralel.js";
 import * as orkestra from "../lib/orkestra.js";
 import * as jobContext from "../lib/job-context.js";
 import * as visualStep from "./visual-step.js";
+import * as stepRuntime from "../lib/step-runtime.js";
 
 // Flow batch üretimi: tek istek içinde en fazla 3 sahne promptu gönderilir. x2 ile 6 request eder;
 // Flow'u fazla zorlamadan paralellik sağlar. Dönen URL'ler Flow cevabındaki sıraya göre aynı indekslere yazılır.
@@ -32,11 +33,8 @@ export async function planla(job) {
   job.durum = "FLOW_URETIM";
 }
 
-export async function flowUret(job, { state, opBasla, opBitir, blobIndir } = {}) {
-  if (!state || typeof state.kaydet !== "function") throw new Error("media-step: state.kaydet eksik");
-  if (typeof opBasla !== "function") throw new Error("media-step: opBasla eksik");
-  if (typeof opBitir !== "function") throw new Error("media-step: opBitir eksik");
-  if (typeof blobIndir !== "function") throw new Error("media-step: blobIndir eksik");
+export async function flowUret(job, runtime) {
+  const { state, opBasla, opBitir, blobIndir } = stepRuntime.gerekli(runtime, ["state", "opBasla", "opBitir", "blobIndir"]);
 
   if (visualStep.flowX2Uygula(job)) {
     await log.bilgi("FLOW_URETIM", `x${visualStep.FLOW_PROMPT_CARPAN} aktif: görsel kuyruğu ${job.gorsel_promptlar.length} kareye çıkarıldı`, { jobId: job.id });
@@ -91,8 +89,8 @@ export async function flowUret(job, { state, opBasla, opBitir, blobIndir } = {})
   await log.basari("FLOW_URETIM", `${urller.length} görsel indirildi (toplam ${job.flow_index}/${job.gorsel_promptlar.length})`, { jobId: job.id });
 }
 
-export async function gorselleriOnayla(job, { onayKapisi } = {}) {
-  if (typeof onayKapisi !== "function") throw new Error("media-step: onayKapisi eksik");
+export async function gorselleriOnayla(job, runtime) {
+  const { onayKapisi } = stepRuntime.gerekli(runtime, ["onayKapisi"]);
   // Bu kapı özellikle storyboard revizyonu için otomatik geçmez. Operatör dashboard'da kareleri değiştirebilir.
   if (await onayKapisi(job)) {
     job.onayIstendi = false;

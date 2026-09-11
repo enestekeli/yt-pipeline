@@ -21,6 +21,7 @@ const kok = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "yt-ex
 const oku = (...p) => fs.readFileSync(path.join(kok, ...p), "utf8");
 
 const BACKGROUND = oku("background.js");
+const RENDER = oku("steps", "render-step.js");
 const EKRANLAR = {
   "dashboard/dashboard.js": oku("dashboard", "dashboard.js")
 };
@@ -266,9 +267,9 @@ export default async function calistir() {
 
   await test("montaj ses deposu bossa kayitli URL'den onarir", async () => {
     const fs = await import("node:fs");
-    const bg = fs.readFileSync("yt-extension/background.js", "utf8");
-    const i = bg.indexOf('case "FFMPEG_MONTAJ"');
-    const blok = bg.slice(i, i + 3000);
+    const render = fs.readFileSync("yt-extension/steps/render-step.js", "utf8");
+    const i = render.indexOf("export async function montajla");
+    const blok = render.slice(i, i + 3000);
     dogru(blok.includes('x.tur === "ses"'), "depoda ses var mi diye bakilmali");
     // Test isinde yeniden URETMEK bedava ve indirmeden guvenli; yayin isinde URL'den indirilir.
     dogru(blok.includes("ffmpeg.yerelSes(job.anlatim, sesAdi2)"), "test isinde yeniden uretilmeli");
@@ -279,8 +280,8 @@ export default async function calistir() {
     const fs = await import("node:fs");
     const step = fs.readFileSync("yt-extension/steps/topic-step.js", "utf8");
     const runtime = fs.readFileSync("yt-extension/lib/provider-runtime.js", "utf8");
-    dogru(step.includes('import * as providerRuntime from "../lib/provider-runtime.js"'), "topic step ProviderRuntime kullanmali");
-    dogru(step.includes('providerRuntime.forStep("konu", job)'), "konu calistirma runtime uzerinden cozulmeli");
+    dogru(step.includes('import * as stepRuntime from "../lib/step-runtime.js"'), "topic step StepRuntime kullanmali");
+    dogru(step.includes('runtime.saglayiciCoz("konu", job)'), "konu calistirma runtime uzerinden cozulmeli");
     dogru(!step.includes("function adapterAl"), "adapter helper kopyasi topic-step'te kalmamali");
     dogru(!step.includes("function oturumAl"), "oturum okuma helper kopyasi topic-step'te kalmamali");
     dogru(!step.includes("function oturumYaz"), "oturum yazma helper kopyasi topic-step'te kalmamali");
@@ -325,8 +326,8 @@ export default async function calistir() {
     dogru(bg.includes('import * as packageStep from "./steps/package-step.js"'), "background package step'i import etmeli");
     dogru(uret.includes("packageStep.calistir(job"), "BASLIK_VE_PAKET package step'e devredilmeli");
     dogru(onay.includes("packageStep.onayla(job"), "ONAY_BEKLIYOR_BASLIK package step'e devredilmeli");
-    dogru(step.includes('providerRuntime.forStep("baslik", job)'), "package step başlık provider runtime'ını kurmalı");
-    dogru(step.includes("runtime.adapter.baslikUret"), "package step başlık adapterini çağırmalı");
+    dogru(step.includes('runtime.saglayiciCoz("baslik", job)'), "package step başlık provider runtime'ını kurmalı");
+    dogru(step.includes("saglayiciRuntime.adapter.baslikUret"), "package step başlık adapterini çağırmalı");
     dogru(step.includes("paketleriKur"), "package step A/B/C paket kurulumunu kapsamalı");
     dogru(step.includes('artifact.uretildi(job, "baslik"'), "package step başlık artifact izini yazmalı");
     dogru(step.includes('job.durum = "ONAY_BEKLIYOR_BASLIK"'), "package step başlık seçim kapısına geçmeli");
@@ -340,8 +341,12 @@ export default async function calistir() {
     const blok = bg.slice(bg.indexOf('case "GORSEL_PROMPT"'), bg.indexOf('case "GORSEL_PROMPT"') + 500);
     dogru(bg.includes('import * as visualStep from "./steps/visual-step.js"'), "background visual step'i import etmeli");
     dogru(blok.includes("visualStep.promptlariHazirla(job"), "GORSEL_PROMPT visual step'e devredilmeli");
-    dogru(step.includes('providerRuntime.forStep("gorselPrompt", job)'), "visual step görsel provider runtime'ını kurmalı");
-    dogru(step.includes('adimiCalistir("gorselPrompt", job, "gorsel"'), "visual step telemetry wrapper ile prompt üretmeli");
+    dogru(step.includes('runtime.saglayiciCoz("gorselPrompt", job)'), "visual step görsel provider runtime'ını kurmalı");
+    dogru(step.includes("runtime.saglayiciCalistir(gorselRuntime, job"), "visual step ÇÖZÜLMÜŞ runtime ile telemetry wrapper'ı çağırmalı");
+    // Aynı mantıksal işlemde iki forStep = operatör ayarı değiştirirse prompt A'ya göre
+    // kurulup istek B'ye gider. Çözümleme adım başına TEK olmalı.
+    esit((step.match(/saglayiciCoz\(/g) || []).length, 1, "görsel adımında sağlayıcı bir kez çözülmeli");
+    dogru(!step.includes("providerRuntime.forStep("), "visual step ikinci çözümleme yapmamalı");
     dogru(step.includes("format.kareSayisiHesapla"), "visual step kare sayısını metinden hesaplamalı");
     dogru(step.includes("flowPromptlariniCogalt(r.promptlar, carpan)"), "visual step prompt çoğaltmayı kapsamalı");
     dogru(step.includes('artifact.uretildi(job, "gorselPromptlar"'), "visual step görsel prompt artifact izini yazmalı");
@@ -353,7 +358,7 @@ export default async function calistir() {
     const bg = fs.readFileSync("yt-extension/background.js", "utf8");
     const step = fs.readFileSync("yt-extension/steps/media-step.js", "utf8");
     dogru(bg.includes('import * as mediaStep from "./steps/media-step.js"'), "background media step'i import etmeli");
-    dogru(bg.includes("await mediaStep.planla(job)"), "MEDYA_PLAN media step'e devredilmeli");
+    dogru(bg.includes("await mediaStep.planla(job"), "MEDYA_PLAN media step'e devredilmeli");
     dogru(bg.includes("await mediaStep.flowUret(job"), "FLOW_URETIM media step'e devredilmeli");
     dogru(bg.includes("await mediaStep.gorselleriOnayla(job"), "ONAY_BEKLIYOR_GORSEL media step'e devredilmeli");
     dogru(step.includes("export async function planla(job)"), "media step planla fonksiyonunu taşımalı");
@@ -384,7 +389,8 @@ export default async function calistir() {
     const blok = bg.slice(bg.indexOf('case "SESLENDIRME"'), bg.indexOf('case "SESLENDIRME"') + 900);
     dogru(bg.includes('import * as audioStep from "./steps/audio-step.js"'), "background audio step'i import etmeli");
     dogru(blok.includes("audioStep.seslendir(job"), "SESLENDIRME audio step'e devredilmeli");
-    dogru(blok.includes("sesPollAralikMs: SES_POLL_ARALIK_MS"), "poll aralığı audio step'e geçmeli");
+    dogru(blok.includes("audioStep.seslendir(job, adimRuntime)"), "audio step ortak yürütme nesnesini almalı");
+    dogru(step.includes("zamanlama.sesPollAralikMs"), "poll aralığı tek kaynaktan (runtime.zamanlama) okunmalı");
     dogru(step.includes("export async function seslendir(job"), "audio step seslendir fonksiyonunu taşımalı");
     dogru(step.includes("ffmpeg.yerelSes(job.anlatim, sesAdi)"), "audio step yerel TTS yolunu taşımalı");
     dogru(step.includes("await ses.kredi()"), "audio step GenAIPro kredi kontrolünü taşımalı");
@@ -392,6 +398,69 @@ export default async function calistir() {
     dogru(step.includes('ses.bekle(job.ses_task_id'), "audio step task polling yolunu taşımalı");
     dogru(step.includes('artifact.uretildi(job, "ses"'), "audio step ses artifact izini yazmalı");
     dogru(step.includes('artifact.uretildi(job, "altyazi"'), "audio step altyazı artifact izini yazmalı");
+  });
+
+  await test("render step montajı background dışına taşır", async () => {
+    const fs = await import("node:fs");
+    const bg = fs.readFileSync("yt-extension/background.js", "utf8");
+    const step = fs.readFileSync("yt-extension/steps/render-step.js", "utf8");
+    const blok = bg.slice(bg.indexOf('case "FFMPEG_MONTAJ"'), bg.indexOf('case "FFMPEG_MONTAJ"') + 500);
+    dogru(bg.includes('import * as renderStep from "./steps/render-step.js"'), "background render step'i import etmeli");
+    dogru(blok.includes("renderStep.montajla(job"), "FFMPEG_MONTAJ render step'e devredilmeli");
+    dogru(bg.slice(bg.indexOf('case "ONAY_BEKLIYOR_VIDEO"'), bg.indexOf('case "ONAY_BEKLIYOR_VIDEO"') + 300)
+      .includes("renderStep.videoOnayi(job"), "ONAY_BEKLIYOR_VIDEO render step'e devredilmeli");
+    // Motor ayrımı, timing policy ve CapCut döngüsü artık TEK modülün sorumluluğunda.
+    dogru(!bg.includes("async function capcutAdimi("), "CapCut adımı background'da kalmamalı");
+    dogru(!bg.includes("function timingReviewKarari("), "timing policy kararı background'da kalmamalı");
+    dogru(!bg.includes("async function montajMotoru("), "motor seçimi background'da kalmamalı");
+    dogru(step.includes("export function timingReviewKarari(job"), "render step timing policy kararını taşımalı");
+    dogru(step.includes("async function capcutAdimi(job, scenePlan"), "render step CapCut döngüsünü taşımalı");
+    dogru(step.includes("export const FFMPEG_FILTRE_REV"), "render semantiği sürümü render step'te tanımlanmalı");
+    dogru(step.includes("artifact.renderGirdileriGuncelMi(job)"), "render step tazelik kapısını korumalı");
+    dogru(step.includes('artifact.uretildi(job, "mp4"'), "render step mp4 artifact izini yazmalı");
+  });
+
+  await test("adımlar TEK yürütme nesnesi alır — elle bağımlılık torbası kalmadı", async () => {
+    const fs = await import("node:fs");
+    const bg = fs.readFileSync("yt-extension/background.js", "utf8");
+    dogru(bg.includes('import * as stepRuntime from "./lib/step-runtime.js"'), "background StepRuntime'ı import etmeli");
+    dogru(bg.includes("const adimRuntime = stepRuntime.kur({"), "yürütme nesnesi TEK yerde kurulmalı");
+    // Her adım çağrısı aynı DEĞİŞMEZ referansı alır. Elle kurulan torba ({ state, opBasla... })
+    // çağrı yerinde tekrarlandığı için sözleşme sapmasının ana kaynağıydı.
+    for (const cagri of [
+      "topicStep.calistir(job, adimRuntime)",
+      "scriptStep.calistir(job, adimRuntime)",
+      "scriptStep.duzelt(job, adimRuntime)",
+      "qualityStep.calistir(job, adimRuntime)",
+      "packageStep.calistir(job, adimRuntime)",
+      "visualStep.promptlariHazirla(job, adimRuntime)",
+      "mediaStep.flowUret(job, adimRuntime)",
+      "mediaStep.gorselleriOnayla(job, adimRuntime)",
+      "audioStep.seslendir(job, adimRuntime)",
+      "descriptionStep.calistir(job, adimRuntime)",
+      "renderStep.videoOnayi(job, adimRuntime)",
+      "renderStep.montajla(job, adimRuntime)",
+    ]) {
+      dogru(bg.includes(cagri), `adım çağrısı ortak yürütme nesnesini almalı: ${cagri}`);
+    }
+    dogru(!/\{ state, opBasla, opBitir, blobIndir \}/.test(bg), "elle kurulan bağımlılık torbası kalmamalı");
+  });
+
+  await test("zamanlama bütçeleri TEK kaynaktan okunur", async () => {
+    const fs = await import("node:fs");
+    const runtime = fs.readFileSync("yt-extension/lib/step-runtime.js", "utf8");
+    const audio = fs.readFileSync("yt-extension/steps/audio-step.js", "utf8");
+    const render = fs.readFileSync("yt-extension/steps/render-step.js", "utf8");
+    const bg = fs.readFileSync("yt-extension/background.js", "utf8");
+    dogru(runtime.includes("export const ZAMANLAMA"), "bütçeler step-runtime'da tanımlı olmalı");
+    // Aynı sabitin iki adımda ayrı varsayılanı olduğunda birini değiştiren diğerini
+    // sessizce ıskalıyordu: yerel varsayılan YASAK.
+    for (const [ad, kaynak] of Object.entries({ "audio-step.js": audio, "render-step.js": render })) {
+      dogru(!/Number\(sesPollAralikMs\)/.test(kaynak), `${ad}: yerel poll varsayılanı kalmamalı`);
+      dogru(kaynak.includes("zamanlama."), `${ad}: bütçeler runtime.zamanlama'dan okunmalı`);
+    }
+    dogru(bg.includes("stepRuntime.ZAMANLAMA.sesPollAralikMs"), "tik zinciri de aynı aralığı okumalı");
+    dogru(!/const ALTYAZI_AZAMI_BEKLEME_MS =/.test(bg), "background'da ikinci bütçe tanımı kalmamalı");
   });
 
   await test("test isinde konu bulma TEK fikir ister, yasak listesi gondermez", async () => {
@@ -402,7 +471,7 @@ export default async function calistir() {
     const i = bg.indexOf('case "KONU_BULMA"');
     dogru(i > 0, "KONU_BULMA bulunmali");
     const blok = step.slice(step.indexOf("export async function calistir"));
-    dogru(bg.includes("topicStep.calistir(job)"), "background konu adimini step modulune devretmeli");
+    dogru(bg.includes("topicStep.calistir(job, adimRuntime)"), "background konu adimini step modulune devretmeli");
     dogru(blok.includes("job.test_modu"), "test dali olmali");
     const test_ = blok.indexOf("konuOnerisiTest");
     const kanal = blok.indexOf("youtube.kanalBasliklari");
@@ -804,33 +873,28 @@ Video aciklamasi.
   });
 
   await test("FFMPEG_MONTAJ: reload izinsiz render başlatmaz", () => {
-    const markerBas = 'case "FFMPEG_MONTAJ"';
-    const markerSon = 'case "GORSEL_DEGISTIRME"';
-    const blok = BACKGROUND.slice(BACKGROUND.indexOf(markerBas), BACKGROUND.indexOf(markerSon));
+    const blok = RENDER.slice(RENDER.indexOf("export async function montajla"));
     dogru(blok.includes("!job.render_izni"), "render izni guard'ı olmalı");
     dogru(blok.includes('job.durum = "ONAY_BEKLIYOR_VIDEO"'), "izinsiz render video onayına dönmeli");
     dogru(blok.includes("render izni yok"), "log izinsiz render sebebini yazmalı");
 
-    const onayBlok = BACKGROUND.slice(
-      BACKGROUND.indexOf('case "ONAY_BEKLIYOR_VIDEO"'),
-      BACKGROUND.indexOf('case "FFMPEG_MONTAJ"')
+    const onayBlok = RENDER.slice(
+      RENDER.indexOf("export async function videoOnayi"),
+      RENDER.indexOf("export async function montajla")
     );
     dogru(onayBlok.includes("job.render_izni = true"), "video onayı render izni üretmeli");
   });
 
   await test("FFMPEG_MONTAJ: scene plan reddedilirse otomatik TAMAM olmaz", () => {
-    const blok = BACKGROUND.slice(
-      BACKGROUND.indexOf('case "FFMPEG_MONTAJ"'),
-      BACKGROUND.indexOf('case "GORSEL_DEGISTIRME"')
-    );
+    const blok = RENDER.slice(RENDER.indexOf("export async function montajla"));
     dogru(blok.includes("r.scenePlanRedSebebi"), "scene plan ret sebebi okunmalı");
     dogru(blok.includes('job.durum = timingKarari.review ? "ONAY_BEKLIYOR_VIDEO" : "TAMAM"'),
       "ret veya kanal policy review isterse video review kapısında kalmalı");
     dogru(blok.includes("video_health"), "degrade kalite bilgisi job'a yazılmalı");
 
-    const onayBlok = BACKGROUND.slice(
-      BACKGROUND.indexOf('case "ONAY_BEKLIYOR_VIDEO"'),
-      BACKGROUND.indexOf('case "FFMPEG_MONTAJ"')
+    const onayBlok = RENDER.slice(
+      RENDER.indexOf("export async function videoOnayi"),
+      RENDER.indexOf("export async function montajla")
     );
     dogru(onayBlok.includes('job.video_health.timing === "degraded"'),
       "operatör degrade MP4'ü bilinçli kabul edebilmeli");
