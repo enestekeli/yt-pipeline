@@ -15,9 +15,9 @@ import { scenePlanUret } from "../lib/sahneplan.js";
 
 const HAZIRLIK_TIMEOUT = 12000;
 
-export async function kontrolEt(senaryo, ctx = null) {
+export async function kontrolEt(senaryo, ctx = null, kanitBloku = "") {
   // Yayın öncesi kalite kontrolü. Prompt merkezi şablondan (promptlar.geminiKontrol) — editörden düzenlenebilir.
-  const soru = promptlar.doldur(await promptlar.al("geminiKontrol", ctx), { senaryo });
+  const soru = promptlar.doldur(await promptlar.al("geminiKontrol", ctx), { senaryo, kanitBloku });
   const rapor = await gonder(soru);
   // Rapor beklenen biçimde mi? Orkestratör kararı ###KARAR### ve [KRİTİK]/[UYARI]/[OK]
   // işaretlerinden okuyor; hiçbiri yoksa okuduğumuz şey rapor DEĞİLDİR (yanlış DOM düğümü,

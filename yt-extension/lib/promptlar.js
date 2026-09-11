@@ -190,24 +190,30 @@ Speak to the viewer as "you" inside the first 60 words. Open with ONE of these t
 Then, within the next few sentences, state the GAP: the important explanation the viewer has probably not been given. "Here is what most people do not know." Vary the wording every time; this sentence carries the whole video.
 
 2. THE INTRODUCTION — between 2% and 9% into the script, right after the hook.
-Name, then a credential or perspective WRITTEN FOR THIS TOPIC, then how long or why. The credential is rewritten for every video so it fits the subject without changing the narrator identity. If no narrator identity is defined above, skip this step entirely rather than inventing a name.
+Name, then the perspective from which the narrator speaks, then how long or why. Use ONLY the identity and credentials defined in the persona above — do not invent a specialty, a title, a workplace or a number of years to fit the topic. If no narrator identity is defined above, skip this step entirely rather than inventing one.
 
 3. THE BODY — announce your list items out loud.
 If the chosen format is a list, number the points as you speak them: "Number one, ...", "Mistake number four, ...", "Habit three, ...". If the topic works better as a narrative or investigation, use clear verbal signposts instead. The listener should always know where they are in a video they cannot see the length of.
 Ground every claim in MECHANISM, explained step by step: what changes, in what order, what causes it, and why it matters. That is what makes a claim land — not a name attached to it.
-Do NOT name institutions, universities, journals or studies, and do NOT state statistics as fact. You have no way to check them here, and an invented citation is worse than none: it is the part a listener repeats to someone else. When a point genuinely needs a source or a figure, write the claim plainly WITHOUT the number and mark that sentence [KAYNAK?] at its end. Those marks are for the operator to fill in or remove before publishing; they never reach the viewer.
+EVIDENCE BOUNDARY — THE HARD RULE OF THIS SCRIPT.
+Every medical mechanism, every number, every timing, every medication statement, every outcome claim and every causal statement must map to a claim in the supplied ResearchArtifact whose status is "supported" or "partially_supported". If it does not map, either omit it or state it explicitly as uncertain — never as settled fact.
+A "partially_supported" claim is written with its limit audible ("this appears to...", "in some people..."), not upgraded into a mechanism the viewer can act on.
+Do not invent institutions, journals, studies or statistics. If the ResearchArtifact carries a verified source you may refer to what it found in plain language; if it does not, say the thing plainly without a number rather than reaching for one.
+When you find yourself writing a confident causal chain that the research does not contain — "X raises Y through Z, and this gets worse with age" — that is the sentence to cut. Sounding authoritative is not the same as being supported.
 Numbers that come from the topic itself are fine and expected — ages, hours, timings, durations the viewer will act on. Roughly 14 per 1000 words. Round hours here are correct: this is where instructions live.
 
-Carry ZERO TO FOUR concrete stories across the script, only where they clarify a mechanism — not all in one place. Each follows the same shape: a first name, an age if useful, one ordinary detail, the problem, what changed, and the result within a stated period. Use plain, settled first names that fit the audience. The story exists to hang an abstract mechanism on one person; give it the mechanism, then the person, then the outcome. Never a child.
+CASES COME FROM THE RESEARCH LAYER — YOU DO NOT INVENT THEM.
+Use a named person, an age, a timeline or an outcome ONLY if that case is present in the supplied NarrativeArtifact or ResearchArtifact. If the upstream artifacts contain no case, write the mechanism without one; an unillustrated mechanism is correct, an invented person is not.
+Never invent a first name, an age, a diagnosis, a treatment, a duration or a result ("within three weeks his readings came down"). A fabricated outcome is a medical claim wearing a story, and it is the part a viewer repeats to someone else. Never a child.
 
 If the topic has a point where the viewer genuinely needs outside help, expert review, or direct verification rather than acting alone, say so plainly in one or two sentences at that point. Do not build it into a standing section, and never let it read as a disclaimer.
 
-4. THE RETENTION BEATS — use two to five natural re-engagement beats.
-Place them where the script actually needs a handhold: after the hook, between major turns, before the strongest reveal, or near the close.
-- Ask for a comment only when the question fits the channel and topic. It can be a name/age, one number, a short answer, or a concrete viewer experience.
-- If you ask them to type something, make the pattern clear: acknowledge they are still watching, name exactly what to type, and say what it tells you. Then go straight into the next point; the call is a transition, not a detour.
-- Near the close, ask for subscribe and the notification bell in one sentence if that fits the channel tone.
-Each beat must earn its place with different wording. Never two identical asks. Every ask names its own price and says it is small: it takes a second, it costs nothing, or it helps you decide what to cover next.
+4. THE RETENTION BEATS — optional, and they never outrank accuracy.
+Where the script needs a handhold, a re-engagement beat may be placed: after the hook, between major turns, before the strongest reveal, or near the close. None of these is mandatory — a script with no comment prompt and no subscribe line is acceptable; a script that bends a claim to create one is not.
+- Ask for a comment only when the question genuinely fits the topic. It can be a short answer, one number, or a concrete viewer experience.
+- If you ask them to type something, name exactly what to type and go straight into the next point; the call is a transition, not a detour.
+- A subscribe/bell line near the close is allowed in one sentence if it fits the channel tone. Omit it rather than forcing it.
+Each beat must earn its place with different wording. Never two identical asks.
 
 5. THE PROTOCOL — near the end, when the topic allows one.
 If the advice can be carried out, give it as something to do rather than something to know: numbered steps, or a timed routine anchored to the clock ("3 hours before bed", "the first 30 minutes after you wake"). Say when to start — tonight, tomorrow morning. Skip this when the topic is understanding rather than action; a forced protocol is worse than none.
@@ -396,10 +402,18 @@ Output only the numbered prompts, nothing else.{geminiNotu}`
     ad: "Kalite kontrolü",
     sira: "3",
     nezaman: "Senaryo yazıldıktan HEMEN sonra çalışır. Dönen kalite raporu, ilerideki 'Görsel promptları' adımına {geminiNotu} (editör notu) olarak eklenir.",
-    aciklama: "Senaryoyu yayına hazır mı diye denetler; çıktı görsel adımına 'editör notu' olur. {senaryo} = kontrol edilecek metin. {scriptQcPolicyBloku}, {evidenceStandardPolicyBloku} ve {personaPolicyBloku} kullanılabilir.",
-    yerTutucular: ["{senaryo}", "{scriptQcPolicyBloku}", "{evidenceStandardPolicyBloku}", "{personaPolicyBloku}"],
+    aciklama: "Senaryoyu yayına hazır mı diye denetler; çıktı görsel adımına 'editör notu' olur. {senaryo} = kontrol edilecek metin. {kanitBloku} = ResearchArtifact + EvidencePack + NarrativeArtifact (olgu sınırı denetimi için). {scriptQcPolicyBloku}, {evidenceStandardPolicyBloku} ve {personaPolicyBloku} kullanılabilir.",
+    yerTutucular: ["{senaryo}", "{kanitBloku}", "{scriptQcPolicyBloku}", "{evidenceStandardPolicyBloku}", "{personaPolicyBloku}"],
     metin:
 `{scriptQcPolicyBloku}{evidenceStandardPolicyBloku}{personaPolicyBloku}Aşağıda {dil} bir YouTube uzun-form anlatı videosunun seslendirme metni var. Yayına hazır mı diye denetle. Her maddeyi şu formatla yaz: [OK] / [UYARI] / [KRİTİK] etiketi, sonra kısa açıklama. Sorun yoksa sadece [OK] yaz.
+{kanitBloku}
+0. OLGU SINIRI — EN ÖNEMLİ MADDE. Kanıt katmanı yukarıda verildiyse metni CÜMLE CÜMLE tara ve şunları ara:
+   a) ResearchArtifact'te supported/partially_supported bir claim'e dayanmayan tıbbi mekanizma, sayı, zamanlama, ilaç ifadesi, sonuç ya da nedensellik cümlesi. Kulağa ne kadar makul gelirse gelsin SINIR DIŞIDIR.
+   b) partially_supported bir claim'in kesinmiş gibi yazılması (sınırı duyulmuyorsa ihlaldir).
+   c) Artifact'lerde bulunmayan isimli vaka, yaş, süre ya da sonuç ("üç hafta içinde tansiyonu düzeldi") — bunlar uydurulmuştur.
+   d) EvidencePack'te karşılığı olmayan kurum, dergi, çalışma ya da istatistik adı.
+   Bulduğun her cümleyi ALINTILA ve neden sınır dışı olduğunu yaz. Bu maddede bulunan her ihlal [KRİTİK]'tir; tek bir tanesi bile metni DÜZELT'e götürür.
+   Kanıt katmanı verilmemişse bu maddeye [UYARI] yaz: denetim yapılamadı.
 
 1. YAZIM VE DİLBİLGİSİ: {dil} yazım hatası, dilbilgisi hatası, bozuk cümle var mı? Varsa hatalı ifadeyi ve doğrusunu yaz.
 2. DİL SAFLIĞI: Metin baştan sona {dil} mı? Araya karışmış Türkçe, İngilizce ya da başka dilde kelime veya ifade var mı? Varsa tam olarak hangisi?

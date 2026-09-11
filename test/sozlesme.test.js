@@ -91,7 +91,11 @@ export default async function calistir() {
   await test("senaryo promptu kanal bağımsız iskeleti taşır", async () => {
     const fs = await import("node:fs");
     const p = fs.readFileSync("yt-extension/lib/promptlar.js", "utf8");
-    dogru(p.includes("two to five natural re-engagement beats"), "cagri ritmi kanal bagimsiz secilmeli");
+    // Retention beat'leri ZORUNLU olmaktan çıkarıldı: üretilen gerçek metinde kalıp,
+    // doğruluğun önüne geçiyordu (uydurulmuş vaka + desteklenmemiş mekanizma). İskelet
+    // duruyor ama önceliği artık açıkça kanıt taşıyor.
+    dogru(p.includes("re-engagement beat"), "cagri ritmi kanal bagimsiz secilmeli");
+    dogru(p.includes("never outrank accuracy"), "retention kalibi dogrulugun onune gecmemeli");
     dogru(p.includes("If you ask them to type something"), "yorum/CTA mekanigi secime bagli durmali");
     dogru(p.includes("Median sentence 12 words"), "cumle uzunlugu hedefi durmali");
     dogru(p.includes("first 60 words"), "kanca penceresi durmali");

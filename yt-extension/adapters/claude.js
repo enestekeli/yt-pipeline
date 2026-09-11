@@ -239,8 +239,8 @@ export async function baslikUret(geminiNotu, oturum, guncelSenaryo, ctx = null) 
 // İkisi de senaryoyu AÇIKÇA gönderir: bu adımlar akışın ilerisinde çalışıyor ve
 // sohbetteki metin operatör tarafından düzenlenmiş olabilir.
 
-export async function kaliteKontrol(senaryo, ctx = null) {
-  const soru = promptlar.doldur(await promptlar.al("geminiKontrol", ctx), { senaryo });
+export async function kaliteKontrol(senaryo, ctx = null, kanitBloku = "") {
+  const soru = promptlar.doldur(await promptlar.al("geminiKontrol", ctx), { senaryo, kanitBloku });
   const r = await gonder(soru, null);
   const rapor = r.metin;
   // Gemini sürümüyle aynı fail-closed kural: işaretsiz metin rapor DEĞİLDİR.

@@ -440,6 +440,95 @@ export default async function calistir() {
     esit(pol.requireLiveWebResearch, false, "aktif kanal B'nin canlı arama zorunluluğu sızmamalı");
   });
 
+  grup("kanıt sınırı — senaryo ve QC katmanı");
+
+  // ÜRETİLEN GERÇEK METİNDE ÖLÇÜLDÜ: sistem tracker'da EMEKLİYE AYRILMIŞ isimlerle
+  // (Arthur, Margaret) uydurma vaka üretti ve "üç haftada tansiyonu düzeldi" gibi sonuç
+  // iddiaları yazdı; QC bunu DEVAM ile geçirdi. Kök sebep senaryo promptunun legacy
+  // omurgasıydı — Research/Narrative gönderilse bile hemen arkasından eski kalıp
+  // emrediliyordu. Bu testler o talimatların geri gelmesini engelliyor.
+  await test("P1. senaryo promptu UYDURMA vaka lisansı vermez", async () => {
+    const fs = await import("node:fs");
+    const ham = fs.readFileSync("yt-extension/lib/promptlar.js", "utf8");
+    const bas = ham.indexOf("  senaryo: {"), son = ham.indexOf("  baslik: {");
+    const govde = ham.slice(bas, son);
+    dogru(!/ZERO TO FOUR concrete stories/i.test(govde), "'0-4 uydurma hikaye' talimati kalmamali");
+    dogru(!/a first name, an age if useful, one ordinary detail/i.test(govde), "isim+yas+detay kalibi kalmamali");
+    dogru(/CASES COME FROM THE RESEARCH LAYER/i.test(govde), "vakalar research katmanindan gelmeli");
+    dogru(/Never invent a first name/i.test(govde), "isim uydurma yasagi acik olmali");
+  });
+
+  await test("P2. senaryo promptunda sert kanıt sınırı var", async () => {
+    const fs = await import("node:fs");
+    const ham = fs.readFileSync("yt-extension/lib/promptlar.js", "utf8");
+    const bas = ham.indexOf("  senaryo: {"), son = ham.indexOf("  baslik: {");
+    const govde = ham.slice(bas, son);
+    dogru(/EVIDENCE BOUNDARY/i.test(govde), "kanit siniri bolumu olmali");
+    dogru(/supported" or "partially_supported/i.test(govde), "claim statusune baglanmali");
+    dogru(!/\[KAYNAK\?\]/.test(govde), "legacy [KAYNAK?] isareti kalmamali");
+    dogru(!/You have no way to check them here/i.test(govde), "legacy 'kontrol edemezsin' talimati kalmamali");
+    dogru(!/credential .{0,40}WRITTEN FOR THIS TOPIC/i.test(govde), "konuya gore credential uydurma lisansi kalmamali");
+  });
+
+  await test("P3. QC girdi bloğu araştırma + kanıt + anlatıyı taşır", () => {
+    const job = {
+      research: { topic: "t", summary: "s", keyFindings: ["k"], claims: [{ id: "claim_1", claim: "c", status: "supported", sourceIds: ["source_1"], evidenceIds: [] }], sources: [], evidence: [], uncertainties: [] },
+      narrative: { promise: "p", beats: [] },
+      evidencePack: content.evidencePackDogrula({
+        sources: [{ id: "source_1", title: "Kaynak", locator: "doi:10.1/x", evidenceRole: "evidence", verified: true, provenance: "fetched_url", fetched: true, independentGroup: "doi-prefix:10.1" }],
+        evidence: [{ id: "evidence_1", sourceId: "source_1", statement: "bulgu" }],
+      }),
+    };
+    const blok = content.qcGirdiBloku(job);
+    dogru(blok.includes("###RESEARCH_ARTIFACT_COMPACT###"), "research QC'ye gitmeli");
+    dogru(blok.includes("###EVIDENCE_PACK###"), "evidence pack QC'ye gitmeli");
+    dogru(blok.includes("###NARRATIVE_ARTIFACT###"), "narrative QC'ye gitmeli");
+    dogru(blok.includes("source_1") && blok.includes("doi:10.1/x"), "kaynak kimligi ve locator gorunmeli");
+    dogru(/OUT OF BOUNDS/i.test(blok), "olgu siniri talimati olmali");
+    esit(content.qcGirdiBloku({}), "", "artifact yoksa blok bos olmali");
+  });
+
+  await test("P4. QC promptu cümle düzeyinde olgu sınırını KRİTİK kapı yapar", async () => {
+    chromeKur({ ayarlar: {} });
+    const promptlar = await import("../yt-extension/lib/promptlar.js?qc-gate");
+    const { VARSAYILAN } = promptlar;
+    const p = await promptlar.al("geminiKontrol");
+    dogru(p.includes("0. OLGU SINIRI"), "olgu siniri maddesi olmali");
+    dogru(/CÜMLE CÜMLE/i.test(p), "cumle duzeyinde tarama istenmeli");
+    dogru(/\[KRİTİK\]'tir/.test(p), "ihlal KRITIK olmali");
+    dogru(/uydurulmu/i.test(p), "artifactte olmayan vaka uydurma sayilmali");
+    // Şablon yer tutucuyu TAŞIR; değeri çağrı anında adapter dolduruyor (promptlar.doldur).
+    dogru(p.includes("{kanitBloku}"), "sablon kanitBloku yer tutucusunu tasimali");
+    esit(VARSAYILAN.geminiKontrol.yerTutucular.includes("{kanitBloku}"), true, "yer tutucu sozlesmede kayitli olmali");
+  });
+
+  // P1-P4 promptların İÇERİĞİNİ kanıtlıyor ama BAĞLANTIYI değil. Mutasyon testi bu
+  // boşluğu gösterdi: quality-step'te `kanitBloku = ""` yapıldığında hiçbir test
+  // kırılmıyordu. ES modül exportları salt-okunur olduğu için adapter çağrısına çalışma
+  // anında giremiyoruz; repo bu sınıf sessiz sapma için kaynak taraması kullanıyor
+  // (bkz. test/sozlesme.test.js) — aynı desen.
+  await test("P5. kalite adımı kanıt bloğunu HER İKİ adapter'a da geçirir", async () => {
+    const fs = await import("node:fs");
+    const src = fs.readFileSync("yt-extension/steps/quality-step.js", "utf8");
+    dogru(/const kanitBloku = content\.qcGirdiBloku\(job\)/.test(src),
+      "kanit blogu job'dan uretilmeli (sabit bos string olmamali)");
+    dogru(/gemini\.kontrolEt\(job\.senaryo, ctx, kanitBloku\)/.test(src),
+      "gemini yoluna kanit blogu gecmeli");
+    dogru(/kaliteKontrol\(job\.senaryo, ctx, kanitBloku\)/.test(src),
+      "ortak adapter yoluna kanit blogu gecmeli");
+
+    // Adapter sözleşmesi: üçüncü parametreyi gerçekten prompta koyuyor mu?
+    for (const yol of ["yt-extension/adapters/claude.js", "yt-extension/adapters/gemini.js"]) {
+      const a = fs.readFileSync(yol, "utf8");
+      dogru(/\{ senaryo, kanitBloku \}/.test(a), yol + ": kanitBloku prompta doldurulmali");
+    }
+  });
+
+  await test("P6. kanıt katmanı yoksa QC sessiz kalmaz", () => {
+    esit(content.qcGirdiBloku({ senaryo: "metin" }), "",
+      "research/evidencePack/narrative yoksa blok bos olmali — quality-step bunu uyari olarak loglar");
+  });
+
   grup("kanıt edinimi — downstream doğrulama");
 
   await test("O. ResearchArtifact yalnızca pack'teki ID'leri kullanabilir", () => {

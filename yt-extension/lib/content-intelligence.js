@@ -349,6 +349,40 @@ export function narrativeBloku(narrative) {
   return `\n\n###NARRATIVE_ARTIFACT###\n${JSON.stringify(narrative, null, 2)}\n###BITIS###`;
 }
 
+// QC'nin CÜMLE DÜZEYİNDE olgu sınırı denetleyebilmesi için gereken katman.
+//
+// Kalite adımı bugüne kadar kontrolcüye YALNIZCA metni gönderiyordu: "Evidence Standard'a
+// göre denetle" deniyor ama hangi claim supported, hangisi uncertain, hangi kaynak neyi
+// destekliyor bilgisi önüne konmuyordu. Denetçi neye karşı denetleyeceğini bilmeden
+// "DEVAM" veriyordu — uydurulmuş vaka ve desteklenmemiş mekanizma taşıyan bir metin bu
+// yüzden kapıdan geçti.
+//
+// EvidencePack'ten yalnızca KİMLİK ve SINIR alanları giriyor; excerpt/gövde girmiyor:
+// denetçinin ihtiyacı "neyin desteklendiği", sayfa metni değil.
+export function qcGirdiBloku(job) {
+  const research = compactResearch(job && job.research);
+  const pack = duzNesne(job && job.evidencePack) ? job.evidencePack : null;
+  const narrative = duzNesne(job && job.narrative) ? job.narrative : null;
+  if (!research && !pack && !narrative) return "";
+  const kaynaklar = pack && Array.isArray(pack.sources)
+    ? pack.sources.map((s) => ({
+      id: s.id, title: kisalt(s.title, 160), locator: s.locator,
+      evidenceRole: s.evidenceRole, evidenceLevel: s.evidenceLevel,
+      verified: s.verified, independentGroup: s.independentGroup,
+    }))
+    : [];
+  const kanitlar = pack && Array.isArray(pack.evidence)
+    ? pack.evidence.map((e) => ({ id: e.id, sourceId: e.sourceId, statement: kisalt(e.statement, 300) }))
+    : [];
+  const bloklar = [];
+  if (research) bloklar.push(`\n\n###RESEARCH_ARTIFACT_COMPACT###\n${JSON.stringify(research, null, 2)}\n###BITIS###`);
+  if (kaynaklar.length || kanitlar.length) {
+    bloklar.push(`\n\n###EVIDENCE_PACK###\n${JSON.stringify({ sources: kaynaklar, evidence: kanitlar }, null, 2)}\n###BITIS###`);
+  }
+  if (narrative) bloklar.push(`\n\n###NARRATIVE_ARTIFACT###\n${JSON.stringify(narrative, null, 2)}\n###BITIS###`);
+  return `\nThe script below was written FROM the artifacts that follow. They are the factual authority for this check: a medical mechanism, number, timing, medication statement, outcome or causal claim that is not carried by a supported/partially_supported research claim is OUT OF BOUNDS, no matter how plausible it sounds. Named cases, ages, durations and results must appear in these artifacts; if they do not, they were invented.${bloklar.join("")}\n`;
+}
+
 export function scriptGirdiBloku(job) {
   const research = researchBloku(job && job.research);
   const narrative = narrativeBloku(job && job.narrative);
