@@ -12,8 +12,14 @@ function packliContext(policy = {}) {
       title: "Channel reference",
       content: "Older-adult health scripts must keep medication and emergency advice bounded.",
       provenance: "channel_reference",
+      evidenceRole: "evidence",
+      evidenceLevel: "B",
+      locator: "PMID:test",
+      population: "older adults",
+      studyType: "clinical guideline",
+      independentGroup: "group_1",
       verified: true,
-      metadata: { path: "kanallar/test/evidence/ref.md" },
+      metadata: { path: "kanallar/test/evidence/ref.json" },
     }],
     evidencePolicy: policy,
     format: { kelimeMin: 100, dil: "Türkçe" },
@@ -46,6 +52,8 @@ export default async function calistir() {
     const pack = content.evidencePackOlustur(packliContext());
     esit(pack.sources[0].id, "source_1");
     esit(pack.sources[0].provenance, "channel_reference");
+    esit(pack.sources[0].evidenceRole, "evidence");
+    esit(pack.sources[0].evidenceLevel, "B");
     esit(pack.sources[0].verified, true);
     esit(pack.evidence[0].sourceId, "source_1");
   });
@@ -74,6 +82,66 @@ export default async function calistir() {
       sources: [{ id: "fake_source", title: "Invented", url: "https://example.com/fake", provenance: "channel_reference", verified: true }],
     };
     await patlar(() => content.researchDogrula(veri, "Hydration", pack), /model source verified olamaz|acquisition pack'te yok/);
+  });
+
+
+  await test("policy/reference source supported scientific claim'i tek başına destekleyemez", async () => {
+    const pack = content.evidencePackOlustur({ evidenceSources: [{
+      id: "policy_1",
+      title: "Boundary policy",
+      content: "Avoid medication advice without support.",
+      provenance: "channel_reference",
+      evidenceRole: "policy",
+      verified: true,
+    }] });
+    await patlar(() => content.researchDogrula(validResearch(["evidence_1"], ["policy_1"], "supported"), "Hydration", pack, {
+      requireVerifiedSourcesForSupportedClaims: true,
+      requiredEvidenceRoleForSupportedClaims: "evidence",
+      failOnEvidencePolicyViolation: true,
+    }), /uygun evidenceRole yok/);
+  });
+
+  await test("high-impact claim için iki bağımsız evidence source gerekir", async () => {
+    const pack = content.evidencePackDogrula({
+      sources: [
+        { id: "source_1", title: "Study A", provenance: "channel_reference", evidenceRole: "evidence", evidenceLevel: "B", verified: true, fetched: true, independentGroup: "same", excerpt: "A" },
+        { id: "source_2", title: "Study B", provenance: "channel_reference", evidenceRole: "evidence", evidenceLevel: "B", verified: true, fetched: true, independentGroup: "same", excerpt: "B" },
+      ],
+      evidence: [
+        { id: "evidence_1", sourceId: "source_1", statement: "A" },
+        { id: "evidence_2", sourceId: "source_2", statement: "B" },
+      ],
+    });
+    await patlar(() => content.researchDogrula({
+      ...validResearch(["evidence_1", "evidence_2"], ["source_1", "source_2"], "supported"),
+      claims: [{ ...validResearch(["evidence_1", "evidence_2"], ["source_1", "source_2"], "supported").claims[0], tags: ["high-impact"] }],
+    }, "Hydration", pack, {
+      requiredEvidenceRoleForSupportedClaims: "evidence",
+      minIndependentSourcesForHighImpactClaims: 2,
+      failOnEvidencePolicyViolation: true,
+    }), /bağımsız kaynak sayısı 2 altında/);
+  });
+
+  await test("high-impact claim iki bağımsız evidence source ile geçer", () => {
+    const pack = content.evidencePackDogrula({
+      sources: [
+        { id: "source_1", title: "Study A", provenance: "channel_reference", evidenceRole: "evidence", evidenceLevel: "B", verified: true, fetched: true, independentGroup: "a", excerpt: "A" },
+        { id: "source_2", title: "Study B", provenance: "channel_reference", evidenceRole: "evidence", evidenceLevel: "B", verified: true, fetched: true, independentGroup: "b", excerpt: "B" },
+      ],
+      evidence: [
+        { id: "evidence_1", sourceId: "source_1", statement: "A" },
+        { id: "evidence_2", sourceId: "source_2", statement: "B" },
+      ],
+    });
+    const research = content.researchDogrula({
+      ...validResearch(["evidence_1", "evidence_2"], ["source_1", "source_2"], "supported"),
+      claims: [{ ...validResearch(["evidence_1", "evidence_2"], ["source_1", "source_2"], "supported").claims[0], metadata: { highImpact: true } }],
+    }, "Hydration", pack, {
+      requiredEvidenceRoleForSupportedClaims: "evidence",
+      minIndependentSourcesForHighImpactClaims: 2,
+      failOnEvidencePolicyViolation: true,
+    });
+    esit(research.metadata.evidencePolicy.ok, true);
   });
 
   await test("malformed source URL fail-closed çalışır", async () => {
@@ -169,6 +237,8 @@ export default async function calistir() {
   await test("Dr Ernest evidence policy kanal paketinde durur, core'a gömülmez", () => {
     const ayar = JSON.parse(fs.readFileSync("kanallar/dr-ernest-clyde/ayarlar.json", "utf8"));
     dogru(ayar.evidencePolicy && ayar.evidencePolicy.failOnEvidencePolicyViolation === true, "Dr Ernest policy kanal ayarında olmalı");
+    esit(ayar.evidencePolicy.requiredEvidenceRoleForSupportedClaims, "evidence", "supported claim için scientific evidence role istenmeli");
+    esit(ayar.evidencePolicy.minIndependentSourcesForHighImpactClaims, 2, "high-impact claim iki bağımsız kaynak istemeli");
     const core = fs.readFileSync("yt-extension/lib/content-intelligence.js", "utf8");
     dogru(!core.includes("Dr. Ernest") && !core.includes("senior-health"), "core kanal özel metin taşımamalı");
   });

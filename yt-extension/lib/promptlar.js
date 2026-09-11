@@ -103,7 +103,7 @@ Topic:
 EVIDENCE_PACK:
 {evidencePackJson}
 
-Produce a compact ResearchArtifact V2 that a scriptwriter can use. Separate facts from interpretation. Claims should be specific enough to be checked later. Use only source/evidence IDs from EVIDENCE_PACK for supported or partially_supported claims. If a useful point is not backed by the pack, mark it unsupported or uncertain and explain the boundary in uncertainties. Do not invent verified sources or upgrade model guesses into facts.
+Produce a compact ResearchArtifact V2 that a scriptwriter can use. Separate facts from interpretation. Claims should be specific enough to be checked later. Use only source/evidence IDs from EVIDENCE_PACK for supported or partially_supported claims. A source with evidenceRole "policy" or "reference" may define boundaries, but it must not be used as proof for factual/scientific claims that require evidenceRole "evidence". If a useful point is not backed by the required role/level in the pack, mark it unsupported or uncertain and explain the boundary in uncertainties. Do not invent verified sources or upgrade model guesses into facts.
 
 {outputContract}`
   },

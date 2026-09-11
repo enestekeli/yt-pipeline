@@ -22,6 +22,19 @@
     "notes": [
       "Senior-health claims marked supported must point to channel-local or otherwise fetched/read evidence.",
       "Medication, dosage, disease-treatment and emergency-symptom claims must stay bounded unless evidence is present."
+    ],
+    "requiredEvidenceRoleForSupportedClaims": "evidence",
+    "allowedEvidenceRolesForSupportedClaims": [
+      "evidence"
+    ],
+    "minIndependentSourcesForHighImpactClaims": 2,
+    "highImpactClaimTags": [
+      "high-impact",
+      "treatment",
+      "medication",
+      "dosage",
+      "emergency",
+      "diagnosis"
     ]
   }
 }

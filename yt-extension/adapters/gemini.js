@@ -179,7 +179,7 @@ export async function researchYap(secim, ctx = null, evidencePack = null) {
   const aciklama = (secim && typeof secim === "object") ? (secim.aciklama || "") : "";
   const konuBasi = aciklama ? `"${baslik}"\n${aciklama}` : `"${baslik}"`;
   const evidencePackJson = JSON.stringify(evidencePack || { sources: [], evidence: [] }, null, 2);
-  const outputContract = `Return ONLY valid JSON with this ResearchArtifact V2 shape: {"topic":"","summary":"","keyFindings":[""],"claims":[{"id":"claim_1","claim":"","evidenceIds":["evidence_1"],"sourceIds":["source_1"],"confidence":"medium","status":"supported|partially_supported|unsupported|uncertain","metadata":{}}],"sources":[],"evidence":[],"uncertainties":[""],"generatedAt":"ISO-8601","metadata":{}}. Use only source/evidence IDs from EVIDENCE_PACK for supported claims. Do not invent verified sources.`;
+  const outputContract = `Return ONLY valid JSON with this ResearchArtifact V2 shape: {"topic":"","summary":"","keyFindings":[""],"claims":[{"id":"claim_1","claim":"","evidenceIds":["evidence_1"],"sourceIds":["source_1"],"confidence":"medium","status":"supported|partially_supported|unsupported|uncertain","tags":[""],"metadata":{"highImpact":false}}],"sources":[],"evidence":[],"uncertainties":[""],"generatedAt":"ISO-8601","metadata":{}}. Use only source/evidence IDs from EVIDENCE_PACK for supported claims. A policy/reference source explains boundaries but does not prove a factual/scientific claim. Do not invent verified sources.`;
   const metin = await gonder(promptlar.doldur(await promptlar.al("research", ctx), { konuBasi, evidencePackJson, outputContract }));
   return content.researchDogrula(content.jsonAyikla(metin, "research"), baslik, evidencePack, ctx && ctx.evidencePolicy);
 }

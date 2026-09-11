@@ -86,11 +86,37 @@ export default async function kanalTestleri() {
     esit(geri.evidenceSources[0].id, "kaynak", "dosya adı source id olmalı");
     esit(geri.evidenceSources[0].provenance, "channel_reference", "provenance gerçek kanal referansı olmalı");
     esit(geri.evidenceSources[0].verified, true, "kanal referansı verified okunmalı");
+    esit(geri.evidenceSources[0].evidenceRole, "policy", "düz md/txt policy sayılmalı, bilimsel evidence değil");
     dogru(geri.evidenceSources[0].metadata.path.endsWith("kanallar/kanal-a/evidence/kaynak.md"), "göreli path metadata'ya yazılmalı");
 
     kanal.yaz(kok, "kanal-a", geri);
     const ham = fs.readFileSync(path.join(kok, "kanallar", "kanal-a", "ayarlar.json"), "utf8");
     dogru(!ham.includes("evidenceSources"), "okuma cache'i ayarlar.json'a gömülmemeli");
+  });
+
+
+  test("evidence JSON clinical metadata ile evidence role taşıyabilir", () => {
+    const kok = gecici();
+    kanal.yaz(kok, "kanal-a", {});
+    const evDizin = path.join(kok, "kanallar", "kanal-a", "evidence");
+    fs.mkdirSync(evDizin, { recursive: true });
+    fs.writeFileSync(path.join(evDizin, "study.json"), JSON.stringify({
+      id: "study_1",
+      title: "Clinical study",
+      evidenceRole: "evidence",
+      evidenceLevel: "B",
+      locator: "PMID:123",
+      population: "older adults",
+      studyType: "cohort",
+      independentGroup: "journal-a",
+      excerpt: "Study statement."
+    }), "utf8");
+
+    const geri = kanal.oku(kok, "kanal-a");
+    esit(geri.evidenceSources[0].id, "study_1");
+    esit(geri.evidenceSources[0].evidenceRole, "evidence");
+    esit(geri.evidenceSources[0].evidenceLevel, "B");
+    esit(geri.evidenceSources[0].locator, "PMID:123");
   });
 
   test("workflow:null açık silme isteğidir", () => {

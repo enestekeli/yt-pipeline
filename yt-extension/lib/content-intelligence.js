@@ -12,6 +12,8 @@ function kisalt(s, n = 1200) { const t = metin(s); return t.length > n ? t.slice
 const SOURCE_ID = /^[a-zA-Z][a-zA-Z0-9_.:-]{0,80}$/;
 const STATUS = ["supported", "partially_supported", "unsupported", "uncertain"];
 const VERIFIED_PROVENANCE = ["channel_reference", "fetched_url"];
+const EVIDENCE_ROLES = ["policy", "reference", "evidence", "context"];
+const EVIDENCE_LEVELS = ["A", "B", "C", "D", "unrated"];
 
 function guvenliId(prefix, i) { return `${prefix}_${i + 1}`; }
 
@@ -45,6 +47,10 @@ function kaynakDogrula(x, i = 0) {
   if (verified && (!fetched || !VERIFIED_PROVENANCE.includes(provenance))) {
     throw new Error(`source verified ama gerçek provenance yok: ${id}`);
   }
+  const role = metin(x.evidenceRole || x.role || x.rol) || "policy";
+  const level = metin(x.evidenceLevel || x.level || x.seviye) || "unrated";
+  if (!EVIDENCE_ROLES.includes(role)) throw new Error(`unsupported evidence role: ${role}`);
+  if (!EVIDENCE_LEVELS.includes(level)) throw new Error(`unsupported evidence level: ${level}`);
   return {
     id,
     title: metin(x.title || x.baslik || x.name || x.ad) || id,
@@ -53,6 +59,12 @@ function kaynakDogrula(x, i = 0) {
     publishedAt: metin(x.publishedAt || x.tarih),
     retrievedAt: metin(x.retrievedAt) || (fetched ? new Date().toISOString() : ""),
     sourceType: metin(x.sourceType || x.type || x.tur) || "reference_file",
+    evidenceRole: role,
+    evidenceLevel: level,
+    locator: metin(x.locator || x.doi || x.pmid || x.guidelineLocator),
+    population: metin(x.population || x.populasyon),
+    studyType: metin(x.studyType || x.calismaTuru),
+    independentGroup: metin(x.independentGroup || x.publisher || x.yayinci || id),
     provenance,
     verified: verified || provenance === "channel_reference",
     fetched,
@@ -101,6 +113,12 @@ export function evidencePackOlustur(ctx = {}) {
     publishedAt: metin(s.publishedAt),
     retrievedAt: metin(s.retrievedAt) || new Date().toISOString(),
     sourceType: metin(s.sourceType) || "reference_file",
+    evidenceRole: metin(s.evidenceRole || s.role) || "policy",
+    evidenceLevel: metin(s.evidenceLevel || s.level) || "unrated",
+    locator: metin(s.locator || s.doi || s.pmid || s.guidelineLocator),
+    population: metin(s.population),
+    studyType: metin(s.studyType),
+    independentGroup: metin(s.independentGroup || s.publisher || s.id),
     provenance: metin(s.provenance) || "channel_reference",
     verified: s.verified !== false,
     fetched: true,
@@ -152,6 +170,7 @@ function claimListesi(d) {
       sourceIds: uniq(metinListesi(x.sourceIds || x.sources || x.kaynaklar)),
       confidence: metin(x.confidence || x.guven),
       status,
+      tags: metinListesi(x.tags || x.etiketler),
       metadata: duzNesne(x.metadata) ? x.metadata : {},
     };
   }).filter(Boolean);
@@ -174,24 +193,49 @@ function kanitIliskileriniDogrula(research, pack) {
   return research;
 }
 
+function claimHighImpactMi(claim, policy) {
+  if (claim?.metadata?.highImpact === true || claim?.highImpact === true) return true;
+  const tags = new Set([...(claim.tags || []), ...metinListesi(claim?.metadata?.tags)].map((x) => x.toLowerCase()));
+  const policyTags = metinListesi(policy.highImpactClaimTags || ["high-impact", "high_impact"]).map((x) => x.toLowerCase());
+  return policyTags.some((t) => tags.has(t));
+}
+
+function claimSourceIds(claim, evidenceById) {
+  return uniq((claim.sourceIds || []).concat((claim.evidenceIds || []).map((eid) => evidenceById.get(eid)?.sourceId)));
+}
+
 export function validateEvidence(researchArtifact, channelPolicy = {}) {
   const policy = duzNesne(channelPolicy) ? channelPolicy : {};
   const errors = [];
   const requireEvidence = policy.requireEvidenceForSupportedClaims !== false;
   const requireVerified = policy.requireVerifiedSourcesForSupportedClaims === true;
   const min = Math.max(0, Number(policy.minEvidenceForSupportedClaims || 0));
+  const requiredRole = metin(policy.requiredEvidenceRoleForSupportedClaims || policy.requireEvidenceRoleForSupportedClaims);
+  const allowedRoles = metinListesi(policy.allowedEvidenceRolesForSupportedClaims || (requiredRole ? [requiredRole] : []));
+  const minIndependentHighImpact = Math.max(0, Number(policy.minIndependentSourcesForHighImpactClaims || 0));
   const sourceById = new Map((researchArtifact.sources || []).map((s) => [s.id, s]));
   const evidenceById = new Map((researchArtifact.evidence || []).map((e) => [e.id, e]));
   for (const c of researchArtifact.claims || []) {
     if (["supported", "partially_supported"].includes(c.status)) {
       if (requireEvidence && !c.evidenceIds.length && !c.sourceIds.length) errors.push(`${c.id}: supported claim kanıtsız`);
       if (min && c.evidenceIds.length < min) errors.push(`${c.id}: evidence sayısı ${min} altında`);
+      const ids = claimSourceIds(c, evidenceById);
       if (requireVerified) {
-        const ids = uniq(c.sourceIds.concat(c.evidenceIds.map((eid) => evidenceById.get(eid)?.sourceId)));
         for (const sid of ids) {
           const src = sourceById.get(sid);
           if (!src || src.verified !== true) errors.push(`${c.id}: verified source yok (${sid})`);
         }
+      }
+      if (allowedRoles.length) {
+        const uygun = ids.map((sid) => sourceById.get(sid)).filter((src) => src && allowedRoles.includes(src.evidenceRole));
+        if (!uygun.length) errors.push(`${c.id}: supported claim için uygun evidenceRole yok (${allowedRoles.join("|")})`);
+      }
+      if (minIndependentHighImpact && claimHighImpactMi(c, policy)) {
+        const gruplar = new Set(ids
+          .map((sid) => sourceById.get(sid))
+          .filter((src) => src && (!allowedRoles.length || allowedRoles.includes(src.evidenceRole)))
+          .map((src) => src.independentGroup || src.id));
+        if (gruplar.size < minIndependentHighImpact) errors.push(`${c.id}: high-impact claim için bağımsız kaynak sayısı ${minIndependentHighImpact} altında`);
       }
     }
   }
@@ -287,10 +331,10 @@ function compactResearch(research) {
     topic: research.topic,
     summary: research.summary,
     keyFindings: research.keyFindings || [],
-    claims: (research.claims || []).map((c) => ({ id: c.id, claim: c.claim, status: c.status, confidence: c.confidence, evidenceIds: c.evidenceIds || [], sourceIds: c.sourceIds || [] })),
+    claims: (research.claims || []).map((c) => ({ id: c.id, claim: c.claim, status: c.status, confidence: c.confidence, evidenceIds: c.evidenceIds || [], sourceIds: c.sourceIds || [], tags: c.tags || [] })),
     uncertainties: research.uncertainties || [],
     evidence: (research.evidence || []).slice(0, 20).map((e) => ({ id: e.id, sourceId: e.sourceId, statement: kisalt(e.statement, 280) })),
-    sources: (research.sources || []).slice(0, 12).map((s) => ({ id: s.id, title: s.title, provenance: s.provenance, verified: !!s.verified })),
+    sources: (research.sources || []).slice(0, 12).map((s) => ({ id: s.id, title: s.title, provenance: s.provenance, evidenceRole: s.evidenceRole, evidenceLevel: s.evidenceLevel, verified: !!s.verified })),
   };
 }
 
