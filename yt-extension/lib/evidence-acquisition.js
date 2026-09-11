@@ -118,9 +118,13 @@ export function packBirlestir(basePack, adaylar, dogrulamalar, meta = {}) {
         locator: metin(d.locator),
         population: aday.population,
         studyType: aday.studyType,
-        // Bağımsızlık grubu yayıncıdan gelir: aynı derginin iki makalesi "iki bağımsız
-        // kaynak" sayılmamalı. Yoksa DOI/PMID öneki grup olur.
-        independentGroup: aday.independentGroup || aday.publisher || (d.doi ? d.doi.split("/")[0] : "") || sourceId,
+        // BAĞIMSIZLIK GRUBU MODELDEN ALINMAZ.
+        // Bu alan high-impact claim'in "iki bağımsız kaynak" kapısını belirliyor. Model
+        // aynı yayıncıyı iki farklı adla yazarsa ("AHA" ve "American Heart Association")
+        // kapı sahte biçimde açılırdı — üstelik sessizce. Doğrulayıcı bunu doğrulanmış
+        // veriden türetiyor (DOI registrant öneki → yoksa final URL'nin kök alanı);
+        // aday.independentGroup ve aday.publisher bilerek YOK SAYILIYOR.
+        independentGroup: metin(d.independentGroup) || "unverified:" + sourceId,
         provenance: CANLI_PROVENANCE,
         verified: true,
         fetched: true,

@@ -78,6 +78,17 @@ export async function calistir(job, runtime) {
       topic: iz.topic,
       policy: iz.policy,
     });
+    // FAZ A CHECKPOINT'İ. Buraya kadarki iş RAM'de: worker Faz B sırasında ölürse
+    // (ResearchArtifact çağrısı uzun) EvidencePack diskte olmaz ve sonraki tur canlı
+    // aramayı BAŞTAN yapar. edinimTaze() ancak kaydedilmiş bir artifact'ı görebilir —
+    // yani tazelik kontrolünün işe yaraması bu kayda bağlı.
+    //
+    // `state` YALNIZCA bu dalda zorunlu: edinim yapılmayan akışta checkpoint'e gerek yok
+    // ve adımın sözleşmesini o çağıranlar için genişletmek gereksiz kırılma olurdu.
+    if (!rt.state || typeof rt.state.kaydet !== "function") {
+      throw new Error("step runtime: canlı kanıt edinimi için state.kaydet gerekli (Faz A checkpoint'i)");
+    }
+    await rt.state.kaydet(job);
   } else {
     job.evidencePack = evidencePack;
     artifact.uretildi(job, "evidence", {
