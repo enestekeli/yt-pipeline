@@ -21,6 +21,8 @@ function gorselStaleMi(job, idx) {
 function tumUretilmis() {
   return {
     artifacts: {
+      research:       { rev: 1, stale: false },
+      narrative:      { rev: 1, stale: false },
       senaryo:        { rev: 1, hash: "" },
       gemini:         { rev: 1, stale: false },
       baslik:         { rev: 1, stale: false },
@@ -47,6 +49,27 @@ export default async function calistir() {
     esit(gorselStaleMi(job, 1),            true, "images[1]");
     esit(isStaleni(job, "altyazi"),         true, "altyazi (ses üzerinden)");
     esit(isStaleni(job, "mp4"),            true, "mp4");
+  });
+
+
+  await test("research değişimi → narrative, senaryo ve tüm downstream stale", () => {
+    const job = tumUretilmis();
+    invalidate(job, ["research"]);
+    esit(isStaleni(job, "narrative"), true, "narrative");
+    esit(isStaleni(job, "senaryo"), true, "senaryo");
+    esit(isStaleni(job, "gemini"), true, "gemini");
+    esit(isStaleni(job, "gorselPromptlar"), true, "gorselPromptlar");
+    esit(isStaleni(job, "ses"), true, "ses");
+    esit(isStaleni(job, "mp4"), true, "mp4");
+  });
+
+  await test("narrative değişimi → senaryo ve downstream stale", () => {
+    const job = tumUretilmis();
+    invalidate(job, ["narrative"]);
+    esit(isStaleni(job, "research"), false, "research upstream etkilenmemeli");
+    esit(isStaleni(job, "senaryo"), true, "senaryo");
+    esit(isStaleni(job, "gemini"), true, "gemini");
+    esit(isStaleni(job, "ses"), true, "ses");
   });
 
   await test("gemini_notu değişimi → ses ve altyazi ETKİLENMEZ", () => {

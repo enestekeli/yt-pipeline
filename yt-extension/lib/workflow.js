@@ -32,6 +32,21 @@ export const VARSAYILAN_URETIM = Object.freeze({
   ]),
 });
 
+
+export const KANONIK_ADIM_SIRASI = Object.freeze([
+  "topic",
+  "research",
+  "narrative",
+  "script",
+  "quality",
+  "package",
+  "visual",
+  "media",
+  "audio",
+  "description",
+  "render",
+]);
+
 // Tanımı doğrula. Bulunan TÜM sorunları döndürür (ilkinde durmaz): bir kanal
 // workflow'u yüklenirken operatöre eksiklerin hepsi birden gösterilebilsin.
 export function dogrula(tanim) {
@@ -56,7 +71,7 @@ export function dogrula(tanim) {
     if (!registry.adimBul(id)) { hatalar.push(`adım kaydında yok: ${id}`); continue; }
     if (gorulen.has(id)) { hatalar.push(`adım iki kez geçiyor: ${id}`); continue; }
     gorulen.add(id);
-    const sira = VARSAYILAN_URETIM.adimlar.indexOf(id);
+    const sira = KANONIK_ADIM_SIRASI.indexOf(id);
     if (sira < sonSira) hatalar.push(`workflow adım sırası ters: ${id}`);
     else sonSira = sira;
   }

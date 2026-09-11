@@ -14,6 +14,8 @@
 // inputArtifacts/outputArtifacts, approvalAfter, retryPolicy, qcPolicy gibi alanlar
 // gerçek ihtiyaç görülerek eklenecek — önceden tahmin edilmeyecek.
 import * as topicStep from "./topic-step.js";
+import * as researchStep from "./research-step.js";
+import * as narrativeStep from "./narrative-step.js";
 import * as scriptStep from "./script-step.js";
 import * as qualityStep from "./quality-step.js";
 import * as packageStep from "./package-step.js";
@@ -39,8 +41,26 @@ export const ADIMLAR = Object.freeze({
     providerCapability: "konu",
     islemler: { uret: topicStep.calistir },
   },
+  research: {
+    id: "research",
+    ucretliIslemBaslatabilir: false,
+    providerCapability: "research",
+    inputArtifacts: ["topic"],
+    outputArtifacts: ["research"],
+    islemler: { uret: researchStep.calistir },
+  },
+  narrative: {
+    id: "narrative",
+    ucretliIslemBaslatabilir: false,
+    providerCapability: "narrative",
+    inputArtifacts: ["topic", "research"],
+    outputArtifacts: ["narrative"],
+    islemler: { uret: narrativeStep.calistir },
+  },
   script: {
     id: "script",
+    inputArtifacts: ["research?", "narrative?"],
+    outputArtifacts: ["senaryo"],
     ucretliIslemBaslatabilir: false,
     providerCapability: "senaryo",
     islemler: { uret: scriptStep.calistir, duzelt: scriptStep.duzelt },

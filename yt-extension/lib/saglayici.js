@@ -14,6 +14,8 @@ export const SAGLAYICILAR = ["claude", "gemini"];
 // sistem bugünkü gibi çalışır.
 export const ADIMLAR = {
   konu:      { ad: "Konu bulma",       varsayilan: "claude", saglayicilar: ["claude", "gemini"] },
+  research:  { ad: "Araştırma",        varsayilan: "claude", saglayicilar: ["claude", "gemini"] },
+  narrative: { ad: "Anlatı planı",      varsayilan: "claude", saglayicilar: ["claude", "gemini"] },
   senaryo:   { ad: "Senaryo yazımı",   varsayilan: "claude", saglayicilar: ["claude", "gemini"] },
   kalite:    { ad: "Kalite kontrolü",  varsayilan: "gemini", saglayicilar: ["gemini", "claude"] },
   baslik:    { ad: "Başlık üretimi",   varsayilan: "claude", saglayicilar: ["claude", "gemini"] },
@@ -34,6 +36,8 @@ export const KILITLI_ADIMLAR = {};
 export const PROMPT_ADIM = {
   konu: "konu",
   konuYenile: "konu",
+  research: "research",
+  narrative: "narrative",
   senaryo: "senaryo",
   baslik: "baslik",
   gorsel: "gorselPrompt",

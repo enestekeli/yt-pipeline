@@ -1,0 +1,17 @@
+{
+  "ad": "Dr. Ernest Clyde",
+  "format": {
+    "dil": "English",
+    "personaAktif": true,
+    "persona": "Dr. Ernest Clyde",
+    "kanalStil": "Senior-health educational videos for older adults and their families. Keep the tone warm, careful and practical. Prefer mechanisms, everyday examples and clear uncertainty boundaries over dramatic claims.",
+    "senaryoRegister": "Use calm medical explainer language. Speak to one older viewer directly. Avoid diagnosis, miracle cures, scare tactics and unsupported supplement claims. When a claim needs verification, keep it bounded and phrase it as something to discuss with a qualified professional.",
+    "kelimeMin": 2200
+  },
+  "saglayicilar": {
+    "research": "claude",
+    "narrative": "claude",
+    "senaryo": "claude",
+    "kalite": "gemini"
+  }
+}

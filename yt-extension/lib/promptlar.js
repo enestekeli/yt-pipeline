@@ -87,6 +87,48 @@ NEDEN: (neden kanala uyduğu + kanalın hangi mevcut videosunun izleyicisi bunu 
 ###BITIS###`
   },
 
+
+  research: {
+    ad: "Araştırma artifact'ı",
+    sira: "2a",
+    nezaman: "Konu seçildikten sonra, workflow'da research adımı varsa çalışır. Kanal özel kanıt politikası kanal paketindeki prompt override'ından gelir.",
+    aciklama: "Seçili konu için kanıt, belirsizlik ve kaynak notlarını yapılandırır. Çıktı JSON ResearchArtifact olmalıdır. {konuBasi}, {outputContract}, {kanalStilBloku} kullanılabilir.",
+    yerTutucular: ["{konuBasi}", "{outputContract}", "{kanalStilBloku}"],
+    metin:
+`{kanalStilBloku}You are preparing the research layer for a YouTube video script. Work only from the channel/project context available to you and from the topic below. Do not invent sources, studies, names, numbers, or credentials. If a point is plausible but not verified in the available context, put it in uncertainties instead of presenting it as a fact.
+
+Topic:
+{konuBasi}
+
+Produce a compact research artifact that a scriptwriter can use. Separate facts from interpretation. Claims should be specific enough to be checked later. Sources may be project/reference documents, named studies already present in context, channel examples, or clearly labelled "context only" references. If no real source is available, leave sources empty and explain the uncertainty.
+
+{outputContract}`
+  },
+
+  narrative: {
+    ad: "Anlatı artifact'ı",
+    sira: "2b",
+    nezaman: "ResearchArtifact üretildikten sonra, workflow'da narrative adımı varsa çalışır.",
+    aciklama: "Araştırmayı senaryo mimarisine çevirir: vaat, açı, merkezi mekanizma ve beat sırası. Çıktı JSON NarrativeArtifact olmalıdır. {konuBasi}, {researchJson}, {outputContract}, {kanalStilBloku} kullanılabilir.",
+    yerTutucular: ["{konuBasi}", "{researchJson}", "{outputContract}", "{kanalStilBloku}"],
+    metin:
+`{kanalStilBloku}Turn the topic and ResearchArtifact into a narrative plan for a YouTube script. Do not write the script. Build the promise, angle, central mechanism, opening and payoff so the later script can stay focused.
+
+Topic:
+{konuBasi}
+
+ResearchArtifact:
+{researchJson}
+
+Rules:
+- Preserve uncertainty boundaries from the research. Do not upgrade uncertain notes into facts.
+- The central mechanism must explain why the viewer should care, not merely name the topic.
+- Beats must be ordered and each beat must have a purpose.
+- Exclusions must list tempting angles or claims the script should avoid.
+
+{outputContract}`
+  },
+
   senaryo: {
     ad: "Senaryo yazımı",
     sira: "2",

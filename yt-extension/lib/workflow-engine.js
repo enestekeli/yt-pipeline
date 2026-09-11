@@ -47,11 +47,23 @@ export function sonrakiDurum(job, hedef) {
   if (!hedefEsleme) return hedef;
 
   const tanim = workflowCoz(job);
-  if (adimWorkflowtaMi(tanim, hedefEsleme.adim)) return hedef;
-
-  const mevcutAdim = legacyState.durumSahibi(job && job.durum);
+  let mevcutAdim = legacyState.durumSahibi(job && job.durum);
+  if (!mevcutAdim && job && job.durum === "SIRADA" && hedefEsleme.adim === "script" && String(job.konu || "").trim()) {
+    mevcutAdim = "topic";
+  }
   const baslangic = mevcutAdim ? tanim.adimlar.indexOf(mevcutAdim) : -1;
   const hedefIndex = tanim.adimlar.indexOf(hedefEsleme.adim);
+
+  // Doğal legacy hedef workflow içinde olsa bile, mevcut adımla hedef arasına kanal
+  // workflow'u yeni generic adımlar koymuş olabilir. Örn. topic onayından sonra eski hedef
+  // script'tir; kanal workflow'u topic → research → narrative → script ise önce research'e
+  // girilmeli, script'e atlanmamalı.
+  if (baslangic >= 0 && hedefIndex > baslangic + 1) {
+    const aradaki = legacyState.ADIM_GIRIS_DURUMU[tanim.adimlar[baslangic + 1]];
+    if (aradaki) return aradaki;
+  }
+  if (adimWorkflowtaMi(tanim, hedefEsleme.adim)) return hedef;
+
   const sonrakiIndex = Math.max(baslangic, hedefIndex, -1) + 1;
   for (let i = sonrakiIndex; i < tanim.adimlar.length; i++) {
     const giris = legacyState.ADIM_GIRIS_DURUMU[tanim.adimlar[i]];

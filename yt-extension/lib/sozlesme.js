@@ -17,6 +17,8 @@ export const AKIS_DURUMLARI = [
   "SIRADA",
   "KONU_BULMA",
   "ONAY_BEKLIYOR_KONU",
+  "ARASTIRMA_YAPILIYOR",
+  "ANLATI_HAZIRLANIYOR",
   "SENARYO_YAZILIYOR",
   "GEMINI_KONTROL",
   "GEMINI_ONAY_BEKLIYOR",
@@ -227,6 +229,8 @@ export const MEDYA_KAYNAK_TURLERI = ["flow", "real_photo"];
 // Kural: görsel değişimi sesi etkilemez — ses senaryodan üretilir; bu bağlantı yoktur.
 export const INVALIDASYON_DAG = {
   // --- Job alanı → doğrudan etkilenen artifact'lar ---
+  research:         ["narrative", "senaryo"],
+  narrative:        ["senaryo"],
   senaryo:          ["gemini", "gorselPromptlar", "ses"],   // doğrudan; baslik/images/mp4 BFS ile
   gemini_notu:      ["baslik", "gorselPromptlar"],           // ses/altyazı etkilenmez
 
@@ -247,6 +251,8 @@ export const INVALIDASYON_DAG = {
 // "Buradan yeniden üret" → artifact adı : başlatılacak durum.
 // images ve altyazi özel akışla işlenir (background.js'de).
 export const ARTIFACT_YENILE_DURUM = {
+  research:        "ARASTIRMA_YAPILIYOR",
+  narrative:       "ANLATI_HAZIRLANIYOR",
   gemini:          "GEMINI_KONTROL",
   baslik:          "BASLIK_VE_PAKET",
   gorselPromptlar: "GORSEL_PROMPT",

@@ -7,6 +7,7 @@ import * as promptlar from "../lib/promptlar.js";
 import * as parsers from "../lib/parsers.js";
 import { scenePlanUret } from "../lib/sahneplan.js";
 import { formatOku } from "../lib/format.js";
+import * as content from "../lib/content-intelligence.js";
 
 const HAZIRLIK_TIMEOUT = 12000;
 
@@ -94,12 +95,33 @@ export async function konuYenile(oncekiBasliklar, oturum, ctx = null) {
 // {baslik, aciklama} ya da düz konu metni. Talimat müşterinin yazdığıyla birebir; sadece
 // otomasyon için çıktı işaretleri (###METIN###/###BITIS###) ve TTS güvenliği notu eklendi.
 // oturum = { convId, parentId } | null. Aynı sohbette devam için background bunu job'da saklar.
-export async function senaryoYaz(secim, oturum, ctx = null) {
+export async function researchYap(secim, ctx = null) {
+  const baslik = (secim && typeof secim === "object") ? (secim.baslik || "") : String(secim || "");
+  const aciklama = (secim && typeof secim === "object") ? (secim.aciklama || "") : "";
+  const konuBasi = aciklama ? `"${baslik}"\n${aciklama}` : `"${baslik}"`;
+  const outputContract = `Return ONLY valid JSON with this shape: {"topic":"","summary":"","keyFindings":[""],"claims":[{"claim":"","evidence":"","sourceIds":[""]}],"sources":[{"title":"","url":"","note":""}],"uncertainties":[""],"generatedAt":"ISO-8601","metadata":{}}`;
+  const istek = promptlar.doldur(await promptlar.al("research", ctx), { konuBasi, outputContract });
+  const r = await gonder(istek, null);
+  return content.researchDogrula(content.jsonAyikla(r.metin, "research"), baslik);
+}
+
+export async function narrativeHazirla(secim, research, ctx = null) {
+  const baslik = (secim && typeof secim === "object") ? (secim.baslik || "") : String(secim || "");
+  const aciklama = (secim && typeof secim === "object") ? (secim.aciklama || "") : "";
+  const konuBasi = aciklama ? `"${baslik}"\n${aciklama}` : `"${baslik}"`;
+  const researchJson = JSON.stringify(research || {}, null, 2);
+  const outputContract = `Return ONLY valid JSON with this shape: {"promise":"","angle":"","centralMechanism":"","beats":[{"order":1,"beat":"","purpose":"","evidence":""}],"opening":"","payoff":"","exclusions":[""],"metadata":{}}`;
+  const istek = promptlar.doldur(await promptlar.al("narrative", ctx), { konuBasi, researchJson, outputContract });
+  const r = await gonder(istek, null);
+  return content.narrativeDogrula(content.jsonAyikla(r.metin, "narrative"));
+}
+
+export async function senaryoYaz(secim, oturum, ctx = null, upstream = null) {
   const f = await formatOku(ctx);
   const baslik = (secim && typeof secim === "object") ? (secim.baslik || "") : String(secim || "");
   const aciklama = (secim && typeof secim === "object") ? (secim.aciklama || "") : "";
   const konuBasi = aciklama ? `"${baslik}"\n${aciklama}` : `"${baslik}"`;
-  const istek = promptlar.doldur(await promptlar.al("senaryo", ctx), { konuBasi, dil: f.dil, kelimeMin: f.kelimeMin });
+  const istek = content.scriptGirdiBloku(upstream) + promptlar.doldur(await promptlar.al("senaryo", ctx), { konuBasi, dil: f.dil, kelimeMin: f.kelimeMin });
   const r = await gonder(istek, oturum);
   const m = r.metin.match(/###\s*METIN\s*###([\s\S]*?)(?:###\s*BITIS\s*###|$)/i);
   return { metin: temizle(m ? m[1] : r.metin), oturum: r.oturum };

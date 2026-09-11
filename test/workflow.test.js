@@ -4,28 +4,47 @@ import * as workflowEngine from "../yt-extension/lib/workflow-engine.js";
 import * as packageStep from "../yt-extension/steps/package-step.js";
 import * as mediaStep from "../yt-extension/steps/media-step.js";
 import * as qualityStep from "../yt-extension/steps/quality-step.js";
+import * as researchStep from "../yt-extension/steps/research-step.js";
+import * as narrativeStep from "../yt-extension/steps/narrative-step.js";
 import * as scriptStep from "../yt-extension/steps/script-step.js";
 import * as legacyState from "../yt-extension/steps/legacy-state.js";
 
 
 function sentetikRuntime(metin) {
-  return {
-    saglayiciCoz: async () => ({
+  const calls = [];
+  const runtime = {
+    calls,
+    saglayiciCoz: async (adim, job) => ({
+      adim,
       saglayici: "gemini",
-      context: {},
+      model: "sentetik",
+      context: { channelSnapshot: job.channelSnapshot, format: job.channelSnapshot?.format || {}, promptlar: job.channelSnapshot?.promptlar || {} },
       adapter: {
-        konuOnerisiTest: async () => ({ oneriler: [{ baslik: "Sentetik konu", neden: "test" }], oturum: null }),
+        konuOnerisiTest: async () => ({ oneriler: [{ baslik: "Sentetik konu", aciklama: "test açıklaması", neden: "test" }], oturum: null }),
+        researchYap: async (_konu, ctx) => {
+          calls.push({ adim: "research", ctx });
+          return { topic: "Sentetik konu", summary: "Snapshot research", keyFindings: ["pinli bulgu"], claims: [{ claim: "pinli iddia" }], sources: [], uncertainties: ["pinli belirsizlik"], generatedAt: "2026-09-11T00:00:00.000Z" };
+        },
+        narrativeHazirla: async (_konu, research, ctx) => {
+          calls.push({ adim: "narrative", research, ctx });
+          return { promise: "pinli vaat", angle: "pinli açı", centralMechanism: "pinli mekanizma", beats: [{ order: 1, beat: "pinli beat" }], opening: "pinli açılış", payoff: "pinli payoff", exclusions: ["pinli dışlama"] };
+        },
       },
       oturum: null,
       oturumYaz: () => {},
     }),
-    adimiCalistir: async (adim) => {
-      if (adim === "senaryo") return { sonuc: { metin, oturum: null }, saglayici: "gemini" };
+    saglayiciCalistir: async (sr, job, opts) => ({ sonuc: await opts.calistir(sr.saglayici, sr.context, sr), saglayici: sr.saglayici, runtime: sr }),
+    adimiCalistir: async (adim, job, _promptAnahtari, calistir) => {
+      if (adim === "senaryo") {
+        calls.push({ adim: "senaryo", research: job.research || null, narrative: job.narrative || null });
+        return { sonuc: { metin, oturum: null }, saglayici: "gemini" };
+      }
       throw new Error(`sentetik runtime bilinmeyen adım çağrısı: ${adim}`);
     },
     onayKapisi: async (job) => !!job.elleOnay,
     sonrakiDurum: workflowEngine.sonrakiDurum,
   };
+  return runtime;
 }
 
 async function sentetikWorkflowDongusu(job, runtime, limit = 20) {
@@ -133,6 +152,28 @@ export default async function calistir() {
     const hatalar = workflow.dogrula(hatali);
     dogru(hatalar.some((h) => h.includes("workflow adım sırası ters")), "Ters sıra hata vermeli");
     esit(workflow.gecerliMi(hatali), false, "Ters sıradaki workflow geçerli sayılmamalı");
+  });
+
+  await test("research/narrative canonical sırada opsiyonel çalışabilir", () => {
+    for (const adimlar of [
+      ["topic", "research", "script"],
+      ["topic", "research", "narrative", "script"],
+      ["topic", "script", "render"],
+    ]) {
+      const hatalar = workflow.dogrula({ id: "opsiyonel", adimlar });
+      esit(hatalar.length, 0, adimlar.join(" → "));
+    }
+    const ters = workflow.dogrula({ id: "ters", adimlar: ["topic", "script", "research"] });
+    dogru(ters.some((h) => h.includes("workflow adım sırası ters")), "topic → script → research geçersiz olmalı");
+  });
+
+  await test("Dr Ernest kanal workflow'u research ve narrative içerir", async () => {
+    const fs = await import("node:fs");
+    const ham = fs.readFileSync("kanallar/dr-ernest-clyde/workflow.json", "utf8");
+    const tanim = JSON.parse(ham);
+    esit(workflow.dogrula(tanim).length, 0, "Dr Ernest workflow geçerli olmalı");
+    dogru(tanim.adimlar.includes("research"), "research adımı açık olmalı");
+    dogru(tanim.adimlar.includes("narrative"), "narrative adımı açık olmalı");
   });
 
   grup("workflow engine — V1");
@@ -306,6 +347,50 @@ export default async function calistir() {
     dogru(ziyaret.includes("ONAY_BEKLIYOR_VIDEO"), "render entry state'e giriş yapılmalı");
   });
 
+
+  await test("sentetik content-intelligence workflow topic → research → narrative → script akar", async () => {
+    chromeStubKur();
+    const metin = Array.from({ length: 900 }, (_, i) => `kelime${i}`).join(" ");
+    const job = {
+      id: "w-loop-content-intelligence",
+      durum: "SIRADA",
+      test_modu: true,
+      channelSnapshot: {
+        workflow: { id: "ci", adimlar: ["topic", "research", "narrative", "script"] },
+        format: { kelimeMin: 100, dil: "Türkçe", kanalStil: "PINLI KANAL" },
+        promptlar: { research: "PINLI RESEARCH", narrative: "PINLI NARRATIVE" },
+      },
+    };
+    const runtime = sentetikRuntime(metin);
+    const ziyaret = await sentetikWorkflowDongusu(job, runtime);
+    esit(job.durum, "TAMAM", "content-intelligence workflow terminale ulaşmalı");
+    dogru(ziyaret.includes("ARASTIRMA_YAPILIYOR"), "research step çalışmalı");
+    dogru(ziyaret.includes("ANLATI_HAZIRLANIYOR"), "narrative step çalışmalı");
+    dogru(job.research && job.research.summary === "Snapshot research", "ResearchArtifact job'a yazılmalı");
+    dogru(job.narrative && job.narrative.centralMechanism === "pinli mekanizma", "NarrativeArtifact job'a yazılmalı");
+    const scriptCall = runtime.calls.find((c) => c.adim === "senaryo");
+    dogru(scriptCall && scriptCall.research && scriptCall.narrative, "ScriptStep upstream artifact'ları görmeli");
+  });
+
+  await test("research/narrative provider context pinli channelSnapshot'tan gelir", async () => {
+    chromeStubKur();
+    const job = {
+      id: "w-pinned-content",
+      durum: "ARASTIRMA_YAPILIYOR",
+      konu: "pinli konu",
+      channelSnapshot: {
+        workflow: { id: "pinned", adimlar: ["topic", "research", "narrative", "script"] },
+        format: { kelimeMin: 100, kanalStil: "PINLI KANAL" },
+        promptlar: { research: "PINLI PROMPT" },
+      },
+    };
+    const runtime = sentetikRuntime("metin");
+    await researchStep.calistir(job, runtime);
+    const call = runtime.calls.find((c) => c.adim === "research");
+    esit(call.ctx.channelSnapshot.format.kanalStil, "PINLI KANAL", "aktif kanal değil pinli snapshot kullanılmalı");
+    esit(call.ctx.channelSnapshot.promptlar.research, "PINLI PROMPT", "research promptu snapshot'tan gelmeli");
+  });
+
   await test("sentetik script-only workflow engine loop ile render'a uğramadan TAMAM olur", async () => {
     chromeStubKur();
     const metin = Array.from({ length: 900 }, (_, i) => `kelime${i}`).join(" ");
@@ -355,6 +440,34 @@ export default async function calistir() {
       sonrakiDurum: workflowEngine.sonrakiDurum,
     });
     esit(job.durum, "ONAY_BEKLIYOR_VIDEO", "media sonrası audio/description yoksa render onayına geçmeli");
+  });
+
+  await test("ResearchStep malformed provider çıktısında boş artifact yazmaz", async () => {
+    const job = { id: "bad-research", durum: "ARASTIRMA_YAPILIYOR", konu: "x", channelSnapshot: { workflow: { id: "r", adimlar: ["topic", "research", "script"] } } };
+    let patladi = false;
+    try {
+      await researchStep.calistir(job, {
+        saglayiciCoz: async () => ({ saglayici: "gemini", context: {}, adapter: { researchYap: async () => { throw new Error("research: summary boş"); } } }),
+        saglayiciCalistir: async (sr, j, opts) => ({ sonuc: await opts.calistir(sr.saglayici, sr.context, sr), saglayici: sr.saglayici, runtime: sr }),
+        sonrakiDurum: workflowEngine.sonrakiDurum,
+      });
+    } catch (e) { patladi = String(e && e.message || e).includes("research"); }
+    dogru(patladi, "malformed research kontrollü hata vermeli");
+    esit(job.research, undefined, "boş/bozuk ResearchArtifact yazılmamalı");
+  });
+
+  await test("NarrativeStep malformed provider çıktısında boş artifact yazmaz", async () => {
+    const job = { id: "bad-narrative", durum: "ANLATI_HAZIRLANIYOR", konu: "x", research: { summary: "ok" }, channelSnapshot: { workflow: { id: "n", adimlar: ["topic", "research", "narrative", "script"] } } };
+    let patladi = false;
+    try {
+      await narrativeStep.calistir(job, {
+        saglayiciCoz: async () => ({ saglayici: "gemini", context: {}, adapter: { narrativeHazirla: async () => { throw new Error("narrative: beats boş"); } } }),
+        saglayiciCalistir: async (sr, j, opts) => ({ sonuc: await opts.calistir(sr.saglayici, sr.context, sr), saglayici: sr.saglayici, runtime: sr }),
+        sonrakiDurum: workflowEngine.sonrakiDurum,
+      });
+    } catch (e) { patladi = String(e && e.message || e).includes("narrative"); }
+    dogru(patladi, "malformed narrative kontrollü hata vermeli");
+    esit(job.narrative, undefined, "boş/bozuk NarrativeArtifact yazılmamalı");
   });
 
   await test("QualityStep StepRuntime importuyla gerçekten çalışır", async () => {

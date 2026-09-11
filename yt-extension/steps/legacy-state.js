@@ -10,6 +10,8 @@ import * as registry from "./registry.js";
 // Eski durum → { adım kimliği, adım işlemi }.
 export const DURUM_ADIMLARI = Object.freeze({
   KONU_BULMA:           { adim: "topic",       islem: "uret" },
+  ARASTIRMA_YAPILIYOR:   { adim: "research",    islem: "uret" },
+  ANLATI_HAZIRLANIYOR:    { adim: "narrative",   islem: "uret" },
   SENARYO_YAZILIYOR:    { adim: "script",      islem: "uret" },
   SENARYO_DUZELTILIYOR: { adim: "script",      islem: "duzelt" },
   GEMINI_KONTROL:       { adim: "quality",     islem: "uret" },
@@ -29,6 +31,8 @@ export const DURUM_ADIMLARI = Object.freeze({
 // döneminde workflow dışı adımları atlarken buradan eski runtime state'e döner.
 export const ADIM_GIRIS_DURUMU = Object.freeze({
   topic: "KONU_BULMA",
+  research: "ARASTIRMA_YAPILIYOR",
+  narrative: "ANLATI_HAZIRLANIYOR",
   script: "SENARYO_YAZILIYOR",
   quality: "GEMINI_KONTROL",
   package: "BASLIK_VE_PAKET",

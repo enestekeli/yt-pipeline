@@ -47,3 +47,5 @@ ffmpeg-helper/capcut/.onay.json
 kanallar/*
 !kanallar/.gitkeep
 !kanallar/OKUBENI.md
+!kanallar/dr-ernest-clyde/
+!kanallar/dr-ernest-clyde/**

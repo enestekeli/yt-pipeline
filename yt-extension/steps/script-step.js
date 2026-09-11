@@ -60,7 +60,7 @@ export async function calistir(job, runtime) {
   const { adimiCalistir, sonrakiDurum } = stepRuntime.gerekli(runtime, ["adimiCalistir", "sonrakiDurum"]);
 
   const { sonuc: r, saglayici: senaryoSaglayici } = await adimiCalistir("senaryo", job, "senaryo",
-    (s, ctx) => adapterAl(s).senaryoYaz(job.secilen_konu || job.konu, oturumAl(job, s), ctx),
+    (s, ctx) => adapterAl(s).senaryoYaz(job.secilen_konu || job.konu, oturumAl(job, s), ctx, { research: job.research || null, narrative: job.narrative || null }),
     (x) => x && x.metin);
 
   // Oturumu YALNIZCA Claude yazdıysa güncelle. Gemini'de oturum null döner ve bunu

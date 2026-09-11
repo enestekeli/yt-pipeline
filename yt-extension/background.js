@@ -1023,7 +1023,7 @@ async function adimIlerlet(job) {
   switch (job.durum) {
     case "SIRADA":
       // Konu girilmediyse seçili sağlayıcı kanal bağlamını analiz edip kendisi bulsun.
-      job.durum = (job.konu && job.konu.trim()) ? "SENARYO_YAZILIYOR" : "KONU_BULMA";
+      job.durum = sonrakiDurum(job, (job.konu && job.konu.trim()) ? "SENARYO_YAZILIYOR" : "KONU_BULMA");
       break;
 
     case "ONAY_BEKLIYOR_KONU": {

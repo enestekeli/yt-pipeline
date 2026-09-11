@@ -30,6 +30,27 @@ export const REWIND_POLITIKASI = {
     }
   },
 
+  ARASTIRMA_YAPILIYOR: {
+    maliyet: "yok",
+    hazirla(job, artifact) {
+      delete job.research;
+      delete job.narrative;
+      downstreamRuntimeTemizle(job);
+      baslikRuntimeTemizle(job);
+      artifact.invalidate(job, ["research"]);
+    }
+  },
+
+  ANLATI_HAZIRLANIYOR: {
+    maliyet: "yok",
+    hazirla(job, artifact) {
+      delete job.narrative;
+      downstreamRuntimeTemizle(job);
+      baslikRuntimeTemizle(job);
+      artifact.invalidate(job, ["narrative"]);
+    }
+  },
+
   SENARYO_YAZILIYOR: {
     maliyet: "yok",
     hazirla(job, artifact) {

@@ -11,6 +11,8 @@ import { VARSAYILAN as FORMAT_VARSAYILAN } from "../lib/format.js";
 
 const STEPS = [
   { key: "konu", label: "Konu", states: ["SIRADA", "KONU_BULMA", "ONAY_BEKLIYOR_KONU"] },
+  { key: "research", label: "Araştırma", states: ["ARASTIRMA_YAPILIYOR"] },
+  { key: "narrative", label: "Anlatı", states: ["ANLATI_HAZIRLANIYOR"] },
   { key: "senaryo", label: "Senaryo", states: ["SENARYO_YAZILIYOR"] },
   { key: "kalite", label: "Kalite", states: ["GEMINI_KONTROL", "GEMINI_ONAY_BEKLIYOR", "SENARYO_DUZELTILIYOR"] },
   { key: "paket", label: "Yayın paketi", states: ["BASLIK_VE_PAKET", "ONAY_BEKLIYOR_BASLIK"] },
@@ -38,7 +40,10 @@ const ADIM_REWIND = {
 
 const STATUS = {
   SIRADA: ["Sırada", "İş kuyruğa alındı"], KONU_BULMA: ["Konu aranıyor", "Claude kanal arşivini tarıyor"],
-  ONAY_BEKLIYOR_KONU: ["Seçim bekliyor", "15 fikirden birini seç"], SENARYO_YAZILIYOR: ["Senaryo yazılıyor", "Anlatı kuruluyor"],
+  ONAY_BEKLIYOR_KONU: ["Seçim bekliyor", "15 fikirden birini seç"],
+  ARASTIRMA_YAPILIYOR: ["Araştırma yapılıyor", "Konu için kanıt ve belirsizlikler çıkarılıyor"],
+  ANLATI_HAZIRLANIYOR: ["Anlatı hazırlanıyor", "Vaat, açı ve mekanizma planı kuruluyor"],
+  SENARYO_YAZILIYOR: ["Senaryo yazılıyor", "Anlatı kuruluyor"],
   // Durum ADLARI şema göçü riski yüzünden GEMINI_* kaldı, ama kullanıcı metni
   // sağlayıcıya göre değişmeli: kaliteyi Claude yapıyorken "Gemini incelemesinde"
   // yazmak yalan olur. {saglayici} çalışma anında doldurulur (bkz. durumMetni).
