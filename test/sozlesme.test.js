@@ -252,9 +252,7 @@ export default async function calistir() {
 
   await test("yerel TTS sesi DEPOYA yazar — url yazmak yetmez", async () => {
     const fs = await import("node:fs");
-    const bg = fs.readFileSync("yt-extension/background.js", "utf8");
-    const i = bg.indexOf('case "SESLENDIRME"');
-    const blok = bg.slice(i, i + 2600);
+    const blok = fs.readFileSync("yt-extension/steps/audio-step.js", "utf8");
     // Montaj sesi job.ses_url'den DEGIL IndexedDB'den okuyor (gorseldb.montajMedyaSeti).
     // Yalnizca URL yazmak "capcut: ses dosyasi yok" demek — uretimde tam bu hata cikti.
     // Ses GOVDEDE geliyor, ayri bir .mp3 istegi YOK: indirme yoneticileri (IDM vb.) o istegi
@@ -379,6 +377,23 @@ export default async function calistir() {
     dogru(step.includes('job.durum = "ONAY_BEKLIYOR_VIDEO"'), "description step video onayına geçmeli");
   });
 
+  await test("audio step seslendirmeyi background dışına taşır", async () => {
+    const fs = await import("node:fs");
+    const bg = fs.readFileSync("yt-extension/background.js", "utf8");
+    const step = fs.readFileSync("yt-extension/steps/audio-step.js", "utf8");
+    const blok = bg.slice(bg.indexOf('case "SESLENDIRME"'), bg.indexOf('case "SESLENDIRME"') + 900);
+    dogru(bg.includes('import * as audioStep from "./steps/audio-step.js"'), "background audio step'i import etmeli");
+    dogru(blok.includes("audioStep.seslendir(job"), "SESLENDIRME audio step'e devredilmeli");
+    dogru(blok.includes("sesPollAralikMs: SES_POLL_ARALIK_MS"), "poll aralığı audio step'e geçmeli");
+    dogru(step.includes("export async function seslendir(job"), "audio step seslendir fonksiyonunu taşımalı");
+    dogru(step.includes("ffmpeg.yerelSes(job.anlatim, sesAdi)"), "audio step yerel TTS yolunu taşımalı");
+    dogru(step.includes("await ses.kredi()"), "audio step GenAIPro kredi kontrolünü taşımalı");
+    dogru(step.includes('await opBasla(job, "SESLENDIRME")'), "audio step kredi koruma izini taşımalı");
+    dogru(step.includes('ses.bekle(job.ses_task_id'), "audio step task polling yolunu taşımalı");
+    dogru(step.includes('artifact.uretildi(job, "ses"'), "audio step ses artifact izini yazmalı");
+    dogru(step.includes('artifact.uretildi(job, "altyazi"'), "audio step altyazı artifact izini yazmalı");
+  });
+
   await test("test isinde konu bulma TEK fikir ister, yasak listesi gondermez", async () => {
     const fs = await import("node:fs");
     const bg = fs.readFileSync("yt-extension/background.js", "utf8");
@@ -449,10 +464,7 @@ export default async function calistir() {
 
   await test("test isinde seslendirme YEREL — GenAIPro kredisi sorulmaz", async () => {
     const fs = await import("node:fs");
-    const kaynak = fs.readFileSync("yt-extension/background.js", "utf8");
-    const i = kaynak.indexOf('case "SESLENDIRME"');
-    dogru(i > 0, "SESLENDIRME durumu bulunmali");
-    const blok = kaynak.slice(i, i + 2600);
+    const blok = fs.readFileSync("yt-extension/steps/audio-step.js", "utf8");
     const yerel = blok.indexOf("ffmpeg.yerelSes");
     const kredi = blok.indexOf("ses.kredi");
     dogru(yerel > 0, "yerel TTS cagrisi olmali");
