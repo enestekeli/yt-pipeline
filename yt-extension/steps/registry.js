@@ -1,18 +1,18 @@
-// StepRegistry: üretim adımlarının TEK kataloğu.
+// StepRegistry: üretim adımlarının GENERIC kataloğu.
 //
-// Amaç şimdilik küçük ve somut: "hangi runtime durumu hangi adıma ait" sorusunu
-// background.js'teki dev switch yerine VERİDEN cevaplamak. Workflow motoru henüz yok;
-// bu yüzden burada iş sırası da, kanal bilgisi de YOK — yalnızca kimlik + eşleme.
+// Bu dosya eski durum makinesini BİLMEZ. `KONU_BULMA`, `FFMPEG_MONTAJ` gibi runtime
+// durum adları buraya girmez; çeviri işi compatibility katmanının (legacy-state.js).
+// Sebep: WorkflowEngine geldiğinde generic registry'nin migration borcunu taşımasını
+// istemiyoruz — workflow `["topic", "script", ...]` konuşmalı, `["KONU_BULMA", ...]` değil.
 //
 // KRİTİK AYRIM: WORKFLOW ADIMI != RUNTIME DURUMU.
-// Bir kavramsal adım birden çok eski duruma karşılık gelebiliyor (script → yazım +
-// düzeltme, media → plan + üretim + onay, render → onay kapısı + montaj). Eski durum
-// adları migration borcu; adım kimlikleri (`topic`, `script`, ...) generic ve kalıcı.
-// Yeni kod adım kimliğine dayanmalı, durum adına DEĞİL.
+// Bir adımın birden çok işlemi olabilir (script → üretim + düzeltme, media → planlama +
+// üretim + onay, render → onay + montaj). İşlem adları generic: `uret`, `duzelt`,
+// `planla`, `onayla`. Eski durumlar bu işlemlere legacy-state.js'te eşlenir.
 //
 // Descriptor bilerek minimal: her alan BUGÜN kodda doğrulanabilir olduğu için var.
 // inputArtifacts/outputArtifacts, approvalAfter, retryPolicy, qcPolicy gibi alanlar
-// WorkflowDefinition gelince, gerçek ihtiyaç görülerek eklenecek — önceden değil.
+// gerçek ihtiyaç görülerek eklenecek — önceden tahmin edilmeyecek.
 import * as topicStep from "./topic-step.js";
 import * as scriptStep from "./script-step.js";
 import * as qualityStep from "./quality-step.js";
@@ -23,113 +23,88 @@ import * as audioStep from "./audio-step.js";
 import * as descriptionStep from "./description-step.js";
 import * as renderStep from "./render-step.js";
 
-// paid: adım ÜCRETLİ bir dış işlem başlatıyor mu (opBasla/opBitir izi tutulan yerler).
-// providerCapability: saglayici.js'teki adım anahtarı; adımın hangi LLM yeteneğini
-// istediğini söyler. null = bu adım sağlayıcıya hiç gitmiyor.
+// ucretliIslemBaslatabilir: adımın BAZI işlemleri dış dünyada ücret harcayabilir
+// (opBasla/opBitir izi tutulan yerler). "Her çalıştığında ücret harcar" DEMEK DEĞİL:
+// media.planla ve media.onayla bedava, yalnızca media.uret Flow kredisi yakar; audio
+// test işinde yerel TTS'e düşer. Motor bunu "ücret ihtimali var, idempotency ve
+// op-lease kuralları geçerli" diye okumalı.
+//
+// providerCapability: saglayici.js'teki adım anahtarı — adımın hangi LLM yeteneğini
+// istediği. Yine adım düzeyinde: render.onayla sağlayıcıya hiç gitmez, render.uret
+// sahne planı için gider. null = adımın hiçbir işlemi sağlayıcıya gitmiyor.
 export const ADIMLAR = Object.freeze({
   topic: {
     id: "topic",
-    paid: false,
+    ucretliIslemBaslatabilir: false,
     providerCapability: "konu",
-    durumlar: { KONU_BULMA: topicStep.calistir },
+    islemler: { uret: topicStep.calistir },
   },
   script: {
     id: "script",
-    paid: false,
+    ucretliIslemBaslatabilir: false,
     providerCapability: "senaryo",
-    durumlar: {
-      SENARYO_YAZILIYOR: scriptStep.calistir,
-      SENARYO_DUZELTILIYOR: scriptStep.duzelt,
-    },
+    islemler: { uret: scriptStep.calistir, duzelt: scriptStep.duzelt },
   },
   quality: {
     id: "quality",
-    paid: false,
+    ucretliIslemBaslatabilir: false,
     providerCapability: "kalite",
-    durumlar: { GEMINI_KONTROL: qualityStep.calistir },
+    islemler: { uret: qualityStep.calistir },
   },
   package: {
     id: "package",
-    paid: false,
+    ucretliIslemBaslatabilir: false,
     providerCapability: "baslik",
-    durumlar: {
-      BASLIK_VE_PAKET: packageStep.calistir,
-      ONAY_BEKLIYOR_BASLIK: packageStep.onayla,
-    },
+    islemler: { uret: packageStep.calistir, onayla: packageStep.onayla },
   },
   visual: {
     id: "visual",
-    paid: false,
+    ucretliIslemBaslatabilir: false,
     providerCapability: "gorselPrompt",
-    durumlar: { GORSEL_PROMPT: visualStep.promptlariHazirla },
+    islemler: { uret: visualStep.promptlariHazirla },
   },
   media: {
     id: "media",
-    paid: true, // Flow kredisi
+    ucretliIslemBaslatabilir: true, // yalnızca `uret`: Flow kredisi
     providerCapability: null,
-    durumlar: {
-      MEDYA_PLAN: mediaStep.planla,
-      FLOW_URETIM: mediaStep.flowUret,
-      ONAY_BEKLIYOR_GORSEL: mediaStep.gorselleriOnayla,
+    islemler: {
+      planla: mediaStep.planla,
+      uret: mediaStep.flowUret,
+      onayla: mediaStep.gorselleriOnayla,
     },
   },
   audio: {
     id: "audio",
-    paid: true, // GenAIPro TTS kredisi (test işinde yerel TTS'e düşer)
+    ucretliIslemBaslatabilir: true, // GenAIPro TTS (test işinde yerel TTS'e düşer)
     providerCapability: null,
-    durumlar: { SESLENDIRME: audioStep.seslendir },
+    islemler: { uret: audioStep.seslendir },
   },
   description: {
     id: "description",
-    paid: false,
+    ucretliIslemBaslatabilir: false,
     providerCapability: "aciklama",
-    durumlar: { ACIKLAMA_YAZILIYOR: descriptionStep.calistir },
+    islemler: { uret: descriptionStep.calistir },
   },
   render: {
     id: "render",
-    paid: false,
-    providerCapability: "scenePlan",
-    durumlar: {
-      ONAY_BEKLIYOR_VIDEO: renderStep.videoOnayi,
-      FFMPEG_MONTAJ: renderStep.montajla,
-    },
+    ucretliIslemBaslatabilir: false,
+    providerCapability: "scenePlan", // yalnızca `uret` (sahne planı); `onayla` gitmez
+    islemler: { onayla: renderStep.videoOnayi, uret: renderStep.montajla },
   },
 });
 
-// Kayda GİRMEYEN akış durumları. Burada olmak "unutuldu" değil, "orkestratörün kendi
-// işi" demek: kuyruğa alma, operatör seçimi ve onay kapıları. Sözleşme testi bu listeyle
-// registry'nin birlikte TÜM akış durumlarını kapsadığını doğrular — biri eklenip
-// diğerine yazılmazsa sessizce düşmesin.
-// (Ana akış dışı YAN_DURUMLAR — GORSEL_DEGISTIRME, EK_GORSEL_YAZILIYOR — da orkestratörde
-// kalır: operatörün tetiklediği kısa ömürlü işlemler, workflow adımı değiller.)
-export const ORKESTRATOR_DURUMLARI = Object.freeze([
-  "SIRADA",                 // kuyruk girişi: konu var mı yok mu, yönlendirme
-  "ONAY_BEKLIYOR_KONU",     // operatör fikir seçer
-  "GEMINI_ONAY_BEKLIYOR",   // operatör kalite raporunu kabul eder
-  "ONAY_BEKLIYOR_PROMPT",   // operatör storyboard'ı onaylar (x2 çoğaltma burada sabitlenir)
-]);
-
-// Eski durum → adım kimliği. Compatibility layer'ın TEK yönü: yeni kod adım kimliği
-// konuşur, eski state machine bu tablodan çevrilir.
-export function durumAdimi(durum) {
-  for (const adim of Object.values(ADIMLAR)) {
-    if (Object.prototype.hasOwnProperty.call(adim.durumlar, durum)) return adim;
-  }
-  return null;
-}
-
-// Durumun işleyicisi. Yoksa null döner — çağıran kendi switch'ine devam eder.
-export function durumIsleyicisi(durum) {
-  const adim = durumAdimi(durum);
-  return adim ? adim.durumlar[durum] : null;
-}
-
-// Bir runtime durumunu registry üzerinden yürüt. Eşleşme yoksa false döner.
-export async function durumuIlerlet(job, runtime) {
-  const isleyici = durumIsleyicisi(job && job.durum);
-  if (!isleyici) return false;
-  await isleyici(job, runtime);
-  return true;
-}
-
 export const ADIM_IDLERI = Object.freeze(Object.keys(ADIMLAR));
+
+export function adimBul(id) {
+  return Object.prototype.hasOwnProperty.call(ADIMLAR, id) ? ADIMLAR[id] : null;
+}
+
+// Adımın bir işlemini çöz. Bilinmeyen adım/işlem SESSİZ KALMAZ: workflow ya da
+// compatibility tablosu yanlış yazılmışsa hata akışın başında görünsün.
+export function islemBul(adimId, islemAdi) {
+  const adim = adimBul(adimId);
+  if (!adim) throw new Error(`bilinmeyen adım: ${adimId}`);
+  const isleyici = adim.islemler[islemAdi];
+  if (typeof isleyici !== "function") throw new Error(`bilinmeyen adım işlemi: ${adimId}.${islemAdi}`);
+  return isleyici;
+}

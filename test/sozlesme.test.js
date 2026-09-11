@@ -444,21 +444,40 @@ export default async function calistir() {
   });
 
   await test("adım kaydı bilinmeyen durumu yutmaz — orkestratörün default'u korunur", async () => {
-    const registry = await import("../yt-extension/steps/registry.js");
-    esit(await registry.durumuIlerlet({ durum: "BOYLE_BIR_DURUM_YOK" }, {}), false,
+    const legacyState = await import("../yt-extension/steps/legacy-state.js");
+    esit(await legacyState.durumuIlerlet({ durum: "BOYLE_BIR_DURUM_YOK" }, {}), false,
       "eşleşmeyen durum false dönmeli (background kendi switch'ine devam etsin)");
-    esit(await registry.durumuIlerlet({}, {}), false, "durumsuz iş de false dönmeli");
-    esit(registry.durumAdimi("FFMPEG_MONTAJ").id, "render", "eski durum adı generic adım kimliğine çevrilmeli");
+    esit(await legacyState.durumuIlerlet({}, {}), false, "durumsuz iş de false dönmeli");
+    esit(legacyState.durumAdimi("FFMPEG_MONTAJ").id, "render", "eski durum adı generic adım kimliğine çevrilmeli");
   });
 
   await test("StepRuntime yalnızca EVRENSEL yürütme yeteneği taşır (God Object koruması)", async () => {
-    const kaynak = oku("lib", "step-runtime.js");
-    // Kural: runtime'a kanal/iş kuralı girmez. Girerse birkaç ay sonra background
-    // monolitinden StepRuntime monolitine geçmiş oluruz; kanal bilgisi ChannelContext
-    // ve kanal paketinden gelmeli.
-    for (const yasak of ["channelSnapshot", "kanalId", "persona", "thumbnail", "policy", "seniorHealth"]) {
-      dogru(!kaynak.includes(yasak), `StepRuntime kanal/iş kuralı taşımamalı: ${yasak}`);
-    }
+    const stepRuntime = await import("../yt-extension/lib/step-runtime.js");
+    const izinli = [
+      "state",
+      "opBasla",
+      "opBitir",
+      "blobIndir",
+      "onayKapisi",
+      "sonrakiDurum",
+      "zamanlama",
+      "saglayiciCoz",
+      "saglayiciCalistir",
+      "adimiCalistir",
+    ];
+    // Dummy func vars to initialize stepRuntime.kur
+    const noop = () => {};
+    const dummyState = { ayarlar: noop, kaydet: noop };
+    const runtime = stepRuntime.kur({
+      state: dummyState,
+      opBasla: noop,
+      opBitir: noop,
+      blobIndir: noop,
+      onayKapisi: noop,
+      sonrakiDurum: noop,
+    });
+    const runtimeKeys = Object.keys(runtime).sort();
+    esit(runtimeKeys.join(","), izinli.sort().join(","), "StepRuntime yetenekleri (exact capabilities) değişmemeli");
     // Adım kaydı da kanal bilmez: iş sırası ve kanal yapılandırması WorkflowDefinition'ın işi.
     const registry = oku("steps", "registry.js");
     for (const yasak of ["channelSnapshot", "kanalId", "persona"]) {
@@ -474,7 +493,7 @@ export default async function calistir() {
     // Dağıtım TEK yerden: adım kaydı aynı DEĞİŞMEZ referansı her işleyiciye geçirir.
     // Elle kurulan torba ({ state, opBasla... }) çağrı yerinde tekrarlandığı için
     // sözleşme sapmasının ana kaynağıydı.
-    dogru(bg.includes("await stepRegistry.durumuIlerlet(job, adimRuntime)"), "üretim durumları adım kaydından yürütülmeli");
+    dogru(bg.includes("await legacyState.durumuIlerlet(job, adimRuntime)"), "üretim durumları adım kaydından yürütülmeli");
     dogru(!/\{ state, opBasla, opBitir, blobIndir \}/.test(bg), "elle kurulan bağımlılık torbası kalmamalı");
     dogru(!/adimRuntime\s*\)/.test(bg.slice(bg.indexOf("switch (job.durum)"))), "switch içinde doğrudan adım çağrısı kalmamalı");
   });
@@ -504,7 +523,7 @@ export default async function calistir() {
     const registry = fs.readFileSync("yt-extension/steps/registry.js", "utf8");
     dogru(registry.includes("KONU_BULMA: topicStep.calistir"), "KONU_BULMA adim kaydinda topic step'e eslenmeli");
     const blok = step.slice(step.indexOf("export async function calistir"));
-    dogru(bg.includes("stepRegistry.durumuIlerlet(job, adimRuntime)"), "background konu adimini adim kaydina devretmeli");
+    dogru(bg.includes("legacyState.durumuIlerlet(job, adimRuntime)"), "background konu adimini adim kaydina devretmeli");
     dogru(blok.includes("job.test_modu"), "test dali olmali");
     const test_ = blok.indexOf("konuOnerisiTest");
     const kanal = blok.indexOf("youtube.kanalBasliklari");
