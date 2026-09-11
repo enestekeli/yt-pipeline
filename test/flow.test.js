@@ -1,6 +1,7 @@
 import { test, grup, esit, dogru, patlar, chromeKur } from "./yardimci.js";
 import { flowProjeCoz, flowUrlCoz } from "../yt-extension/lib/flow-url.js";
-import { flowTabHazirla, tamYuklenmeyiBekle, saglik, OTURUM_UCLARI } from "../yt-extension/adapters/flow.js";
+import { flowTabHazirla, tamYuklenmeyiBekle, saglik, OTURUM_UCLARI, yetkiHatasi, _labsBaglamiYokAyarla } from "../yt-extension/adapters/flow.js";
+import { hataSinifla, SINIF } from "../yt-extension/lib/orkestra.js";
 
 const id = "11111111-2222-3333-4444-555555555555";
 const eski = `https://labs.google/fx/tools/flow/project/${id}`;
@@ -24,6 +25,25 @@ function sekmeler(liste) {
 }
 
 export default async function calistir() {
+  grup("Flow — yetki hatası sınıflandırması");
+
+  // Hesap yeni Flow arayüzüne taşınınca eski REST ucu 401 veriyor ve BU TEKRARLANABİLİR
+  // DEĞİL: her batch aynı sonucu verir. Eskiden GENEL sınıfına düşüp 61 batch boyunca
+  // deneniyordu. Ölçüldü: labs.google proje adresi flow.google.com'a yönleniyor.
+  await test("Labs bağlamı yokken 401 TEKRARLANMAZ — operatör çağrılır", () => {
+    _labsBaglamiYokAyarla(false);
+    const normal = yetkiHatasi("görsel üretimi", 401, "a@b.com");
+    esit(hataSinifla(normal), SINIF.GENEL, "Labs varken eski davranis korunmali");
+
+    _labsBaglamiYokAyarla(true);
+    const gocmus = yetkiHatasi("görsel üretimi", 401, "a@b.com");
+    esit(hataSinifla(gocmus), SINIF.OTURUM, "Labs yokken otomatik tekrar DURMALI");
+    dogru(/YENİ arayüze taşınmış/.test(gocmus), "sebep acikca soylenmeli");
+    dogru(/elle|batchexecute/i.test(gocmus), "operatore ne yapacagi soylenmeli");
+    dogru(/HER denemede/.test(gocmus), "tekrarin ise yaramayacagi soylenmeli");
+    _labsBaglamiYokAyarla(false);
+  });
+
   grup("Flow — proje bağlantısı ve sekme hazırlığı");
   await test("eski, kısa, yerelleştirilmiş ve çoğul proje yolları", () => {
     for (const url of [eski, yeni, `https://labs.google/fx/tr/tools/flow/project/${id}/edit?asset=abc#preview`, `https://labs.google/fx/flow/projects/${id}`]) {

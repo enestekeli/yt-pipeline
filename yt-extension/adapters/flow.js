@@ -55,6 +55,24 @@ export const OTURUM_UCLARI = [
 // proje flow.google.com'da. Mesaj hangi adımda ve HANGİ HESAPLA düşüldüğünü söylemezse
 // operatör var olmayan bir giriş sorununu kovalıyor.
 export function yetkiHatasi(adim, status, hesap) {
+  // LABS BAĞLAMI YOKKEN 401 TEKRARLANABİLİR BİR HATA DEĞİLDİR.
+  //
+  // Ölçüldü: hesap yeni Flow arayüzüne (flow.google.com, Angular + batchexecute) taşınınca
+  // labs.google projeyi açmıyor ve o oturumdan basılan jeton eski REST ucunun istediği
+  // yetkiyi taşımıyor. Uç 404 değil 401 dönüyor — yani yaşıyor ama bizi tanımıyor.
+  // Bu durumda her batch aynı sonucu verir; b8f4a5a'nın "durma, eldeki sekmeyle dene"
+  // kararı o gün doğruydu (Labs bazen açılıyordu) ama bugün 61 batch boyunca kesin
+  // başarısız isteği tekrarlamak demek. Kanıt değişti, karar da değişmeli.
+  //
+  // "oturum:" öneki BİLEREK: orkestra bu sınıfta sayacı ilerletmeden durup operatörü
+  // çağırıyor (bkz. orkestra.SINIF.OTURUM) — istediğimiz tam olarak bu.
+  if (labsBaglamiYok) {
+    return "oturum: Flow hesabı YENİ arayüze taşınmış — Labs bağlamı yok ve eski üretim ucu"
+      + " jetonu kabul etmiyor (" + status + " · adım: " + adim + " · hesap: " + (hesap || "bilinmiyor") + ")."
+      + " İstek flow.google.com'dan gidiyor ve HER denemede aynı sonucu verecek; otomatik tekrar bunu çözmez."
+      + " Görsel üretimi şimdilik Flow arayüzünden elle yapılmalı (storyboard'dan yükle),"
+      + " ya da adapter yeni batchexecute protokolüne taşınmalı.";
+  }
   return "yetki hatası (" + status + ") · adım: " + adim
     + " · jeton hesabı: " + (hesap || "bilinmiyor")
     + " — jeton alındı ama bu projeye yetkisiz. Flow projesinin sahibi BU hesap mı, kontrol et"
@@ -99,6 +117,9 @@ let referansLoglandi = false; // referans uygulaması worker başına bir kez lo
 // 61 sekme açıp 61 uyarı yazmak demekti. Bir kez ölçülür, sonuç worker ömrü boyunca tutulur.
 // (Worker ölünce sıfırlanır: hesap geri taşınırsa ya da Labs geri gelirse yeniden ölçülsün.)
 let labsBaglamiYok = false;
+// Test kancası: bayrak worker ömrü boyunca yaşıyor ve dışarıdan gözlenemiyor; sınıflandırma
+// davranışını sınamanın başka yolu yok.
+export function _labsBaglamiYokAyarla(deger) { labsBaglamiYok = !!deger; }
 const URETIM_TIMEOUT = 180000; // 6'lı batch için 3 dk; aşılırsa sonuç belirsiz kabul edilir
 
 async function secim() {
