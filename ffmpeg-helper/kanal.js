@@ -45,6 +45,7 @@ const kanalDizin = (repoKok, ad) => path.join(kok(repoKok), adDogrula(ad, "kanal
 const promptDizin = (repoKok, ad) => path.join(kanalDizin(repoKok, ad), "promptlar");
 const referansDizin = (repoKok, ad) => path.join(kanalDizin(repoKok, ad), "referans");
 const evidenceDizin = (repoKok, ad) => path.join(kanalDizin(repoKok, ad), "evidence");
+const policiesDizin = (repoKok, ad) => path.join(kanalDizin(repoKok, ad), "policies");
 const islerDizin = (repoKok, ad) => path.join(kanalDizin(repoKok, ad), "isler");
 const ayarYolu = (repoKok, ad) => path.join(kanalDizin(repoKok, ad), "ayarlar.json");
 
@@ -77,6 +78,49 @@ function promptlariOku(repoKok, ad) {
   return out;
 }
 
+function policyId(dosya) {
+  return String(dosya || "")
+    .replace(/\.[^.]+$/, "")
+    .replace(/[^a-zA-Z0-9_.:-]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .slice(0, 80) || "policy";
+}
+
+function policiesOku(repoKok, ad) {
+  const d = policiesDizin(repoKok, ad);
+  if (!fs.existsSync(d)) return {};
+  const out = {};
+  for (const dosya of fs.readdirSync(d).sort()) {
+    if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,100}\.(txt|md|json)$/i.test(dosya) || dosya.includes("..")) continue;
+    const tam = path.join(d, dosya);
+    const st = fs.statSync(tam);
+    if (!st.isFile()) continue;
+    if (st.size > 512 * 1024) throw new Error("policy dosyası çok büyük: " + dosya);
+    const ham = fs.readFileSync(tam, "utf8");
+    const id = policyId(dosya);
+    const ext = path.extname(dosya).toLowerCase();
+    const metadata = { path: path.relative(repoKok, tam).split(path.sep).join("/"), size: st.size };
+    if (ext === ".json") {
+      const parsed = ham.trim() ? JSON.parse(ham) : {};
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) continue;
+      out[id] = Object.assign({}, parsed, {
+        id: parsed.id || id,
+        title: parsed.title || dosya.replace(/\.[^.]+$/, ""),
+        content: parsed.content || parsed.text || "",
+        metadata: Object.assign({}, parsed.metadata || {}, metadata)
+      });
+    } else {
+      out[id] = {
+        id,
+        title: dosya.replace(/\.[^.]+$/, ""),
+        format: ext.replace(".", ""),
+        content: ham,
+        metadata
+      };
+    }
+  }
+  return out;
+}
 
 function evidenceId(dosya) {
   return String(dosya || "")
@@ -158,6 +202,9 @@ function oku(repoKok, ad) {
   const evidenceSources = evidenceOku(repoKok, ad);
   if (evidenceSources.length) ayarlar.evidenceSources = evidenceSources;
 
+  const policies = policiesOku(repoKok, ad);
+  if (Object.keys(policies).length) ayarlar.policies = policies;
+
   const wYol = path.join(kanalDizin(repoKok, ad), "workflow.json");
   if (fs.existsSync(wYol)) {
     const ham = fs.readFileSync(wYol, "utf8").trim();
@@ -184,6 +231,7 @@ function yaz(repoKok, ad, ayarlar) {
   delete veri.promptlar; // .txt dosyalarına gidiyor, JSON'da tekrarlanmıyor
   delete veri.workflow; // workflow.json dosyasına gidiyor
   delete veri.evidenceSources; // evidence/ klasöründen türeyen okuma cache'i ayarlar.json'a gömülmez
+  delete veri.policies; // policies/ klasöründen türeyen okuma cache'i ayarlar.json'a gömülmez
 
   dosyaYaz(ayarYolu(repoKok, ad), JSON.stringify(veri, null, 2) + "\n");
 
@@ -248,4 +296,4 @@ function referansOku(repoKok, ad, dosya = "stil-referansi.png") {
   };
 }
 
-module.exports = { slug, liste, oku, yaz, isYaz, referansOku, kok, kanalDizin, referansDizin, evidenceDizin, adDogrula };
+module.exports = { slug, liste, oku, yaz, isYaz, referansOku, kok, kanalDizin, referansDizin, evidenceDizin, policiesDizin, adDogrula };

@@ -94,6 +94,29 @@ export default async function kanalTestleri() {
     dogru(!ham.includes("evidenceSources"), "okuma cache'i ayarlar.json'a gömülmemeli");
   });
 
+  test("policies klasörü generic kanal context'i olarak okunur", () => {
+    const kok = gecici();
+    kanal.yaz(kok, "kanal-a", { format: { dil: "Türkçe" } });
+    const pDizin = path.join(kok, "kanallar", "kanal-a", "policies");
+    fs.mkdirSync(pDizin, { recursive: true });
+    fs.writeFileSync(path.join(pDizin, "persona.md"), "Kanal persona metni.", "utf8");
+    fs.writeFileSync(path.join(pDizin, "script-style.json"), JSON.stringify({
+      title: "Script Style",
+      content: "Kanal senaryo stili."
+    }), "utf8");
+
+    const geri = kanal.oku(kok, "kanal-a");
+    esit(geri.policies.persona.id, "persona", "dosya adı policy id olmalı");
+    esit(geri.policies.persona.content, "Kanal persona metni.");
+    esit(geri.policies["script-style"].title, "Script Style");
+    esit(geri.policies["script-style"].content, "Kanal senaryo stili.");
+    dogru(geri.policies.persona.metadata.path.endsWith("kanallar/kanal-a/policies/persona.md"), "göreli path metadata'ya yazılmalı");
+
+    kanal.yaz(kok, "kanal-a", geri);
+    const ham = fs.readFileSync(path.join(kok, "kanallar", "kanal-a", "ayarlar.json"), "utf8");
+    dogru(!ham.includes("policies"), "policies okuma cache'i ayarlar.json'a gömülmemeli");
+  });
+
 
   test("evidence JSON clinical metadata ile evidence role taşıyabilir", () => {
     const kok = gecici();

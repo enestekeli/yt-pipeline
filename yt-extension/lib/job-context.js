@@ -22,6 +22,7 @@ export async function olustur(job) {
     promptlar: ayarlar.promptlar || {},
     videoQuality: ayarlar.videoQuality || {},
     youtube: ayarlar.youtube || {},
+    policies: ayarlar.policies && typeof ayarlar.policies === "object" && !Array.isArray(ayarlar.policies) ? ayarlar.policies : {},
     evidenceSources: Array.isArray(ayarlar.evidenceSources) ? ayarlar.evidenceSources : [],
     evidencePolicy: ayarlar.evidencePolicy && typeof ayarlar.evidencePolicy === "object" ? ayarlar.evidencePolicy : {}
   };

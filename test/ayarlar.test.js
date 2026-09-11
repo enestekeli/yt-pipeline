@@ -113,7 +113,8 @@ export default async function calistir() {
       format: { dil: "Makine Dil", personaAktif: false },
       kanalOnbellek: {
         format: { dil: "Kanal B", personaAktif: true, persona: "B Persona", gorselStil: "B_STYLE" },
-        promptlar: { senaryo: "B prompt {dil} {personaBloku} {gorselStilBloku}" }
+        promptlar: { senaryo: "B prompt {dil} {personaBloku} {gorselStilBloku}" },
+        policies: { persona: { content: "B policy persona" } }
       }
     } });
     const jobContext = await import("../yt-extension/lib/job-context.js?leak1");
@@ -122,7 +123,8 @@ export default async function calistir() {
       channelId: "kanal-a",
       channelSnapshot: {
         format: { dil: "Kanal A", kelimeMin: 2222 },
-        promptlar: { senaryo: "A prompt {dil} {kelimeMin} {personaBloku} {gorselStilBloku}" }
+        promptlar: { senaryo: "A prompt {dil} {kelimeMin} {personaBloku} {gorselStilBloku}" },
+        policies: { persona: { content: "A policy persona" } }
       }
     });
     const f = await format.formatOku(ctx);
@@ -133,6 +135,9 @@ export default async function calistir() {
     dogru(p.includes("A prompt Kanal A 2222"), "A snapshot promptu kullanılmalı");
     dogru(!p.includes("B Persona"), "B persona prompta girmemeli");
     dogru(!p.includes("B_STYLE"), "B görsel stili prompta girmemeli");
+    esit(ctx.policies.persona.content, "A policy persona", "policy context job snapshot'ından gelmeli");
+    esit(ctx.ayarlar.policies.persona.content, "A policy persona", "effective ayarlarda pinli policy kullanılmalı");
+    dogru(!JSON.stringify(ctx.policies).includes("B policy persona"), "aktif kanal B policy metni sızmamalı");
   });
 
   // Boş alan = "bu kanalda böyle bir tarif yok". Yarım kalan bir başlık ("GÖRSEL STİL:"
@@ -473,6 +478,15 @@ export default async function calistir() {
     const sonuc = kanalUygula({ kanalOnbellek: { videoQuality: { timing: { required: "semantic_scene_plan", fallbackPolicy: "review" } } } });
     esit(sonuc.videoQuality.timing.required, "semantic_scene_plan");
     esit(sonuc.videoQuality.timing.fallbackPolicy, "review");
+  });
+
+  test("generic policies disk profilinden gelir", () => {
+    const sonuc = kanalUygula({
+      policies: { persona: { content: "yerel" }, eski: { content: "korunur" } },
+      kanalOnbellek: { policies: { persona: { content: "disk" } } }
+    });
+    esit(sonuc.policies.persona.content, "disk", "diskteki policy kazanmalı");
+    esit(sonuc.policies.eski.content, "korunur", "diskte olmayan policy yerelde korunmalı");
   });
 
   test("kanalUygula girdiyi DEĞİŞTİRMEZ", () => {

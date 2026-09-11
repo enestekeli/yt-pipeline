@@ -352,7 +352,11 @@ export async function regresyonlar() {
   await test("yeni job aktif kanal ve kanal snapshot'ı ile pinlenir", async () => {
     chromeKur({ ayarlar: {
       aktifKanal: "kanal-a",
-      kanalOnbellek: { format: { dil: "Almanca" }, videoQuality: { timing: { required: "semantic_scene_plan", fallbackPolicy: "review" } } },
+      kanalOnbellek: {
+        format: { dil: "Almanca" },
+        videoQuality: { timing: { required: "semantic_scene_plan", fallbackPolicy: "review" } },
+        policies: { persona: { content: "Kanal A persona policy" } }
+      },
       youtube: { kanalUrl: "https://www.youtube.com/@KanalA", videolarV3: [{ title: "cache" }], basliklarZamanV3: 123 }
     } });
     const state = await import("../yt-extension/lib/state.js?ch1");
@@ -361,6 +365,7 @@ export async function regresyonlar() {
     dogru(j.channelConfigHash && j.channelConfigHash === j.channelRevision, "kanal hash/revision yazılmalı");
     esit(j.channelSnapshot.format.dil, "Almanca", "snapshot kanal profilini taşımalı");
     esit(j.channelSnapshot.videoQuality.timing.required, "semantic_scene_plan", "quality policy snapshot'a girmeli");
+    esit(j.channelSnapshot.policies.persona.content, "Kanal A persona policy", "generic policies snapshot'a girmeli");
     esit(j.channelSnapshot.youtube.kanalUrl, "https://www.youtube.com/@KanalA", "YouTube kanal kimliği snapshot'a girmeli");
     dogru(!j.channelSnapshot.youtube.videolarV3, "YouTube tarama cache'i snapshot'a girmemeli");
   });
