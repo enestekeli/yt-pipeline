@@ -32,6 +32,15 @@ function sahteIstek(harita, kayit = null) {
 
 const AGAC = (istek, lookup = publicLookup) => ({ istek, lookup });
 
+// Yetkili API taklitleri. DOI doi.org içerik pazarlığından (CSL JSON), PMID NCBI
+// esummary'den doğrulanıyor — HTML kazıma yok (bkz. evidence.js "HTTP 200 varlık
+// kanıtı değildir").
+const doiUcu = (doi) => "https://doi.org/" + encodeURI(doi);
+const doiCevabi = (doi) => ({ status: 200, govde: JSON.stringify({ DOI: doi, type: "journal-article" }) });
+const pmidUcu = (id) => "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&retmode=json&id=" + id;
+const pmidCevabi = (id, doi) => ({ status: 200, govde: JSON.stringify({
+  result: { [id]: { uid: id, articleids: doi ? [{ idtype: "doi", value: doi }] : [] } } }) });
+
 const aday = (o) => Object.assign({ tempId: "candidate_1", title: "T", url: "", doi: "", pmid: "", supports: [{ statement: "S", location: "p1" }] }, o);
 
 // Helper istemcisi gerçek fetch kullanıyor; adım seviyesindeki testlerde /session ve
@@ -89,6 +98,15 @@ export default async function calistir() {
     const r = await dogrulayici.adayDogrula(aday({ pmid: "99999999" }), AGAC(sahteIstek({})));
     dogru(!r.ok, "bulunamayan PMID doğrulanmamalı");
     esit(r.reason, dogrulayici.RED.PMID_NOT_FOUND);
+
+    // SMOKE TESTTE ÖLÇÜLDÜ: PubMed OLMAYAN id'ye de HTTP 200 dönüyor; ayrım yalnızca
+    // gövdedeki `error` alanında. Durum koduna güvenmek uydurma PMID'yi kanıt yapardı.
+    const esum = (id) => "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&retmode=json&id=" + id;
+    const hayalet = await dogrulayici.adayDogrula(aday({ pmid: "999999999" }), AGAC(sahteIstek({
+      [esum("999999999")]: { status: 200, govde: JSON.stringify({ result: { "999999999": { uid: "999999999", error: "cannot get document summary" } } }) },
+    })));
+    dogru(!hayalet.ok, "HTTP 200 + error alanı olan PMID KABUL EDİLMEMELİ");
+    esit(hayalet.reason, dogrulayici.RED.PMID_NOT_FOUND);
   });
 
   await test("E. DOI/PMID olmadan kararlı public URL kabul edilir", async () => {
@@ -173,7 +191,7 @@ export default async function calistir() {
   await test("A. doğrulanan aday tam kaynak semantiğiyle pack'e girer", async () => {
     const adaylar = [aday({ tempId: "c1", doi: "10.1161/hyp.1", publisher: "AHA" })];
     const dogrulamalar = await dogrulayici.hepsiniDogrula(adaylar,
-      AGAC(sahteIstek({ "https://doi.org/10.1161/hyp.1": { status: 200, govde: "" } })));
+      AGAC(sahteIstek({ [doiUcu("10.1161/hyp.1")]: doiCevabi("10.1161/hyp.1") })));
     const { pack, eklenen } = acquisition.packBirlestir(bosPack, adaylar, dogrulamalar, {});
     esit(eklenen, 1);
     const s = pack.sources[0];
@@ -205,15 +223,9 @@ export default async function calistir() {
   await test("G. aynı yayın DOI + PubMed + dergi sayfasından gelirse TEK kaynak olur (gerçek verifier)", async () => {
     const DOI = "10.1161/hyp.1";
     const ag = AGAC(sahteIstek({
-      "https://doi.org/10.1161/hyp.1": { status: 200, govde: "<html>makale</html>" },
-      "https://pubmed.ncbi.nlm.nih.gov/38205630/": {
-        status: 200,
-        govde: `<meta name="citation_doi" content="${DOI}">`,
-      },
-      "https://journal.org/article": {
-        status: 200,
-        govde: `<a href="https://doi.org/${DOI}">DOI</a>`,
-      },
+      [doiUcu(DOI)]: doiCevabi(DOI),
+      [pmidUcu("38205630")]: pmidCevabi("38205630", DOI),   // crosswalk: esummary DOI taşır
+      "https://journal.org/article": { status: 200, govde: `<a href="https://doi.org/${DOI}">DOI</a>` },
     }));
     const adaylar = [
       aday({ tempId: "c1", doi: DOI }),
@@ -246,8 +258,8 @@ export default async function calistir() {
   // adla yazarsa ("AHA" / "American Heart Association") kapı sahte biçimde açılırdı.
   await test("A2. independentGroup MODELDEN alınmaz, doğrulanmış veriden türetilir", async () => {
     const ag = AGAC(sahteIstek({
-      "https://doi.org/10.1161/a": { status: 200, govde: "" },
-      "https://doi.org/10.1161/b": { status: 200, govde: "" },
+      [doiUcu("10.1161/a")]: doiCevabi("10.1161/a"),
+      [doiUcu("10.1161/b")]: doiCevabi("10.1161/b"),
     }));
     const adaylar = [
       aday({ tempId: "c1", doi: "10.1161/a", publisher: "AHA", independentGroup: "GRUP-1" }),

@@ -146,7 +146,9 @@ function varsayilanIstek(url, ip, secenek = {}) {
       port: u.port || (u.protocol === "https:" ? 443 : 80),
       path: u.pathname + u.search,
       method: "GET",
-      headers: { "User-Agent": "yt-pipeline-evidence/1.0", "Accept": "text/html,application/json;q=0.9,*/*;q=0.8" },
+      headers: Object.assign(
+        { "User-Agent": "yt-pipeline-evidence/1.0", "Accept": "text/html,application/json;q=0.9,*/*;q=0.8" },
+        (secenek && secenek.basliklar) || {}),
       servername: u.hostname,
       lookup: (_host, opts, cb) => {
         const aile = net.isIP(ip);
@@ -223,8 +225,48 @@ function govdedenDoi(govde) {
   return "";
 }
 
+// HTTP 200 VARLIK KANITI DEĞİLDİR — smoke testte ölçüldü.
+//
+// Yayıncı sayfasını/PubMed HTML'ini kazımak iki yönden de yanlış sonuç veriyordu:
+//   · doi.org yayıncıya yönlendiriyor, yayıncı bot duvarıyla 403 veriyor → GERÇEK DOI
+//     reddediliyordu (yanlış negatif: meşru kanıt kaybı),
+//   · PubMed hem gerçek hem OLMAYAN PMID için aynı 203 challenge sayfasını döndürüyordu
+//     → uydurma PMID "doğrulanmış kanıt" oluyordu (yanlış pozitif: tam da bu özelliğin
+//     önlemek için var olduğu şey).
+// Bu yüzden DOI ve PMID artık YETKİLİ API'lerden ve GÖVDE doğrulanarak kontrol ediliyor.
+
+// DOI → doi.org içerik pazarlığı (CSL JSON). Yayıncıya hiç gidilmiyor, bot duvarı yok.
+async function doiDogrula(doi, secenek) {
+  const r = await guvenliGetir("https://doi.org/" + encodeURI(doi), {
+    ...secenek,
+    basliklar: { Accept: "application/vnd.citationstyles.csl+json" },
+  });
+  if (!r.ok) return { ok: false, reason: r.reason === RED.URL_UNREACHABLE ? RED.INVALID_DOI : r.reason };
+  let j;
+  try { j = JSON.parse(r.govde); } catch { return { ok: false, reason: RED.INVALID_DOI }; }
+  const donen = doiNormalize(j && (j.DOI || j.doi));
+  if (!donen) return { ok: false, reason: RED.INVALID_DOI };
+  return { ok: true, doi: donen, finalUrl: r.finalUrl, kayit: j };
+}
+
+// PMID → NCBI esummary (JSON). OLMAYAN id'ye de HTTP 200 dönüyor; ayrım gövdedeki
+// `error` alanında. Kayıt ayrıca DOI taşıyor — crosswalk HTML kazımadan buradan çıkıyor.
+async function pmidDogrula(pmid, secenek) {
+  const r = await guvenliGetir(
+    "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/esummary.fcgi?db=pubmed&retmode=json&id=" + encodeURIComponent(pmid),
+    { ...secenek, basliklar: { Accept: "application/json" } });
+  if (!r.ok) return { ok: false, reason: r.reason === RED.URL_UNREACHABLE ? RED.PMID_NOT_FOUND : r.reason };
+  let j;
+  try { j = JSON.parse(r.govde); } catch { return { ok: false, reason: RED.PMID_NOT_FOUND }; }
+  const kayit = j && j.result && j.result[pmid];
+  if (!kayit || kayit.error) return { ok: false, reason: RED.PMID_NOT_FOUND };
+  const idler = Array.isArray(kayit.articleids) ? kayit.articleids : [];
+  const doiKaydi = idler.find((x) => x && String(x.idtype).toLowerCase() === "doi");
+  return { ok: true, doi: doiNormalize(doiKaydi && doiKaydi.value), finalUrl: "https://pubmed.ncbi.nlm.nih.gov/" + pmid, kayit };
+}
+
 // Tek aday → doğrulama sonucu. Öncelik: DOI → PMID → kararlı URL.
-// PMID ve URL yollarında sayfadan DOI çıkarılmaya çalışılır; bulunursa tekil kimlik DOI olur.
+// PMID kaydından ve URL sayfasından DOI çıkarılır; bulunursa tekil kimlik DOI olur.
 async function adayDogrula(aday, secenek = {}) {
   const tempId = String((aday && aday.tempId) || "").trim() || "candidate";
   const doi = doiNormalize(aday && (aday.doi || aday.DOI));
@@ -237,17 +279,17 @@ async function adayDogrula(aday, secenek = {}) {
   if (aday && aday.pmid && !pmid) denenen.push(RED.PMID_NOT_FOUND);
 
   if (doi) {
-    const r = await guvenliGetir("https://doi.org/" + encodeURI(doi), secenek);
-    if (r.ok) return sonuc({ locator: "doi:" + doi, finalUrl: r.finalUrl, via: "doi" });
-    denenen.push(r.reason === RED.URL_UNREACHABLE ? RED.INVALID_DOI : r.reason);
+    const r = await doiDogrula(doi, secenek);
+    if (r.ok) return sonuc({ doi: r.doi, locator: "doi:" + r.doi, finalUrl: r.finalUrl, via: "doi" });
+    denenen.push(r.reason);
   }
   if (pmid) {
-    const r = await guvenliGetir("https://pubmed.ncbi.nlm.nih.gov/" + pmid + "/", secenek);
+    const r = await pmidDogrula(pmid, secenek);
     if (r.ok) {
-      const sayfaDoi = doi || govdedenDoi(r.govde);
-      return sonuc({ doi: sayfaDoi, locator: sayfaDoi ? "doi:" + sayfaDoi : "pmid:" + pmid, finalUrl: r.finalUrl, via: "pmid" });
+      const kayitDoi = doi || r.doi;
+      return sonuc({ doi: kayitDoi, locator: kayitDoi ? "doi:" + kayitDoi : "pmid:" + pmid, finalUrl: r.finalUrl, via: "pmid" });
     }
-    denenen.push(r.reason === RED.URL_UNREACHABLE ? RED.PMID_NOT_FOUND : r.reason);
+    denenen.push(r.reason);
   }
   if (hamUrl) {
     const r = await guvenliGetir(hamUrl, secenek);
@@ -288,5 +330,6 @@ async function hepsiniDogrula(adaylar, secenek = {}) {
 
 module.exports = {
   RED, doiNormalize, pmidNormalize, urlNormalize, kokAlan, ozelIpMi,
-  adresGuvenli, guvenliGetir, govdedenDoi, bagimsizlikGrubu, adayDogrula, hepsiniDogrula,
+  adresGuvenli, guvenliGetir, govdedenDoi, bagimsizlikGrubu,
+  doiDogrula, pmidDogrula, adayDogrula, hepsiniDogrula,
 };
