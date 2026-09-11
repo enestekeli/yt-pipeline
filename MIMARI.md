@@ -102,6 +102,7 @@ yt-extension/
 │   ├── ffmpeg.js           # FFmpeg montaj motoru — extension tarafı
 │   └── capcut.js           # CapCut Desktop montaj motoru — extension tarafı
 ├── steps/                  # Üretim adımları: iş mantığı background'dan ÇIKARILMIŞ hâli
+│   ├── registry.js         # StepRegistry: adım kataloğu + eski durum → adım eşlemesi
 │   ├── topic-step.js       # KONU_BULMA + "farklı fikirler"
 │   ├── script-step.js      # SENARYO_YAZILIYOR + SENARYO_DUZELTILIYOR (uzunluk bekçisi)
 │   ├── quality-step.js     # Kalite raporu, [KRİTİK]/[UYARI] sayımı, karar ayrıştırma
@@ -161,6 +162,29 @@ test/                       # Bağımlılıksız test koşucusu — `npm test`
 | `ONAY_BEKLIYOR_VIDEO` | operatör (altyazı stili burada seçilir) | `FFMPEG_MONTAJ` |
 | `FFMPEG_MONTAJ` | yerel yardımcı (ffmpeg motoru) ya da operatör Export'u (capcut motoru) | `TAMAM` |
 | `HATA` | operatör | yeniden dene veya sil |
+
+### Adım yürütme modeli
+
+```
+Legacy State  →  StepRegistry  →  StepRuntime  →  Step
+```
+
+`background.js` bir üretim durumuna geldiğinde artık switch'e bakmıyor: `steps/registry.js`
+durumu sahibi adıma çeviriyor ve işleyiciyi ortak yürütme nesnesiyle çağırıyor. Switch'te
+yalnızca orkestratörün kendi işleri kaldı (kuyruğa alma, operatör seçimi, onay kapıları,
+yan durumlar).
+
+**WORKFLOW ADIMI != RUNTIME DURUMU.** Bir adım birden çok eski duruma karşılık gelebilir
+(`script` → yazım + düzeltme, `media` → plan + üretim + onay, `render` → onay kapısı +
+montaj). Eski durum adları migration borcu; yeni kod adım kimliğine (`topic`, `script`, …)
+dayanmalı. Sözleşme testi her akış durumunun ya bir adıma ya da `ORKESTRATOR_DURUMLARI`'na
+ait olduğunu — ve ikisine birden ait olmadığını — doğrular.
+
+**StepRuntime kuralı:** yalnızca EVRENSEL yürütme yeteneği taşır — state, geçiş, onay,
+ücretli işlem izi, sağlayıcı yürütme, telemetri, zamanlama, indirme. Kanal/iş kuralı
+(persona, thumbnail kuralları, kanal politikaları) runtime'a GİRMEZ; ChannelContext ve
+kanal paketinden gelir. Aksi hâlde `background.js` monolitinden `StepRuntime` monolitine
+geçmiş oluruz. Bu kural testle korunuyor.
 
 Sabitler: `MAX_DENEME = 3` hızlı deneme, `MAX_BUYUK = 6` soğuma turu (`background.js`); `FLOW_GRUP = 3` görsel/istek, `FLOW_GRUP_ARALIK_MS = 10 sn` istekten isteğe (`steps/media-step.js`). Zamanlama bütçeleri TEK KAYNAKTAN — `lib/step-runtime.js` → `ZAMANLAMA`: ses için `sesAzamiBeklemeMs = 30 dk`, altyazı için `altyaziAzamiBeklemeMs = 12 dk`, montajda `altyaziKurtarmaSuresiMs = 6 dk` kurtarma penceresi, yoklama `sesPollAralikMs = 15 sn`. Adımlar bunları `runtime.zamanlama` üzerinden okur; ikinci bir yerel varsayılan tanımlamak yasak (biri değişince diğeri sessizce ıskalanıyordu).
 

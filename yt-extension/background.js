@@ -20,15 +20,11 @@ import * as yasam from "./lib/yasam.js";
 import { AKIS_DURUMLARI, TEST_ATLANAN_DURUMLAR, ONAY_DURUMLARI, BITMIS_DURUMLARI, SONLANDIRILMIS_DURUMLARI, MONTAJ_DURUMLARI, ILERLETEN_MESAJLAR, BASLIK_SECIM_ADEDI, JOB_PATCH_ALANLARI, ARTIFACT_YENILE_DURUM, ALTYAZI_PRESETLERI, ALTYAZI_ANIMASYONLARI, ALTYAZI_MODLARI, MEDYA_MODLARI } from "./lib/sozlesme.js";
 import * as artifact from "./lib/artifact.js";
 import { adimaDon, montajTuruYenile } from "./lib/rewind.js";
+import * as stepRegistry from "./steps/registry.js";
+// Doğrudan kalan iki import: bunlar adım YÜRÜTMESİ değil, mesaj kanalından çağrılan
+// yardımcılar (↻ farklı fikirler, storyboard x2 çoğaltma, ek görsel promptları).
 import * as topicStep from "./steps/topic-step.js";
-import * as scriptStep from "./steps/script-step.js";
-import * as qualityStep from "./steps/quality-step.js";
-import * as packageStep from "./steps/package-step.js";
 import * as visualStep from "./steps/visual-step.js";
-import * as mediaStep from "./steps/media-step.js";
-import * as descriptionStep from "./steps/description-step.js";
-import * as audioStep from "./steps/audio-step.js";
-import * as renderStep from "./steps/render-step.js";
 import * as stepRuntime from "./lib/step-runtime.js";
 import * as jobContext from "./lib/job-context.js";
 
@@ -1015,16 +1011,17 @@ async function adimIlerlet(job) {
   // Bekleme penceresi her adım denemesinde sıfırlanır; hâlâ beklemesi gereken adım
   // (ör. SESLENDIRME polling'i) bunu kendisi yeniden kurar.
   delete job.sonrakiKontrol;
+
+  // ADIM KAYDI ÖNCE. Üretim durumlarının hangi adıma ait olduğu artık VERİDE
+  // (steps/registry.js), switch'te değil. Aşağıda kalan dallar orkestratörün kendi
+  // işi: kuyruğa alma, operatör seçimi, onay kapıları ve ana akış dışı yan durumlar.
+  if (await stepRegistry.durumuIlerlet(job, adimRuntime)) return;
+
   switch (job.durum) {
     case "SIRADA":
       // Konu girilmediyse seçili sağlayıcı kanal bağlamını analiz edip kendisi bulsun.
       job.durum = (job.konu && job.konu.trim()) ? "SENARYO_YAZILIYOR" : "KONU_BULMA";
       break;
-
-    case "KONU_BULMA": {
-      await topicStep.calistir(job, adimRuntime);
-      break;
-    }
 
     case "ONAY_BEKLIYOR_KONU": {
       // Operatör dashboard'dan bir fikir seçer (job.secilen_konu).
@@ -1041,16 +1038,6 @@ async function adimIlerlet(job) {
       break;
     }
 
-    case "SENARYO_YAZILIYOR": {
-      await scriptStep.calistir(job, adimRuntime);
-      break;
-    }
-
-    case "GEMINI_KONTROL": {
-      await qualityStep.calistir(job, adimRuntime);
-      break;
-    }
-
     case "GEMINI_ONAY_BEKLIYOR": {
       if (job.elleOnay) {
         job.elleOnay = false;
@@ -1060,66 +1047,12 @@ async function adimIlerlet(job) {
       break;
     }
 
-    case "ONAY_BEKLIYOR_BASLIK": {
-      await packageStep.onayla(job, adimRuntime);
-      break;
-    }
-
-    case "SENARYO_DUZELTILIYOR": {
-      await scriptStep.duzelt(job, adimRuntime);
-      break;
-    }
-
-    case "BASLIK_VE_PAKET": {
-      await packageStep.calistir(job, adimRuntime);
-      break;
-    }
-
-    case "GORSEL_PROMPT": {
-      await visualStep.promptlariHazirla(job, adimRuntime);
-      break;
-    }
-
     case "ONAY_BEKLIYOR_PROMPT":
       if (visualStep.flowX2Uygula(job)) {
         await log.bilgi("ONAY_BEKLIYOR_PROMPT", `x${job.flow_prompt_carpan} aktif: görsel kuyruğu ${job.gorsel_promptlar.length} kareye ayarlandı`, { jobId: job.id });
       }
       if (await onayKapisi(job)) job.durum = "MEDYA_PLAN";
       break;
-
-    case "MEDYA_PLAN": {
-      await mediaStep.planla(job, adimRuntime);
-      break;
-    }
-
-    case "FLOW_URETIM": {
-      await mediaStep.flowUret(job, adimRuntime);
-      break;
-    }
-
-    case "ONAY_BEKLIYOR_GORSEL": {
-      await mediaStep.gorselleriOnayla(job, adimRuntime);
-      break;
-    }
-
-    case "SESLENDIRME": {
-      await audioStep.seslendir(job, adimRuntime);
-      break;
-    }
-
-    case "ACIKLAMA_YAZILIYOR": {
-      await descriptionStep.calistir(job, adimRuntime);
-      break;
-    }
-
-    case "ONAY_BEKLIYOR_VIDEO": {
-      await renderStep.videoOnayi(job, adimRuntime);
-      break;
-    }
-    case "FFMPEG_MONTAJ": {
-      await renderStep.montajla(job, adimRuntime);
-      break;
-    }
 
     case "GORSEL_DEGISTIRME": {
       // İki fazlı — FLOW_URETIM'deki bekleyen-result kalıbıyla aynı mantık:

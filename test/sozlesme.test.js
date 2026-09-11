@@ -22,6 +22,7 @@ const oku = (...p) => fs.readFileSync(path.join(kok, ...p), "utf8");
 
 const BACKGROUND = oku("background.js");
 const RENDER = oku("steps", "render-step.js");
+const REGISTRY = oku("steps", "registry.js");
 const EKRANLAR = {
   "dashboard/dashboard.js": oku("dashboard", "dashboard.js")
 };
@@ -293,10 +294,9 @@ export default async function calistir() {
     const fs = await import("node:fs");
     const bg = fs.readFileSync("yt-extension/background.js", "utf8");
     const step = fs.readFileSync("yt-extension/steps/script-step.js", "utf8");
-    const i = bg.indexOf('case "SENARYO_YAZILIYOR"');
-    const blok = bg.slice(i, i + 500);
-    dogru(bg.includes('import * as scriptStep from "./steps/script-step.js"'), "background script step'i import etmeli");
-    dogru(blok.includes("scriptStep.calistir(job"), "SENARYO_YAZILIYOR script step'e devredilmeli");
+    dogru(REGISTRY.includes('import * as scriptStep from "./script-step.js"'), "adım kaydı script step'i tanımalı");
+    dogru(REGISTRY.includes("SENARYO_YAZILIYOR: scriptStep.calistir"), "SENARYO_YAZILIYOR script step'e eşlenmeli");
+    dogru(!bg.includes('case "SENARYO_YAZILIYOR"'), "üretim durumu background switch'inde kalmamalı");
     dogru(step.includes('adimiCalistir("senaryo", job, "senaryo"'), "script step senaryo sağlayıcı çalıştırmasını kapsamalı");
     dogru(step.includes("senaryoUzunlukKontrol"), "script step uzunluk kontrolünü kapsamalı");
     dogru(step.includes("senaryoSohbetDurumlariniGuncelle"), "script step sohbet tazeliğini kapsamalı");
@@ -307,10 +307,9 @@ export default async function calistir() {
     const fs = await import("node:fs");
     const bg = fs.readFileSync("yt-extension/background.js", "utf8");
     const step = fs.readFileSync("yt-extension/steps/quality-step.js", "utf8");
-    const i = bg.indexOf('case "GEMINI_KONTROL"');
-    const blok = bg.slice(i, i + 500);
-    dogru(bg.includes('import * as qualityStep from "./steps/quality-step.js"'), "background quality step'i import etmeli");
-    dogru(blok.includes("qualityStep.calistir(job"), "GEMINI_KONTROL quality step'e devredilmeli");
+    dogru(REGISTRY.includes('import * as qualityStep from "./quality-step.js"'), "adım kaydı quality step'i tanımalı");
+    dogru(REGISTRY.includes("GEMINI_KONTROL: qualityStep.calistir"), "GEMINI_KONTROL quality step'e eşlenmeli");
+    dogru(!bg.includes('case "GEMINI_KONTROL"'), "üretim durumu background switch'inde kalmamalı");
     dogru(step.includes('adimiCalistir("kalite", job, "geminiKontrol"'), "quality step kalite sağlayıcı çalıştırmasını kapsamalı");
     dogru(step.includes("kararAyristir"), "quality step karar ayrıştırmayı kapsamalı");
     dogru(step.includes('artifact.uretildi(job, "gemini"'), "quality step kalite artifact izini yazmalı");
@@ -321,11 +320,10 @@ export default async function calistir() {
     const fs = await import("node:fs");
     const bg = fs.readFileSync("yt-extension/background.js", "utf8");
     const step = fs.readFileSync("yt-extension/steps/package-step.js", "utf8");
-    const uret = bg.slice(bg.indexOf('case "BASLIK_VE_PAKET"'), bg.indexOf('case "BASLIK_VE_PAKET"') + 500);
-    const onay = bg.slice(bg.indexOf('case "ONAY_BEKLIYOR_BASLIK"'), bg.indexOf('case "ONAY_BEKLIYOR_BASLIK"') + 500);
-    dogru(bg.includes('import * as packageStep from "./steps/package-step.js"'), "background package step'i import etmeli");
-    dogru(uret.includes("packageStep.calistir(job"), "BASLIK_VE_PAKET package step'e devredilmeli");
-    dogru(onay.includes("packageStep.onayla(job"), "ONAY_BEKLIYOR_BASLIK package step'e devredilmeli");
+    dogru(REGISTRY.includes('import * as packageStep from "./package-step.js"'), "adım kaydı package step'i tanımalı");
+    dogru(REGISTRY.includes("BASLIK_VE_PAKET: packageStep.calistir"), "BASLIK_VE_PAKET package step'e eşlenmeli");
+    dogru(REGISTRY.includes("ONAY_BEKLIYOR_BASLIK: packageStep.onayla"), "ONAY_BEKLIYOR_BASLIK package step'e eşlenmeli");
+    dogru(!bg.includes('case "BASLIK_VE_PAKET"'), "üretim durumu background switch'inde kalmamalı");
     dogru(step.includes('runtime.saglayiciCoz("baslik", job)'), "package step başlık provider runtime'ını kurmalı");
     dogru(step.includes("saglayiciRuntime.adapter.baslikUret"), "package step başlık adapterini çağırmalı");
     dogru(step.includes("paketleriKur"), "package step A/B/C paket kurulumunu kapsamalı");
@@ -338,9 +336,9 @@ export default async function calistir() {
     const fs = await import("node:fs");
     const bg = fs.readFileSync("yt-extension/background.js", "utf8");
     const step = fs.readFileSync("yt-extension/steps/visual-step.js", "utf8");
-    const blok = bg.slice(bg.indexOf('case "GORSEL_PROMPT"'), bg.indexOf('case "GORSEL_PROMPT"') + 500);
-    dogru(bg.includes('import * as visualStep from "./steps/visual-step.js"'), "background visual step'i import etmeli");
-    dogru(blok.includes("visualStep.promptlariHazirla(job"), "GORSEL_PROMPT visual step'e devredilmeli");
+    dogru(REGISTRY.includes('import * as visualStep from "./visual-step.js"'), "adım kaydı visual step'i tanımalı");
+    dogru(REGISTRY.includes("GORSEL_PROMPT: visualStep.promptlariHazirla"), "GORSEL_PROMPT visual step'e eşlenmeli");
+    dogru(!bg.includes('case "GORSEL_PROMPT"'), "üretim durumu background switch'inde kalmamalı");
     dogru(step.includes('runtime.saglayiciCoz("gorselPrompt", job)'), "visual step görsel provider runtime'ını kurmalı");
     dogru(step.includes("runtime.saglayiciCalistir(gorselRuntime, job"), "visual step ÇÖZÜLMÜŞ runtime ile telemetry wrapper'ı çağırmalı");
     // Aynı mantıksal işlemde iki forStep = operatör ayarı değiştirirse prompt A'ya göre
@@ -357,10 +355,11 @@ export default async function calistir() {
     const fs = await import("node:fs");
     const bg = fs.readFileSync("yt-extension/background.js", "utf8");
     const step = fs.readFileSync("yt-extension/steps/media-step.js", "utf8");
-    dogru(bg.includes('import * as mediaStep from "./steps/media-step.js"'), "background media step'i import etmeli");
-    dogru(bg.includes("await mediaStep.planla(job"), "MEDYA_PLAN media step'e devredilmeli");
-    dogru(bg.includes("await mediaStep.flowUret(job"), "FLOW_URETIM media step'e devredilmeli");
-    dogru(bg.includes("await mediaStep.gorselleriOnayla(job"), "ONAY_BEKLIYOR_GORSEL media step'e devredilmeli");
+    dogru(REGISTRY.includes('import * as mediaStep from "./media-step.js"'), "adım kaydı media step'i tanımalı");
+    dogru(REGISTRY.includes("MEDYA_PLAN: mediaStep.planla"), "MEDYA_PLAN media step'e eşlenmeli");
+    dogru(REGISTRY.includes("FLOW_URETIM: mediaStep.flowUret"), "FLOW_URETIM media step'e eşlenmeli");
+    dogru(REGISTRY.includes("ONAY_BEKLIYOR_GORSEL: mediaStep.gorselleriOnayla"), "ONAY_BEKLIYOR_GORSEL media step'e eşlenmeli");
+    dogru(!bg.includes('case "FLOW_URETIM"'), "üretim durumu background switch'inde kalmamalı");
     dogru(step.includes("export async function planla(job)"), "media step planla fonksiyonunu taşımalı");
     dogru(step.includes("export async function flowUret(job"), "media step Flow üretimini taşımalı");
     dogru(step.includes("export async function gorselleriOnayla(job"), "media step görsel onay kapısını taşımalı");
@@ -373,9 +372,9 @@ export default async function calistir() {
     const fs = await import("node:fs");
     const bg = fs.readFileSync("yt-extension/background.js", "utf8");
     const step = fs.readFileSync("yt-extension/steps/description-step.js", "utf8");
-    const blok = bg.slice(bg.indexOf('case "ACIKLAMA_YAZILIYOR"'), bg.indexOf('case "ACIKLAMA_YAZILIYOR"') + 500);
-    dogru(bg.includes('import * as descriptionStep from "./steps/description-step.js"'), "background description step'i import etmeli");
-    dogru(blok.includes("descriptionStep.calistir(job"), "ACIKLAMA_YAZILIYOR description step'e devredilmeli");
+    dogru(REGISTRY.includes('import * as descriptionStep from "./description-step.js"'), "adım kaydı description step'i tanımalı");
+    dogru(REGISTRY.includes("ACIKLAMA_YAZILIYOR: descriptionStep.calistir"), "ACIKLAMA_YAZILIYOR description step'e eşlenmeli");
+    dogru(!bg.includes('case "ACIKLAMA_YAZILIYOR"'), "üretim durumu background switch'inde kalmamalı");
     dogru(step.includes('adimiCalistir("aciklama", job, "aciklama"'), "description step telemetry wrapper ile açıklama üretmeli");
     dogru(step.includes("adapterAl(s).aciklamaUret"), "description step açıklama adapter çağrısını taşımalı");
     dogru(step.includes('artifact.uretildi(job, "aciklama"'), "description step açıklama artifact izini yazmalı");
@@ -386,10 +385,9 @@ export default async function calistir() {
     const fs = await import("node:fs");
     const bg = fs.readFileSync("yt-extension/background.js", "utf8");
     const step = fs.readFileSync("yt-extension/steps/audio-step.js", "utf8");
-    const blok = bg.slice(bg.indexOf('case "SESLENDIRME"'), bg.indexOf('case "SESLENDIRME"') + 900);
-    dogru(bg.includes('import * as audioStep from "./steps/audio-step.js"'), "background audio step'i import etmeli");
-    dogru(blok.includes("audioStep.seslendir(job"), "SESLENDIRME audio step'e devredilmeli");
-    dogru(blok.includes("audioStep.seslendir(job, adimRuntime)"), "audio step ortak yürütme nesnesini almalı");
+    dogru(REGISTRY.includes('import * as audioStep from "./audio-step.js"'), "adım kaydı audio step'i tanımalı");
+    dogru(REGISTRY.includes("SESLENDIRME: audioStep.seslendir"), "SESLENDIRME audio step'e eşlenmeli");
+    dogru(!bg.includes('case "SESLENDIRME"'), "üretim durumu background switch'inde kalmamalı");
     dogru(step.includes("zamanlama.sesPollAralikMs"), "poll aralığı tek kaynaktan (runtime.zamanlama) okunmalı");
     dogru(step.includes("export async function seslendir(job"), "audio step seslendir fonksiyonunu taşımalı");
     dogru(step.includes("ffmpeg.yerelSes(job.anlatim, sesAdi)"), "audio step yerel TTS yolunu taşımalı");
@@ -404,11 +402,10 @@ export default async function calistir() {
     const fs = await import("node:fs");
     const bg = fs.readFileSync("yt-extension/background.js", "utf8");
     const step = fs.readFileSync("yt-extension/steps/render-step.js", "utf8");
-    const blok = bg.slice(bg.indexOf('case "FFMPEG_MONTAJ"'), bg.indexOf('case "FFMPEG_MONTAJ"') + 500);
-    dogru(bg.includes('import * as renderStep from "./steps/render-step.js"'), "background render step'i import etmeli");
-    dogru(blok.includes("renderStep.montajla(job"), "FFMPEG_MONTAJ render step'e devredilmeli");
-    dogru(bg.slice(bg.indexOf('case "ONAY_BEKLIYOR_VIDEO"'), bg.indexOf('case "ONAY_BEKLIYOR_VIDEO"') + 300)
-      .includes("renderStep.videoOnayi(job"), "ONAY_BEKLIYOR_VIDEO render step'e devredilmeli");
+    dogru(REGISTRY.includes('import * as renderStep from "./render-step.js"'), "adım kaydı render step'i tanımalı");
+    dogru(REGISTRY.includes("FFMPEG_MONTAJ: renderStep.montajla"), "FFMPEG_MONTAJ render step'e eşlenmeli");
+    dogru(REGISTRY.includes("ONAY_BEKLIYOR_VIDEO: renderStep.videoOnayi"), "ONAY_BEKLIYOR_VIDEO render step'e eşlenmeli");
+    dogru(!bg.includes('case "FFMPEG_MONTAJ"'), "üretim durumu background switch'inde kalmamalı");
     // Motor ayrımı, timing policy ve CapCut döngüsü artık TEK modülün sorumluluğunda.
     dogru(!bg.includes("async function capcutAdimi("), "CapCut adımı background'da kalmamalı");
     dogru(!bg.includes("function timingReviewKarari("), "timing policy kararı background'da kalmamalı");
@@ -420,30 +417,66 @@ export default async function calistir() {
     dogru(step.includes('artifact.uretildi(job, "mp4"'), "render step mp4 artifact izini yazmalı");
   });
 
+  await test("adım kaydı TÜM akış durumlarını kapsar — sessizce düşen durum yok", async () => {
+    const registry = await import("../yt-extension/steps/registry.js");
+    const sahipsiz = [];
+    const cifteSahip = [];
+    for (const durum of AKIS_DURUMLARI) {
+      const adim = registry.durumAdimi(durum);
+      const orkestrator = registry.ORKESTRATOR_DURUMLARI.includes(durum);
+      if (!adim && !orkestrator) sahipsiz.push(durum);
+      if (adim && orkestrator) cifteSahip.push(durum);
+    }
+    esit(sahipsiz, [], "her akış durumu ya bir adıma ya orkestratöre ait olmalı");
+    esit(cifteSahip, [], "bir durum hem adıma hem orkestratöre ait olamaz");
+
+    // Bir durum yalnızca TEK adıma ait: iki adım aynı durumu sahiplenirse hangisinin
+    // çalıştığı tanım sırasına kalır — sessiz ve teşhisi zor bir davranış.
+    const gorulen = new Map();
+    for (const adim of Object.values(registry.ADIMLAR)) {
+      for (const durum of Object.keys(adim.durumlar)) {
+        dogru(!gorulen.has(durum), `${durum} iki adıma birden ait: ${gorulen.get(durum)} + ${adim.id}`);
+        gorulen.set(durum, adim.id);
+        dogru(typeof adim.durumlar[durum] === "function", `${durum} işleyicisi fonksiyon olmalı`);
+      }
+      esit(typeof adim.paid, "boolean", `${adim.id}: paid bayrağı bildirilmeli`);
+    }
+  });
+
+  await test("adım kaydı bilinmeyen durumu yutmaz — orkestratörün default'u korunur", async () => {
+    const registry = await import("../yt-extension/steps/registry.js");
+    esit(await registry.durumuIlerlet({ durum: "BOYLE_BIR_DURUM_YOK" }, {}), false,
+      "eşleşmeyen durum false dönmeli (background kendi switch'ine devam etsin)");
+    esit(await registry.durumuIlerlet({}, {}), false, "durumsuz iş de false dönmeli");
+    esit(registry.durumAdimi("FFMPEG_MONTAJ").id, "render", "eski durum adı generic adım kimliğine çevrilmeli");
+  });
+
+  await test("StepRuntime yalnızca EVRENSEL yürütme yeteneği taşır (God Object koruması)", async () => {
+    const kaynak = oku("lib", "step-runtime.js");
+    // Kural: runtime'a kanal/iş kuralı girmez. Girerse birkaç ay sonra background
+    // monolitinden StepRuntime monolitine geçmiş oluruz; kanal bilgisi ChannelContext
+    // ve kanal paketinden gelmeli.
+    for (const yasak of ["channelSnapshot", "kanalId", "persona", "thumbnail", "policy", "seniorHealth"]) {
+      dogru(!kaynak.includes(yasak), `StepRuntime kanal/iş kuralı taşımamalı: ${yasak}`);
+    }
+    // Adım kaydı da kanal bilmez: iş sırası ve kanal yapılandırması WorkflowDefinition'ın işi.
+    const registry = oku("steps", "registry.js");
+    for (const yasak of ["channelSnapshot", "kanalId", "persona"]) {
+      dogru(!registry.includes(yasak), `adım kaydı kanal bilgisi taşımamalı: ${yasak}`);
+    }
+  });
+
   await test("adımlar TEK yürütme nesnesi alır — elle bağımlılık torbası kalmadı", async () => {
     const fs = await import("node:fs");
     const bg = fs.readFileSync("yt-extension/background.js", "utf8");
     dogru(bg.includes('import * as stepRuntime from "./lib/step-runtime.js"'), "background StepRuntime'ı import etmeli");
     dogru(bg.includes("const adimRuntime = stepRuntime.kur({"), "yürütme nesnesi TEK yerde kurulmalı");
-    // Her adım çağrısı aynı DEĞİŞMEZ referansı alır. Elle kurulan torba ({ state, opBasla... })
-    // çağrı yerinde tekrarlandığı için sözleşme sapmasının ana kaynağıydı.
-    for (const cagri of [
-      "topicStep.calistir(job, adimRuntime)",
-      "scriptStep.calistir(job, adimRuntime)",
-      "scriptStep.duzelt(job, adimRuntime)",
-      "qualityStep.calistir(job, adimRuntime)",
-      "packageStep.calistir(job, adimRuntime)",
-      "visualStep.promptlariHazirla(job, adimRuntime)",
-      "mediaStep.flowUret(job, adimRuntime)",
-      "mediaStep.gorselleriOnayla(job, adimRuntime)",
-      "audioStep.seslendir(job, adimRuntime)",
-      "descriptionStep.calistir(job, adimRuntime)",
-      "renderStep.videoOnayi(job, adimRuntime)",
-      "renderStep.montajla(job, adimRuntime)",
-    ]) {
-      dogru(bg.includes(cagri), `adım çağrısı ortak yürütme nesnesini almalı: ${cagri}`);
-    }
+    // Dağıtım TEK yerden: adım kaydı aynı DEĞİŞMEZ referansı her işleyiciye geçirir.
+    // Elle kurulan torba ({ state, opBasla... }) çağrı yerinde tekrarlandığı için
+    // sözleşme sapmasının ana kaynağıydı.
+    dogru(bg.includes("await stepRegistry.durumuIlerlet(job, adimRuntime)"), "üretim durumları adım kaydından yürütülmeli");
     dogru(!/\{ state, opBasla, opBitir, blobIndir \}/.test(bg), "elle kurulan bağımlılık torbası kalmamalı");
+    dogru(!/adimRuntime\s*\)/.test(bg.slice(bg.indexOf("switch (job.durum)"))), "switch içinde doğrudan adım çağrısı kalmamalı");
   });
 
   await test("zamanlama bütçeleri TEK kaynaktan okunur", async () => {
@@ -468,10 +501,10 @@ export default async function calistir() {
     const bg = fs.readFileSync("yt-extension/background.js", "utf8");
     const step = fs.readFileSync("yt-extension/steps/topic-step.js", "utf8");
     const cl = fs.readFileSync("yt-extension/adapters/claude.js", "utf8");
-    const i = bg.indexOf('case "KONU_BULMA"');
-    dogru(i > 0, "KONU_BULMA bulunmali");
+    const registry = fs.readFileSync("yt-extension/steps/registry.js", "utf8");
+    dogru(registry.includes("KONU_BULMA: topicStep.calistir"), "KONU_BULMA adim kaydinda topic step'e eslenmeli");
     const blok = step.slice(step.indexOf("export async function calistir"));
-    dogru(bg.includes("topicStep.calistir(job, adimRuntime)"), "background konu adimini step modulune devretmeli");
+    dogru(bg.includes("stepRegistry.durumuIlerlet(job, adimRuntime)"), "background konu adimini adim kaydina devretmeli");
     dogru(blok.includes("job.test_modu"), "test dali olmali");
     const test_ = blok.indexOf("konuOnerisiTest");
     const kanal = blok.indexOf("youtube.kanalBasliklari");
