@@ -155,7 +155,7 @@ export default async function calistir() {
     const src = oku("steps", "script-step.js");
     const bas = src.indexOf("export async function duzelt");
     const govde = src.slice(bas, bas + 1800);
-    dogru(oku("steps", "registry.js").includes("SENARYO_DUZELTILIYOR: scriptStep.duzelt"),
+    dogru(oku("steps", "legacy-state.js").includes("SENARYO_DUZELTILIYOR: { adim: \"script\",      islem: \"duzelt\" }"),
       "düzeltme adım kaydında script step'e eşlenmeli");
     dogru(govde.includes('runtime.saglayiciCoz("senaryo", job)'), "düzeltme sağlayıcısı StepRuntime ile çözülmeli");
     dogru(govde.includes("saglayiciRuntime.adapter.senaryoDuzelt"), "düzeltme adapteri runtime üzerinden gelmeli");
