@@ -87,6 +87,13 @@ function oku(repoKok, ad) {
   }
   const promptlar = promptlariOku(repoKok, ad);
   if (Object.keys(promptlar).length) ayarlar.promptlar = Object.assign({}, ayarlar.promptlar, promptlar);
+
+  const wYol = path.join(kanalDizin(repoKok, ad), "workflow.json");
+  if (fs.existsSync(wYol)) {
+    const ham = fs.readFileSync(wYol, "utf8").trim();
+    if (ham) ayarlar.workflow = JSON.parse(ham);
+  }
+
   return ayarlar;
 }
 
@@ -102,9 +109,15 @@ function dosyaYaz(yol, icerik) {
 function yaz(repoKok, ad, ayarlar) {
   const veri = Object.assign({}, ayarlar || {});
   const promptlar = veri.promptlar && typeof veri.promptlar === "object" ? veri.promptlar : {};
+  const workflow = veri.workflow && typeof veri.workflow === "object" ? veri.workflow : null;
   delete veri.promptlar; // .txt dosyalarına gidiyor, JSON'da tekrarlanmıyor
+  delete veri.workflow; // workflow.json dosyasına gidiyor
 
   dosyaYaz(ayarYolu(repoKok, ad), JSON.stringify(veri, null, 2) + "\n");
+
+  const wYol = path.join(kanalDizin(repoKok, ad), "workflow.json");
+  if (workflow) dosyaYaz(wYol, JSON.stringify(workflow, null, 2) + "\n");
+  else if (fs.existsSync(wYol)) fs.unlinkSync(wYol);
 
   const pd = promptDizin(repoKok, ad);
   fs.mkdirSync(pd, { recursive: true });
