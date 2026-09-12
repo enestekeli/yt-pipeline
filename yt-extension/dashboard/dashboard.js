@@ -1,4 +1,4 @@
-import * as gorseldb from "../lib/gorseldb.js";
+﻿import * as gorseldb from "../lib/gorseldb.js";
 import { flowProjeCoz } from "../lib/flow-url.js";
 import * as promptlar from "../lib/promptlar.js";
 import { BASLIK_SECIM_ADEDI, BITMIS_DURUMLARI, MONTAJ_DURUMLARI, ARTIFACT_YENILE_DURUM, ALTYAZI_PRESETLERI, ALTYAZI_ANIMASYONLARI, ALTYAZI_MODLARI, MEDYA_MODLARI, JOB_PATCH_ALANLARI } from "../lib/sozlesme.js";
@@ -1261,6 +1261,28 @@ function renderStaleBanner(job) {
     } else {
       btn.textContent = "Storyboard'dan yeniden üret";
       btn.onclick = storyboardScroll;
+    }
+  }
+  // "Metadata Onar" butonu: gorsel stale varsa goster -- IndexedDB blob mevcutsa kredisiz onarir.
+  const onarBtn = $("staleMedyaOnarBtn");
+  if (onarBtn) {
+    if (gorselStale && gorselStale.indeksler.length) {
+      onarBtn.hidden = false;
+      onarBtn.onclick = async () => {
+        onarBtn.disabled = true;
+        onarBtn.textContent = "Onariliyor...";
+        const r = await action({ tip: "artifactKurtar", id: job.id }, null);
+        onarBtn.disabled = false;
+        if (r && r.ok) {
+          toast($`{r.onarilanlar.length} gorsel artifact metadata onarildi. Render'a devam edebilirsiniz.`);
+        } else {
+          const hata = r && r.hata ? r.hata : "Bilinmeyen hata";
+          toast($`Onarim tamamlandi: ${hata}`);
+        }
+        onarBtn.textContent = "Metadata Onar (Kredisiz)";
+      };
+    } else {
+      onarBtn.hidden = true;
     }
   }
   banner.hidden = false;

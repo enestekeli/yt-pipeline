@@ -1,4 +1,4 @@
-import { test, grup, esit, dogru } from "./yardimci.js";
+﻿import { test, grup, esit, dogru } from "./yardimci.js";
 import * as workflow from "../yt-extension/lib/workflow.js";
 import * as workflowEngine from "../yt-extension/lib/workflow-engine.js";
 import * as packageStep from "../yt-extension/steps/package-step.js";
@@ -618,12 +618,86 @@ export default async function calistir() {
     esit(job.narrative, undefined, "boş/bozuk NarrativeArtifact yazılmamalı");
   });
 
-  await test("QualityStep StepRuntime importuyla gerçekten çalışır", async () => {
+  await test("QualityStep StepRuntime importuyla gercekten calisir", async () => {
     chromeStubKur();
     const job = { id: "w-quality", durum: "GEMINI_KONTROL", senaryo: "metin", artifacts: { senaryo: { rev: 1 } } };
     await qualityStep.calistir(job, {
       adimiCalistir: async () => ({ sonuc: "###KARAR: DEVAM###\nTemiz." }),
     });
-    esit(job.durum, "GEMINI_ONAY_BEKLIYOR", "quality step çalışıp onay kapısına geçmeli");
+    esit(job.durum, "GEMINI_ONAY_BEKLIYOR", "quality step calisip onay kapisina gecmeli");
   });
+
+  // --- Artifact Reconcile Regresyon Testleri ---
+
+  grup("reconcileGorseller - metadata drift kurtarma");
+
+  {
+    const { hash, renderGirdileriGuncelMi, gorselUretildi } = await import("../yt-extension/lib/artifact.js");
+
+    await test("Metadata drift: tum blob'lar mevcut -> reconcile sonrasi freshness guard gecer", async () => {
+      const promptlar = ["prompt A", "prompt B", "prompt C"];
+      const job = {
+        id: "reconcile-test-1",
+        gorsel_promptlar: promptlar,
+        gorsel_haric: [],
+        image_generation: null,
+        artifacts: {
+          images: {
+            "0": { stale: true,  source: { promptHash: "eskiHash" }, uretildiAt: 1000 },
+            "1": { stale: false, source: { promptHash: hash(promptlar[1]) }, uretildiAt: 1001 },
+            "2": { stale: true,  source: { promptHash: "baskaBozukHash" }, uretildiAt: 1002 },
+          },
+        },
+      };
+      for (let i = 0; i < promptlar.length; i++) gorselUretildi(job, i, hash(promptlar[i]));
+      const { guncel, neden } = renderGirdileriGuncelMi(job);
+      dogru(guncel, `reconcile sonrasi freshness guard gecmeli (neden: ${neden})`);
+      esit(job.artifacts.images["0"].stale, false, "index 0 stale olmamali");
+      esit(job.artifacts.images["2"].stale, false, "index 2 stale olmamali");
+    });
+
+    await test("Metadata drift: gorsel_haric olanlar atlanir -> guard gecer", async () => {
+      const promptlar = ["p0", "p1", "p2", "p3"];
+      const job = {
+        id: "reconcile-test-2",
+        gorsel_promptlar: promptlar,
+        gorsel_haric: [1],
+        image_generation: null,
+        artifacts: {
+          images: {
+            "0": { stale: true, source: { promptHash: "eski" }, uretildiAt: 100 },
+            "1": { stale: true, source: { promptHash: "eski" }, uretildiAt: 100 },
+            "2": { stale: true, source: { promptHash: "eski" }, uretildiAt: 100 },
+            "3": { stale: true, source: { promptHash: "eski" }, uretildiAt: 100 },
+          },
+        },
+      };
+      const haric = new Set([1]);
+      for (let i = 0; i < promptlar.length; i++) {
+        if (!haric.has(i)) gorselUretildi(job, i, hash(promptlar[i]));
+      }
+      const { guncel } = renderGirdileriGuncelMi(job);
+      dogru(guncel, "haric indeks atlandiginda guard gecmeli");
+      esit(job.artifacts.images["1"].stale, true, "haric index (1) stale kalmali");
+      esit(job.artifacts.images["0"].stale, false, "index 0 onarilmis olmali");
+    });
+
+    await test("Metadata drift: eksik blob varsa guard gecmemeli", async () => {
+      const promptlar = ["pA", "pB"];
+      const job = {
+        id: "reconcile-test-3",
+        gorsel_promptlar: promptlar,
+        gorsel_haric: [],
+        image_generation: null,
+        artifacts: {
+          images: {
+            "0": { stale: true, source: { promptHash: "eski" }, uretildiAt: 100 },
+          },
+        },
+      };
+      gorselUretildi(job, 0, hash(promptlar[0]));
+      const { guncel, neden } = renderGirdileriGuncelMi(job);
+      dogru(!guncel, `blob eksik oldugunda guard gecmemeli (neden: ${neden})`);
+    });
+  }
 }

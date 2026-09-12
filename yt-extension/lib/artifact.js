@@ -3,6 +3,7 @@
 // Her artifact, hangi girdi revizyonundan üretildiğini source{} ile taşır.
 
 import { INVALIDASYON_DAG } from "./sozlesme.js";
+import * as gorseldb from "./gorseldb.js";
 
 // Basit senkron hash — değişim tespiti için (güvenlik değil).
 export function hash(deger) {
@@ -161,6 +162,45 @@ export function renderGirdileriGuncelMi(job) {
       return { guncel: false, neden: `images[${i}] farklı bir promptla üretilmiş` };
   }
   return { guncel: true };
+}
+
+// Artifact metadata drift kurtarma — Flow kredisi HARCANMAZ, görsel yeniden üretilmez.
+// Her aktif indeks için IndexedDB'deki mevcut-generation blob'u kontrol eder:
+//   - Blob mevcutsa ve boyutu > 0: metadata stale:false + güncel promptHash ile onarılır.
+//   - Blob eksikse veya boyutu 0: fresh işaretlenmez; eksikIndeksler listesine eklenir.
+// gorsel_haric olanlar atlanır (render'a girmeyecekler için onarım gereksiz).
+// Döner: { onarilanlar: number[], eksikler: number[] }
+export async function reconcileGorseller(job) {
+  const promptlar = job.gorsel_promptlar || [];
+  const haric = new Set((job.gorsel_haric || []).map(Number));
+  const gen = job.image_generation != null ? job.image_generation : null;
+  const a = art(job);
+  if (!a.images) a.images = {};
+
+  const onarilanlar = [];
+  const eksikler = [];
+
+  for (let i = 0; i < promptlar.length; i++) {
+    if (haric.has(i)) continue;
+    const { mevcutmu, boyut } = await gorseldb.gorselMevcutMu(job.id, gen, i);
+    if (mevcutmu && boyut > 0) {
+      // Blob gerçekten mevcut ve dolu — sadece metadata'yı onar.
+      const mevcutKayit = a.images[String(i)] || {};
+      a.images[String(i)] = {
+        stale: false,
+        source: { promptHash: hash(promptlar[i]) },
+        uretildiAt: mevcutKayit.uretildiAt || Date.now(),
+        // Onarıldığını izlemek için iz bırak (hata ayıklamada işe yarar).
+        reconciledAt: Date.now(),
+      };
+      onarilanlar.push(i);
+    } else {
+      // Blob yok veya bozuk — asla fresh ilan etme.
+      eksikler.push(i);
+    }
+  }
+
+  return { onarilanlar, eksikler };
 }
 
 export function herhangiBiriStale(job) {

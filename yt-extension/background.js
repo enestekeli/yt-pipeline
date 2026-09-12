@@ -1,4 +1,4 @@
-// Orkestratör. Tek desen: uyan → oku → BİR adım ilerlet → yaz → uyu.
+﻿// Orkestratör. Tek desen: uyan → oku → BİR adım ilerlet → yaz → uyu.
 // Worker her an ölebilir; tüm durum chrome.storage'da (bkz. MIMARI.md 4.3).
 
 import * as state from "./lib/state.js";
@@ -633,6 +633,34 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       await log.bilgi(dan, `yeniden üretim başlatıldı: ${dan} → ${hedefDurum}`, { jobId: j.id });
       cevapla({ ok: true });
       ilerlet();
+    } else if (msg.tip === "artifactKurtar") {
+      // Metadata drift kurtarma - Flow kredisi HARCANMAZ, gorsel yeniden uretilmez.
+      const j = await state.bul(msg.id);
+      if (!j) { cevapla({ ok: false, hata: "is bulunamadi" }); return; }
+      if (calisiyor.has(j.id) || MONTAJ_DURUMLARI.includes(j.durum)) {
+        cevapla({ ok: false, hata: "akis su anda mesgul; aktif adim bitince tekrar dene" }); return;
+      }
+      if (!j.gorsel_promptlar || !j.gorsel_promptlar.length) {
+        cevapla({ ok: false, hata: "gorsel prompt listesi bos; kurtaracak bir sey yok" }); return;
+      }
+      await log.bilgi("ARTIFACT_KURTAR", `metadata reconcile baslatildi (${j.gorsel_promptlar.length} prompt, gen=${j.image_generation ?? "legacy"})`, { jobId: j.id });
+      const { onarilanlar, eksikler } = await artifact.reconcileGorseller(j);
+      if (eksikler.length) {
+        await log.uyari("ARTIFACT_KURTAR", `${eksikler.length} indekste blob eksik: [${eksikler.join(", ")}]`, { jobId: j.id });
+        await state.kaydet(j);
+        cevapla({ ok: false, hata: `${eksikler.length} gorsel IndexedDB'de bulunamadi (indeks: ${eksikler.join(", ")}). Bu gorseller gercekten yeniden uretilmeli.`, onarilanlar, eksikler });
+        return;
+      }
+      const { guncel, neden } = artifact.renderGirdileriGuncelMi(j);
+      if (!guncel) {
+        await log.hata("ARTIFACT_KURTAR", `reconcile sonrasi hala guncel degil: ${neden}`, { jobId: j.id });
+        await state.kaydet(j);
+        cevapla({ ok: false, hata: `Onarim tamamlandi ama freshness guard hala gecilemiyor: ${neden}`, onarilanlar, eksikler });
+        return;
+      }
+      await state.kaydet(j);
+      await log.basari("ARTIFACT_KURTAR", `${onarilanlar.length} indeks onarildi, freshness guard gecti`, { jobId: j.id });
+      cevapla({ ok: true, onarilanlar, eksikler });
     } else if (msg.tip === "renderIptal") {
       // Süren montajı yarıda kes. Krediyle alakası yok: görsel/ses IndexedDB'de duruyor,
       // yalnızca ffmpeg süreçleri öldürülür. Bayrak kill'den ÖNCE yazılır — /tamamla isteği

@@ -163,3 +163,21 @@ export async function sayac(jobId, gen) {
   const gorseller = g.filter((x) => x.tur !== "ses");
   return { adet: gorseller.length, toplamByte: g.reduce((s, x) => s + (x.boyut || 0), 0) };
 }
+
+// Tek bir indeks için belirtilen generationdaki blob'un varlığını ve boyutunu kontrol eder.
+// Blob içeriği yüklenmez; yalnızca metadata okunur (düşük maliyet).
+// Döner: { mevcutmu: bool, boyut: number } — boyut 0 ise blob bozuk kabul edilir.
+export async function gorselMevcutMu(jobId, gen, idx) {
+  const id = gorselId(jobId, gen, idx);
+  const db = await ac();
+  try {
+    const kayit = await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE, "readonly");
+      const req = tx.objectStore(STORE).get(id);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    });
+    if (!kayit) return { mevcutmu: false, boyut: 0 };
+    return { mevcutmu: true, boyut: kayit.boyut || 0 };
+  } finally { db.close(); }
+}
