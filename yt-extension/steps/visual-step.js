@@ -29,12 +29,18 @@ export function flowPromptlariniCogalt(promptlar, carpan = FLOW_PROMPT_CARPAN) {
   return liste.flatMap((p) => Array.from({ length: carpan }, () => p));
 }
 
+export function flowCapalariniCogalt(capalar, carpan = FLOW_PROMPT_CARPAN) {
+  const liste = Array.isArray(capalar) ? capalar.map((c) => String(c || "")) : [];
+  if (carpan <= 1) return liste;
+  return liste.flatMap((c) => Array.from({ length: carpan }, () => c));
+}
+
 export function flowX2Uygula(job) {
   if (!job || job.flow_x2 || Number(job.flow_index || 0) > 0 || !Array.isArray(job.gorsel_promptlar)) return false;
   const carpan = promptCarpani(job);
   job.gorsel_promptlar = flowPromptlariniCogalt(job.gorsel_promptlar, carpan);
   if (Array.isArray(job.gorsel_capalar) && job.gorsel_capalar.length) {
-    job.gorsel_capalar = flowPromptlariniCogalt(job.gorsel_capalar, carpan);
+    job.gorsel_capalar = flowCapalariniCogalt(job.gorsel_capalar, carpan);
   }
   // Çarpan 1 olsa da işaretleniyor: aksi halde her tikte yeniden denenirdi.
   job.flow_x2 = true;
@@ -88,7 +94,7 @@ export async function promptlariHazirla(job, runtime) {
   job.flow_prompt_carpan = carpan;
   job.gorsel_promptlar = flowPromptlariniCogalt(r.promptlar, carpan);
   // Çapalar promptlarla AYNI çoğaltmadan geçmeli: x2 uygulanınca indeksler kayar.
-  job.gorsel_capalar = flowPromptlariniCogalt(r.capalar || [], carpan);
+  job.gorsel_capalar = flowCapalariniCogalt(r.capalar || [], carpan);
   gorselRuntimeTemizle(job);
   job.flow_x2 = true;
   // Oturum ve "sohbet metni gördü" işareti YALNIZCA Claude yolunda geçerli.

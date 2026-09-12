@@ -577,7 +577,9 @@ export default async function calistir() {
     dogru(kaynak.includes("if (job && job.test_modu) return 1;"), "test isinde her zaman 1");
     dogru(kaynak.includes("flowPromptlariniCogalt(job.gorsel_promptlar, carpan)"), "cogaltma carpani acikca gecmeli");
     dogru(bg.includes("visualStep.flowX2Uygula(job)"), "background onay/flow yolunda visual helperi kullanmali");
-    dogru(kaynak.includes("flowPromptlariniCogalt(r.capalar || [], carpan)"), "capalar da ayni carpandan gecmeli");
+    dogru(kaynak.includes("flowCapalariniCogalt(job.gorsel_capalar, carpan)"), "mevcut capalar da ayni carpandan gecmeli");
+    dogru(kaynak.includes("flowCapalariniCogalt(r.capalar || [], carpan)"), "yeni capalar da ayni carpandan gecmeli");
+    dogru(kaynak.includes('String(c || "")'), "capa cogaltma bos capalari korumali");
     const d = fs.readFileSync("yt-extension/dashboard/dashboard.js", "utf8");
     dogru(d.includes('flowCarpan: $("promptFlowX2").checked ? 2 : 1'), "kutu carpana cevrilmeli");
   });
@@ -648,6 +650,18 @@ export default async function calistir() {
       dogru(JOB_PATCH_ALANLARI.includes(alan), `dashboard izinsiz alan yazıyor: ${alan}`);
     }
     dogru(kaynak.includes("JOB_PATCH_ALANLARI"), "dashboard jobPatch izin listesini kullanmalı");
+  });
+
+  await test("görsel prompt düzenleme eski çapayı yanlış prompta bağlamaz", () => {
+    const dashboard = EKRANLAR["dashboard/dashboard.js"];
+    dogru(JOB_PATCH_ALANLARI.includes("gorsel_capalar"), "gorsel_capalar jobPatch izin listesinde olmalı");
+    dogru(dashboard.includes("gorselPromptSatirlariniAyir"), "dashboard prompt satırlarını çapa ayracına göre ayırmalı");
+    dogru(dashboard.includes("{ gorsel_promptlar: promptlar, gorsel_capalar: capalar }"),
+      "prompt kaydı capaları da atomik yazmalı");
+    dogru(BACKGROUND.includes("degisiklikler.gorsel_capalar = []"),
+      "eski UI prompt yazarsa stale capalar temizlenmeli");
+    dogru(BACKGROUND.includes("delete j.scene_plan;"),
+      "prompt/capa değişince scene plan önbelleği düşmeli");
   });
 
   await test("aciklama ayristirici kaynakca blogunu bolumlerden ayri tutar", async () => {

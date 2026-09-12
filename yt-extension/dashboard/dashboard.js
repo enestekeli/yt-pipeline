@@ -1102,6 +1102,23 @@ function gorselPromptContentKart(job) {
   </article>`;
 }
 
+function gorselPromptSatirlariniAyir(metin, mevcutPromptlar = [], mevcutCapalar = []) {
+  const satirlar = String(metin || "").split("\n")
+    .map((x) => x.replace(/^\s*\d+\.\s*/, "").trim())
+    .filter(Boolean);
+  return satirlar.reduce((acc, satir, idx) => {
+    const i = satir.indexOf("‖");
+    if (i < 0) {
+      acc.promptlar.push(satir);
+      acc.capalar.push(mevcutPromptlar[idx] === satir ? String(mevcutCapalar[idx] || "") : "");
+    } else {
+      acc.promptlar.push(satir.slice(0, i).trim());
+      acc.capalar.push(satir.slice(i + 1).trim());
+    }
+    return acc;
+  }, { promptlar: [], capalar: [] });
+}
+
 function scenePlanContentKart(job) {
   const plan = job.scene_plan && job.scene_plan.plan;
   if (!plan && !job.scene_plan_hatasi) return "";
@@ -1406,14 +1423,12 @@ $("contentGrid")?.addEventListener("click", async (ev) => {
   if (btn.hasAttribute("data-visual-save")) {
     const card = btn.closest("[data-content-card]");
     const ta = grid.querySelector("[data-visual-prompts]");
-    const promptlar = String(ta?.value || "").split("\n")
-      .map((x) => x.replace(/^\s*\d+\.\s*/, "").trim())
-      .filter(Boolean);
+    const { promptlar, capalar } = gorselPromptSatirlariniAyir(ta?.value || "", job.gorsel_promptlar || [], job.gorsel_capalar || []);
     if (card?.dataset.countLocked === "1" && promptlar.length !== Number(card.dataset.promptCount || 0)) {
       toast("Flow üretimi başladığı için prompt sayısı değişemez; yalnızca metinleri düzelt.", true);
       return;
     }
-    await jobPatchKaydet(job, { gorsel_promptlar: promptlar }, "Görsel promptları kaydedildi.");
+    await jobPatchKaydet(job, { gorsel_promptlar: promptlar, gorsel_capalar: capalar }, "Görsel promptları kaydedildi.");
     return;
   }
 

@@ -327,13 +327,13 @@ export async function ekGorselPromptYaz(senaryo, mevcutPromptlar, adet, oturum) 
     `Yukaridaki video senaryosu icin storyboard'un SONUNA eklenecek tam ${sayi} yeni gorsel promptu yaz. ` +
     "Mevcut kareleri tekrar etme; senaryodaki henuz zayif temsil edilen anlari tamamla. " +
     "Ayni gorsel dilini, karakter tutarliligini ve 16:9 sinematik kompozisyonu koru. " +
-    "Yalnizca numarali liste don; her satir tek ve kendi basina kullanilabilir bir Ingilizce gorsel promptu olsun.\n\n" +
+    "Yalnizca numarali liste don; her satir tek ve kendi basina kullanilabilir bir Ingilizce gorsel promptu olsun. " +
+    "Her satirin sonuna Flow'a gitmeyecek zamanlama capasi ekle: `‖` isaretinden sonra senaryodan birebir, kisa ve benzersiz bir alinti yaz.\n\n" +
     `Mevcut son promptlar:\n${mevcut || "(yok)"}\n\nSenaryo ozeti/baglami:\n${String(senaryo || "").slice(0, 12000)}`;
   const r = await gonder(istek, oturum);
-  const promptlar = r.metin.split("\n").map((s) => s.trim())
-    .filter((s) => /^\d+[.)]/.test(s)).map((s) => s.replace(/^\d+[.)]\s*/, "").trim()).filter(Boolean);
+  const promptlar = parsers.gorselPromptlariAyristir(r.metin, sayi);
   if (!promptlar.length) throw new Error("claude: ek gorsel prompt listesi bos dondu");
-  return { promptlar: promptlar.slice(0, sayi), oturum: r.oturum };
+  return { promptlar: promptlar.slice(0, sayi), capalar: parsers.gorselCapalariAyristir(r.metin).slice(0, sayi), oturum: r.oturum };
 }
 
 // TTS'e gidecek metni temizle: işaretler, madde imleri, süs karakterleri.

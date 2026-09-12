@@ -496,6 +496,19 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           cevapla({ ok: false, hata: `üretim başladıktan sonra sahne sayısı değiştirilemez (${mevcut} sahne, ${uretilen} üretildi). Metin düzeltmesi serbest; sahne eklemek için storyboard'daki "20 görsel ekle" düğmesini kullan.` });
           return;
         }
+        if (!Object.prototype.hasOwnProperty.call(degisiklikler, "gorsel_capalar")) {
+          degisiklikler.gorsel_capalar = [];
+        }
+      }
+      if (Object.prototype.hasOwnProperty.call(degisiklikler, "gorsel_capalar")) {
+        const yeniCapalar = degisiklikler.gorsel_capalar;
+        if (!Array.isArray(yeniCapalar)) { cevapla({ ok: false, hata: "gorsel_capalar dizi olmalı" }); return; }
+        const hedefAdet = Object.prototype.hasOwnProperty.call(degisiklikler, "gorsel_promptlar")
+          ? degisiklikler.gorsel_promptlar.length
+          : (j.gorsel_promptlar || []).length;
+        if (yeniCapalar.length && yeniCapalar.length !== hedefAdet) {
+          cevapla({ ok: false, hata: `gorsel_capalar sayısı prompt sayısıyla aynı olmalı (${hedefAdet})` }); return;
+        }
       }
 
       // Görsel promptlar için: hangi index'lerin metni değişti (index-level invalidation).
@@ -526,6 +539,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         for (let pi = 0; pi < yeni.length; pi++) {
           if (pi >= eskiPromptlar.length || eskiPromptlar[pi] !== yeni[pi]) degisen_prompt_indeksler.push(pi);
         }
+        if (!Array.isArray(j.gorsel_capalar) || j.gorsel_capalar.length !== yeni.length) {
+          j.gorsel_capalar = [];
+        }
       }
 
       // Sadece gerçekten değişen alanları invalidate et — "Kaydet" spam'ini önler.
@@ -541,6 +557,18 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 
       // Downstream artifact'ları stale işaretle — BFS ile transitif (silme!).
       artifact.invalidate(j, gercektenDegisen, degisen_prompt_indeksler);
+
+      const capalarDegisti = yazilan.includes("gorsel_capalar")
+        && JSON.stringify(eskiDegerler.gorsel_capalar || []) !== JSON.stringify(j.gorsel_capalar || []);
+      const gorselZamanlamaDegisti = degisen_prompt_indeksler.length > 0 || capalarDegisti;
+      if (gorselZamanlamaDegisti) {
+        delete j.scene_plan;
+        delete j.scene_plan_hatasi;
+        delete j.scene_plan_onarildi;
+        delete j.scene_plan_kaynak;
+        montajTuruYenile(j);
+        j.final_video = null;
+      }
 
       await state.kaydet(j);
       await log.bilgi(j.durum, "iş ekranından düzenlendi: " + yazilan.join(", "), { jobId: j.id });
@@ -1112,12 +1140,25 @@ async function adimIlerlet(job) {
       await log.bilgi("EK_GORSEL_YAZILIYOR", `Claude'dan ${adet} ek sahne isteniyor`, { jobId: job.id });
       const r = await claude.ekGorselPromptYaz(job.senaryo, job.gorsel_promptlar, adet, job.claudeOturum);
       const eklenecekPromptlar = visualStep.flowPromptlariniCogalt(r.promptlar);
+      const eklenecekCapalar = visualStep.flowCapalariniCogalt(r.capalar || [], visualStep.FLOW_PROMPT_CARPAN);
       job.gorsel_promptlar = (job.gorsel_promptlar || []).concat(eklenecekPromptlar);
+      if (eklenecekCapalar.length === eklenecekPromptlar.length) {
+        const mevcutCapalar = Array.isArray(job.gorsel_capalar) && job.gorsel_capalar.length === oncekiAdet
+          ? job.gorsel_capalar
+          : Array.from({ length: oncekiAdet }, () => "");
+        job.gorsel_capalar = mevcutCapalar.concat(eklenecekCapalar);
+      } else {
+        job.gorsel_capalar = [];
+      }
       job.flow_x2 = true;
       job.flow_prompt_carpan = visualStep.FLOW_PROMPT_CARPAN;
       job.claudeOturum = r.oturum;
       job.flow_index = Math.min(Number(job.flow_index || 0), oncekiAdet);
       job.flow_bekleyen = null;
+      delete job.scene_plan;
+      delete job.scene_plan_hatasi;
+      delete job.scene_plan_onarildi;
+      delete job.scene_plan_kaynak;
       job.medya_degisti = true;
       montajTuruYenile(job);
       job.final_video = null;

@@ -73,6 +73,15 @@ KAPAK1_EN: Cover one
     esit(ce[0], "", "çapasız satır boş string olmalı");
   });
 
+  await test("çapa çoğaltma boş çapayı korur — indeks hizası kaymaz", async () => {
+    const { flowCapalariniCogalt } = await import("../yt-extension/steps/visual-step.js");
+    const sonuc = flowCapalariniCogalt(["ilk alıntı", "", "son alıntı"], 2);
+    esit(sonuc.length, 6, "x2 sonrası çapa listesi prompt listesiyle aynı uzunlukta kalmalı");
+    esit(sonuc[2], "", "boş çapa filtrelenmemeli");
+    esit(sonuc[3], "", "boş çapanın ikinci kopyası da korunmalı");
+    esit(sonuc[4], "son alıntı", "sonraki çapa bir önceki boşluk yüzünden kaymamalı");
+  });
+
   await test("çapa cue sınırını aşsa da bulunur, plan LLM'siz kurulur", async () => {
     const { capayiCueyeEsle, capaPlaniKur } = await import("../yt-extension/lib/parsers.js");
     // 12 cue, her biri 6 sn → 72 sn. Çapa 2. ve 3. cue'ya BÖLÜNMÜŞ bir cümle.
