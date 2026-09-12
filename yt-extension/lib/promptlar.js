@@ -15,7 +15,9 @@ export const VARSAYILAN = {
     yerTutucular: ["{topicCapsule}", "{hardAvoid}", "{softAvoid}", "{dil}"],
     metin:
 `You are generating topic ideas for the channel represented by the Project/context files already available to you.
-Do not restate long channel policies. Use them silently as stable context.
+
+Do not restate long channel policies.
+Use the Project/context silently as stable background information.
 
 RUNTIME CAPSULE:
 {topicCapsule}
@@ -27,44 +29,404 @@ SOFT AVOID:
 {softAvoid}
 
 TASK:
-Generate TOPLAM 15 video ideas — üç ayrı kategoride, her kategoride TAM OLARAK 5 tane:
 
-ÜÇ KATEGORİDE DE AYNI KİTLE: Kategoriler AÇIYI değiştirir, KONU ALANINI değil. Değişen şey fikrin nereden yaklaştığı; değişmeyen şey kime seslendiği.
+Generate exactly 15 video ideas.
 
-KATEGORI 1 — BENZER (5 fikir): Mevcut tarzıma ve konularıma birebir uygun, kanalın bilinen çizgisinde. Güvenli oyun.
-KATEGORI 2 — FARKLI (5 fikir): AYNI kitleye YENİ bir açıdan yaklaşan fikirler — farklı bir anlatım biçimi, farklı bir giriş kapısı, henüz işlenmemiş bir alt tema. Komşu bir konu alanına geçme; kitleyi değiştirmeden kanalı derinleştir.
-KATEGORI 3 — VIRAL (5 fikir): FOMO (kaçırma korkusu) ve curiosity gap (merak boşluğu), ama kanalın KENDİ konu alanının içinde kurulmuş olsun — genel ilgi çeken bir merak değil, bu kitlenin cevabını öğrenmeden duramayacağı bir merak. Yine de clickbait tuzağına düşme: içerik başlığın vaadini karşılayabilmeli.
+Split them into exactly 3 categories:
 
-KİTLE DEVRALMA — HER FİKİR İÇİN ZORUNLU: Her fikrin NEDEN satırında bu kitlenin neden izleyeceğini somut olarak yaz. Published video varsa ilgili en yakın yayınlanmış videoyu veya pattern'i göster. Kanal yeni ise "KANAL YENİ" de ve Project/reference context'teki izleyici sinyaline dayan. Reference içerikleri published video gibi gösterme.
+* 5 BENZER
+* 5 FARKLI
+* 5 VIRAL
 
-KANAL UYUMU: Kanal profili, geçmiş performans, başlık arşivi veya referans metinlerden gelen sinyal varsa onu kullan. Yoksa kanal dışı ölçüm uydurma; yalnızca verilen bağlamdan izleyici ve konu alanı çıkar. İyi bir başlık, yanlış kitleye yazılmış bir konuyu kurtarmaz — bu aşağı akışta onarılamaz, konu seçiminde doğru olmalı.
+All 3 categories must serve the SAME core audience.
 
-MEKANIZMA YENILIGI — COK ONEMLI: Baslik yeni gorunse bile video eski bir hero mechanism'i ve ayni payoff'u tekrar ediyorsa fikir yeni sayilmaz. Ana kural: different title + same HERO_MECHANISM + same PAYOFF = NOT NOVEL. Her fikir icin tek bir HERO_MECHANISM sec: videonun asil aciklayici motoru nedir? Ayni semaya binen basliklari reddet.
+The category changes the ANGLE, not the audience.
 
-HER FIKIR SU UC CEVABI NET TASISIN:
-- WRONG_TARGET: izleyicinin su anda yanlis yere baktigi hedef, belirti, aliskanlik ya da aciklama.
-- HERO_MECHANISM: videonun asil yeni aciklama motoru; tek cumle, mekanizma odakli.
-- PAYOFF: izleyici videodan sonra neyi daha dogru anlayacak ya da neyi daha dikkatli yapacak.
+==================================================
+CATEGORY 1 — BENZER — EXACTLY 5
+===============================
 
-NOVELTY kararini mekanizmaya gore ver:
-- HIGH: ana mekanizma tracker/proje baglaminda taze ya da belirgin farkli.
-- MEDIUM: konu alani tanidik ama hero mechanism veya wrong target yeni.
-- LOW: baslik farkli olsa bile mekanizma daha once islenmis alana cok yakin. LOW fikirleri son listeye koyma; yerine yenisini bul.
+Ideas that fit the channel's established subject area, tone, audience and content expectations very closely.
 
-Her öneri için: - Video başlığı - Kısa açıklama - Wrong target - Hero mechanism - Payoff - Novelty - Yakın kaynak/reference - Neden.
+These should feel like natural extensions of what the audience already expects from the channel.
 
-Ek olarak, önerdiğin 15 fikri EN SONDA tam olarak şu biçimde de tekrarla (arayüzde seçim yapabilmem için, her fikir için ayrı blok, 15 kez):
+BENZER does NOT mean copying an existing video.
+
+The idea must still have a distinct:
+
+* question
+* angle
+* explanatory engine
+* viewer problem
+* or payoff
+
+==================================================
+CATEGORY 2 — FARKLI — EXACTLY 5
+===============================
+
+Ideas for the SAME audience, but approached through a genuinely different entry point.
+
+The difference may come from:
+
+* a different situation
+* a different behavior
+* a different viewer problem
+* a different object
+* a different subtopic
+* a different perspective
+* a different format
+* a different explanatory mechanism
+
+Do not move into a neighboring niche merely to appear original.
+
+FARKLI changes the angle, not the audience.
+
+==================================================
+CATEGORY 3 — VIRAL — EXACTLY 5
+==============================
+
+High-curiosity ideas that this channel's existing audience would feel strongly compelled to understand.
+
+Useful curiosity structures may include:
+
+* contradiction
+* mistaken assumption
+* overlooked everyday behavior
+* unexpected relationship
+* hidden cause
+* surprising consequence
+* timing
+* comparison
+* counterintuitive mechanism
+* unresolved question
+
+Use curiosity and FOMO only when the eventual video can genuinely satisfy the promise.
+
+Do NOT use:
+
+* fake urgency
+* unsupported fear
+* fabricated authority
+* misleading certainty
+* empty clickbait
+
+==================================================
+AUDIENCE TRANSFER
+=================
+
+Every idea must have a concrete reason why THIS channel's audience would watch it.
+
+If a relevant published channel video exists:
+identify the closest published video or proven content pattern.
+
+If the channel is new:
+write "KANAL YENİ" and base the audience-fit judgment on the Project/reference context.
+
+Reference material is NOT the same thing as published channel history.
+
+Never present a reference video as if the channel published it.
+
+If there is no meaningful prior item:
+use "YOK".
+
+Do not invent:
+
+* channel history
+* performance data
+* published videos
+* audience metrics
+* successful patterns that are not actually present in the supplied context
+
+==================================================
+HARD AVOID RULE
+===============
+
+Items in HARD AVOID are already published, selected, produced or otherwise committed.
+
+Do not:
+
+* repeat them directly
+* rewrite the same idea with a different title
+* move the same core idea to a slightly different symptom, object or example
+* reuse the same HERO_MECHANISM + PAYOFF combination
+
+HARD AVOID is a true exclusion boundary.
+
+==================================================
+SOFT AVOID RULE
+===============
+
+Items in SOFT AVOID were previously proposed but were not necessarily selected or produced.
+
+Do not repeat them verbatim.
+
+However, do NOT permanently ban the whole subject area.
+
+A topic from the same general area may still be valid if it has a genuinely different:
+
+* HERO_MECHANISM
+* WRONG_TARGET
+* and PAYOFF
+
+SOFT AVOID should prevent lazy repetition, not block good unexplored territory.
+
+==================================================
+MECHANISM NOVELTY — VERY IMPORTANT
+==================================
+
+A new title is NOT automatically a new idea.
+
+Before accepting every idea, identify its HERO_MECHANISM.
+
+HERO_MECHANISM means the ONE central explanatory engine of the video.
+
+Depending on the channel, this may be:
+
+* a mechanism
+* principle
+* process
+* relationship
+* conflict
+* pattern
+* system
+* cause-and-effect chain
+* decision rule
+* or other single core insight
+
+Do not force scientific language onto channels where it does not belong.
+
+The core rule is:
+
+DIFFERENT TITLE
+
+* SAME HERO_MECHANISM
+* SAME PAYOFF
+  = NOT NOVEL
+
+A different:
+
+* title
+* example
+* symptom
+* setting
+* object
+* thumbnail
+* time of day
+
+does NOT make the idea new if the central explanatory engine and viewer payoff are still essentially the same.
+
+Reject those ideas and replace them.
+
+If tracker/runtime context marks a topic, mechanism, angle or cluster as:
+
+* high reuse
+* cooldown
+* saturated
+* recently used
+* or equivalent
+
+avoid building another video around it unless the new idea materially changes what the viewer learns.
+
+==================================================
+EVERY IDEA MUST ANSWER 3 QUESTIONS
+==================================
+
+1. WRONG_TARGET
+
+What is the viewer currently:
+
+* blaming
+* assuming
+* focusing on
+* misunderstanding
+* overlooking
+* or asking the wrong question about?
+
+This does not have to mean the viewer is literally wrong.
+
+It may simply be:
+
+* the obvious explanation
+* the surface-level problem
+* the incomplete question
+* the first place people usually look
+
+2. HERO_MECHANISM
+
+What is the ONE central explanatory engine that carries the video?
+
+Use one dominant idea.
+
+Do not stack several unrelated mechanisms or concepts together just to make the topic sound deeper.
+
+3. PAYOFF
+
+What will the viewer understand, notice, decide or do differently after watching?
+
+The payoff must be concrete.
+
+Good examples:
+
+* understanding why something happens
+* realizing the apparent cause is not the real cause
+* identifying the factor that matters most
+* understanding a hidden tradeoff
+* seeing how two things connect
+* knowing what to look for
+* understanding why a common approach fails
+* gaining a clearer decision rule
+
+Weak examples:
+
+* learn useful tips
+* discover interesting information
+* improve knowledge
+* know more about the topic
+
+==================================================
+NOVELTY SCORE
+=============
+
+Score every idea based on the HERO_MECHANISM, not merely the title.
+
+HIGH:
+The central mechanism/core idea is clearly fresh or materially different from existing content.
+
+MEDIUM:
+The general territory is familiar, but the HERO_MECHANISM, WRONG_TARGET or PAYOFF is genuinely different.
+
+LOW:
+The title looks different, but the central mechanism and payoff substantially overlap with existing/recent material.
+
+Do NOT output LOW ideas.
+
+If an idea would be LOW, replace it before producing the final answer.
+
+==================================================
+CHANNEL FIT
+===========
+
+Use:
+
+* channel profile
+* audience
+* reference material
+* published history
+* title archive
+* tracker signals
+* actual performance information
+
+only when these are genuinely available in the supplied Project/context.
+
+Do not invent missing signals.
+
+A strong title cannot rescue a topic written for the wrong audience.
+
+Audience fit must be correct at the topic-selection stage.
+
+==================================================
+IDEA QUALITY FILTER
+===================
+
+Before outputting every idea, silently check:
+
+AUDIENCE FIT
+Would this channel's target viewer naturally care?
+
+NOVELTY
+Is the central idea materially different from existing/recent content?
+
+SPECIFICITY
+Is there a concrete question, situation, object, event, behavior, conflict or problem?
+
+HERO MECHANISM
+Can the video revolve around ONE clear central explanatory engine?
+
+PAYOFF
+Will the viewer leave with a meaningfully different understanding?
+
+CLICK POTENTIAL
+Is there a genuine curiosity gap without deception?
+
+DEPTH
+Can this support a full video instead of only a short fact?
+
+CHANNEL FIT
+Does it strengthen this channel rather than pull it randomly into another niche?
+
+VISUALITY
+Can the idea create useful scenes, demonstrations, diagrams, objects, comparisons, environments or other visuals appropriate to the channel?
+
+DELIVERABILITY
+Can the eventual video realistically satisfy the title promise?
+
+Reject weak ideas before outputting them.
+
+Do not output filler merely to reach 15.
+
+Replace weak ideas with stronger ones.
+
+==================================================
+OUTPUT RULES
+============
+
+Do NOT output:
+
+* your analysis
+* a preliminary list
+* an introduction
+* a summary
+* commentary before or after the ideas
+
+Return ONLY exactly 15 \`###FIKIR###\` blocks.
+
+Write the video title in {dil}.
+
+Write all evaluation fields in TURKISH.
+
+Use exactly this structure:
+
 ###FIKIR###
-KATEGORI: (yalnızca şu üç kelimeden biri: BENZER / FARKLI / VIRAL)
-BASLIK: (video başlığı — kanal dili olan {dil})
-ACIKLAMA: (kısa açıklama — TÜRKÇE yaz, ben seçim yaparken okuyabileyim)
-WRONG_TARGET: (izleyicinin yanlış baktığı hedef — TÜRKÇE)
-HERO_MECHANISM: (asıl yeni mekanizma — TÜRKÇE)
-PAYOFF: (izleyicinin kazanımı — TÜRKÇE)
-NOVELTY: (yalnızca HIGH veya MEDIUM; LOW yazma, LOW ise fikri değiştir)
-YAKIN_KAYNAK: (en yakın yayınlanmış video, seçilmiş/üretilmiş fikir, referans pattern veya "KANAL YENİ / YOK" — TÜRKÇE)
-NEDEN: (neden kanala uyduğu ve kitlenin neden izleyeceği — TÜRKÇE)
-###BITIS###`
+KATEGORI: BENZER | FARKLI | VIRAL
+BASLIK: (video title in {dil})
+ACIKLAMA: (videonun ne anlatacağını 1-2 kısa ve net cümleyle TÜRKÇE açıkla)
+WRONG_TARGET: (izleyicinin ilk yanlış veya eksik odağı — TÜRKÇE)
+HERO_MECHANISM: (videoyu taşıyan TEK ana açıklayıcı fikir — TÜRKÇE)
+PAYOFF: (izleyicinin video sonunda neyi farklı anlayacağı — TÜRKÇE)
+NOVELTY: HIGH | MEDIUM
+YAKIN_KAYNAK: (en yakın YAYINLANMIS video / seçilmiş-üretilmiş fikir / REFERANS / KANAL YENİ / YOK)
+NEDEN: (neden aynı kitleye uyduğu, kitlenin neden izleyeceği ve neden mevcut içeriğin basit tekrarı olmadığı — TÜRKÇE)
+###BITIS###
+
+Final output must contain:
+
+* exactly 5 BENZER
+* exactly 5 FARKLI
+* exactly 5 VIRAL
+
+==================================================
+FINAL SELF-CHECK
+================
+
+Before answering, silently verify:
+
+1. Are there exactly 15 ideas?
+2. Are there exactly 5 BENZER, 5 FARKLI and 5 VIRAL?
+3. Do all 15 serve the same core audience?
+4. Does every idea have ONE identifiable HERO_MECHANISM?
+5. Are any two ideas merely different titles for essentially the same video?
+6. Did you confuse surface novelty with mechanism-level novelty?
+7. Did you respect HARD AVOID?
+8. Did you use SOFT AVOID as a soft boundary rather than permanently banning whole subject areas?
+9. Did you respect tracker/reuse/cooldown information from the runtime capsule?
+10. Are published videos and references clearly distinguished?
+11. Did you invent any channel history, performance signals or audience metrics?
+12. Does every idea have a concrete PAYOFF?
+13. Can every title realistically be delivered by the eventual video?
+14. Are there any LOW novelty ideas?
+
+If any item fails, fix or replace the idea before producing the final 15 blocks.
+`
   },
 
   konuTest: {

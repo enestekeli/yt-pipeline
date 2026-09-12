@@ -275,7 +275,9 @@ export default async function calistir() {
     const gemini = oku("adapters", "gemini.js");
     dogru(prompt.includes("KATEGORI 1 — BENZER (5") && prompt.includes("KATEGORI 2 — FARKLI (5") && prompt.includes("KATEGORI 3 — VIRAL (5"), "5/5/5 dağılımı promptta açık olmalı");
     dogru(prompt.includes("her kategoride TAM OLARAK 5 tane"), "kategori başına tam 5 istenmeli");
-    dogru(prompt.includes("Reference içerikleri published video gibi gösterme"), "reference içerikler yayınlanmış video sayılmamalı");
+    dogru(prompt.includes("Reference material is NOT the same thing as published channel history")
+      && prompt.includes("Never present a reference video as if the channel published it"),
+      "reference içerikler yayınlanmış video sayılmamalı");
     dogru(claude.includes("REFERENCE/PROJECT CONTENT IS NOT PUBLISHED HISTORY"), "Claude runtime hard-rule reference ayrımını taşımalı");
     dogru(gemini.includes("REFERENCE/PROJECT CONTENT IS NOT PUBLISHED HISTORY"), "Gemini runtime hard-rule reference ayrımını taşımalı");
   });
