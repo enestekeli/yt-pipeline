@@ -214,24 +214,70 @@ export default async function calistir() {
     }
   });
 
-  await test("konu prompt metadata dil yer tutucusunu gösterir", () => {
+  await test("konu promptları kompakt runtime contract kullanır", () => {
     const src = oku("lib", "promptlar.js");
-    dogru(src.includes('yerTutucular: ["{yasak}", "{dil}", "{kanalStilBloku}", "{contentTrackerPolicyBloku}"]'), "konu prompt editöründe dil ve tracker görünmeli");
-    dogru(src.includes('yerTutucular: ["{liste}", "{dil}", "{kanalStilBloku}", "{contentTrackerPolicyBloku}"]'), "konu yenileme prompt editöründe kanal stili ve tracker görünmeli");
+    const meta = 'yerTutucular: ["{topicCapsule}", "{hardAvoid}", "{softAvoid}", "{dil}"]';
+    dogru(src.includes(meta), "konu prompt editöründe kısa runtime kapsülü ve hard/soft avoid görünmeli");
+    dogru(src.indexOf(meta) !== src.lastIndexOf(meta), "konu yenileme de aynı kompakt contract'ı kullanmalı");
+    dogru(!src.includes('yerTutucular: ["{yasak}"'), "tek yasak listesi contract'ı geri gelmemeli");
+    dogru(!src.includes('yerTutucular: ["{liste}"'), "yenilemede tek liste contract'ı geri gelmemeli");
   });
 
-  await test("konu fikirleri mekanizma yeniliği alanlarını taşır", () => {
+  await test("konu fikirleri yeni alanları taşır ve eski alanları parse etmeye devam eder", () => {
     const prompt = oku("lib", "promptlar.js");
-    for (const alan of ["WRONG_TARGET", "HERO_MECHANISM", "VIEWER_PAYOFF", "CLOSEST_PRIOR", "NOVELTY"]) {
+    for (const alan of ["KATEGORI", "BASLIK", "ACIKLAMA", "WRONG_TARGET", "HERO_MECHANISM", "PAYOFF", "NOVELTY", "YAKIN_KAYNAK", "NEDEN"]) {
       dogru(prompt.includes(alan), "konu promptu " + alan + " alanını istemeli");
     }
-    dogru(/MEKANIZMA YENILIGI/i.test(prompt), "konu promptu mekanizma yeniliği kuralı taşımalı");
+    dogru(/different title \+ same HERO_MECHANISM \+ same PAYOFF = NOT NOVEL/i.test(prompt), "konu promptu ana novelty kuralını taşımalı");
     for (const dosya of ["claude.js", "gemini.js"]) {
       const src = oku("adapters", dosya);
-      for (const alan of ["WRONG_TARGET", "HERO_MECHANISM", "VIEWER_PAYOFF", "CLOSEST_PRIOR", "NOVELTY"]) {
+      for (const alan of ["KATEGORI", "BASLIK", "ACIKLAMA", "WRONG_TARGET", "HERO_MECHANISM", "PAYOFF", "YAKIN_KAYNAK", "NEDEN", "NOVELTY"]) {
         dogru(src.includes(`al("${alan}")`), dosya + " " + alan + " alanını parse etmeli");
       }
+      dogru(src.includes('al("PAYOFF") || al("VIEWER_PAYOFF")'), dosya + " eski VIEWER_PAYOFF çıktısını kabul etmeli");
+      dogru(src.includes('al("YAKIN_KAYNAK") || al("CLOSEST_PRIOR")'), dosya + " eski CLOSEST_PRIOR çıktısını kabul etmeli");
     }
+  });
+
+  await test("konu üretimi hard ve soft avoid listelerini ayırır", () => {
+    const topic = oku("steps", "topic-step.js");
+    const claude = oku("adapters", "claude.js");
+    const gemini = oku("adapters", "gemini.js");
+    dogru(topic.includes("selectedGenerated") && topic.includes("previouslyProposed"), "topic-step hard/soft context alanlarını taşımalı");
+    dogru(topic.includes("selectedGenerated = [...new Set(uretilenler.concat(oncekiOneriler)"), "published dışındaki seçilmiş/üretilmiş geçmiş hard avoid olmalı");
+    dogru(topic.includes("previouslyProposed: gosterilen"), "yalnız ekranda gösterilip seçilmeyen fikirler soft avoid olmalı");
+    for (const src of [claude, gemini]) {
+      dogru(src.includes("PUBLISHED VIDEOS — HARD AVOID"), "published hard avoid olarak etiketlenmeli");
+      dogru(src.includes("SELECTED OR GENERATED TOPICS — HARD AVOID"), "seçilmiş/üretilmiş başlıklar hard avoid olmalı");
+      dogru(src.includes("PREVIOUSLY PROPOSED BUT NOT SELECTED — SOFT AVOID"), "seçilmeyen öneriler soft avoid olmalı");
+    }
+  });
+
+  await test("konu promptu uzun history ve policy metinlerini tekrar basmaz", () => {
+    for (const dosya of ["claude.js", "gemini.js"]) {
+      const src = oku("adapters", dosya);
+      dogru(src.includes("listele(obj.published, 40)"), dosya + " published history kompakt tutulmalı");
+      dogru(src.includes("listele(obj.selectedGenerated, 40)"), dosya + " seçilmiş/üretilmiş history kompakt tutulmalı");
+      dogru(src.includes("listele(obj.previouslyProposed, 30)"), dosya + " soft öneri history kompakt tutulmalı");
+      dogru(!src.includes("slice(-300)"), dosya + " yüzlerce başlığı prompta taşımamalı");
+    }
+    const prompt = oku("lib", "promptlar.js");
+    const konuBas = prompt.indexOf("  konu: {");
+    const konuSon = prompt.indexOf("  konuTest:", konuBas);
+    const konuBloku = prompt.slice(konuBas, konuSon);
+    dogru(!konuBloku.includes("{contentTrackerPolicyBloku}"), "topic promptu full content-tracker policy'sini tekrar basmamalı");
+    dogru(konuBloku.includes("Do not restate long channel policies"), "Project/stable context ayrımı açık olmalı");
+  });
+
+  await test("konu promptu 5/5/5 dağılımını ve reference ayrımını korur", () => {
+    const prompt = oku("lib", "promptlar.js");
+    const claude = oku("adapters", "claude.js");
+    const gemini = oku("adapters", "gemini.js");
+    dogru(prompt.includes("KATEGORI 1 — BENZER (5") && prompt.includes("KATEGORI 2 — FARKLI (5") && prompt.includes("KATEGORI 3 — VIRAL (5"), "5/5/5 dağılımı promptta açık olmalı");
+    dogru(prompt.includes("her kategoride TAM OLARAK 5 tane"), "kategori başına tam 5 istenmeli");
+    dogru(prompt.includes("Reference içerikleri published video gibi gösterme"), "reference içerikler yayınlanmış video sayılmamalı");
+    dogru(claude.includes("REFERENCE/PROJECT CONTENT IS NOT PUBLISHED HISTORY"), "Claude runtime hard-rule reference ayrımını taşımalı");
+    dogru(gemini.includes("REFERENCE/PROJECT CONTENT IS NOT PUBLISHED HISTORY"), "Gemini runtime hard-rule reference ayrımını taşımalı");
   });
 
   await test("seçilmeyen konu önerileri kalıcı hard-ban listesine yazılmaz", () => {

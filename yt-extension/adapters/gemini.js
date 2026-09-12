@@ -47,6 +47,34 @@ function tamSayiDogrula(liste, beklenen, ad) {
   return liste.slice(0, beklenen);
 }
 
+function listele(liste, limit) {
+  return (liste || []).map((b) => String(b || "").trim()).filter(Boolean).slice(0, limit);
+}
+
+function konuKapsami(input) {
+  const obj = input && !Array.isArray(input) && typeof input === "object" ? input : { published: input || [] };
+  const published = listele(obj.published, 40);
+  const selectedGenerated = listele(obj.selectedGenerated, 40);
+  const previouslyProposed = listele(obj.previouslyProposed, 30);
+  const satirlar = (baslik, liste) => liste.length ? `${baslik}:\n${liste.map((b) => "- " + b).join("\n")}` : `${baslik}: (yok)`;
+  return {
+    hardAvoid: [
+      "REFERENCE/PROJECT CONTENT IS NOT PUBLISHED HISTORY: Project files may contain model/reference videos. Use them for audience, format and style, but do not count them as videos this channel already published.",
+      satirlar("PUBLISHED VIDEOS — HARD AVOID", published),
+      satirlar("SELECTED OR GENERATED TOPICS — HARD AVOID", selectedGenerated),
+    ].join("\n\n"),
+    softAvoid: satirlar("PREVIOUSLY PROPOSED BUT NOT SELECTED — SOFT AVOID", previouslyProposed),
+    topicCapsule:
+`Use the channel/project files as long-term context. Do not repeat those stable policies back.
+Runtime priority:
+- Hard avoid means do not pitch the same title, same promise, same hero mechanism or same payoff.
+- Soft avoid means avoid repeating if possible, but it is not a permanent ban.
+- Different title + same HERO_MECHANISM + same PAYOFF = NOT NOVEL.
+- Keep the same audience; change the angle or mechanism, not the niche.
+- Return exactly 15 ideas: 5 BENZER, 5 FARKLI, 5 VIRAL.`,
+  };
+}
+
 function fikirAyikla(metin) {
   const oneriler = [];
   const re = /###\s*FIKIR\s*###([\s\S]*?)(?:###\s*BITIS\s*###|###\s*FIKIR\s*###|$)/gi;
@@ -65,28 +93,18 @@ function fikirAyikla(metin) {
       kategori: kategoriNormalize(al("KATEGORI")),
       wrongTarget: al("WRONG_TARGET"),
       heroMechanism: al("HERO_MECHANISM"),
-      viewerPayoff: al("VIEWER_PAYOFF"),
-      closestPrior: al("CLOSEST_PRIOR"),
+      payoff: al("PAYOFF") || al("VIEWER_PAYOFF"),
+      viewerPayoff: al("PAYOFF") || al("VIEWER_PAYOFF"),
+      yakinKaynak: al("YAKIN_KAYNAK") || al("CLOSEST_PRIOR"),
+      closestPrior: al("YAKIN_KAYNAK") || al("CLOSEST_PRIOR"),
       novelty: al("NOVELTY"),
     });
   }
   return oneriler;
 }
 
-export async function konuOnerileri(mevcutBasliklar, _oturum = null, ctx = null) {
-  const liste = (mevcutBasliklar || []).slice(0, 400).map((b) => "- " + b).join("\n");
-  const projeNotu = `
-
-NOT: Sana verilen kanal/proje bağlamındaki videolar mutlaka benim yayınladıklarım değildir; model aldığım referans kanallardan derlenmiş örnekler de içerebilir. Onları konu, format ve üslup örneği olarak kullan. Kanalda gerçekten yayınlanmış veya sistemde daha önce önerilmiş videolar aşağıda ayrıca listelenir.`;
-  const yasak = projeNotu + (liste
-    ? `
-
-ÇOK ÖNEMLİ: Aşağıdaki başlıklar kanalda zaten var, sistemde üretildi veya daha önce önerildi. Bunlarla aynı ya da bunlara çok benzer bir fikir ÖNERME; henüz işlenmemiş, gerçekten YENİ açılar bul:
-${liste}`
-    : `
-
-Kanal yeni veya arşiv alınamadı — tekrar yasağı yok. Varsayım uydurma; yalnızca verilen kanal/proje bağlamından hareket et.`);
-  const metin = await gonder(promptlar.doldur(await promptlar.al("konu", ctx), { yasak }));
+export async function konuOnerileri(topicContext, _oturum = null, ctx = null) {
+  const metin = await gonder(promptlar.doldur(await promptlar.al("konu", ctx), konuKapsami(topicContext)));
   const oneriler = fikirAyikla(metin);
   return { oneriler: tamSayiDogrula(oneriler, 15, "konu"), oturum: null, ham: metin };
 }
@@ -97,8 +115,7 @@ export async function konuOnerisiTest(_oturum = null, ctx = null) {
 }
 
 export async function konuYenile(oncekiBasliklar, _oturum = null, ctx = null) {
-  const liste = (oncekiBasliklar || []).slice(-300).map((b) => "- " + b).join("\n") || "(önceki liste alınamadı, yine de daha önce önerdiklerini tekrar etme)";
-  const metin = await gonder(promptlar.doldur(await promptlar.al("konuYenile", ctx), { liste }));
+  const metin = await gonder(promptlar.doldur(await promptlar.al("konuYenile", ctx), konuKapsami(oncekiBasliklar)));
   const oneriler = fikirAyikla(metin);
   return { oneriler: tamSayiDogrula(oneriler, 15, "yenilenen konu"), oturum: null, ham: metin };
 }

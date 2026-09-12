@@ -177,7 +177,8 @@ export default async function calistir() {
     dogru(narrative.includes("A content tracker"), "narrative content-tracker policy'sini görmeli");
 
     const topic = await promptlar.al("konu", ctx);
-    dogru(topic.includes("A content tracker"), "topic content-tracker policy'sini görmeli");
+    dogru(!topic.includes("A content tracker"), "topic full content-tracker policy'sini tekrar basmamalı");
+    dogru(topic.includes("{topicCapsule}"), "topic runtime kapsülü adapter tarafında doldurulmalı");
 
     const senaryo = await promptlar.al("senaryo", ctx);
     dogru(senaryo.includes("A persona policy"), "script persona policy'sini görmeli");

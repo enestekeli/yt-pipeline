@@ -17,25 +17,38 @@ const HAZIRLIK_TIMEOUT = 12000;
 // ama claude.js kendi kopyasını korumuştu).
 export { formatOku };
 
-// Konu bulma — MÜŞTERİNİN BİREBİR PROMPTU (mehmet). Kanalı analiz edip 15 video fikri önerir
-// operatör dashboard'dan BİRİNİ seçer. Prompt, claude.ai PROJESİNE dayanır (projede geçmiş video
-// başlıkları/metinleri ekli) → sistem MUTLAKA o projede koşmalı (ayarlarda Claude Proje URL).
-// Sadece arayüzde seçim yapılabilsin diye SONA parse-edilebilir ###FIKIR### blokları eklendi;
-// analitik talimat metni müşterinin yazdığıyla aynı. Dönen: { oneriler:[{baslik,aciklama,neden}], oturum }.
-export async function konuOnerileri(mevcutBasliklar, oturum, ctx = null) {
-  // Önce önceki öneriler (kesilmesin diye öne al), sonra kanal videoları. Limit yüksek tutulur.
-  const liste = (mevcutBasliklar || []).slice(0, 400).map((b) => "- " + b).join("\n");
-  // KANAL ARŞİVİ ile PROJE İÇERİĞİ ayrı şeylerdir. Eskiden aynıydılar (proje = kanalın kendi
-  // geçmişi) ve boş dal "projede zaten var olan videolarla benzer fikir ÖNERME" diyordu.
-  // Proje artık MODEL ALINAN kanalların videolarını taşıyor: o cümle, tam da örnek alınması
-  // istenen malzemeyi yasaklıyordu — üstelik yalnızca kanal boşken, yani ilk videoda.
-  // Bu not HER İKİ DALDA da gerekli: proje içeriği kanalın kendi arşivi olmayabilir ve bu,
-  // kanal ilk videosunu yayınladıktan sonra da böyle kalır.
-  const projeNotu = `\n\nNOT: Bu projedeki videolar mutlaka benim yayınladıklarım değildir; model aldığım referans kanallardan derlenmiş örnekler de içerir. Onları konu, format ve üslup örneği olarak kullan. Kanalda gerçekten yayınlanmış videolar aşağıda ayrıca listelenir.`;
-  const yasak = projeNotu + (liste
-    ? `\n\nÇOK ÖNEMLİ: Aşağıdaki videolar kanalda ZATEN VAR. Bunlarla aynı ya da bunlara çok benzer bir fikir ÖNERME; sadece henüz işlenmemiş, gerçekten YENİ açılar bul:\n${liste}`
-    : `\n\nKanal YENİ — henüz yayınlanmış hiç video yok, dolayısıyla tekrar yasağı da yok.`);
-  const istek = promptlar.doldur(await promptlar.al("konu", ctx), { yasak });
+function listele(liste, limit) {
+  return (liste || []).map((b) => String(b || "").trim()).filter(Boolean).slice(0, limit);
+}
+
+function konuKapsami(input) {
+  const obj = input && !Array.isArray(input) && typeof input === "object" ? input : { published: input || [] };
+  const published = listele(obj.published, 40);
+  const selectedGenerated = listele(obj.selectedGenerated, 40);
+  const previouslyProposed = listele(obj.previouslyProposed, 30);
+  const satirlar = (baslik, liste) => liste.length ? `${baslik}:\n${liste.map((b) => "- " + b).join("\n")}` : `${baslik}: (yok)`;
+  return {
+    hardAvoid: [
+      "REFERENCE/PROJECT CONTENT IS NOT PUBLISHED HISTORY: Project files may contain model/reference videos. Use them for audience, format and style, but do not count them as videos this channel already published.",
+      satirlar("PUBLISHED VIDEOS — HARD AVOID", published),
+      satirlar("SELECTED OR GENERATED TOPICS — HARD AVOID", selectedGenerated),
+    ].join("\n\n"),
+    softAvoid: satirlar("PREVIOUSLY PROPOSED BUT NOT SELECTED — SOFT AVOID", previouslyProposed),
+    topicCapsule:
+`Use Claude Project / channel files as long-term context. Do not repeat those stable policies back.
+Runtime priority:
+- Hard avoid means do not pitch the same title, same promise, same hero mechanism or same payoff.
+- Soft avoid means avoid repeating if possible, but it is not a permanent ban.
+- Different title + same HERO_MECHANISM + same PAYOFF = NOT NOVEL.
+- Keep the same audience; change the angle or mechanism, not the niche.
+- Return exactly 15 ideas: 5 BENZER, 5 FARKLI, 5 VIRAL.`,
+  };
+}
+
+// Konu bulma: kanal/proje bağlamını kullanır, ama runtime prompt yalnız iş özelindeki
+// hard/soft avoid listelerini ve kısa novelty kapsülünü taşır.
+export async function konuOnerileri(topicContext, oturum, ctx = null) {
+  const istek = promptlar.doldur(await promptlar.al("konu", ctx), konuKapsami(topicContext));
   const r = await gonder(istek, oturum);
   const oneriler = fikirAyikla(r.metin);
   return { oneriler: tamSayiDogrula(oneriler, 15, "konu"), oturum: r.oturum, ham: r.metin };
@@ -74,8 +87,10 @@ function fikirAyikla(metin) {
       kategori: kategoriNormalize(al("KATEGORI")),
       wrongTarget: al("WRONG_TARGET"),
       heroMechanism: al("HERO_MECHANISM"),
-      viewerPayoff: al("VIEWER_PAYOFF"),
-      closestPrior: al("CLOSEST_PRIOR"),
+      payoff: al("PAYOFF") || al("VIEWER_PAYOFF"),
+      viewerPayoff: al("PAYOFF") || al("VIEWER_PAYOFF"),
+      yakinKaynak: al("YAKIN_KAYNAK") || al("CLOSEST_PRIOR"),
+      closestPrior: al("YAKIN_KAYNAK") || al("CLOSEST_PRIOR"),
       novelty: al("NOVELTY"),
     });
   }
@@ -95,8 +110,7 @@ export async function konuOnerisiTest(oturum, ctx = null) {
 // eder → Claude öncekileri zaten biliyor; ayrıca tekrarı kesin önlemek için önceki başlıkları
 // da açıkça yasaklarız. Dönen: { oneriler:[{baslik,aciklama,neden,kategori}], oturum }.
 export async function konuYenile(oncekiBasliklar, oturum, ctx = null) {
-  const liste = (oncekiBasliklar || []).slice(-300).map((b) => "- " + b).join("\n") || "(önceki liste alınamadı, yine de daha önce önerdiklerini tekrar etme)";
-  const istek = promptlar.doldur(await promptlar.al("konuYenile", ctx), { liste });
+  const istek = promptlar.doldur(await promptlar.al("konuYenile", ctx), konuKapsami(oncekiBasliklar));
   const r = await gonder(istek, oturum);
   const oneriler = fikirAyikla(r.metin);
   return { oneriler: tamSayiDogrula(oneriler, 15, "yenilenen konu"), oturum: r.oturum, ham: r.metin };
