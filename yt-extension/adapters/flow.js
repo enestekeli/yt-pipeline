@@ -1,7 +1,9 @@
 // Bölüm 4 — Google Flow üzerinden görsel üretimi (Nano Banana 2 / NARWHAL).
-// Saf API (DOM'suz): bearer ARKA PLANDA oturum ucundan alınır, Flow sekmesine world:MAIN
-// enjekte olup sayfanın grecaptcha'sıyla token üretilir, XHR ile batchGenerateImages'e POST
-// atılır. Canlı doğrulandı (status 200). Ayrıntı: memory/flow-image-api.md.
+// İki transport yaşar:
+//   · flow.google.com: sayfanın BOQ/batchexecute bağlamı, Labs bearer istemez.
+//   · labs.google: eski REST yolu; bearer arka planda oturum ucundan alınır.
+// Ortak amaç değişmez: kredi harcayan üretim isteği gönderildikten sonra belirsiz sonucu
+// otomatik tekrar etme; operatöre doğru sınıfta hata göster.
 //
 // İŞ BÖLÜMÜ — bu dosyanın en önemli kararı:
 //   · JETON  → arka plan (service worker). Host izniyle doğrudan oturum ucuna gider.
@@ -21,6 +23,7 @@ import * as parsers from "../lib/parsers.js";
 import * as kanalIstemci from "../lib/kanal-istemci.js";
 // Referansın kimliği için: dosya değişince cache düşsün (bkz. referanslariHazirla).
 import * as artifact from "../lib/artifact.js";
+import { sayfadaFlowRpc } from "./flow-rpc.js";
 // Proje adresi/kimligi cozumu ve sekme desenleri - TEK KAYNAK. Iki ayar ekrani, adapter ve
 // testler ayni kurali kullanir; Flow iki alan adina ayrildiginda ayni kurali uc ayri yerde
 // guncellemek zorunda kalmak kirilmanin kendisiydi.
@@ -37,10 +40,9 @@ import { flowProjeCoz, flowUrlCoz, FLOW_SEKME_DESENLERI, LABS_SEKME_DESENI, LABS
 // BOQ/Angular uygulaması, NextAuth'un `api/auth/session` ucu orada HİÇ YOK — her yola
 // 200 + HTML kabuğu dönüyor, kod da bunu "oturum ucu bulunamadı" diye raporluyordu.
 //
-// Oysa jetonu üreten ESKİ uç hâlâ canlı. Service worker, manifest'teki host izniyle ona
-// DOĞRUDAN (çerezlerle, CORS'a takılmadan) istek atabilir — sayfada durmaya mecbur değiliz.
-// Böylece sekmenin hangi alan adında olduğu jetonu etkilemiyor; sayfaya yalnızca sayfada
-// yapılabilecek işler kalıyor (grecaptcha ve XHR).
+// Oysa eski Labs REST yolunda jetonu üreten uç hâlâ canlı. Service worker, manifest'teki host
+// izniyle ona DOĞRUDAN (çerezlerle, CORS'a takılmadan) istek atabilir. Yeni Flow arayüzünde
+// ise bu bearer yolu kullanılmaz; sayfanın kendi batchexecute bağlamı kullanılır.
 //
 // Uçlar SIRAYLA denenir; hangisi access_token döndürürse o kullanılır. Her ucun host izni
 // bulunduğunu test/ayarlar.test.js denetler (izin yoksa arka plan fetch'i sessizce düşer).
@@ -69,9 +71,8 @@ export function yetkiHatasi(adim, status, hesap) {
   if (labsBaglamiYok) {
     return "oturum: Flow hesabı YENİ arayüze taşınmış — Labs bağlamı yok ve eski üretim ucu"
       + " jetonu kabul etmiyor (" + status + " · adım: " + adim + " · hesap: " + (hesap || "bilinmiyor") + ")."
-      + " İstek flow.google.com'dan gidiyor ve HER denemede aynı sonucu verecek; otomatik tekrar bunu çözmez."
-      + " Görsel üretimi şimdilik Flow arayüzünden elle yapılmalı (storyboard'dan yükle),"
-      + " ya da adapter yeni batchexecute protokolüne taşınmalı.";
+      + " Eski Labs REST isteği HER denemede aynı sonucu verecek; otomatik tekrar bunu çözmez."
+      + " Yeni Flow arayüzü batchexecute yoluyla denenmeli.";
   }
   return "oturum: Flow yetki hatası (" + status + ") · adım: " + adim
     + " · jeton hesabı: " + (hesap || "bilinmiyor")
@@ -152,6 +153,32 @@ export async function uretCoklu(promptlar, ctx = null) {
 
   const cfg = await secim();
   if (!cfg.projectId) throw new Error("flow: proje seçilmedi (dashboard Ayarlar'dan Flow proje URL'si gir)");
+  if (!promptlar.length) throw new Error("flow: üretim promptları boş");
+
+  // Select transport from the actual loaded page BEFORE requesting a Labs token.
+  // A redirected/new Flow project authenticates its RPC on its own origin.
+  const projeTabId = await flowTabHazirla(cfg.projectUrl, cfg.projectId);
+  const projeTab = await chrome.tabs.get(projeTabId);
+  if (new URL(projeTab.url).hostname !== LABS_HOST) {
+    const referanslar = await referanslariHazirla(projeTabId, cfg, null, null, ctx, true);
+    let r;
+    try {
+      const [enj] = await chrome.scripting.executeScript({
+        target: { tabId: projeTabId }, world: "MAIN", func: sayfadaFlowRpc,
+        args: ["uret", { projectId: cfg.projectId, promptlar, referanslar, timeoutMs: URETIM_TIMEOUT }],
+      });
+      r = enj?.result;
+    } catch {
+      throw new Error("flow: FLOW_BELIRSIZ: Flow RPC sırasında sekme bağlantısı kesildi; üretim sonucu bilinmiyor");
+    }
+    if (!r) throw new Error("flow: FLOW_BELIRSIZ: Flow RPC enjeksiyon sonucu boş");
+    if (!r.ok) throw new Error("flow: " + r.hata);
+    let eslesen;
+    try { eslesen = parsers.flowSonuclariniEslestir(promptlar, r.kalemler); }
+    catch (e) { throw new Error("flow: FLOW_BELIRSIZ: " + e.message); }
+    await log.bilgi("FLOW_URETIM", `Flow RPC: ${eslesen.urller.length} görsel · ${r.model} · eşleşme: ${eslesen.eslesme}`);
+    return eslesen.urller;
+  }
 
   // Sekme dengesizliğine (SPA yönlendirmesi, sekmenin kapanması) karşı yeniden deneme YALNIZCA
   // hazırlık aşamasını sarar. Üretim isteği gönderildikten sonra "Frame removed" almak, isteğin
@@ -264,7 +291,7 @@ export async function uret(gorselPromptlar, ctx = null) {
 // Cache artık dosyanın kimliğiyle (iz) etiketli: dosya değişince iz değişir, cache düşer
 // ve yenisi yüklenir. Yükleme üretim isteği ATMAZ — kredi harcamadığı için fazladan bir
 // yükleme, yanlış referansla üretim yapmaktan her zaman ucuzdur.
-async function referanslariHazirla(tabId, cfg, bearer, hesap, ctx = null) {
+async function referanslariHazirla(tabId, cfg, bearer, hesap, ctx = null, rpcMi = false) {
   const manuel = String(cfg.referansMediaId || "").trim();
   if (/^(-|yok|none|kapali|kapalı)$/i.test(manuel)) return []; // otomatik referans kapalı
   if (manuel) return manuel.split(/[\s,]+/).filter(Boolean); // elle verilen ID(ler) aynen kullanılır
@@ -284,8 +311,10 @@ async function referanslariHazirla(tabId, cfg, bearer, hesap, ctx = null) {
 
   const [r] = await chrome.scripting.executeScript({
     target: { tabId }, world: "MAIN",
-    args: [projectId, b64, ref.mime || "image/png", ref.dosya || REFERANS_DOSYA_ADI, bearer],
-    func: sayfadaReferansYukle
+    args: rpcMi
+      ? ["referans", { projectId, base64: b64, mimeType: ref.mime || "image/png", fileName: ref.dosya || REFERANS_DOSYA_ADI }]
+      : [projectId, b64, ref.mime || "image/png", ref.dosya || REFERANS_DOSYA_ADI, bearer],
+    func: rpcMi ? sayfadaFlowRpc : sayfadaReferansYukle
   });
   const sonuc = r && r.result;
   if (!sonuc || !sonuc.ok || !sonuc.name) throw new Error("referans yüklenemedi: " + yetkiCevir((sonuc && sonuc.hata) || "sonuç yok", hesap));
@@ -362,6 +391,18 @@ export async function saglik() {
   try {
     const cfg = await secim();
     if (!cfg.projectId) return { ok: false, tani: "Flow projesi seçilmemiş (ayarlardan proje adresini gir)" };
+
+    const tabId = await flowTabHazirla(cfg.projectUrl, cfg.projectId);
+    const tab = await chrome.tabs.get(tabId);
+    if (new URL(tab.url).hostname !== LABS_HOST) {
+      const [enj] = await chrome.scripting.executeScript({
+        target: { tabId }, world: "MAIN", func: sayfadaFlowRpc,
+        args: ["saglik", { projectId: cfg.projectId }],
+      });
+      const r = enj?.result;
+      return r?.ok ? { ok: true, tani: r.tani }
+        : { ok: false, tani: r?.hata || "Flow RPC sağlık yanıtı boş" };
+    }
 
     const oturum = await oturumBearerAl();
     if (oturum.hata) return { ok: false, tani: "jeton: " + oturum.hata };

@@ -1,6 +1,7 @@
 import { test, grup, esit, dogru, patlar, chromeKur } from "./yardimci.js";
 import { flowProjeCoz, flowUrlCoz } from "../yt-extension/lib/flow-url.js";
 import { flowTabHazirla, tamYuklenmeyiBekle, saglik, OTURUM_UCLARI, yetkiHatasi, _labsBaglamiYokAyarla } from "../yt-extension/adapters/flow.js";
+import { sayfadaFlowRpc } from "../yt-extension/adapters/flow-rpc.js";
 import { hataSinifla, SINIF } from "../yt-extension/lib/orkestra.js";
 
 const id = "11111111-2222-3333-4444-555555555555";
@@ -41,7 +42,8 @@ export default async function calistir() {
     const gocmus = yetkiHatasi("görsel üretimi", 401, "a@b.com");
     esit(hataSinifla(gocmus), SINIF.OTURUM, "Labs yokken otomatik tekrar DURMALI");
     dogru(/YENİ arayüze taşınmış/.test(gocmus), "sebep acikca soylenmeli");
-    dogru(/elle|batchexecute/i.test(gocmus), "operatore ne yapacagi soylenmeli");
+    dogru(/batchexecute/i.test(gocmus), "yeni protokol yolu soylenmeli");
+    dogru(!/elle|storyboard/i.test(gocmus), "elle yukleme onerilmemeli");
     dogru(/HER denemede/.test(gocmus), "tekrarin ise yaramayacagi soylenmeli");
     _labsBaglamiYokAyarla(false);
   });
@@ -112,40 +114,142 @@ export default async function calistir() {
     return () => { globalThis.fetch = eski; };
   }
 
-  await test("sağlık denetimi URL'den kimliği kurtarır ve jetonu arka planda alır", async () => {
+  await test("sağlık denetimi yeni Flow arayüzünde Labs jetonu istemeden RPC canary çalıştırır", async () => {
     const { api } = sekmeler([{ id: 4, status: "complete", url: yeni }]);
     await api.storage.local.set({ ayarlar: { flow: { projectUrl: yeni, projectId: "" } } });
-    const geriAl = oturumUcuTakli({ access_token: "tok", expires: "2026-09-06T01:16:02Z" });
+    const eskiFetch = globalThis.fetch;
+    globalThis.fetch = async () => { throw new Error("yeni Flow canary Labs oturum ucunu çağırmamalı"); };
     let enjekteEdilenTab = null;
     api.scripting = { executeScript: async ({ target }) => {
       enjekteEdilenTab = await api.tabs.get(target.tabId);
-      return [{ result: { ok: true, tani: "grecaptcha hazır · BOQ/Angular" } }];
+      return [{ result: { ok: true, tani: "Flow RPC · proje erişimi ✓ · Nano Banana 2 · 16:9" } }];
     } };
     try {
       const sonuc = await saglik();
       dogru(sonuc.ok, "canary yeşil olmalı: " + sonuc.tani);
-      dogru(sonuc.tani.includes(id.slice(0, 12)), "proje kimliği URL'den kurtarılmalı");
-      dogru(sonuc.tani.includes("jeton"), "jeton ayrı raporlanmalı");
-      // ENJEKSİYON LABS BAĞLAMINDA OLMALI — sahada 401 ile öğrenildi. Jeton Labs oturumundan
-      // basılıyor, XHR ise sayfadan gidiyor ve isteğin Origin'i sayfanın alan adı oluyor;
-      // yeni arayüzden gönderilen istek "hesap doğru, giriş sağlam" olduğu hâlde reddediliyor.
-      // Canary de üretimle aynı sekmeyi kullanmalı, yoksa yeşil yanıp üretimde patlar.
-      dogru(enjekteEdilenTab.url.startsWith("https://labs.google/"),
-        "API bağlamı Labs olmalı, enjeksiyon burada yapıldı: " + enjekteEdilenTab.url);
-    } finally { geriAl(); }
+      dogru(sonuc.tani.includes("Flow RPC"), "yeni RPC canary tanısı dönmeli");
+      dogru(enjekteEdilenTab.url.startsWith("https://flow.google.com/"),
+        "yeni arayüzde enjeksiyon Flow sekmesine yapılmalı: " + enjekteEdilenTab.url);
+    } finally { globalThis.fetch = eskiFetch; }
   });
 
-  await test("jeton sayfadan DEĞİL arka plandan gelir (yeni arayüzde de çalışır)", async () => {
-    const { api } = sekmeler([{ id: 4, status: "complete", url: yeni }]);
-    await api.storage.local.set({ ayarlar: { flow: { projectUrl: yeni, projectId: id } } });
+  await test("eski Labs arayüzünde jeton hâlâ sayfadan DEĞİL arka plandan gelir", async () => {
+    const { api } = sekmeler([{ id: 4, status: "complete", url: eski }]);
+    await api.storage.local.set({ ayarlar: { flow: { projectUrl: eski, projectId: id } } });
     // Oturum ucu düşerse canary KIRMIZI olmalı ve sebebi jeton diye adlandırmalı — sekmeyi
     // suçlamamalı. Eskiden bu durum "oturum ucu bulunamadı" diye adres sorunu gibi görünüyordu.
     const geriAl = oturumUcuTakli({});
     api.scripting = { executeScript: async () => [{ result: { ok: true, tani: "grecaptcha hazır" } }] };
     try {
       const sonuc = await saglik();
-      dogru(!sonuc.ok, "jeton yokken canary kırmızı olmalı");
+      dogru(!sonuc.ok, "Labs REST yolu jeton yokken kırmızı olmalı");
       dogru(/jeton/.test(sonuc.tani), "sebep jeton olarak adlandırılmalı: " + sonuc.tani);
     } finally { geriAl(); }
+  });
+
+  grup("Flow — yeni batchexecute RPC");
+
+  function rpcText(rpcId, payload) {
+    return ")]}'\n\n" + JSON.stringify([["wrb.fr", rpcId, JSON.stringify(payload)]]);
+  }
+
+  function modelPayload() {
+    const usage = [];
+    usage[0] = "nano2-backend-key";
+    usage[8] = [[[[1]], [[1, 3]]]];
+    usage[13] = [[3]];
+    const aile = [];
+    aile[0] = "Nano Banana 2";
+    aile[1] = [usage];
+    aile[3] = "NANO_BANANA_2";
+    const config = [];
+    config[5] = [aile];
+    return [config];
+  }
+
+  async function rpcDeneme(islem, veri, davranis) {
+    const eski = {
+      window: globalThis.window,
+      location: globalThis.location,
+      document: globalThis.document,
+      XMLHttpRequest: globalThis.XMLHttpRequest,
+    };
+    const istekler = [];
+    globalThis.location = {
+      protocol: "https:",
+      hostname: "flow.google.com",
+      origin: "https://flow.google.com",
+      pathname: "/project/" + id,
+      search: "",
+    };
+    globalThis.document = { documentElement: { lang: "tr" } };
+    globalThis.window = {
+      WIZ_global_data: { SNlM0e: "at-token", cfb2h: "build-label", FdrFJe: "sid", xZbWve: "site-key" },
+      grecaptcha: { enterprise: { execute: async () => "recaptcha-token" } },
+    };
+    globalThis.XMLHttpRequest = function () {
+      this.headers = {};
+      this.open = (method, url) => { this.method = method; this.url = url; };
+      this.setRequestHeader = (k, v) => { this.headers[k.toLowerCase()] = v; };
+      this.send = (body) => {
+        const rpcId = new URL(this.url).searchParams.get("rpcids");
+        const fReq = JSON.parse(new URLSearchParams(body).get("f.req"));
+        const payload = JSON.parse(fReq[0][0][1]);
+        istekler.push({ rpcId, payload, body, headers: this.headers, timeout: this.timeout });
+        const cevap = davranis(rpcId, payload, istekler);
+        this.status = cevap.status ?? 200;
+        this.responseText = cevap.text ?? rpcText(rpcId, cevap.payload);
+        this.onload();
+      };
+    };
+    try {
+      const seriFonksiyon = (0, eval)("(" + sayfadaFlowRpc.toString() + ")");
+      const sonuc = await seriFonksiyon(islem, { projectId: id, ...veri });
+      return { sonuc, istekler };
+    } finally {
+      globalThis.window = eski.window;
+      globalThis.location = eski.location;
+      globalThis.document = eski.document;
+      globalThis.XMLHttpRequest = eski.XMLHttpRequest;
+    }
+  }
+
+  await test("yeni RPC üretim isteği promptları ve referansları batchGenerateImages'e taşır", async () => {
+    const { sonuc, istekler } = await rpcDeneme("uret", {
+      promptlar: ["green cup", "blue bowl"],
+      referanslar: ["media/style-ref"],
+    }, (rpcId, payload) => {
+      if (rpcId === "HTrJv") return { payload: modelPayload() };
+      if (rpcId === "ogiZ0b") {
+        const media = payload[1].map((req, i) => {
+          esit(req[2][0][0], "media/style-ref", "referans media adı taşınmalı");
+          esit(req[4], 3, "16:9 aspect enum kullanılmalı");
+          esit(req[5], "nano2-backend-key", "dinamik model anahtarı kullanılmalı");
+          const prompt = i === 0 ? "green cup" : "blue bowl";
+          esit(req[8][0][0][0], prompt, "prompt proto alanına yazılmalı");
+          const image = [];
+          image[7] = prompt;
+          image[13] = "https://example.test/image-" + i + ".png";
+          const item = [];
+          item[6] = [image];
+          return item;
+        });
+        return { payload: [media] };
+      }
+      throw new Error("beklenmeyen rpc: " + rpcId);
+    });
+    dogru(sonuc.ok, "üretim başarılı olmalı: " + sonuc.hata);
+    esit(sonuc.kalemler.map((x) => x.url), ["https://example.test/image-0.png", "https://example.test/image-1.png"]);
+    esit(istekler.map((x) => x.rpcId), ["HTrJv", "ogiZ0b"]);
+  });
+
+  await test("üretim gönderildikten sonra bozuk RPC cevabı FLOW_BELIRSIZ olur", async () => {
+    const { sonuc } = await rpcDeneme("uret", { promptlar: ["green cup"] }, (rpcId) => {
+      if (rpcId === "HTrJv") return { payload: modelPayload() };
+      if (rpcId === "ogiZ0b") return { text: ")]}'\n\nnot-json" };
+      throw new Error("beklenmeyen rpc: " + rpcId);
+    });
+    dogru(!sonuc.ok, "bozuk üretim cevabı başarısız olmalı");
+    dogru(/^FLOW_BELIRSIZ:/.test(sonuc.hata), "gönderilmiş üretim belirsiz sınıfa düşmeli: " + sonuc.hata);
   });
 }
