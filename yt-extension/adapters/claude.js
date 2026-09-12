@@ -58,7 +58,7 @@ function tamSayiDogrula(liste, beklenen, ad) {
   return liste.slice(0, beklenen);
 }
 
-// ###FIKIR### bloklarından fikir listesi çıkar: [{baslik, aciklama, neden, kategori}]
+// ###FIKIR### bloklarından fikir listesi çıkar.
 function fikirAyikla(metin) {
   const oneriler = [];
   const re = /###\s*FIKIR\s*###([\s\S]*?)(?:###\s*BITIS\s*###|###\s*FIKIR\s*###|$)/gi;
@@ -67,7 +67,17 @@ function fikirAyikla(metin) {
     const blok = m[1];
     const al = (et) => { const x = blok.match(new RegExp(et + "\\s*:?\\s*(.+)", "i")); return x ? x[1].trim().replace(/^["'“”*\-\s]+|["'“”*\s]+$/g, "") : ""; };
     const baslik = al("BASLIK");
-    if (baslik) oneriler.push({ baslik, aciklama: al("ACIKLAMA"), neden: al("NEDEN"), kategori: kategoriNormalize(al("KATEGORI")) });
+    if (baslik) oneriler.push({
+      baslik,
+      aciklama: al("ACIKLAMA"),
+      neden: al("NEDEN"),
+      kategori: kategoriNormalize(al("KATEGORI")),
+      wrongTarget: al("WRONG_TARGET"),
+      heroMechanism: al("HERO_MECHANISM"),
+      viewerPayoff: al("VIEWER_PAYOFF"),
+      closestPrior: al("CLOSEST_PRIOR"),
+      novelty: al("NOVELTY"),
+    });
   }
   return oneriler;
 }

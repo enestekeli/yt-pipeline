@@ -216,8 +216,30 @@ export default async function calistir() {
 
   await test("konu prompt metadata dil yer tutucusunu gösterir", () => {
     const src = oku("lib", "promptlar.js");
-    dogru(src.includes('yerTutucular: ["{yasak}", "{dil}", "{kanalStilBloku}"]'), "konu prompt editöründe {dil} görünmeli");
-    dogru(src.includes('yerTutucular: ["{liste}", "{dil}", "{kanalStilBloku}"]'), "konu yenileme prompt editöründe kanal stili görünmeli");
+    dogru(src.includes('yerTutucular: ["{yasak}", "{dil}", "{kanalStilBloku}", "{contentTrackerPolicyBloku}"]'), "konu prompt editöründe dil ve tracker görünmeli");
+    dogru(src.includes('yerTutucular: ["{liste}", "{dil}", "{kanalStilBloku}", "{contentTrackerPolicyBloku}"]'), "konu yenileme prompt editöründe kanal stili ve tracker görünmeli");
+  });
+
+  await test("konu fikirleri mekanizma yeniliği alanlarını taşır", () => {
+    const prompt = oku("lib", "promptlar.js");
+    for (const alan of ["WRONG_TARGET", "HERO_MECHANISM", "VIEWER_PAYOFF", "CLOSEST_PRIOR", "NOVELTY"]) {
+      dogru(prompt.includes(alan), "konu promptu " + alan + " alanını istemeli");
+    }
+    dogru(/MEKANIZMA YENILIGI/i.test(prompt), "konu promptu mekanizma yeniliği kuralı taşımalı");
+    for (const dosya of ["claude.js", "gemini.js"]) {
+      const src = oku("adapters", dosya);
+      for (const alan of ["WRONG_TARGET", "HERO_MECHANISM", "VIEWER_PAYOFF", "CLOSEST_PRIOR", "NOVELTY"]) {
+        dogru(src.includes(`al("${alan}")`), dosya + " " + alan + " alanını parse etmeli");
+      }
+    }
+  });
+
+  await test("seçilmeyen konu önerileri kalıcı hard-ban listesine yazılmaz", () => {
+    const topic = oku("steps", "topic-step.js");
+    const background = oku("background.js");
+    dogru(!/state\.onerileriEkle/.test(topic), "topic-step önerilen 15 fikri kalıcı geçmişe yazmamalı");
+    dogru(/state\.onerileriEkle\(\[j\.secilen_konu\.baslik \|\| j\.secilen_konu\]/.test(background),
+      "yalnız operatörün seçtiği konu kalıcı geçmişe eklenmeli");
   });
 
   await test("scene plan düzeltme turu GÖREVİN TAMAMINI tekrar gönderir", () => {

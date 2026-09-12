@@ -11,10 +11,10 @@ export const VARSAYILAN = {
     ad: "Konu bulma (15 fikir · 3 kategori)",
     sira: "1",
     nezaman: "En başta çalışır. Konu kutusu boşsa seçili sağlayıcı kanal bağlamını analiz edip 15 fikir üretir (5 benzer + 5 farklı + 5 viral) → operatör birini seçer.",
-    aciklama: "Kanal bağlamını analiz edip 15 video fikri önerir: 5 kanala benzer, 5 sınırın biraz dışında, 5 viral/FOMO. {yasak} = zaten yapılmış videoların 'tekrarlama' listesi (otomatik eklenir). {kanalStilBloku} = kanal niş/stil açıklaması (ayarlardan gelir, boşsa hiçbir şey eklenmez).",
-    yerTutucular: ["{yasak}", "{dil}", "{kanalStilBloku}"],
+    aciklama: "Kanal bağlamını analiz edip 15 video fikri önerir: 5 kanala benzer, 5 sınırın biraz dışında, 5 viral/FOMO. {yasak} = zaten yapılmış/seçilmiş videoların 'tekrarlama' listesi (otomatik eklenir). {kanalStilBloku} = kanal niş/stil açıklaması. {contentTrackerPolicyBloku} = işlenmiş/soğutulan mekanizma ve taze alan notları.",
+    yerTutucular: ["{yasak}", "{dil}", "{kanalStilBloku}", "{contentTrackerPolicyBloku}"],
     metin:
-`{kanalStilBloku}Merhaba! YouTube kanalım için video içerikleri hazırlıyorum. youtube videosu metni yazacaksın. Sana verilen kanal/proje bağlamındaki video başlık ve metinlerimi detaylı şekilde analiz et. Baştan sona çok detaylı analiz et. zamanımız bol. Şunlara dikkat et: - Hangi konuları işliyorum - Hedef kitlem kimler olabilir - Ton ve üslubum nasıl - Hikaye anlatım tarzım ne - İçeriklerimde öne çıkan temalar neler
+`{kanalStilBloku}{contentTrackerPolicyBloku}Merhaba! YouTube kanalım için video içerikleri hazırlıyorum. youtube videosu metni yazacaksın. Sana verilen kanal/proje bağlamındaki video başlık ve metinlerimi detaylı şekilde analiz et. Baştan sona çok detaylı analiz et. zamanımız bol. Şunlara dikkat et: - Hangi konuları işliyorum - Hedef kitlem kimler olabilir - Ton ve üslubum nasıl - Hikaye anlatım tarzım ne - İçeriklerimde öne çıkan temalar neler
 
 Bu analizden sonra TOPLAM 15 video fikri öner — üç ayrı kategoride, her kategoride TAM OLARAK 5 tane:
 
@@ -28,7 +28,19 @@ KİTLE DEVRALMA — HER FİKİR İÇİN ZORUNLU: Her fikrin NEDEN satırında, k
 
 KANAL UYUMU: Kanal profili, geçmiş performans, başlık arşivi veya referans metinlerden gelen sinyal varsa onu kullan. Yoksa kanal dışı ölçüm uydurma; yalnızca verilen bağlamdan izleyici ve konu alanı çıkar. İyi bir başlık, yanlış kitleye yazılmış bir konuyu kurtarmaz — bu aşağı akışta onarılamaz, konu seçiminde doğru olmalı.
 
-Her öneri için: - Video başlığı - Kısa açıklama (ne anlatacağım) - Neden bu konunun kanalıma uyduğunu açıkla. Hazır mısın?{yasak}
+MEKANIZMA YENILIGI — COK ONEMLI: Baslik yeni gorunse bile video eski bir hero mechanism'i tekrar ediyorsa fikir yeni sayilmaz. Her fikir icin tek bir HERO_MECHANISM sec: videonun asil aciklayici motoru nedir? Content tracker veya proje baglaminda sogutulmus, yuksek tekrar riski olan ya da yakin zamanda kullanilmis mekanizmayi tekrar etme. Ayni semaya binen basliklari reddet. Taze alanlari ve az kullanilmis mekanizmalari tercih et.
+
+HER FIKIR SU UC CEVABI NET TASISIN:
+- WRONG_TARGET: izleyicinin su anda yanlis yere baktigi hedef, belirti, aliskanlik ya da aciklama.
+- HERO_MECHANISM: videonun asil yeni aciklama motoru; tek cumle, mekanizma odakli.
+- VIEWER_PAYOFF: izleyici videodan sonra neyi daha dogru anlayacak ya da neyi daha dikkatli yapacak.
+
+NOVELTY kararini mekanizmaya gore ver:
+- HIGH: ana mekanizma tracker/proje baglaminda taze ya da belirgin farkli.
+- MEDIUM: konu alani tanidik ama hero mechanism veya wrong target yeni.
+- LOW: baslik farkli olsa bile mekanizma daha once islenmis alana cok yakin. LOW fikirleri son listeye koyma; yerine yenisini bul.
+
+Her öneri için: - Video başlığı - Kısa açıklama (ne anlatacağım) - Neden bu konunun kanalıma uyduğunu açıkla - Wrong target - Hero mechanism - Viewer payoff - Closest prior/reference - Novelty. Hazır mısın?{yasak}
 
 Ek olarak, önerdiğin 15 fikri EN SONDA tam olarak şu biçimde de tekrarla (arayüzde seçim yapabilmem için, her fikir için ayrı blok, 15 kez):
 ###FIKIR###
@@ -36,6 +48,11 @@ KATEGORI: (yalnızca şu üç kelimeden biri: BENZER / FARKLI / VIRAL)
 BASLIK: (video başlığı — kanal dili olan {dil})
 ACIKLAMA: (kısa açıklama — TÜRKÇE yaz, ben seçim yaparken okuyabileyim)
 NEDEN: (neden kanala uyduğu + kanalın hangi mevcut videosunun izleyicisi bunu da izler — TÜRKÇE)
+WRONG_TARGET: (izleyicinin yanlış baktığı hedef — TÜRKÇE)
+HERO_MECHANISM: (asıl yeni mekanizma — TÜRKÇE)
+VIEWER_PAYOFF: (izleyicinin kazanımı — TÜRKÇE)
+CLOSEST_PRIOR: (en yakın mevcut video, referans video veya "KANAL YENİ / YOK" — TÜRKÇE)
+NOVELTY: (yalnızca HIGH veya MEDIUM; LOW yazma, LOW ise fikri değiştir)
 ###BITIS###`
   },
 
@@ -65,10 +82,10 @@ KATEGORI: BENZER
     ad: "Farklı fikirler (yenile)",
     sira: "1↻",
     nezaman: "Opsiyonel. Operatör 15 fikri beğenmeyip '↻ Farklı fikirler'e basınca çalışır; öncekilerden farklı 15 fikir üretir.",
-    aciklama: "'↻ Farklı fikirler'e basınca çalışır. {liste} = şimdiye dek gösterilen + mevcut kanal videoları (dışlanır).",
-    yerTutucular: ["{liste}", "{dil}", "{kanalStilBloku}"],
+    aciklama: "'↻ Farklı fikirler'e basınca çalışır. {liste} = bu işte gösterilen + seçilmiş/üretilmiş + mevcut kanal videoları (dışlanır). {contentTrackerPolicyBloku} mekanizma yeniliği için kullanılır.",
+    yerTutucular: ["{liste}", "{dil}", "{kanalStilBloku}", "{contentTrackerPolicyBloku}"],
     metin:
-`{kanalStilBloku}Bu önerdiğin fikirleri beğenmedim. Şimdi bana TAMAMEN FARKLI 15 yeni video fikri öner. Aşağıdaki başlıklarla aynı ya da onlara benzer OLMASIN, yeni açılar bul:
+`{kanalStilBloku}{contentTrackerPolicyBloku}Bu önerdiğin fikirleri beğenmedim. Şimdi bana TAMAMEN FARKLI 15 yeni video fikri öner. Aşağıdaki başlıklarla aynı ya da onlara benzer OLMASIN, yeni açılar bul:
 {liste}
 
 Yine aynı üç kategoride, her kategoride TAM OLARAK 5 tane. Üç kategoride de KİTLE aynı kalır — değişen açıdır, konu alanı değil:
@@ -76,7 +93,9 @@ KATEGORI 1 — BENZER (5): kanalın bilinen çizgisinde.
 KATEGORI 2 — FARKLI (5): aynı kitleye yeni bir açıdan; komşu konu alanına geçme.
 KATEGORI 3 — VIRAL (5): FOMO ve curiosity gap, ama kanalın kendi konu alanının içinde kurulmuş.
 
-Her fikrin NEDEN satırında, kanalın hangi mevcut videosunun izleyicisinin bunu da izleyeceğini yaz. Gösteremiyorsan fikir kitlenin dışındadır, at.
+Her fikrin NEDEN satırında, kanalın hangi mevcut videosunun izleyicisinin bunu da izleyeceğini yaz. Kanal yeni ise bunu açıkça "KANAL YENİ" diye belirt ve proje/referans bağlamını örnek al; yayınlanmış video uydurma.
+
+MEKANIZMA YENILIGI: Aşağıdaki listeyle yalnızca başlık düzeyinde değil, HERO_MECHANISM düzeyinde de çakışma. Content tracker'da yüksek tekrar veya cooldown sinyali varsa o mekanizmayı yeniden paketleme. LOW novelty fikirleri son listeye koyma.
 
 Her fikir için Video başlığı, Kısa açıklama ve neden kanalıma uyduğu. Ayrıca 15 fikri EN SONDA yine şu biçimde blok blok tekrarla:
 ###FIKIR###
@@ -84,6 +103,11 @@ KATEGORI: (yalnızca şu üç kelimeden biri: BENZER / FARKLI / VIRAL)
 BASLIK: (video başlığı — kanal dili olan {dil})
 ACIKLAMA: (kısa açıklama — TÜRKÇE yaz, ben seçim yaparken okuyabileyim)
 NEDEN: (neden kanala uyduğu + kanalın hangi mevcut videosunun izleyicisi bunu da izler — TÜRKÇE)
+WRONG_TARGET: (izleyicinin yanlış baktığı hedef — TÜRKÇE)
+HERO_MECHANISM: (asıl yeni mekanizma — TÜRKÇE)
+VIEWER_PAYOFF: (izleyicinin kazanımı — TÜRKÇE)
+CLOSEST_PRIOR: (en yakın mevcut video, referans video veya "KANAL YENİ / YOK" — TÜRKÇE)
+NOVELTY: (yalnızca HIGH veya MEDIUM; LOW yazma, LOW ise fikri değiştir)
 ###BITIS###`
   },
 

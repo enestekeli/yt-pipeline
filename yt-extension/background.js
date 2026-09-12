@@ -223,6 +223,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       const j = await state.bul(msg.id);
       if (j && j.konu_onerileri && j.konu_onerileri[msg.indeks]) {
         j.secilen_konu = j.konu_onerileri[msg.indeks];
+        await state.onerileriEkle([j.secilen_konu.baslik || j.secilen_konu], state.jobKanalId(j));
         if (j.durum === "ONAY_BEKLIYOR_KONU") j.durum = "ONAY_BEKLIYOR_KONU"; // aynı; tik ilerletir
         await state.kaydet(j);
         await log.basari("ONAY_BEKLIYOR_KONU", "operatör seçti: " + String(j.secilen_konu.baslik || "").slice(0, 90), { jobId: j.id });

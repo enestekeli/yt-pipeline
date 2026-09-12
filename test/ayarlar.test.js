@@ -176,6 +176,9 @@ export default async function calistir() {
     dogru(narrative.includes("A script style"), "narrative script-style policy'sini görmeli");
     dogru(narrative.includes("A content tracker"), "narrative content-tracker policy'sini görmeli");
 
+    const topic = await promptlar.al("konu", ctx);
+    dogru(topic.includes("A content tracker"), "topic content-tracker policy'sini görmeli");
+
     const senaryo = await promptlar.al("senaryo", ctx);
     dogru(senaryo.includes("A persona policy"), "script persona policy'sini görmeli");
     dogru(senaryo.includes("A script style"), "script script-style policy'sini görmeli");
@@ -190,7 +193,7 @@ export default async function calistir() {
     dogru(baslik.includes("A visual style"), "package visual-style policy'sini görmeli");
     dogru(gorsel.includes("A visual style"), "visual prompt visual-style policy'sini görmeli");
 
-    const hepsi = [research, narrative, senaryo, kalite, baslik, gorsel].join("\n");
+    const hepsi = [research, narrative, topic, senaryo, kalite, baslik, gorsel].join("\n");
     dogru(!hepsi.includes("B persona policy"), "aktif kanal B persona policy'si promptlara sızmamalı");
     dogru(!hepsi.includes("B script style"), "aktif kanal B script-style policy'si promptlara sızmamalı");
     dogru(!hepsi.includes("B visual style"), "aktif kanal B visual-style policy'si promptlara sızmamalı");

@@ -58,7 +58,17 @@ function fikirAyikla(metin) {
       return x ? x[1].trim().replace(/^["'“”*\-\s]+|["'“”*\s]+$/g, "") : "";
     };
     const baslik = al("BASLIK");
-    if (baslik) oneriler.push({ baslik, aciklama: al("ACIKLAMA"), neden: al("NEDEN"), kategori: kategoriNormalize(al("KATEGORI")) });
+    if (baslik) oneriler.push({
+      baslik,
+      aciklama: al("ACIKLAMA"),
+      neden: al("NEDEN"),
+      kategori: kategoriNormalize(al("KATEGORI")),
+      wrongTarget: al("WRONG_TARGET"),
+      heroMechanism: al("HERO_MECHANISM"),
+      viewerPayoff: al("VIEWER_PAYOFF"),
+      closestPrior: al("CLOSEST_PRIOR"),
+      novelty: al("NOVELTY"),
+    });
   }
   return oneriler;
 }

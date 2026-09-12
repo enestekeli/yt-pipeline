@@ -51,13 +51,12 @@ export async function calistir(job, runtime) {
   }
 
   // Merkezi konu promptu seçili sağlayıcıda 15 video fikri önerir (3 kategori).
-  // Zaten yapılmış videoları tekrar önermesin diye kanal başlıklarını + önceki işleri yasakla.
+  // Zaten yapılmış/seçilmiş videoları tekrar önermesin diye kanal başlıklarını + önceki işleri yasakla.
   const { mevcut, uretilenler, oncekiOneriler, yasakli } = await yasakListesiTopla(job, ctx);
   await log.bilgi("KONU_BULMA", `${saglayiciRuntime.etiket}'den 15 fikir isteniyor (${mevcut.length} kanal videosu + ${uretilenler.length} üretilmiş iş + ${oncekiOneriler.length} önceki öneri hariç; toplam yasak ${yasakli.length})`, { jobId: job.id });
 
   const r = await konuAdapter.konuOnerileri(yasakli, saglayiciRuntime.oturum, ctx);
   if (!r.oneriler || !r.oneriler.length) throw new Error(`${konuSaglayici}: fikir önerisi boş döndü (kanal/proje bağlamı ve sağlayıcı ayarı doğru mu?)`);
-  await state.onerileriEkle(r.oneriler.map((o) => o.baslik), state.jobKanalId(job));
   job.konu_onerileri = r.oneriler;
   job.gosterilen_konular = yasakli;
   saglayiciRuntime.oturumYaz(r.oturum);
@@ -82,7 +81,6 @@ export async function yenile(jobId, runtime) {
   const r = await konuAdapter.konuYenile(gosterilen, saglayiciRuntime.oturum, ctx);
   if (!r.oneriler || !r.oneriler.length) throw new Error("yeni fikir boş döndü");
 
-  await state.onerileriEkle(r.oneriler.map((o) => o.baslik), state.jobKanalId(j));
   j.gosterilen_konular = gosterilen;
   j.konu_onerileri = r.oneriler;
   j.secilen_konu = null;

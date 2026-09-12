@@ -280,12 +280,19 @@ function renderIdeas(job) {
   $("ideaGrid").innerHTML = ideas.map((idea, i) => {
     const baslik = typeof idea === "string" ? idea : idea.baslik;
     const aciklama = typeof idea === "object" && idea.aciklama ? idea.aciklama : "";
+    const detaylar = typeof idea === "object" ? [
+      idea.wrongTarget ? `<small><b>Yanlış hedef:</b> ${escapeHtml(idea.wrongTarget)}</small>` : "",
+      idea.heroMechanism ? `<small><b>Mekanizma:</b> ${escapeHtml(idea.heroMechanism)}</small>` : "",
+      idea.viewerPayoff ? `<small><b>Kazanım:</b> ${escapeHtml(idea.viewerPayoff)}</small>` : "",
+      idea.closestPrior ? `<small><b>Yakın referans:</b> ${escapeHtml(idea.closestPrior)}</small>` : "",
+      idea.novelty ? `<small><b>Yenilik:</b> ${escapeHtml(idea.novelty)}</small>` : "",
+    ].filter(Boolean).join("") : "";
     const kategori = typeof idea === "object" ? idea.kategori : null;
     const selected = job.secilen_konu && (job.secilen_konu.baslik || job.secilen_konu) === baslik;
     const gorunenBaslik = aciklama || baslik;
     const altyazi = aciklama ? `<small class="idea-de">${escapeHtml(baslik)}</small>` : "";
     const rozet = KATEGORI_ETIKET[kategori] || `FİKİR ${String(i + 1).padStart(2, "0")}`;
-    return `<button class="idea-card ${selected ? "selected" : ""} ${kategori ? "kat-" + kategori : ""}" data-idea="${i}"><span class="idea-no">${rozet}</span><strong>${escapeHtml(gorunenBaslik)}</strong>${altyazi}<small>${selected ? "SEÇİLDİ" : "SEÇMEK İÇİN TIKLA →"}</small></button>`;
+    return `<button class="idea-card ${selected ? "selected" : ""} ${kategori ? "kat-" + kategori : ""}" data-idea="${i}"><span class="idea-no">${rozet}</span><strong>${escapeHtml(gorunenBaslik)}</strong>${altyazi}${detaylar}<small>${selected ? "SEÇİLDİ" : "SEÇMEK İÇİN TIKLA →"}</small></button>`;
   }).join("");
   $("ideaGrid").querySelectorAll("[data-idea]").forEach((el) => el.addEventListener("click", async () => {
     if (!confirm("Bu konu seçilsin ve senaryo üretimi başlasın mı?")) return;
