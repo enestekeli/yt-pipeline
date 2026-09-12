@@ -39,8 +39,8 @@ eski kuralla çalışmaya devam eder ve fark denetimde görünmez.
 
 # INDEKS — madde haritası
 
-Bu belge 900 satıra yakın. `§41.3` gibi bir maddeye atıf yapmak için belgeyi taramak
-gerekiyordu; bu harita onu ortadan kaldırıyor.
+Bu belge 900 satırın üzerinde. `§41.3` gibi bir maddeye atıf yapmak için belgeyi
+taramak gerekiyordu; bu harita onu ortadan kaldırıyor.
 
 **Atıf biçimi:** Critical Gate `QC §G4` · Full Quality Pass `QC §41.3`.
 Grup harfleri (`A`–`O`) yalnızca gezinme içindir, atıfta kullanılmaz — harfler
@@ -63,7 +63,7 @@ yeniden düzenlenebilir, madde numaraları düzenlenemez.
 | `G11` | Kritik TTS ve tıbbi terim kontrolü temiz mi |
 | `G12` | Evidence Pack §44 şablonuna göre yapısal olarak eksiksiz mi |
 
-## AŞAMA 2 — FULL QUALITY PASS · 66 madde · 15 grup
+## AŞAMA 2 — FULL QUALITY PASS · 67 madde · 15 grup
 
 **A. KONU VE VAAT** — `1`–`5` (5 madde)
 
@@ -88,11 +88,12 @@ yeniden düzenlenebilir, madde numaraları düzenlenemez.
 * `13` Hero item / supporting item dengesi video uzunluğuna uygun mu
 * `14` Gövde hedef kelime aralığına gereksiz filler eklemeden uyuyor mu
 
-**D. DR. ERNEST CLYDE PERSONASI** — `15`–`19` (5 madde)
+**D. DR. ERNEST CLYDE PERSONASI** — `15`–`19` (6 madde)
 
 * `15` Karakterin ismi ve genel kimliği `Doktor Persona - Sabit Kimlik.md` ile tam u…
 * `16` Tanıtım hook'tan sonra ve kısa biçimde geliyor mu
 * `17` Konuya göre odak değişirken doktorun temel preventive senior-health kimliği s…
+* `17.1` Başlık otorite kalıbı `Doktor Persona §5.1` ile uyumlu mu
 * `18` Metin komplo ve gizli-bilgi dilinden tamamen arındırılmış mı
 * `19` Persona senior izleyiciye sakin, saygılı ve suçlamayan bir tonla konuşuyor mu
 
@@ -661,6 +662,28 @@ Hard minimum ancak Retention Ledger'da yeterli gerçek kanal verisi biriktikten 
 2–4 cümle.
 
 ## 17. Konuya göre odak değişirken doktorun temel preventive senior-health kimliği sabit kalıyor mu?
+
+## 17.1. Başlık otorite kalıbı `Doktor Persona §5.1` ile uyumlu mu?
+
+Bu madde **başlığı** denetler, metni değil.
+
+**❌ FAIL — `A1`:** Başlık ya da thumbnail Dr. Clyde'a uzmanlık unvanı atıyor mu?
+`Cardiologist Warns:` · `Urologist Reveals:` · `Neurologist Explains:` · tekil herhangi
+bir board-certified unvan. Tek eşleşme FAIL'dir; sahip olmadığımız bir kimlik beyanıdır.
+
+**⚠️ REVIEW — `A2` üst sınırı:** Başlık `Doctor Explains:` / `Doctor Reveals:` kalıbında
+mı? Öyleyse `Konu ve Teaser Takibi.md §7.3` kontrol edilir:
+
+* önceki video da `A2` ise → REVIEW
+* son dört videonun biri veya fazlası `A2` ise → REVIEW
+
+`A2`'nin kendisi ihlal değildir — izinli şerittir. REVIEW yalnızca **doyma** içindir.
+
+**`B` ise `§G2/G5/G6`'ya gider:** `Doctors Warn:` gibi çoğul atıf persona maddesinden
+geçer, ama kanıt maddelerinden geçmek zorundadır. Ayrıca o atıf metnin içinde gerçekten
+geçmeli — yalnız başlıkta duruyorsa kapanmamış vaattir (`§10` ile birlikte bakılır).
+
+**Kayıt:** Yayın sonrası kalıp kodu `§7.3` ledger'ına işlenmiş olmalı.
 
 ## 18. Metin komplo ve gizli-bilgi dilinden tamamen arındırılmış mı?
 
