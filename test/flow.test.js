@@ -33,7 +33,9 @@ export default async function calistir() {
   await test("Labs bağlamı yokken 401 TEKRARLANMAZ — operatör çağrılır", () => {
     _labsBaglamiYokAyarla(false);
     const normal = yetkiHatasi("görsel üretimi", 401, "a@b.com");
-    esit(hataSinifla(normal), SINIF.GENEL, "Labs varken eski davranis korunmali");
+    esit(hataSinifla(normal), SINIF.OTURUM, "yetki hatası otomatik tekrar yerine operatör müdahalesi istemeli");
+    dogru(/Flow projesinin sahibi/.test(normal), "hesap/proje uyuşmazlığı açıkça söylenmeli");
+    dogru(/Otomatik tekrar bunu çözmez/.test(normal), "tekrarın işe yaramayacağı söylenmeli");
 
     _labsBaglamiYokAyarla(true);
     const gocmus = yetkiHatasi("görsel üretimi", 401, "a@b.com");

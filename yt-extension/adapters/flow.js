@@ -73,10 +73,11 @@ export function yetkiHatasi(adim, status, hesap) {
       + " Görsel üretimi şimdilik Flow arayüzünden elle yapılmalı (storyboard'dan yükle),"
       + " ya da adapter yeni batchexecute protokolüne taşınmalı.";
   }
-  return "yetki hatası (" + status + ") · adım: " + adim
+  return "oturum: Flow yetki hatası (" + status + ") · adım: " + adim
     + " · jeton hesabı: " + (hesap || "bilinmiyor")
     + " — jeton alındı ama bu projeye yetkisiz. Flow projesinin sahibi BU hesap mı, kontrol et"
-    + " (tarayıcıda birden fazla Google hesabı açıksa jeton yanlış hesaptan gelmiş olabilir).";
+    + " (tarayıcıda birden fazla Google hesabı açıksa jeton yanlış hesaptan gelmiş olabilir)."
+    + " Otomatik tekrar bunu çözmez; doğru Google hesabıyla Flow projesini açıp yeniden dene.";
 }
 
 // Sayfadan gelen "YETKI:<status>:<adım>" kodunu okunur cümleye çevirir; kod değilse aynen bırakır.
@@ -209,7 +210,7 @@ export async function uretCoklu(promptlar, ctx = null) {
     };
     try {
       let r = await uretimiGonder(bearer);
-      if (r && !r.ok && /^YETKI:/.test(String(r.hata))) {
+      if (r && !r.ok && /^YETKI:/.test(String(r.hata)) && !labsBaglamiYok) {
         const taze = await oturumBearerAl();
         if (taze.bearer) {
           await log.uyari("FLOW_URETIM", "yetki hatası alındı (istek reddedildi, kredi harcanmadı) — jeton tazelenip bir kez daha denenecek");
