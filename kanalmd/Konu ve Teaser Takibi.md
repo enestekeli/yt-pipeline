@@ -1079,6 +1079,73 @@ Tahmin edilmiş bir eşiğe FAIL bağlamak, kural olmamasından kötüdür.
 
 ---
 
+# 7.3. BAŞLIK OTORİTESİ LEDGER
+
+Bu ledger, `Doktor Persona - Sabit Kimlik.md §5.1` içindeki başlık otorite kalıplarının
+üst sınırını takip eder. Sınır takip edilmezse sınır değildir.
+
+## Neden ayrı bir ledger?
+
+`§7` mekanizma tekrarını, `§7.1` vaka tekrarını takip ediyor. Başlık kalıbı üçüncü bir
+tekrar riskidir ve ikisine de yakalanmıyor: iki video tamamen farklı mekanizma ve farklı
+vaka kullanıp ikisi de `Doctor Explains:` diye başlayabilir. Abone akışında yan yana
+görüldüğünde kanal şablonla çalışıyormuş gibi görünür.
+
+## Kalıp kodları
+
+| Kod | Kalıp | Durum |
+| --- | --- | --- |
+| `A1` | tekil uzmanlık unvanı — `Cardiologist Warns:` | **YASAK** (`§5.1 A`) |
+| `A2` | tekil `Doctor` — `Doctor Explains:` · `Doctor Reveals:` | izinli, üst sınırlı (`§5.1 C`) |
+| `B` | çoğul / üçüncü şahıs — `Doctors Warn:` | izinli, kanıt katmanına bağlı (`§5.1 B`) |
+| `-` | otorite çerçevesi yok | serbest |
+
+## Üst sınır kontrolü — yeni başlık yazılmadan önce
+
+`A2` seçilecekse iki soru sorulur:
+
+1. **Önceki videonun kalıbı `A2` miydi?** Evetse `A2` kullanılmaz. Art arda iki yasak.
+2. **Son dört videonun kaçı `A2`?** Biri veya fazlasıysa `A2` kullanılmaz.
+
+Bu iki kontrol dışında `A2` serbesttir ve kullanılmaması için sebep yoktur — rakip
+kanallarda ölçülen en yaygın otorite kalıbıdır (uzmanlık çerçevesi taşıyan 27 başlığın
+14'ü).
+
+> **DURUM: `%25` oranı ÖLÇÜLDÜ** (2026-09-12, 57 rakip başlık). **"Art arda iki yasak"
+> kuralı VARSAYIM'dır** — doyma riskine karşı tasarım kararıdır, kendi performans
+> verimizle doğrulanmamıştır. CTR verisi birikince `§7.2` üzerinden gözden geçirilir.
+
+## Kayıt şablonu
+
+Her video yayınlandığında **hemen** doldurulur — retention gibi 28 gün beklemez.
+
+### VXX — Başlık
+
+**Tam başlık metni:**
+...
+
+**Kalıp kodu:**
+`A2` / `B` / `-`
+
+**`A2` ise: önceki dört videonun kodları**
+... / ... / ... / ...
+
+**`B` ise: atıf video içinde nerede geçiyor + EvidencePack kaynağı**
+...
+
+---
+
+## ŞU AN — kayıt yok
+
+Kanalın yayınlanmış videolarının başlık kalıbı henüz bu ledger'a işlenmedi. İlk kayıt
+açılana kadar "son dört video" kontrolü yapılamaz; o zamana kadar `A2` kullanımı
+operatörün elle takibindedir.
+
+Referans korpusun (13 metin) başlıkları bu ledger'a **girmez** — onlar bu kanalın
+yayınladığı videolar değil.
+
+---
+
 # 8. AÇIK TEASER LEDGER
 
 # T01 — Five Minerals / Overnight Stroke Risk
