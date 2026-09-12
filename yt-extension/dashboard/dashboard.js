@@ -289,6 +289,7 @@ function renderIdeas(job) {
       idea.viewerPayoff ? `<small><b>Kazanım:</b> ${escapeHtml(idea.viewerPayoff)}</small>` : "",
       idea.closestPrior ? `<small><b>Yakın referans:</b> ${escapeHtml(idea.closestPrior)}</small>` : "",
       idea.novelty ? `<small><b>Yenilik:</b> ${escapeHtml(idea.novelty)}</small>` : "",
+      idea.kanitUygunlugu ? `<small><b>Kanıt uygunluğu:</b> ${escapeHtml(idea.kanitUygunlugu)}</small>` : "",
     ].filter(Boolean).join("") : "";
     const kategori = typeof idea === "object" ? idea.kategori : null;
     const selected = job.secilen_konu && (job.secilen_konu.baslik || job.secilen_konu) === baslik;

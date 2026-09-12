@@ -16,8 +16,10 @@ async function yasakListesiTopla(job, ctx) {
   catch (e) { await log.yaz("youtube", job.id, String(e)); }
 
   const published = mevcut.map((v) => v.title).filter(Boolean);
-  const uretilenler = (await state.tumJoblar())
-    .filter((j) => j.id !== job.id && state.ayniKanal(j, job) && (j.baslik || j.konu))
+  const kanalJoblari = (await state.tumJoblar())
+    .filter((j) => j.id !== job.id && state.ayniKanal(j, job));
+  const uretilenler = kanalJoblari
+    .filter((j) => j.baslik || j.konu)
     .map((j) => j.baslik || j.konu);
   const oncekiOneriler = await state.onerilmisKonular(state.jobKanalId(job));
 
@@ -26,7 +28,31 @@ async function yasakListesiTopla(job, ctx) {
     published,
     uretilenler: uretilenler.filter(Boolean),
     oncekiOneriler: oncekiOneriler.filter(Boolean),
+    usedMechanisms: mekanizmaGecmisi(kanalJoblari),
   };
+}
+
+// Mekanizma geçmişi. Konu promptu "farklı başlık + aynı hero mechanism + aynı payoff =
+// yeni DEĞİL" kuralını zaten söylüyor, ama bugüne kadar yalnız BAŞLIK listesi alıyordu:
+// mekanizmayı başlıktan tahmin etmek zorunda kalıyordu. Seçilen fikir job üzerinde
+// `secilen_konu` içinde heroMechanism + payoff ile duruyor; kural için gereken veri
+// depoda hazır, sadece hiç okunmuyordu.
+function mekanizmaGecmisi(joblar) {
+  const kayitlar = [];
+  for (const j of joblar) {
+    const k = j && j.secilen_konu;
+    if (!k || typeof k !== "object") continue;
+    const mekanizma = String(k.heroMechanism || "").trim();
+    const payoff = String(k.payoff || k.viewerPayoff || "").trim();
+    if (!mekanizma && !payoff) continue;
+    kayitlar.push({
+      baslik: String(j.baslik || k.baslik || j.konu || "").trim(),
+      mekanizma,
+      payoff,
+      wrongTarget: String(k.wrongTarget || "").trim(),
+    });
+  }
+  return kayitlar;
 }
 
 // KONU_BULMA. Job nesnesini yerinde değiştirir; state.kaydet() çağıran orkestratörde kalır.
@@ -54,14 +80,15 @@ export async function calistir(job, runtime) {
 
   // Merkezi konu promptu seçili sağlayıcıda 15 video fikri önerir (3 kategori).
   // Published + seçilmiş/üretilmiş başlıklar hard avoid; yalnızca önerilip seçilmeyenler soft avoid.
-  const { published, uretilenler, oncekiOneriler } = await yasakListesiTopla(job, ctx);
+  const { published, uretilenler, oncekiOneriler, usedMechanisms } = await yasakListesiTopla(job, ctx);
   const selectedGenerated = [...new Set(uretilenler.concat(oncekiOneriler).filter(Boolean))];
   const topicContext = {
     published,
     selectedGenerated,
     previouslyProposed: [],
+    usedMechanisms,
   };
-  await log.bilgi("KONU_BULMA", `${saglayiciRuntime.etiket}'den 15 fikir isteniyor (${published.length} yayınlanmış + ${selectedGenerated.length} seçilmiş/üretilmiş hard avoid; 0 önceki öneri soft avoid)`, { jobId: job.id });
+  await log.bilgi("KONU_BULMA", `${saglayiciRuntime.etiket}'den 15 fikir isteniyor (${published.length} yayınlanmış + ${selectedGenerated.length} seçilmiş/üretilmiş hard avoid; 0 önceki öneri soft avoid; ${usedMechanisms.length} mekanizma kaydı)`, { jobId: job.id });
 
   const r = await konuAdapter.konuOnerileri(topicContext, saglayiciRuntime.oturum, ctx);
   if (!r.oneriler || !r.oneriler.length) throw new Error(`${konuSaglayici}: fikir önerisi boş döndü (kanal/proje bağlamı ve sağlayıcı ayarı doğru mu?)`);
@@ -83,13 +110,14 @@ export async function yenile(jobId, runtime) {
 
   const saglayiciRuntime = await runtime.saglayiciCoz("konu", j);
   const ctx = saglayiciRuntime.context;
-  const { published, uretilenler, oncekiOneriler } = await yasakListesiTopla(j, ctx);
+  const { published, uretilenler, oncekiOneriler, usedMechanisms } = await yasakListesiTopla(j, ctx);
   const selectedGenerated = [...new Set(uretilenler.concat(oncekiOneriler).filter(Boolean))];
   const gosterilen = [...new Set((j.gosterilen_konular || []).concat(j.konu_onerileri.map((o) => o.baslik)).filter(Boolean))];
   const topicContext = {
     published,
     selectedGenerated,
     previouslyProposed: gosterilen,
+    usedMechanisms,
   };
   const konuSaglayici = saglayiciRuntime.saglayici;
   const konuAdapter = saglayiciRuntime.adapter;

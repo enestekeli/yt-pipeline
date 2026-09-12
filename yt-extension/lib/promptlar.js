@@ -34,16 +34,20 @@ Generate exactly 15 video ideas.
 
 Split them into exactly 3 categories:
 
-* 5 BENZER
-* 5 FARKLI
-* 5 VIRAL
+* BENZER — hedef 5
+* FARKLI — hedef 5
+* VIRAL — hedef 5
+
+Total must be exactly 15. The 5/5/5 split is a TARGET, not a quota: if one category
+has no strong idea left, move that slot to a category that does. Never pad a category
+with a weak idea to hit 5. Minimum 2 per category so all three angles stay represented.
 
 All 3 categories must serve the SAME core audience.
 
 The category changes the ANGLE, not the audience.
 
 ==================================================
-CATEGORY 1 — BENZER — EXACTLY 5
+CATEGORY 1 — BENZER — TARGET 5 (min 2)
 ===============================
 
 Ideas that fit the channel's established subject area, tone, audience and content expectations very closely.
@@ -61,7 +65,7 @@ The idea must still have a distinct:
 * or payoff
 
 ==================================================
-CATEGORY 2 — FARKLI — EXACTLY 5
+CATEGORY 2 — FARKLI — TARGET 5 (min 2)
 ===============================
 
 Ideas for the SAME audience, but approached through a genuinely different entry point.
@@ -82,7 +86,7 @@ Do not move into a neighboring niche merely to appear original.
 FARKLI changes the angle, not the audience.
 
 ==================================================
-CATEGORY 3 — VIRAL — EXACTLY 5
+CATEGORY 3 — VIRAL — TARGET 5 (min 2)
 ==============================
 
 High-curiosity ideas that this channel's existing audience would feel strongly compelled to understand.
@@ -360,6 +364,19 @@ Can the idea create useful scenes, demonstrations, diagrams, objects, comparison
 DELIVERABILITY
 Can the eventual video realistically satisfy the title promise?
 
+EVIDENCE FEASIBILITY
+Can the core claim of this idea be supported by evidence the research layer can
+actually verify — a locatable study, guideline, review or dataset — rather than only
+by plausible-sounding physiology? Two independent sources must be realistically
+reachable for the highest-impact claim.
+
+This is the criterion that fails LAST if ignored, and it fails after the research
+budget is already spent. An idea that passes every other criterion and cannot be
+evidenced is not a good idea; it is a dead end discovered late.
+
+Do NOT research anything here and do NOT cite sources. Judge only whether evidence of
+that kind plausibly EXISTS for this claim, and say so honestly when it probably does not.
+
 Reject weak ideas before outputting them.
 
 Do not output filler merely to reach 15.
@@ -394,15 +411,16 @@ WRONG_TARGET: (izleyicinin ilk yanlış veya eksik odağı — TÜRKÇE)
 HERO_MECHANISM: (videoyu taşıyan TEK ana açıklayıcı fikir — TÜRKÇE)
 PAYOFF: (izleyicinin video sonunda neyi farklı anlayacağı — TÜRKÇE)
 NOVELTY: HIGH | MEDIUM
+KANIT_UYGUNLUGU: GUCLU | ORTA | ZAYIF — (tek cümle TÜRKÇE gerekçe: ne tür kanıt bulunabilir, en riskli iddia hangisi)
 YAKIN_KAYNAK: (en yakın YAYINLANMIS video / seçilmiş-üretilmiş fikir / REFERANS / KANAL YENİ / YOK)
 NEDEN: (neden aynı kitleye uyduğu, kitlenin neden izleyeceği ve neden mevcut içeriğin basit tekrarı olmadığı — TÜRKÇE)
 ###BITIS###
 
 Final output must contain:
 
-* exactly 5 BENZER
-* exactly 5 FARKLI
-* exactly 5 VIRAL
+* exactly 15 ideas in total
+* at least 2 in each category
+* no category padded with a weak idea merely to reach 5
 
 ==================================================
 FINAL SELF-CHECK
@@ -411,7 +429,7 @@ FINAL SELF-CHECK
 Before answering, silently verify:
 
 1. Are there exactly 15 ideas?
-2. Are there exactly 5 BENZER, 5 FARKLI and 5 VIRAL?
+2. Does every category have at least 2 ideas, and is any category padded with a weak idea to reach 5?
 3. Do all 15 serve the same core audience?
 4. Does every idea have ONE identifiable HERO_MECHANISM?
 5. Are any two ideas merely different titles for essentially the same video?
@@ -424,6 +442,9 @@ Before answering, silently verify:
 12. Does every idea have a concrete PAYOFF?
 13. Can every title realistically be delivered by the eventual video?
 14. Are there any LOW novelty ideas?
+15. Does any idea reuse a HERO_MECHANISM + PAYOFF pair from the used-mechanism hard avoid list?
+16. Does every idea have a KANIT_UYGUNLUGU judgement, and did you avoid inventing sources while making it?
+17. Did you mark an idea GUCLU when the claim actually rests only on plausible physiology?
 
 If any item fails, fix or replace the idea before producing the final 15 blocks.
 `
@@ -472,14 +493,19 @@ SOFT AVOID:
 
 The previous ideas were not selected. Generate TAMAMEN FARKLI 15 new video ideas.
 
-Yine aynı üç kategoride, her kategoride TAM OLARAK 5 tane. Üç kategoride de KİTLE aynı kalır — değişen açıdır, konu alanı değil:
-KATEGORI 1 — BENZER (5): kanalın bilinen çizgisinde.
-KATEGORI 2 — FARKLI (5): aynı kitleye yeni bir açıdan; komşu konu alanına geçme.
-KATEGORI 3 — VIRAL (5): FOMO ve curiosity gap, ama kanalın kendi konu alanının içinde kurulmuş.
+Yine aynı üç kategoride. Toplam TAM OLARAK 15 olmalı; 5/5/5 dağılımı HEDEF, kota değil:
+bir kategoride güçlü fikir kalmadıysa o kontenjanı güçlü fikri olan kategoriye kaydır.
+5'e ulaşmak için zayıf fikir EKLEME. Her kategoride en az 2 fikir kalsın.
+Üç kategoride de KİTLE aynı kalır — değişen açıdır, konu alanı değil:
+KATEGORI 1 — BENZER (5 hedef, en az 2): kanalın bilinen çizgisinde.
+KATEGORI 2 — FARKLI (5 hedef, en az 2): aynı kitleye yeni bir açıdan; komşu konu alanına geçme.
+KATEGORI 3 — VIRAL (5 hedef, en az 2): FOMO ve curiosity gap, ama kanalın kendi konu alanının içinde kurulmuş.
 
 Her fikrin NEDEN satırında bu kitlenin neden izleyeceğini yaz. Kanal yeni ise bunu açıkça "KANAL YENİ" diye belirt ve proje/referans bağlamını örnek al; yayınlanmış video uydurma.
 
-MEKANIZMA YENILIGI: Yalnızca başlık düzeyinde değil, HERO_MECHANISM + PAYOFF düzeyinde de çakışma. Ana kural: different title + same HERO_MECHANISM + same PAYOFF = NOT NOVEL. LOW novelty fikirleri son listeye koyma.
+MEKANIZMA YENILIGI: Yalnızca başlık düzeyinde değil, HERO_MECHANISM + PAYOFF düzeyinde de çakışma. Ana kural: different title + same HERO_MECHANISM + same PAYOFF = NOT NOVEL. HARD AVOID içindeki USED HERO MECHANISM + PAYOFF PAIRS listesindeki bir çift TÜKENMİŞTİR — üstüne yeni başlık yazmak tekrardır. LOW novelty fikirleri son listeye koyma.
+
+KANIT UYGUNLUGU: Fikrin ana iddiası araştırma katmanının gerçekten doğrulayabileceği bir kanıtla (bulunabilir çalışma, kılavuz, derleme, veri seti) desteklenebiliyor mu — yoksa yalnızca kulağa makul gelen fizyolojiye mi dayanıyor? Burada ARAŞTIRMA YAPMA ve kaynak gösterme; sadece o tür kanıtın var olup olmadığını dürüstçe değerlendir. Bu kriter görmezden gelinirse EN SON patlar ve araştırma bütçesi zaten harcanmış olur.
 
 Her fikir için Video başlığı, Kısa açıklama ve neden kanalıma uyduğu. Ayrıca 15 fikri EN SONDA yine şu biçimde blok blok tekrarla:
 ###FIKIR###
@@ -490,6 +516,7 @@ WRONG_TARGET: (izleyicinin yanlış baktığı hedef — TÜRKÇE)
 HERO_MECHANISM: (asıl yeni mekanizma — TÜRKÇE)
 PAYOFF: (izleyicinin kazanımı — TÜRKÇE)
 NOVELTY: (yalnızca HIGH veya MEDIUM; LOW yazma, LOW ise fikri değiştir)
+KANIT_UYGUNLUGU: (GUCLU / ORTA / ZAYIF — tek cümle TÜRKÇE gerekçe: ne tür kanıt bulunabilir, en riskli iddia hangisi)
 YAKIN_KAYNAK: (en yakın yayınlanmış video, seçilmiş/üretilmiş fikir, referans pattern veya "KANAL YENİ / YOK" — TÜRKÇE)
 NEDEN: (neden kanala uyduğu ve kitlenin neden izleyeceği — TÜRKÇE)
 ###BITIS###`

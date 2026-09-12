@@ -302,12 +302,75 @@ export default async function calistir() {
     const claude = oku("adapters", "claude.js");
     const gemini = oku("adapters", "gemini.js");
     dogru(prompt.includes("KATEGORI 1 — BENZER (5") && prompt.includes("KATEGORI 2 — FARKLI (5") && prompt.includes("KATEGORI 3 — VIRAL (5"), "5/5/5 dağılımı promptta açık olmalı");
-    dogru(prompt.includes("her kategoride TAM OLARAK 5 tane"), "kategori başına tam 5 istenmeli");
+    // 5/5/5 HEDEF, kota degil. Eski sozlesme "her kategoride TAM OLARAK 5" diyordu; bu
+    // promptun kendi "Do not output filler merely to reach 15" ve "Reject weak ideas
+    // before outputting them" talimatlariyla celisiyordu: kategori kotasi katiyken zayif
+    // fikri reddetmek imkansizdir, model dolgu yapmak zorunda kalir. Toplam 15 KORUNUR
+    // (operatorun secenegi ve tamSayiDogrula sozlesmesi ona bagli); esneyen yalnizca
+    // kategoriler arasi dagilimdir.
+    dogru(prompt.includes("5/5/5 dağılımı HEDEF, kota değil"), "kategori dağılımı kota değil hedef olmalı");
+    dogru(prompt.includes("Her kategoride en az 2 fikir kalsın"), "her kategori için taban korunmalı");
+    dogru(prompt.includes("Toplam TAM OLARAK 15 olmalı"), "toplam 15 sözleşmesi korunmalı");
+    dogru(prompt.includes("5'e ulaşmak için zayıf fikir EKLEME"), "dolgu yasağı açık olmalı");
     dogru(prompt.includes("Reference material is NOT the same thing as published channel history")
       && prompt.includes("Never present a reference video as if the channel published it"),
       "reference içerikler yayınlanmış video sayılmamalı");
     dogru(claude.includes("REFERENCE/PROJECT CONTENT IS NOT PUBLISHED HISTORY"), "Claude runtime hard-rule reference ayrımını taşımalı");
     dogru(gemini.includes("REFERENCE/PROJECT CONTENT IS NOT PUBLISHED HISTORY"), "Gemini runtime hard-rule reference ayrımını taşımalı");
+  });
+
+  await test("mekanizma geçmişi konu promptuna VERİ olarak taşınır", async () => {
+    // Konu promptu "different title + same HERO_MECHANISM + same PAYOFF = NOT NOVEL"
+    // kuralini bastan beri soyluyordu, ama runtime yalnizca BASLIK listesi veriyordu:
+    // model mekanizmayi baslitan tahmin etmek zorundaydi. Secilen fikir job uzerinde
+    // secilen_konu.heroMechanism + payoff ile duruyor; veri depoda hazirdi, okunmuyordu.
+    const topic = oku("steps", "topic-step.js");
+    dogru(/function mekanizmaGecmisi\(/.test(topic), "topic-step mekanizma geçmişini toplamalı");
+    dogru(topic.includes("j.secilen_konu"), "geçmiş seçilen konudan okunmalı (depodaki gerçek veri)");
+    dogru(topic.includes("usedMechanisms"), "mekanizma geçmişi topicContext'e girmeli");
+    esit((topic.match(/usedMechanisms,/g) || []).length, 2,
+      "ilk üretim ve ↻ yenileme aynı geçmişi almalı");
+
+    for (const dosya of ["claude.js", "gemini.js"]) {
+      const src = oku("adapters", dosya);
+      dogru(/function mekanizmaSatirlari\(/.test(src), dosya + " mekanizma satırlarını üretmeli");
+      dogru(src.includes("USED HERO MECHANISM + PAYOFF PAIRS — HARD AVOID"),
+        dosya + " mekanizma çiftlerini hard avoid bloğuna koymalı");
+      dogru(src.includes("kayitlar.slice(0, 40)"), dosya + " mekanizma listesi de kompakt kalmalı");
+      dogru(src.includes("If that list is empty, judge novelty from the titles only"),
+        dosya + " liste boşken uydurma mekanizma geçmişi iddia edilmemeli");
+    }
+  });
+
+  await test("kanıt uygunluğu konu seçiminde sorulur ve parse edilir", async () => {
+    // Kanit uygunlugu gorulmezse EN SON patlar: fikir diger sekiz kriteri gecer, sonra
+    // Evidence Pack asamasinda oluru ve arastirma butcesi zaten harcanmis olur.
+    const prompt = oku("lib", "promptlar.js");
+    dogru(prompt.includes("EVIDENCE FEASIBILITY"), "konu promptunda kanıt uygunluğu kriteri olmalı");
+    dogru(prompt.includes("KANIT_UYGUNLUGU: GUCLU | ORTA | ZAYIF"), "çıktı sözleşmesinde alan olmalı");
+    dogru(prompt.includes("Do NOT research anything here and do NOT cite sources"),
+      "konu adımı araştırma yapmamalı — kaynak uydurmanın kapısı budur");
+
+    const blok = [
+      "###FIKIR###",
+      "KATEGORI: BENZER",
+      "BASLIK: Test başlık",
+      "ACIKLAMA: Açıklama",
+      "WRONG_TARGET: Yanlış hedef",
+      "HERO_MECHANISM: Mekanizma",
+      "PAYOFF: Kazanım",
+      "NOVELTY: HIGH",
+      "KANIT_UYGUNLUGU: ORTA — kılavuz var ama doğrudan outcome verisi zayıf",
+      "YAKIN_KAYNAK: YOK",
+      "NEDEN: Neden",
+      "###BITIS###",
+    ].join("\n");
+    for (const dosya of ["claude.js", "gemini.js"]) {
+      const adapter = await import("../yt-extension/adapters/" + dosya + "?kanit-uygunluk");
+      const [fikir] = adapter.fikirAyikla(blok);
+      dogru(fikir.kanitUygunlugu.startsWith("ORTA"), dosya + ": kanıt uygunluğu parse edilmeli");
+      esit(fikir.heroMechanism, "Mekanizma", dosya + ": mevcut alanlar bozulmamalı");
+    }
   });
 
   await test("seçilmeyen konu önerileri kalıcı hard-ban listesine yazılmaz", () => {
