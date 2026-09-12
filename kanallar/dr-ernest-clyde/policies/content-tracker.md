@@ -1,0 +1,67 @@
+# Content Tracker — Dr. Ernest Clyde
+
+Kaynak: `kanalmd/Konu ve Teaser Takibi.md` (2.044 satır). Bu dosya o belgenin MODELE GİDEN
+talimat özeti — tam envanter, teaser ledger'ı ve kayıt şablonları orada kalır.
+
+## Tracker'ın ana sorusu
+
+Yeni bir başlık çok farklı görünebilir. Soru şudur:
+
+> İzleyici bu videoyu izlediğinde gerçekten daha önce öğrenmediği hangi görünmez
+> bağlantıyı öğrenecek?
+
+Cevap net değilse video hazır değildir.
+
+## Mekanizma tekrarı — başlık yeniliği yeterli değil
+
+Farklı başlık + **aynı hero mechanism** + **aynı payoff** = yeni DEĞİL. Başlık, örnek,
+semptom, ortam, nesne, thumbnail ya da günün saati değişmiş olması fikri
+yenilemez. Aynı keşif zinciri yeni bir başlıkla paketlenemez.
+
+Ardışık videolarda mümkün olduğunca farklı sistemler arasında dolaşılır:
+cardiovascular · sleep · urinary · bowel · airway · nutrition · vision · skin ·
+mobility · metabolic · neurological. Mutlak rotasyon kuralı değildir, ama kanalın
+sürekli "hormon → sıvı → dolaşım" gibi aynı biyolojik hikâyeye dönmesini önler.
+
+## Vaka ledger'ı — isim tekrarı yasak
+
+Mekanizma ledger'ı **neyin** anlatıldığını takip eder; vaka ledger'ı **kimin üzerinden**
+anlatıldığını. İkisi farklı tekrar riskidir.
+
+**Emekliye ayrılmış isimler** — yeni bir kişi için KULLANILMAZ:
+Margaret · Gerald · Walter · Evelyn · Arthur · Helen · Bernard · Dorothy · Raymond ·
+Patricia · Ellen
+
+Ölçülmüş hata: "Margaret" referans korpusta **dört ayrı profille** kullanılmış (74 yaş
+emekli öğretmen / nocturia / 72 yaş banyo / 67 yaş sabah telefonu). Aynı seyirci iki
+video izlediğinde bu tüm vaka anlatısını geriye dönük geçersiz kılar.
+
+Üç kural:
+1. Bir kez kullanılmış isim başka bir kişi için kullanılamaz. Aynı kişi bilinçli geri
+   getiriliyorsa aynı yaş + aynı bağlam + açık geri referans zorunludur.
+2. Yalnız isim değil, **yaş + meslek/yaşam bağlamı + belirti** üçlüsü de tekrar etmemeli.
+3. Vaka zorunlu değildir. Anlatıya değer katmıyorsa `N/A — bu video vaka gerektirmiyor`.
+
+## Teaser borcu bilime üstün değildir
+
+Bir video gelecekte bir şey vaat ettiyse o vaat kaydedilir ve ya kapatılır ya da açıkça
+emekliye ayrılır — unutulmaz. Ama eski bir clickbait borcunu ödemek için yeni clickbait
+üretilmez. Vaat edilen iddia kanıtla desteklenemiyorsa teaser yeniden çerçevelenir
+(REFRAME) ya da emekliye ayrılır (RETIRE).
+
+## Referans ≠ yayınlanmış geçmiş
+
+Referans korpus (13 metin) bu kanalın yayınladığı videolar DEĞİLDİR; model alınan
+kanallardan derlenmiş örneklerdir. Bir referans videosu kanalın kendi geçmişi gibi
+sunulamaz. Ve referansta bir şeyin sık geçmesi performans kanıtı değildir — gerçek
+analytics verisi her zaman daha yüksek önceliklidir.
+
+## Retention ledger'ı — şu an BOŞ
+
+Kanal analytics verisi yoktur. Bu ledger bugün boş olduğu için değersiz değil: veri
+gelmeye başladığında koyacak yer hazır. En az 10 yayınlanmış video biriktiğinde hook
+modeli ↔ 30 sn retention, açık döngü sayısı ↔ ortalama izlenme yüzdesi ve orta bölge
+yoğunluğu ↔ %50 drop-off karşılaştırılabilir hale gelir.
+
+Ölçülene kadar hiçbir retention sayısı kural değildir. Tahmin edilmiş bir eşiğe FAIL
+bağlamak, kural olmamasından kötüdür — çünkü sistem doğrulanmış gibi görünür.

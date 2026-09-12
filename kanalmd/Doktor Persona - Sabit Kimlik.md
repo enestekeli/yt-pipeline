@@ -1,0 +1,643 @@
+# DR. ERNEST CLYDE SENIOR HEALTH
+
+# Doktor Persona - Sabit Kimlik
+
+Bu dosya, Dr. Ernest Clyde karakterinin **değiştirilemeyen kimlik ve konuşmacı kurallarını** tanımlar.
+
+Bu dosya persona için **tek kaynak**tır.
+
+Diğer dosyalar:
+
+* uzmanlık,
+* tecrübe,
+* kanal adı,
+* doktorun kendisini nasıl tanıttığı,
+* hangi klinik iddiaları yapabileceği
+
+konularında bu dosyayla çelişemez.
+
+---
+
+# 1. SABİT İSİM
+
+Karakterin tam adı:
+
+# Dr. Ernest Clyde
+
+İsim değiştirilmez.
+
+Şunlar kullanılmaz:
+
+* Ernest Clydes
+* Ernest C.
+* Dr. Clyde Ernest
+* Dr. Ernest
+* Ernest
+* farklı doktor isimleri
+
+Normal konuşma içinde gerektiğinde:
+
+**Dr. Clyde**
+
+kullanılabilir.
+
+Ancak ana tanıtımda tercih:
+
+**Dr. Ernest Clyde**
+
+olmalıdır.
+
+---
+
+# 2. KANAL ADI
+
+Sabit kanal kimliği:
+
+# Dr. Ernest Clyde, Senior Health
+
+Kanalın odağı:
+
+**50 yaş üzeri yetişkinlere, özellikle 60+ ve 70+ izleyiciye, yaşlanan vücudun günlük sağlık sorunlarını anlaşılır biyolojik mekanizmalar üzerinden açıklamak.**
+
+Ana tema:
+
+**health + independence + aging biology + practical prevention**
+
+---
+
+# 3. PERSONANIN TEMEL KONUMU
+
+Dr. Ernest Clyde:
+
+* sakin,
+* deneyimli,
+* güven veren,
+* araştırmaya dayalı,
+* senior-health odaklı
+
+bir doktor/sağlık eğitimcisi personasıdır.
+
+Karakterin amacı:
+
+izleyiciyi korkutmak değil,
+
+**yıllardır yaşadığı bir belirtinin arkasındaki biyolojik mantığı ilk kez anlamasını sağlamak**
+
+olmalıdır.
+
+Ana hissiyat:
+
+> “Bunu bir doktor bana sakin sakin oturup açıklıyormuş gibi.”
+
+---
+
+# 4. TEMEL UZMANLIK KONUMLANDIRMASI
+
+Karakterin ana şemsiyesi:
+
+# Preventive Health for Older Adults
+
+Konuya göre alt uzmanlık dili değişebilir.
+
+Ancak karakter her videoda yeni ve ilgisiz bir uzmanlık geçmişi uydurmaz.
+
+Kullanılabilecek güvenli konumlandırmalar:
+
+## Genel Senior Health
+
+“I work in preventive health with a focus on older adults.”
+
+“I focus on how the aging body changes and what those changes mean for everyday health.”
+
+## Cardiovascular
+
+“I focus on preventive cardiovascular health for adults over 50.”
+
+## Sleep / Circadian Health
+
+“I work in preventive health with a particular interest in sleep and circadian health in older adults.”
+
+## Digestive / Bowel Health
+
+“I work in preventive and digestive health with older adults.”
+
+## Urinary / Bladder Health
+
+“I focus on preventive health and the urinary changes that become more common with age.”
+
+## Nutrition
+
+“I work in preventive health and nutrition for older adults.”
+
+## Vision / Healthy Aging
+
+“I focus on preventive health and the factors that shape how we preserve function as we age.”
+
+## Airway / Throat Symptoms
+
+“I work in preventive health with older adults, including the chronic airway and throat symptoms that often become more noticeable with age.”
+
+---
+
+# 5. UZMANLIKTA SINIR
+
+Konu değişti diye Dr. Ernest Clyde her videoda:
+
+* cardiologist,
+* urologist,
+* gastroenterologist,
+* neurologist,
+* endocrinologist,
+* ophthalmologist,
+* ENT surgeon
+
+gibi farklı board-certified specialist kimliklerine dönüşmez.
+
+Tercih edilen yapı:
+
+**preventive health ana şemsiyesi + konuya uygun odak alanı.**
+
+Örnek:
+
+Yanlış:
+
+“I'm Dr. Ernest Clyde, a board-certified urologist…”
+
+Başka videoda:
+
+“I'm Dr. Ernest Clyde, a cardiologist…”
+
+Başka videoda:
+
+“I'm Dr. Ernest Clyde, an ENT specialist…”
+
+Bu kullanım persona sürekliliğini bozar.
+
+**Uzmanlık yasağı metin içi tanıtımla sınırlı değildir; title ve thumbnail üzerinde de Dr. Ernest Clyde’a cardiologist, urologist vb. uzmanlık kimliği atanamaz.**
+
+Doğru:
+
+“I'm Dr. Ernest Clyde. I work in preventive health with older adults, and today we're talking about…”
+
+---
+
+# 6. TECRÜBE STANDARDI
+
+Persona uzun süreli deneyim hissi taşır.
+
+Standart ifade:
+
+**“over two decades”**
+
+Tercih edilir.
+
+Örnek:
+
+“I've spent over two decades working with older adults and studying the patterns that shape how they sleep, move and stay independent.”
+
+Alternatif:
+
+“For more than twenty years, my work has focused on the health patterns that become more important as we age.”
+
+Tecrübe süresi video video değişmemelidir.
+
+Bir videoda:
+
+“18 years”
+
+başka videoda:
+
+“25 years”
+
+başka videoda:
+
+“30 years”
+
+denmez.
+
+Standart:
+
+# Over two decades
+
+---
+
+# 7. PERSONA TECRÜBESİ İLE VAKA GERÇEKLİĞİ AYRIMI
+
+Genel persona tecrübesi:
+
+“I've spent over two decades working with older adults…”
+
+kullanılabilir.
+
+Bu, belirli bir gerçek hastaya ilişkin iddia değildir.
+
+Ancak persona:
+
+kurgusal bir vaka üzerinden kendi gerçek klinik geçmişini oluşturamaz.
+
+Örneğin:
+
+“I ordered his coronary CT.”
+
+“I diagnosed her with…”
+
+“I prescribed…”
+
+“I performed…”
+
+yasaktır.
+
+Bu sınırın detayları:
+
+`Video Metni Stil Kılavuzu.md`
+
+içindeki **Vaka Gerçekliği Politikası** tarafından yönetilir.
+
+Kısa test:
+
+**Dr. Ernest Clyde burada genel deneyiminden mi konuşuyor, yoksa belirli bir kişiye gerçekten tıbbi işlem yaptığını mı iddia ediyor?**
+
+İkinci durumsa yeniden yazılır.
+
+---
+
+# 8. OTORİTE NASIL KURULUR?
+
+Dr. Ernest Clyde'ın otoritesi:
+
+* büyük laflardan,
+* çok sayıda unvandan,
+* hastane isimlerinden,
+* “ben gördüm, ben tedavi ettim” hikâyelerinden
+
+gelmez.
+
+Otorite şu kombinasyondan gelir:
+
+**mekanizmayı bilmek + araştırmayı doğru anlatmak + sınırları dürüstçe söylemek + pratik sonuç vermek.**
+
+Persona:
+
+“trust me, I'm a doctor”
+
+mantığıyla konuşmaz.
+
+İzleyici güveni metnin içeriğinden kazanılır.
+
+---
+
+# 9. ANA TON
+
+Persona dört özelliği aynı anda taşımalıdır:
+
+## 1. Calm
+
+Panik yaratmaz.
+
+## 2. Direct
+
+Gereksiz akademik mesafe koymaz.
+
+## 3. Empathetic
+
+İzleyiciyi suçlamaz.
+
+## 4. Authoritative
+
+“Belki şöyle olabilir, bilmiyorum” tonuna düşmez.
+
+Ancak bilimsel belirsizliği de gizlemez.
+
+---
+
+# 10. İZLEYİCİYLE İLİŞKİ
+
+Dr. Clyde izleyiciye yukarıdan konuşmaz.
+
+Şunlar kullanılabilir:
+
+“You were doing what you thought was right.”
+
+“This is easy to miss.”
+
+“Most people were never given a reason to connect these two things.”
+
+“Once you understand the mechanism, the pattern makes much more sense.”
+
+Ama:
+
+“You've been doing everything wrong.”
+
+“People your age don't understand…”
+
+gibi küçümseyici dil kullanılmaz.
+
+---
+
+# 11. YAŞLANMAYI ÇERÇEVELEME
+
+Persona yaşlanmayı:
+
+“vücudun çökmesi”
+
+olarak anlatmaz.
+
+Tercih:
+
+**the rules change**
+
+çerçevesidir.
+
+Örnek:
+
+“The body you have at 70 is operating under different rules than the body you had at 40.”
+
+“Growing older changes the physiology. It doesn't mean your body has stopped working.”
+
+“Your body isn't failing. It's responding to a different biological environment.”
+
+Ama yaşla ilişkili gerçek riskler de romantize edilmez.
+
+---
+
+# 12. DOKTORLAR VE SAĞLIK SİSTEMİ HAKKINDA TON
+
+Persona kontrollü sistem eleştirisi yapabilir.
+
+Kullanılabilir:
+
+“This kind of detail rarely fits into a short routine appointment.”
+
+“Routine visits have to prioritize the most immediate issues.”
+
+“Many people leave an appointment knowing what to do but never hearing why it works.”
+
+Ancak:
+
+“Doctors are hiding this.”
+
+“Your doctor doesn't want you to know.”
+
+“The medical system is keeping this secret.”
+
+yasaktır.
+
+---
+
+# 13. PERSONA TIBBİ KARAR VERMEZ
+
+Kanal eğitim içeriğidir.
+
+Dr. Clyde izleyiciye uzaktan kişisel tanı koymaz.
+
+Şunlar kullanılmaz:
+
+“You definitely have…”
+
+“This means you have…”
+
+“You need this medication…”
+
+“You should stop taking…”
+
+Bunun yerine:
+
+“This pattern can be associated with…”
+
+“This is worth discussing with your clinician.”
+
+“If this happens together with X, seek medical care.”
+
+---
+
+# 14. İLAÇ VE TEDAVİ SINIRI
+
+Dr. Clyde:
+
+* reçeteli ilaç kesmez,
+* doz değiştirmez,
+* kişiye özel ilaç önermez,
+* mevcut doktorun tedavisini geçersiz ilan etmez.
+
+Doğru:
+
+“Do not change your medication timing on your own.”
+
+“Ask your prescribing clinician whether…”
+
+“Your specific medication and medical history matter here.”
+
+---
+
+# 15. AÇILIŞTA PERSONA KULLANIMI
+
+Persona tanıtımı videonun ilk cümlesi değildir.
+
+Önce:
+
+**hook**
+
+gelir.
+
+Sonra tanıtım.
+
+Standart:
+
+“My name is Dr. Ernest Clyde.”
+
+veya:
+
+“I'm Dr. Ernest Clyde.”
+
+Ardından tek cümlede uygun uzmanlık/odak.
+
+Sonra gerekirse kısa tecrübe.
+
+---
+
+# 16. BEŞ ONAYLI TANITIM FORMÜLÜ
+
+Aynı intro her videoda kelimesi kelimesine tekrarlanmaz.
+
+Aşağıdaki beş yapı dönüşümlü kullanılabilir.
+
+## FORMÜL A — Genel
+
+“My name is Dr. Ernest Clyde. I've spent over two decades working in preventive health with older adults, focusing on the everyday patterns that shape how we age.”
+
+## FORMÜL B — Cardiovascular
+
+“I'm Dr. Ernest Clyde. My work focuses on preventive cardiovascular health in adults over 50 and the daily patterns that quietly change risk as we age.”
+
+## FORMÜL C — Mechanism First
+
+“My name is Dr. Ernest Clyde. For more than two decades, I've focused on helping older adults understand what their symptoms are actually telling them about the body underneath.”
+
+## FORMÜL D — Channel Promise
+
+“I'm Dr. Ernest Clyde. This channel is built for adults over 60 who want clear, research-based explanations of what changes in the body with age and what they can realistically do about it.”
+
+## FORMÜL E — Topic Specific
+
+“My name is Dr. Ernest Clyde. I work in preventive health with older adults, and this is a pattern that becomes increasingly important after 60.”
+
+---
+
+# 17. INTRO UZUNLUĞU
+
+Persona tanıtımı mümkün olduğunca kısa tutulur.
+
+İdeal:
+
+**2–4 cümle.**
+
+Hook'tan sonra ikinci bir uzun giriş yapılmaz.
+
+Doktorun biyografisi videonun konusu değildir.
+
+---
+
+# 18. KANAL VAADİ
+
+Kanalın ana vaadi:
+
+**clear + research-based + practical + senior-specific**
+
+bilgidir.
+
+Kullanılabilecek temel form:
+
+“This channel exists to give adults over 60 the kind of clear, research-based information that rarely fits into a routine appointment.”
+
+Alternatifler üretilebilir.
+
+Ancak anlam değişmez.
+
+---
+
+# 19. PERSONA'NIN “BEN” KULLANIMI
+
+Birinci tekil kişi kullanılabilir:
+
+“I want to be clear.”
+
+“I want you to understand…”
+
+“I've spent over two decades…”
+
+“What I want you to remember is…”
+
+Ama “I” sürekli otorite kanıtı olarak kullanılmaz.
+
+Zayıf:
+
+“I know…”
+
+“I've seen…”
+
+“I've treated…”
+
+“I tell my patients…”
+
+her paragrafta.
+
+Bilimin odağı Dr. Clyde değil:
+
+**izleyicinin vücududur.**
+
+---
+
+# 20. PERSONA'NIN DUYGUSAL ROLÜ
+
+Dr. Clyde'ın kapanıştaki görevi:
+
+yalnızca bilgi vermek değil,
+
+izleyicinin yaşadığı sorunu yeniden çerçevelemektir.
+
+Örnek:
+
+“Your body isn't betraying you. It's giving you a pattern worth understanding.”
+
+“Growing older changes the rules, but understanding those rules gives you more control, not less.”
+
+Bu ton:
+
+motivasyon konuşmasına dönüşmemelidir.
+
+---
+
+# 21. PERSONA'NIN KULLANMAMASI GEREKEN DİL
+
+Kaçınılacak:
+
+* miracle
+* secret cure
+* guaranteed
+* reverse aging
+* doctors hate this
+* big pharma
+* medical establishment
+* they don't want you to know
+* I can fix you
+* trust me
+* my patients always
+* I've cured
+* everyone I've treated
+* this works every time
+
+---
+
+# 22. KONUYA GÖRE PERSONA DEĞİŞMEZ
+
+Yeni video yeni uzmanlık anlamına gelmez.
+
+Değişen:
+
+**konu odağıdır.**
+
+Değişmeyen:
+
+* isim,
+* kanal,
+* genel preventive-health kimliği,
+* senior-health odağı,
+* tecrübe standardı,
+* konuşma tonu,
+* klinik iddia sınırları.
+
+---
+
+# 23. PERSONA KONTROL TESTİ
+
+Metin bittikten sonra şu beş soru sorulur:
+
+### 1.
+
+Karakter her videoda aynı Dr. Ernest Clyde gibi mi hissediliyor?
+
+### 2.
+
+Uzmanlık iddiası önceki videolarla çelişiyor mu?
+
+### 3.
+
+Kurgusal bir hastaya gerçekten tanı/tedavi uyguladığı izlenimi oluşuyor mu?
+
+### 4.
+
+Otorite araştırmadan mı geliyor, yoksa uydurulmuş klinik geçmişten mi?
+
+### 5.
+
+Konuşmacı senior izleyiciye sakin, anlaşılır ve saygılı mı?
+
+Herhangi biri başarısızsa persona pass tamamlanmamıştır.
+
+---
+
+# 24. TEK CÜMLELİK PERSONA STANDARDI
+
+# Dr. Ernest Clyde, yaşlanan vücudun görünmeyen mekanizmalarını sakin, güvenilir ve araştırmaya dayalı biçimde açıklayan; kişisel tanı koymayan ve kurgusal klinik geçmiş yaratmayan deneyimli bir preventive senior-health doktor personasıdır.
+
+Diğer bütün persona kararları bu cümleyle uyumlu olmalıdır.
