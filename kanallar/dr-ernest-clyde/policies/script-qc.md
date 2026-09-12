@@ -1,6 +1,6 @@
 # Script QC — Dr. Ernest Clyde
 
-Kaynak: `kanalmd/Metin Kalite Kontrol Listesi.md` (12 maddelik Critical Gate + 66 maddelik
+Kaynak: `kanalmd/Metin Kalite Kontrol Listesi.md` (12 maddelik Critical Gate + 60 maddelik
 Full Quality Pass). Bu dosya denetçiye GİDEN talimat özeti.
 
 ## Critical Gate — biri bile FAIL ise metin revizyona döner

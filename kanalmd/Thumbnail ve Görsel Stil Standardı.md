@@ -28,86 +28,6 @@ Başlık, hook ve anlatı bağlantısı için:
 
 kullanılır.
 
-# GERİ BAĞLANTILAR — bu belgeyi değiştirirken nereye bakılır
-
-Bu belgedeki atıflar bugüne kadar tek yönlüydü: belge başkalarına işaret ediyordu ama
-kimin bu belgeye dayandığı yazılı değildi. Bir kuralı burada değiştirip diğer belgede
-eski hâliyle bırakmak sistemin sessizce kendisiyle çelişmesidir; aşağıdaki tablo o
-sapmayı görünür kılmak için var.
-
-## Bu belgeye dayanan yerler
-
-| Nerede kullanılıyor | Ne tüketiyor |
-| --- | --- |
-| `Video Metni Stil Kılavuzu.md` üretim sırası — madde 15–16 | thumbnail üretimi (§60 sırası, §64 final check) ve video içi board planı (§65 final check) |
-| `Metin Kalite Kontrol Listesi.md` görsel maddeleri | başlık/thumbnail metninin metinle ve iddia sınırıyla uyumu |
-| `Konu ve Teaser Takibi.md` §7.2 Retention Ledger | §0.2'deki VARSAYIM sayılarının ölçülmüş kurala dönmesi bu ledger'a bağlı |
-
-## Modele giden sıkıştırılmış hâli
-
-`kanallar/dr-ernest-clyde/policies/visual-style.md`
-
-Bu belge değişirse o dosya da güncellenir. Güncellenmezse sistem prompt seviyesinde
-eski kuralla çalışmaya devam eder ve fark denetimde görünmez.
-
----
-
-# 0. BU BELGENİN ÖLÇÜM DURUMU
-
-Bu belge iki farklı türde kural taşıyor ve ikisi karıştırılmamalı.
-
-## 0.1. ÖLÇÜLMÜŞ — referans malzemeden çıkarıldı
-
-`referans foto/` klasöründeki **13 görsel** sayıldı ve şu tespit edildi:
-
-# Bu görsellerin TAMAMI VİDEO İÇİ BOARD'dır.
-
-Aralarında **tek bir referans thumbnail yok.**
-
-Ölçülen: tahta dokusu, palet (beyaz + açık mavi + sınırlı sıcak vurgu), el çizimi
-karakteri, anatomik basitleştirme, ok kullanımı, gerçek el varyantı (`§23`) ve video içi
-board'ların uzun metin taşıyabildiği (ölçülen örneklerde 13–20+ kelime).
-
-Bu bölümlerin dayanağı vardır.
-
-## 0.2. VARSAYIM — ölçülmemiş, referansı yok
-
-Aşağıdaki sayısal kuralların **hiçbiri referans malzemeden çıkarılmadı**, çünkü ölçülecek
-referans thumbnail mevcut değil:
-
-| Kural | Nerede | Durum |
-| --- | --- | --- |
-| Thumbnail metni `2–5 kelime` | `§10` | **VARSAYIM** |
-| Maksimum `~6 kısa kelime` | `§10` | **VARSAYIM** |
-| `3–5 saniyelik nefes alanı` | CTA görseli bölümü | **VARSAYIM** |
-| `1–2 saniye içinde anlaşılmalı` | küçültme/QA bölümü | **VARSAYIM** |
-
-Bunlar makul tasarım sezgileridir ve kullanılabilir. Ama:
-
-# Ölçülmüş kural gibi okunmamalıdır.
-
-Sebep, `Video Metni Stil Kılavuzu §18`'de yaşanan hatanın aynısıdır: orada da ölçülmemiş
-alt bantlar ölçülmüş gibi görünmüş ve 2.500 kelimelik bir metnin "uyumlu" sayılmasına
-sebep olmuştu. Bir sayının nereden geldiğini altı ay sonra kimse hatırlamıyor; o yüzden
-kaynağı sayının yanında duruyor.
-
-## 0.3. NE ZAMAN SAYISALLAŞIR
-
-Kanal kendi thumbnail'larını yayınlayıp CTR verisi biriktiğinde
-(`Konu ve Teaser Takibi.md §7.2 Retention Ledger`) bu dört kural gerçek veriyle
-değiştirilir. O zamana kadar VARSAYIM etiketi kalır.
-
-## 0.4. NORMATİF KURAL ≠ VARYANT KATALOĞU
-
-`§1–§19` ve QA bölümleri **karar kuralı** taşır: neyin yapılacağını/yapılmayacağını söyler.
-
-`§20` (Contrast Board), `§21` (Mystery/Reveal Board), `§23` (Real Hand Variant) ve
-benzeri bölümler **varyant kataloğudur**: yapılabilecek sahne türlerini örnekler.
-
-Katalog faydalıdır ama üretim kararı üretmez. Prompta yalnızca normatif kısım girer
-(bkz. `kanallar/dr-ernest-clyde/policies/visual-style.md`); katalog operatör referansı
-olarak burada kalır.
-
 ---
 
 # 1. ANA GÖRSEL KİMLİK
@@ -423,12 +343,6 @@ stil uğruna bozulmaz.
 ---
 
 # 10. THUMBNAIL TEXT UZUNLUĞU
-
-> **DURUM: VARSAYIM — ÖLÇÜLMEMİŞ** (bkz. `§0.2`)
->
-> `referans foto/` klasöründeki 13 görselin tamamı video içi board'dır; referans
-> thumbnail YOKTUR. Aşağıdaki kelime aralıkları tasarım sezgisidir, referans ölçümü
-> değildir. Kanal kendi CTR verisini biriktirene kadar bu şekilde kalır.
 
 Thumbnail ile video içi board aynı şey değildir.
 
@@ -1308,10 +1222,6 @@ CTA görseli:
 
 gibi çalışmalıdır.
 
-> **VARSAYIM — ölçülmemiş** (bkz. `§0.2`). Bu süre referans malzemeden çıkarılmadı;
-> retention verisi biriktiğinde CTA çevresindeki gerçek drop ile karşılaştırılıp
-> düzeltilecek.
-
 ---
 
 # 42. TEXT DENSITY — THUMBNAIL
@@ -1643,9 +1553,6 @@ görsel küçültülür.
 İzleyici:
 
 1–2 saniye içinde şunları anlayabiliyor mu?
-
-> **VARSAYIM — ölçülmemiş** (bkz. `§0.2`). Süre sezgiseldir; kontrolün KENDİSİ
-> (küçültüp okunabilirliğe bakmak) ölçülmüş bir ihtiyaçtan doğuyor ve geçerlidir.
 
 * ana obje ne?
 * problem ne?

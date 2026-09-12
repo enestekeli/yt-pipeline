@@ -26,9 +26,7 @@ gerçekten risk anlatılan yerde kullanılır, yoksa etkisini kaybeder.
 
 ## Thumbnail metni
 
-İdeal **2–5 kelime**, en çok ~6 kısa kelime. **Bu sayı VARSAYIM'dır** — referans
-malzemede ölçülecek tek bir thumbnail yok (13 referans görselin tamamı video içi
-board'dır). Yön olarak kullanılır, FAIL eşiği olarak kullanılmaz. Thumbnail ile video içi board aynı şey
+İdeal **2–5 kelime**, en çok ~6 kısa kelime. Thumbnail ile video içi board aynı şey
 değildir; board daha fazla metin taşıyabilir, thumbnail taşımaz.
 
 Tek baskın konu (dominant subject), tek ipucu. Kalabalık kompozisyon öneri akışında

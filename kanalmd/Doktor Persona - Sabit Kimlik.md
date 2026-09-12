@@ -16,28 +16,6 @@ Diğer dosyalar:
 
 konularında bu dosyayla çelişemez.
 
-# GERİ BAĞLANTILAR — bu belgeyi değiştirirken nereye bakılır
-
-Bu belgedeki atıflar bugüne kadar tek yönlüydü: belge başkalarına işaret ediyordu ama
-kimin bu belgeye dayandığı yazılı değildi. Bir kuralı burada değiştirip diğer belgede
-eski hâliyle bırakmak sistemin sessizce kendisiyle çelişmesidir; aşağıdaki tablo o
-sapmayı görünür kılmak için var.
-
-## Bu belgeye dayanan yerler
-
-| Nerede kullanılıyor | Ne tüketiyor |
-| --- | --- |
-| `Video Metni Stil Kılavuzu.md` §7 Tanıtım | isim, uzmanlık ve doktorun kendisini nasıl tanıttığı |
-| `Video Metni Stil Kılavuzu.md` §15 Vaka Gerçekliği Politikası | persona tecrübesi ile klinik iddia arasındaki sınır — bu belgenin §7'si ile karşılıklı çalışır |
-| `Metin Kalite Kontrol Listesi.md` §15 | karakterin ismi ve genel kimliğinin bu belgeyle tam uyumu |
-
-## Modele giden sıkıştırılmış hâli
-
-`kanallar/dr-ernest-clyde/policies/persona.md`
-
-Bu belge değişirse o dosya da güncellenir. Güncellenmezse sistem prompt seviyesinde
-eski kuralla çalışmaya devam eder ve fark denetimde görünmez.
-
 ---
 
 # 1. SABİT İSİM
@@ -195,111 +173,11 @@ Başka videoda:
 
 Bu kullanım persona sürekliliğini bozar.
 
+**Uzmanlık yasağı metin içi tanıtımla sınırlı değildir; title ve thumbnail üzerinde de Dr. Ernest Clyde’a cardiologist, urologist vb. uzmanlık kimliği atanamaz.**
+
 Doğru:
 
 “I'm Dr. Ernest Clyde. I work in preventive health with older adults, and today we're talking about…”
-
----
-
-## 5.1. YASAĞIN KAPSAMI — üç ayrı şey, tek kural değil
-
-Bu bölüm uzun süre tek bir yasak gibi yazıldı ve başlık tarafında olmadığı kadar geniş
-okundu. Ayrımı burada yapıyoruz, çünkü gerekçe üçünü birlikte kapsamıyor:
-**A yasak · B kanıt katmanına gider · C izinli.**
-
-### A. PERSONA KİMLİK İDDİASI — sert yasak
-
-Dr. Ernest Clyde'a bir uzmanlık **unvanı atanması.** Metin içinde, başlıkta ve
-thumbnail'da aynı derecede yasak:
-
-* `Cardiologist Warns:` (tekil, konuşan kişi = Dr. Clyde)
-* `Urologist Reveals:`
-* `Board-Certified Neurologist Explains:`
-
-Sebep süreklilik değil sadece: bu **sahip olmadığımız bir kimlik beyanıdır.** Videodan
-videoya değişmesi ikinci problem; asıl problem beyanın kendisi. Bu madde ölçüme,
-analytics'e ya da CTR'a bağlı değildir ve gevşemez.
-
-### B. ÜÇÜNCÜ ŞAHIS ATFI — persona kuralının konusu DEĞİL
-
-Şunlar Dr. Clyde'ın kim olduğu hakkında hiçbir iddia taşımaz:
-
-* `What Cardiologists Know About …`
-* `Cardiologists Have Warned About This For Years`
-* `Why Sleep Specialists Watch This One Number`
-
-Burada konuşan hâlâ preventive health doktoru; atıf **alana** yapılıyor. Persona
-kuralının bunu yasaklaması için bir gerekçesi yok — ama bu, serbest olduğu anlamına da
-gelmez. Bu bir **kanıt iddiasıdır** ve kanıt katmanına gider:
-
-| Soru | Nerede karara bağlanır |
-| --- | --- |
-| Kardiyoloji literatürü bunu gerçekten söylüyor mu? | `QC §G5` iki bağımsız kaynak |
-| "warned" nedensellik seviyesini aşıyor mu? | `QC §G6` nedensellik korunması |
-| Başlık Evidence Pack'in sınırı içinde mi? | `QC §G2` |
-
-Yani B kapalı değil, **başka kapıdan** geçiyor. Desteklenmiyorsa başlık kanıt
-maddesinden FAIL alır, persona maddesinden değil.
-
-### B'nin bedeli — ödenmezse kullanılmaz
-
-İzleyici başlıkta `Cardiologists Warn` görüp videoda o atfı hiç duymazsa, başlık
-karşılanmamış bir vaattir. İki şart:
-
-1. Başlık **çoğul ya da açıkça üçüncü şahıs** olmalı. Tekil unvan (`Cardiologist
-   Warns`) konuşanı Dr. Clyde sanıldığı için A'ya düşer.
-2. O atıf **video içinde gerçekten geçmeli** ve EvidencePack'teki kaynağa bağlı olmalı.
-   Sadece başlıkta duran atıf clickbait'tir.
-
-### C. `DOCTOR` ÇERÇEVESİ — izinli, ölçülmüş şerit
-
-`Doctor Explains:` · `Doctor Reveals:` · `… — Doctor Explains` kalıbı **A'ya girmez.**
-
-Sebebi basit: `Doctor` bir uzmanlık unvanı değil. Dr. Ernest Clyde gerçekten doktordur,
-dolayısıyla bu sahip olmadığımız bir kimliğin beyanı değil — olduğu şeyin beyanıdır.
-A'nın yasak olma sebebi (sahte kimlik beyanı) buraya değmiyor.
-
-Hiçbir kural bunu zaten yasaklamıyordu. Ama A yasağının gölgesinde durduğu için üretimde
-bundan da kaçınıldı ve şerit boş kaldı.
-
-#### Ölçüm — 2026-09-12, iki referans kanalın 57 başlığı
-
-| Kalıp | Adet | Oran |
-| --- | --- | --- |
-| **A1** tekil uzmanlık unvanı (`Cardiologist Warns:`) | 9 | %16 |
-| **A2** tekil `Doctor` (`Doctor Explains:`) | 14 | %25 |
-| **B** çoğul / üçüncü şahıs (`Doctors Warn:`) | 3 | %5 |
-| otorite çerçevesi yok | 31 | %54 |
-
-Uzmanlık çerçevesi taşıyan 27 başlığın **14'ü (%52) yalnız `Doctor` kullanıyor.** Yani
-rakiplerin en yaygın otorite kalıbı bize açık olan kalıptır; yasağımızın kapattığı kısım
-%16'dır, daha önce sanıldığı gibi %42 değil.
-
-Karşılık olarak B şeridi pratikte ölü: 57 başlıkta 3 tane. Kural olarak açık kalıyor,
-stratejik beklenti bağlanmıyor.
-
-#### Üst sınır
-
-> **DURUM: ölçüm ile tasarım kararı karışık.** `%25` referans kanallarda **ölçülmüştür**
-> (14/57). "Art arda iki video" sınırı ise **VARSAYIM** — doyma riskine karşı tasarım
-> kararıdır, performans verisiyle doğrulanmamıştır.
-
-* Ardışık **dört videodan en fazla birinde** kullanılır (ölçülen rakip oranı: `%25`).
-* **Art arda iki videoda kullanılmaz.**
-* Kayıt `Konu ve Teaser Takibi.md` §7.3 Başlık Otoritesi Ledger'ına işlenir; sınır
-  ancak orada takip edilirse anlamlıdır.
-
-Sebep: imza kelimelerinde yaşanan problemin aynısı. Her başlık `Doctor Explains:` diye
-başlarsa kalıp otorite taşımayı bırakır, şablon hâline gelir.
-
-#### C metin içi otorite kısayolu DEĞİLDİR
-
-Başlıkta `Doctor Explains` demek serbest; metnin içinde
-
-“trust me, I'm a doctor”
-
-mantığıyla konuşmak hâlâ yasak (bkz. `§8 Otorite Nasıl Kurulur` ve `§21`). Başlık etiketi izleyiciyi videoya çağırır;
-otoriteyi ise mekanizmayı doğru anlatmak kurar. İkisi ayrı kalır.
 
 ---
 
