@@ -690,6 +690,28 @@ Video aciklamasi.
     dogru(oku("steps", "description-step.js").includes("job.kaynakca = r.kaynakca || \"\";"), "description step kaynakcayi ise yazmali");
   });
 
+  await test("yayın eşleşmesi Growth Record için jobPatch ile kaydedilir", () => {
+    const kaynak = EKRANLAR["dashboard/dashboard.js"];
+    dogru(JOB_PATCH_ALANLARI.includes("youtube_video_id"), "youtube_video_id jobPatch izin listesinde olmali");
+    dogru(JOB_PATCH_ALANLARI.includes("published_at"), "published_at jobPatch izin listesinde olmali");
+    dogru(kaynak.includes('data-publish-field="youtube_video_id"'), "dashboard YouTube video ID alani gostermeli");
+    dogru(kaynak.includes('data-publish-field="published_at"'), "dashboard yayin zamani alani gostermeli");
+    dogru(kaynak.includes("data-publish-save"), "dashboard yayin eslesmesini kaydetmeli");
+    const growth = fs.readFileSync("yt-extension/lib/growth-record.js", "utf8");
+    dogru(growth.includes("youtube_video_id"), "Growth Record job youtube_video_id alanini okumali");
+    dogru(growth.includes("published_at"), "Growth Record job published_at alanini okumali");
+  });
+
+  await test("dashboard YouTube Analytics'i elle tetikler ve background arşivler", () => {
+    const kaynak = EKRANLAR["dashboard/dashboard.js"];
+    dogru(MESAJ_TIPLERI.includes("analyticsCek"), "analyticsCek mesaj sozlesmesinde olmali");
+    dogru(kaynak.includes("data-analytics-fetch"), "dashboard analytics cek butonu gostermeli");
+    dogru(kaynak.includes('tip: "analyticsCek"'), "dashboard analyticsCek mesaji gondermeli");
+    dogru(BACKGROUND.includes('msg.tip === "analyticsCek"'), "background analyticsCek mesajini islemeli");
+    dogru(BACKGROUND.includes("youtubeAnalytics.googleAnalyticsClient()"), "background canli YouTube Analytics client kurmali");
+    dogru(BACKGROUND.includes("growthAnalyticsArsivle"), "background Growth Record arsivini guncellemeli");
+  });
+
   grup("sözleşme — durumlar");
 
   await test("orkestratörün yazdığı her durum sözleşmede tanımlı", () => {
@@ -805,6 +827,7 @@ Video aciklamasi.
     for (const ad of ["claude", "gemini", "flow", "ses", "ffmpeg"]) {
       dogru(src.includes(ad + "."), "saglik.js " + ad + " sağlayıcısını içermeli");
     }
+    dogru(src.includes("youtubeAnalytics."), "saglik.js YouTube Analytics sağlayıcısını içermeli");
   });
 
   await test("sağlık kontrolü kanal profilini ve üretim ayarlarını da gösterir", () => {
@@ -817,6 +840,16 @@ Video aciklamasi.
     const ekran = oku("dashboard", "dashboard.js");
     dogru(ekran.includes("Kanal profili"), "dashboard bekleme durumunda kanal profilini göstermeli");
     dogru(ekran.includes("Kanal üretim ayarları"), "dashboard bekleme durumunda kanal üretim ayarlarını göstermeli");
+  });
+
+  await test("YouTube Analytics OAuth ayarlari ekranda ve manifest izinlerinde tanimli", () => {
+    const ekran = oku("dashboard", "index.html") + oku("dashboard", "dashboard.js");
+    for (const id of ["ytAnalyticsAccessToken", "ytAnalyticsClientId", "ytAnalyticsClientSecret", "ytAnalyticsRefreshToken"]) {
+      dogru(ekran.includes(id), id + " dashboard kaydet/yukle hattinda olmali");
+    }
+    const manifest = oku("manifest.json");
+    dogru(manifest.includes("https://oauth2.googleapis.com/*"), "OAuth token endpoint izni olmali");
+    dogru(manifest.includes("https://youtubeanalytics.googleapis.com/*"), "YouTube Analytics endpoint izni olmali");
   });
 
   await test("Claude canary org uyuşmazlığında BAŞARISIZ döner", () => {

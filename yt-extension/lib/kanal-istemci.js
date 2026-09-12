@@ -12,6 +12,8 @@
 
 import * as state from "./state.js";
 import * as log from "./log.js";
+import { growthRecordJobdanAnalyticsGuncelle } from "./growth-analytics.js";
+import { growthRecordOlustur } from "./growth-record.js";
 import { cfg, api } from "../adapters/helper-istemci.js";
 
 const istek = (c, yol, secenekler, timeoutMs = 15000) => api(c, yol, secenekler, timeoutMs, "kanal");
@@ -142,11 +144,18 @@ const ARSIV = {
 export async function arsivle(kayit, degisenler) {
   if (!kayit || !Array.isArray(degisenler)) return;
   const yazilacak = degisenler.filter((a) => ARSIV[a] && kayit[a] != null && kayit[a] !== "");
-  if (!yazilacak.length) return;
+  const growthAlanlari = ["final_video", "durum", "youtube_video_id", "published_at"];
+  const growthYaz = kayit.durum === "TAMAM"
+    && kayit.final_video
+    && growthAlanlari.some((alan) => degisenler.includes(alan));
+  if (!yazilacak.length && !growthYaz) return;
   const klasor = isKlasorAdi(kayit);
   for (const alan of yazilacak) {
     const { dosya, bicim } = ARSIV[alan];
     await isKaydet(klasor, dosya, bicim(kayit[alan]), kayit.channelId || null);
+  }
+  if (growthYaz) {
+    await isKaydet(klasor, "07-growth-record.json", JSON.stringify(growthRecordOlustur(kayit), null, 2), kayit.channelId || null);
   }
   // meta.json her yazımda tazelenir: klasöre bakan kişi işin hangi aşamada olduğunu
   // dosya listesinden değil buradan okusun.
@@ -158,6 +167,20 @@ export async function arsivle(kayit, degisenler) {
     durum: kayit.durum, test_modu: !!kayit.test_modu,
     olusturuldu: kayit.olusturuldu, guncellendi: kayit.guncellendi
   }, null, 2), kayit.channelId || null);
+}
+
+export async function growthAnalyticsArsivle(kayit, youtubeAnalyticsClient, secenekler = {}) {
+  try {
+    if (!kayit || kayit.durum !== "TAMAM" || !kayit.final_video) return null;
+    const sonuc = await growthRecordJobdanAnalyticsGuncelle(kayit, youtubeAnalyticsClient, secenekler);
+    if (!sonuc.changed && !secenekler.forceWrite) return sonuc;
+    const klasor = isKlasorAdi(kayit);
+    await isKaydet(klasor, "07-growth-record.json", JSON.stringify(sonuc.record, null, 2), kayit.channelId || null);
+    return sonuc;
+  } catch (e) {
+    await log.ekle("Growth analytics arşivine yazılamadı: " + (e && e.message ? e.message : e));
+    return null;
+  }
 }
 
 // İş klasörü adı: tarih + başlık. Tarih önde çünkü klasör listesi kronolojik sıralanmalı —

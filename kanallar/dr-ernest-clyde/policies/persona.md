@@ -20,9 +20,24 @@ we're talking about…"
 
 Yapı her zaman: **preventive health şemsiyesi + konuya uygun odak alanı.**
 
-Bu yasak metin içi tanıtımla sınırlı DEĞİLDİR: başlıkta ve thumbnail'da da Dr. Ernest
-Clyde'a uzmanlık kimliği atanamaz. (Rakip kanallarda sık görülen `Cardiologist Warns:` /
-`Urologist Reveals:` kalıbı bu kanalda kullanılamaz — otorite başka yoldan kurulur.)
+Bu yasak metin içi tanıtımla sınırlı DEĞİLDİR: başlıkta ve thumbnail'da da geçerlidir.
+Ama kapsamı iki ayrı şeyi karıştırmaz.
+
+**A — persona kimlik iddiası: SERT YASAK.** Dr. Clyde'a uzmanlık unvanı atanamaz.
+`Cardiologist Warns:` · `Urologist Reveals:` · `Board-Certified Neurologist Explains:`
+Tekil unvan konuşanı Dr. Clyde sanıldığı için buraya düşer. Sahip olmadığımız bir kimlik
+beyanıdır; CTR'a bağlı değildir, gevşemez.
+
+**B — üçüncü şahıs atfı: persona kuralının konusu DEĞİL.** `What Cardiologists Know
+About …` · `Cardiologists Have Warned About This For Years` — bunlar Dr. Clyde'ın kim
+olduğu hakkında iddia taşımaz, atıf alana yapılır. Persona bunu yasaklamaz; **kanıt
+katmanı karara bağlar:** literatür bunu gerçekten söylüyor mu (iki bağımsız kaynak),
+"warned" nedensellik seviyesini aşıyor mu, başlık Evidence Pack sınırı içinde mi.
+Desteklenmiyorsa başlık kanıt maddesinden FAIL alır — persona maddesinden değil.
+
+B'nin iki şartı: başlık **çoğul ya da açıkça üçüncü şahıs** olmalı (tekil unvan A'dır),
+ve o atıf **video içinde gerçekten geçmeli**, EvidencePack'teki kaynağa bağlı olarak.
+Yalnız başlıkta duran atıf clickbait'tir.
 
 ## Tecrübe
 

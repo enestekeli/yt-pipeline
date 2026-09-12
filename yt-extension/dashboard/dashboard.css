@@ -200,8 +200,8 @@ button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .content-card-head span { color: #737e98; font-size: 10px; line-height: 1.45; text-align: right; }
 .content-badge { padding: 2px 6px; color: var(--amber); border: 1px solid rgba(240,195,109,.35); border-radius: 6px; font: 8px var(--mono); letter-spacing: .8px; }
 .content-empty,.content-note { margin: 0; padding: 13px 14px; color: #778299; background: rgba(255,255,255,.025); border: 1px dashed var(--line); border-radius: 8px; font-size: 11px; line-height: 1.55; white-space: pre-wrap; }
-.content-textarea,.content-form-grid textarea,.package-card textarea { width: 100%; padding: 10px 11px; color: var(--paper); background: #111622; border: 1px solid var(--line); border-radius: 8px; font: 12px/1.55 var(--body); resize: vertical; outline: none; }
-.content-textarea:focus,.content-form-grid textarea:focus,.package-card textarea:focus { border-color: rgba(133,167,255,.58); }
+.content-textarea,.content-form-grid textarea,.content-form-grid input,.package-card textarea { width: 100%; padding: 10px 11px; color: var(--paper); background: #111622; border: 1px solid var(--line); border-radius: 8px; font: 12px/1.55 var(--body); resize: vertical; outline: none; }
+.content-textarea:focus,.content-form-grid textarea:focus,.content-form-grid input:focus,.package-card textarea:focus { border-color: rgba(133,167,255,.58); }
 .content-textarea.mono { font-family: var(--mono); font-size: 10.5px; }
 .content-actions { margin-top: 11px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .content-actions button,.package-title button { padding: 8px 10px; color: #aeb7ca; background: transparent; border: 1px solid var(--line); border-radius: 7px; font-size: 10px; cursor: pointer; }

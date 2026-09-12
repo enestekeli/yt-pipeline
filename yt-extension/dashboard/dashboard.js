@@ -1102,6 +1102,49 @@ function gorselPromptContentKart(job) {
   </article>`;
 }
 
+function yayinEslesmesiContentKart(job) {
+  const videoId = String(job.youtube_video_id || "");
+  const publishedAt = String(job.published_at || "");
+  const analytics = job.growth_analytics && typeof job.growth_analytics === "object" ? job.growth_analytics : {};
+  const dolu = ["48h", "7d", "28d"].filter((p) => analytics[p]);
+  const retentionVar = !!(job.growth_retention_curve && typeof job.growth_retention_curve === "object");
+  const analyticsHazir = job.durum === "TAMAM" && videoId && publishedAt;
+  const guncellendi = job.growth_analytics_guncellendi
+    ? new Date(job.growth_analytics_guncellendi).toLocaleString("tr-TR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
+    : "";
+  const durum = dolu.length
+    ? `${dolu.join(", ")}${retentionVar ? " + retention" : ""}${guncellendi ? ` · ${guncellendi}` : ""}`
+    : (analyticsHazir ? "Analytics çekilebilir" : "Analytics için video ID ve yayın zamanı bekleniyor");
+  return `<article class="content-card wide" data-content-card="publish">
+    <div class="content-card-head"><h3>Yayın eşleşmesi</h3><span>${escapeHtml(durum)}</span></div>
+    <div class="content-form-grid">
+      <label>YouTube video ID<input data-publish-field="youtube_video_id" type="text" maxlength="64" placeholder="11 karakter video ID" value="${escapeAttr(videoId)}"></label>
+      <label>Yayın zamanı<input data-publish-field="published_at" type="datetime-local" value="${escapeAttr(datetimeLocalDegeri(publishedAt))}"></label>
+    </div>
+    <div class="content-actions">
+      <button data-publish-save>Yayın eşleşmesini kaydet</button>
+      <button class="quiet-button" data-analytics-fetch${analyticsHazir ? "" : " disabled"}>Analytics çek</button>
+    </div>
+  </article>`;
+}
+
+function datetimeLocalDegeri(deger) {
+  const s = String(deger || "").trim();
+  if (!s) return "";
+  const t = Date.parse(s);
+  if (!Number.isFinite(t)) return "";
+  const d = new Date(t);
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+function isoFromDatetimeLocal(deger) {
+  const s = String(deger || "").trim();
+  if (!s) return "";
+  const t = Date.parse(s);
+  return Number.isFinite(t) ? new Date(t).toISOString() : "";
+}
+
 function gorselPromptSatirlariniAyir(metin, mevcutPromptlar = [], mevcutCapalar = []) {
   const satirlar = String(metin || "").split("\n")
     .map((x) => x.replace(/^\s*\d+\.\s*/, "").trim())
@@ -1148,6 +1191,7 @@ function renderContent(job) {
   if (!contentOpen) return;
   grid.innerHTML = [
     scenePlanContentKart(job),
+    yayinEslesmesiContentKart(job),
     paketContentKart(job),
     aciklamaContentKart(job),
     metinContentKart(job, "Başlık", "Seçilen ana başlık — montaj/arşiv adı olarak kullanılır.", "baslik", 3),
@@ -1359,6 +1403,7 @@ async function saglikCalistir() {
     { ad: "Flow", adim: "görsel üretimi (KREDİLİ)", bekliyor: true },
     { ad: "GenAIPro", adim: "seslendirme · altyazı (KREDİLİ)", bekliyor: true },
     { ad: "FFmpeg yardımcısı", adim: "montaj", bekliyor: true },
+    { ad: "YouTube Analytics", adim: "Growth Record metrikleri", bekliyor: true },
   ], true);
   try {
     const r = await chrome.runtime.sendMessage({ tip: "saglikKontrol" });
@@ -1436,6 +1481,22 @@ $("contentGrid")?.addEventListener("click", async (ev) => {
       kaynakca: grid.querySelector('[data-content-field="kaynakca"]')?.value.trim() || "",
       bolumler: grid.querySelector('[data-content-field="bolumler"]')?.value.trim() || ""
     }, "Açıklama paketi kaydedildi.");
+    return;
+  }
+
+  if (btn.hasAttribute("data-publish-save")) {
+    const videoId = (grid.querySelector('[data-publish-field="youtube_video_id"]')?.value || "").trim();
+    const publishedAt = isoFromDatetimeLocal(grid.querySelector('[data-publish-field="published_at"]')?.value || "");
+    if (videoId && !/^[a-zA-Z0-9_-]{11}$/.test(videoId)) {
+      toast("YouTube video ID 11 karakter olmalı.", true);
+      return;
+    }
+    await jobPatchKaydet(job, { youtube_video_id: videoId, published_at: publishedAt }, "Yayın eşleşmesi kaydedildi.");
+    return;
+  }
+
+  if (btn.hasAttribute("data-analytics-fetch")) {
+    await action({ tip: "analyticsCek", id: job.id }, "Analytics güncellendi.");
     return;
   }
 
@@ -1655,6 +1716,11 @@ async function ayarlariYukle() {
   $("ttsModel").value = t.modelId || "";
   const y = ayarlar.youtube || {};
   $("kanalUrl").value = y.kanalUrl || "";
+  const ya = ayarlar.youtubeAnalytics || {};
+  $("ytAnalyticsAccessToken").value = ya.accessToken || "";
+  $("ytAnalyticsClientId").value = ya.clientId || "";
+  $("ytAnalyticsClientSecret").value = ya.clientSecret || "";
+  $("ytAnalyticsRefreshToken").value = ya.refreshToken || "";
   const fm = ayarlar.format || {};
   $("montajMotoru").value = ayarlar.montajMotoru === "capcut" ? "capcut" : "ffmpeg";
   $("gorselAdet").value = fm.gorselAdet || "";
@@ -1760,6 +1826,12 @@ $("saveSettings").addEventListener("click", async () => {
     flow: { ...flowProje, referansMediaId: $("flowReferansId").value.trim() },
     genaipro: { apiKey: $("ttsApiKey").value.trim(), voiceId: $("ttsVoiceId").value.trim(), modelId: $("ttsModel").value.trim() || "eleven_multilingual_v2" },
     youtube: { kanalUrl: $("kanalUrl").value.trim() },
+    youtubeAnalytics: {
+      accessToken: $("ytAnalyticsAccessToken").value.trim(),
+      clientId: $("ytAnalyticsClientId").value.trim(),
+      clientSecret: $("ytAnalyticsClientSecret").value.trim(),
+      refreshToken: $("ytAnalyticsRefreshToken").value.trim(),
+    },
     format: {
       gorselAdet: Number($("gorselAdet").value) || FORMAT_VARSAYILAN.gorselAdet,
       kelimeBasinaKare: $("gorselOtomatik").checked ? (Number($("kelimeBasinaKare").value) || FORMAT_VARSAYILAN.kelimeBasinaKare) : 0,

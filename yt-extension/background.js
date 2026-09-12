@@ -9,6 +9,7 @@ import * as flow from "./adapters/flow.js";
 import * as ses from "./adapters/ses.js";
 import * as ffmpeg from "./adapters/ffmpeg.js";
 import * as capcut from "./adapters/capcut.js";
+import * as youtubeAnalytics from "./adapters/youtube-analytics.js";
 import * as gorseldb from "./lib/gorseldb.js";
 import * as saglik from "./lib/saglik.js";
 import * as saglayici from "./lib/saglayici.js";
@@ -122,6 +123,54 @@ chrome.alarms.onAlarm.addListener(async (a) => {
   if (await yasam.duraklatildiMi()) return;
   tik();
 });
+
+function analyticsJobUygunMu(job) {
+  return !!(job && job.durum === "TAMAM" && job.final_video && job.youtube_video_id && job.published_at);
+}
+
+async function analyticsSonucunuJobaYaz(job, sonuc) {
+  if (!job || !sonuc || !sonuc.record) return false;
+  const record = sonuc.record;
+  job.growth_analytics = record.analytics || {};
+  job.growth_retention_curve = record.retention && record.retention.curve ? record.retention.curve : null;
+  job.growth_retention_moments = record.retention && Array.isArray(record.retention.mappedMoments)
+    ? record.retention.mappedMoments
+    : [];
+  job.growth_analytics_guncellendi = new Date().toISOString();
+  await state.kaydet(job);
+  return true;
+}
+
+async function analyticsGuncelle(job, secenekler = {}) {
+  if (!analyticsJobUygunMu(job)) return { ok: false, hata: "Analytics için tamamlanmış iş, final video, YouTube video ID ve yayın zamanı gerekli." };
+  const client = youtubeAnalytics.googleAnalyticsClient();
+  const sonuc = await kanalIstemci.growthAnalyticsArsivle(job, client, secenekler);
+  if (!sonuc) return { ok: false, hata: "YouTube Analytics güncellenemedi; sağlayıcı ayarlarını ve logları kontrol et." };
+  if (sonuc.changed || secenekler.force || secenekler.forceWrite) {
+    await analyticsSonucunuJobaYaz(job, sonuc);
+  }
+  const pencereler = sonuc.fetchedAnalytics || [];
+  if (sonuc.changed) {
+    await log.basari("ANALYTICS", `Growth analytics güncellendi: ${pencereler.join(", ") || "retention"}${sonuc.fetchedRetention ? " + retention" : ""}`, { jobId: job.id });
+  } else if (!secenekler.sessiz) {
+    await log.bilgi("ANALYTICS", "Growth analytics güncel: " + (sonuc.skippedReason || "çekilecek yeni pencere yok"), { jobId: job.id });
+  }
+  return { ok: true, changed: !!sonuc.changed, fetchedAnalytics: pencereler, fetchedRetention: !!sonuc.fetchedRetention, skippedReason: sonuc.skippedReason || null };
+}
+
+async function analyticsTara(jobs) {
+  const adaylar = (Array.isArray(jobs) ? jobs : [])
+    .filter(analyticsJobUygunMu)
+    .slice(0, 3);
+  for (const j of adaylar) {
+    try {
+      const r = await analyticsGuncelle(j, { sessiz: true });
+      if (!r.ok) await log.uyari("ANALYTICS", r.hata, { jobId: j.id });
+    } catch (e) {
+      await log.uyari("ANALYTICS", "otomatik analytics kontrolü atlandı: " + String(e && e.message || e), { jobId: j.id });
+    }
+  }
+}
 
 // Operatör aksiyonu → akışı ilerlet. TEK GİRİŞ NOKTASI.
 //
@@ -416,6 +465,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     } else if (msg.tip === "kredi") {
       try { cevapla({ ok: true, kalan: await ses.kredi() }); }
       catch (e) { cevapla({ ok: false, hata: String(e && e.message || e) }); }
+    } else if (msg.tip === "analyticsCek") {
+      const j = await state.bul(msg.id);
+      if (!j) { cevapla({ ok: false, hata: "iş bulunamadı" }); return; }
+      cevapla(await analyticsGuncelle(j, { force: !!msg.force, forceWrite: !!msg.force }));
     } else if (msg.tip === "jobIptal") {
       await state.sil(msg.id);
       try { await gorseldb.jobSil(msg.id); } catch (e) {}
@@ -866,7 +919,10 @@ async function tik() {
     await bildirim.rozetGuncelle(tumu);
     await bildirim.izleriBudama(tumu.map((j) => j.id));
     const job = await state.aktifJob();
-    if (!job) return;
+    if (!job) {
+      await analyticsTara(tumu);
+      return;
+    }
     aktifJobId = job.id;
     calisiyor.add(job.id); // mesaj handler'larına "bu job şu an işleniyor" sinyali
     // Önceki worker kredi harcayan bir isteğin ortasında ölmüş olabilir; öyleyse adımı

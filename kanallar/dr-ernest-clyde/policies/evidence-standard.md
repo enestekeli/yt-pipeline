@@ -95,3 +95,12 @@ gizlenmez; belirsizlik olarak yazılır.
 
 Doğrulanamayan spesifik iddia yumuşatılmaz — ÇIKARILIR. Uydurma bir atıf, atıf
 yapmamaktan kötüdür: izleyicinin başkasına tekrarladığı kısım odur.
+
+## Sert kural ile sezgi ayrımı
+
+Locator zorunluluğu, iki bağımsız kaynak ve nedensellik seviyesinin korunması **sert
+kuraldır**; ölçüme bağlı değil, doğrulanabilirliğin tanımıdır.
+
+`4–6 ana veri noktası` ise **VARSAYIM** — anlatı yoğunluğu sezgisidir. Paketi `4`'e
+tamamlamak için zayıf kaynak eklenmez; `6`'yı geçmemek için doğrulanmış veri atılmaz.
+Kanıt kuralları paketi daraltmak için vardır, doldurmak için değil.

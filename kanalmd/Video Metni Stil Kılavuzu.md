@@ -61,6 +61,29 @@ Bu dosya özellikle:
 
 konularını düzenler.
 
+# GERİ BAĞLANTILAR — bu belgeyi değiştirirken nereye bakılır
+
+Bu belgedeki atıflar bugüne kadar tek yönlüydü: belge başkalarına işaret ediyordu ama
+kimin bu belgeye dayandığı yazılı değildi. Bir kuralı burada değiştirip diğer belgede
+eski hâliyle bırakmak sistemin sessizce kendisiyle çelişmesidir; aşağıdaki tablo o
+sapmayı görünür kılmak için var.
+
+## Bu belgeye dayanan yerler
+
+| Nerede kullanılıyor | Ne tüketiyor |
+| --- | --- |
+| `Doktor Persona - Sabit Kimlik.md` §7 | persona tecrübesi ile vaka gerçekliği ayrımını bu belgenin §15'ine devreder — çift yönlü |
+| `Konu ve Teaser Takibi.md` retention analizi | §4'teki üç hook modelinin eşit meşru sayılması ve §19.1'e sayısal hedef yazılması bu dosyadaki veriye bağlı |
+| `Metin Kalite Kontrol Listesi.md` §30.1 · §18.2 · §19.1 atıfları | TTS bozulma tablosu, ~3.900 kelime hedefi ve orta bölge kontrolleri |
+| `Thumbnail ve Görsel Stil Standardı.md` girişi | başlık, hook ve anlatı bağlantısı |
+
+## Modele giden sıkıştırılmış hâli
+
+`kanallar/dr-ernest-clyde/policies/script-style.md`
+
+Bu belge değişirse o dosya da güncellenir. Güncellenmezse sistem prompt seviyesinde
+eski kuralla çalışmaya devam eder ve fark denetimde görünmez.
+
 ---
 
 # 1. KANALIN TEMEL FORMÜLÜ
@@ -617,6 +640,12 @@ Ancak değişikliğin öznesi mümkün olduğunca kişinin kendisidir.
 ---
 
 # 15. VAKA GERÇEKLİĞİ POLİTİKASI
+
+> Bu bölüm `Doktor Persona - Sabit Kimlik.md` §7 (Persona Tecrübesi ile Vaka Gerçekliği
+> Ayrımı) ile **karşılıklı** çalışır. Persona §7 sınırı buraya devreder, burası da
+> oradaki genel tecrübe iznini varsayar. İkisinden biri değişirse diğeri de
+> değişmelidir — yoksa persona kendisine izin verdiği bir cümleyi stil kılavuzu
+> yasaklamış olur ve hangisinin geçerli olduğu belirsiz kalır.
 
 Kurgusal veya temsili vaka, Dr. Clyde'ın gerçek kişisel klinik geçmişiymiş gibi sunulmamalıdır.
 

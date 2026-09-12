@@ -16,6 +16,7 @@ import * as gemini from "../adapters/gemini.js";
 import * as flow from "../adapters/flow.js";
 import * as ses from "../adapters/ses.js";
 import * as ffmpeg from "../adapters/ffmpeg.js";
+import * as youtubeAnalytics from "../adapters/youtube-analytics.js";
 import * as state from "./state.js";
 import * as kanalIstemci from "./kanal-istemci.js";
 import * as saglayici from "./saglayici.js";
@@ -44,6 +45,7 @@ const SAGLAYICILAR = [
   { anahtar: "flow", ad: "Flow", adim: "görsel üretimi (KREDİLİ)", calistir: () => flow.saglik() },
   { anahtar: "ses", ad: "GenAIPro", adim: "seslendirme · altyazı (KREDİLİ)", calistir: () => ses.saglik() },
   { anahtar: "ffmpeg", ad: "FFmpeg yardımcısı", adim: "montaj", calistir: () => ffmpegSaglik() },
+  { anahtar: "youtube-analytics", ad: "YouTube Analytics", adim: "Growth Record metrikleri", calistir: () => youtubeAnalytics.saglik() },
 ];
 
 const zorunluFormatAlanlari = [

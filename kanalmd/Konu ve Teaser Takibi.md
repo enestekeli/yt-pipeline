@@ -36,6 +36,30 @@ Ancak:
 
 yeni bir başlık altında tekrar sunuluyorsa kanal kendini tekrar ediyor demektir.
 
+# GERİ BAĞLANTILAR — bu belgeyi değiştirirken nereye bakılır
+
+Bu belgedeki atıflar bugüne kadar tek yönlüydü: belge başkalarına işaret ediyordu ama
+kimin bu belgeye dayandığı yazılı değildi. Bir kuralı burada değiştirip diğer belgede
+eski hâliyle bırakmak sistemin sessizce kendisiyle çelişmesidir; aşağıdaki tablo o
+sapmayı görünür kılmak için var.
+
+## Bu belgeye dayanan yerler
+
+| Nerede kullanılıyor | Ne tüketiyor |
+| --- | --- |
+| `Video Metni Stil Kılavuzu.md` §1 Mekanizma | 1 ana + 2–4 destek mekanizması seçiminde tekrar kontrolü |
+| `Video Metni Stil Kılavuzu.md` §18.3 ve §19.3 | Retention Ledger'da 10 video biriktiğinde uzunluk ve orta bölge kurallarının sayısallaşması |
+| `Video Metni Stil Kılavuzu.md` §28 Teaser Kuralı | açık teaser borçlarının kaydı ve kapanması |
+| `Metin Kalite Kontrol Listesi.md` §36.1 ve §58 | vaka isim/profil çakışması ve teaser'ın üretilebilirliği |
+| `Thumbnail ve Görsel Stil Standardı.md` §0.3 | CTR verisi biriktiğinde thumbnail VARSAYIM'larının ölçülmüş kurala dönmesi |
+
+## Modele giden sıkıştırılmış hâli
+
+`kanallar/dr-ernest-clyde/policies/content-tracker.md`
+
+Bu belge değişirse o dosya da güncellenir. Güncellenmezse sistem prompt seviyesinde
+eski kuralla çalışmaya devam eder ve fark denetimde görünmez.
+
 ---
 
 # 1. BU DOSYA NE ZAMAN KULLANILIR?

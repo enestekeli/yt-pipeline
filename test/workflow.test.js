@@ -632,12 +632,43 @@ export default async function calistir() {
   grup("reconcileGorseller - metadata drift kurtarma");
 
   {
-    const { hash, renderGirdileriGuncelMi, gorselUretildi } = await import("../yt-extension/lib/artifact.js");
+    const { hash, renderGirdileriGuncelMi, reconcileGorseller } = await import("../yt-extension/lib/artifact.js");
+
+    // Reconcile testleri icin basit IndexedDB get() stub'i
+    function idbStubKur(dbKayitlar = {}) {
+      globalThis.indexedDB = {
+        open() {
+          const req = { result: null, onsuccess: null };
+          setTimeout(() => {
+            req.result = {
+              objectStoreNames: { contains: () => true },
+              close() {},
+              transaction() {
+                return {
+                  objectStore: () => ({
+                    get(id) {
+                      const reqGet = { result: null, onsuccess: null };
+                      setTimeout(() => {
+                        reqGet.result = dbKayitlar[id] || null;
+                        if (reqGet.onsuccess) reqGet.onsuccess();
+                      }, 0);
+                      return reqGet;
+                    }
+                  })
+                };
+              }
+            };
+            if (req.onsuccess) req.onsuccess();
+          }, 0);
+          return req;
+        }
+      };
+    }
 
     await test("Metadata drift: tum blob'lar mevcut -> reconcile sonrasi freshness guard gecer", async () => {
       const promptlar = ["prompt A", "prompt B", "prompt C"];
       const job = {
-        id: "reconcile-test-1",
+        id: "r1",
         gorsel_promptlar: promptlar,
         gorsel_haric: [],
         image_generation: null,
@@ -649,53 +680,107 @@ export default async function calistir() {
           },
         },
       };
-      for (let i = 0; i < promptlar.length; i++) gorselUretildi(job, i, hash(promptlar[i]));
+      
+      idbStubKur({
+        "gorsel:r1:0": { boyut: 100 },
+        "gorsel:r1:1": { boyut: 100 },
+        "gorsel:r1:2": { boyut: 100 }
+      });
+
+      const r = await reconcileGorseller(job);
+      esit(r.eksikler.length, 0, "eksik blob olmamali");
+
       const { guncel, neden } = renderGirdileriGuncelMi(job);
       dogru(guncel, `reconcile sonrasi freshness guard gecmeli (neden: ${neden})`);
       esit(job.artifacts.images["0"].stale, false, "index 0 stale olmamali");
       esit(job.artifacts.images["2"].stale, false, "index 2 stale olmamali");
     });
 
-    await test("Metadata drift: gorsel_haric olanlar atlanir -> guard gecer", async () => {
-      const promptlar = ["p0", "p1", "p2", "p3"];
+    await test("Metadata drift: baska generation blob mevcut ama current yok -> fresh ilan edilmemeli", async () => {
       const job = {
-        id: "reconcile-test-2",
-        gorsel_promptlar: promptlar,
+        id: "r_gen",
+        gorsel_promptlar: ["p0"],
+        gorsel_haric: [],
+        image_generation: 1,
+        artifacts: { images: { "0": { stale: true, source: { promptHash: "eski" } } } },
+      };
+      // id="gorsel:r_gen:1:0" aranacak ama sadece "gorsel:r_gen:0:0" (eski gen) mevcut:
+      idbStubKur({
+        "gorsel:r_gen:0:0": { boyut: 100 }
+      });
+
+      const r = await reconcileGorseller(job);
+      esit(r.eksikler.length, 1, "current gen bulunamadigi icin eksik sayilmali");
+      esit(job.artifacts.images["0"].stale, true, "farkli gen blob'u yuzunden fresh ilan edilmemeli");
+    });
+
+    await test("Metadata drift: gorsel_haric olanlar atlanir -> lookup/onarimdan atlanmali", async () => {
+      const job = {
+        id: "r2",
+        gorsel_promptlar: ["p0", "p1"],
         gorsel_haric: [1],
         image_generation: null,
         artifacts: {
           images: {
-            "0": { stale: true, source: { promptHash: "eski" }, uretildiAt: 100 },
-            "1": { stale: true, source: { promptHash: "eski" }, uretildiAt: 100 },
-            "2": { stale: true, source: { promptHash: "eski" }, uretildiAt: 100 },
-            "3": { stale: true, source: { promptHash: "eski" }, uretildiAt: 100 },
+            "0": { stale: true, source: { promptHash: "eski" } },
+            "1": { stale: true, source: { promptHash: "eski" } },
           },
         },
       };
-      const haric = new Set([1]);
-      for (let i = 0; i < promptlar.length; i++) {
-        if (!haric.has(i)) gorselUretildi(job, i, hash(promptlar[i]));
-      }
+      // Yalnizca 0. indeks mevcut
+      idbStubKur({
+        "gorsel:r2:0": { boyut: 100 }
+      });
+
+      const r = await reconcileGorseller(job);
+      esit(r.eksikler.length, 0, "haric olan haric tutulmali");
+      
       const { guncel } = renderGirdileriGuncelMi(job);
       dogru(guncel, "haric indeks atlandiginda guard gecmeli");
       esit(job.artifacts.images["1"].stale, true, "haric index (1) stale kalmali");
       esit(job.artifacts.images["0"].stale, false, "index 0 onarilmis olmali");
     });
 
-    await test("Metadata drift: eksik blob varsa guard gecmemeli", async () => {
-      const promptlar = ["pA", "pB"];
+    await test("Metadata drift: sifir boyutlu blob -> fresh ilan edilmemeli", async () => {
       const job = {
-        id: "reconcile-test-3",
-        gorsel_promptlar: promptlar,
+        id: "r3",
+        gorsel_promptlar: ["p0"],
+        gorsel_haric: [],
+        image_generation: null,
+        artifacts: { images: { "0": { stale: true, source: { promptHash: "eski" } } } },
+      };
+      idbStubKur({
+        "gorsel:r3:0": { boyut: 0 } // sifir boyut = bozuk
+      });
+
+      const r = await reconcileGorseller(job);
+      esit(r.eksikler.length, 1, "sifir boyutlu blob eksik sayilmali");
+      esit(job.artifacts.images["0"].stale, true, "sifir boyutlu blob yuzunden fresh ilan edilmemeli");
+    });
+
+    await test("Metadata drift: eksik blob varsa -> eksikler listesine girmeli ve guard fail", async () => {
+      const job = {
+        id: "r4",
+        gorsel_promptlar: ["p0", "p1"],
         gorsel_haric: [],
         image_generation: null,
         artifacts: {
           images: {
-            "0": { stale: true, source: { promptHash: "eski" }, uretildiAt: 100 },
+            "0": { stale: true, source: { promptHash: "eski" } },
+            "1": { stale: true, source: { promptHash: "eski" } },
           },
         },
       };
-      gorselUretildi(job, 0, hash(promptlar[0]));
+      idbStubKur({
+        "gorsel:r4:0": { boyut: 100 }
+      });
+
+      const r = await reconcileGorseller(job);
+      esit(r.eksikler.length, 1, "index 1 blob yok");
+      esit(r.eksikler[0], 1, "eksik olan indeks donmeli");
+      esit(job.artifacts.images["0"].stale, false, "mevcut olan onarilmali");
+      esit(job.artifacts.images["1"].stale, true, "eksik olan stale kalmali");
+
       const { guncel, neden } = renderGirdileriGuncelMi(job);
       dogru(!guncel, `blob eksik oldugunda guard gecmemeli (neden: ${neden})`);
     });
