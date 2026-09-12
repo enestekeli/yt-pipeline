@@ -20,9 +20,38 @@ we're talking about…"
 
 Yapı her zaman: **preventive health şemsiyesi + konuya uygun odak alanı.**
 
-Bu yasak metin içi tanıtımla sınırlı DEĞİLDİR: başlıkta ve thumbnail'da da Dr. Ernest
-Clyde'a uzmanlık kimliği atanamaz. (Rakip kanallarda sık görülen `Cardiologist Warns:` /
-`Urologist Reveals:` kalıbı bu kanalda kullanılamaz — otorite başka yoldan kurulur.)
+Bu yasak metin içi tanıtımla sınırlı DEĞİLDİR: başlıkta ve thumbnail'da da geçerlidir.
+Ama kapsamı iki ayrı şeyi karıştırmaz.
+
+**A — persona kimlik iddiası: SERT YASAK.** Dr. Clyde'a uzmanlık unvanı atanamaz.
+`Cardiologist Warns:` · `Urologist Reveals:` · `Board-Certified Neurologist Explains:`
+Tekil unvan konuşanı Dr. Clyde sanıldığı için buraya düşer. Sahip olmadığımız bir kimlik
+beyanıdır; CTR'a bağlı değildir, gevşemez.
+
+**B — üçüncü şahıs atfı: persona kuralının konusu DEĞİL.** `What Cardiologists Know
+About …` · `Cardiologists Have Warned About This For Years` — bunlar Dr. Clyde'ın kim
+olduğu hakkında iddia taşımaz, atıf alana yapılır. Persona bunu yasaklamaz; **kanıt
+katmanı karara bağlar:** literatür bunu gerçekten söylüyor mu (iki bağımsız kaynak),
+"warned" nedensellik seviyesini aşıyor mu, başlık Evidence Pack sınırı içinde mi.
+Desteklenmiyorsa başlık kanıt maddesinden FAIL alır — persona maddesinden değil.
+
+**C — `Doctor` çerçevesi: İZİNLİ.** `Doctor Explains:` · `Doctor Reveals:` ·
+`… — Doctor Explains` A'ya girmez. `Doctor` bir uzmanlık unvanı değil; Dr. Ernest Clyde
+gerçekten doktordur, yani bu sahip olmadığımız bir kimliğin beyanı değil, olduğu şeyin
+beyanıdır. Ölçüm (57 rakip başlık, 2026-09-12): uzmanlık çerçevesi taşıyan 27 başlığın
+**14'ü yalnız `Doctor` kullanıyor** — rakiplerin en yaygın otorite kalıbı bu ve bize açık.
+
+Üst sınırı var: ardışık dört videodan **en fazla birinde**, ve **art arda iki videoda
+kullanılmaz**. Kayıt `content-tracker §7.3`. (`%25` oranı ölçüldü; "art arda iki yasak"
+doyma riskine karşı tasarım kararıdır, VARSAYIM.) Sebep imza kelimeleriyle aynı: her
+başlık `Doctor Explains:` diye başlarsa kalıp otorite taşımayı bırakır, şablon olur.
+
+C bir metin içi otorite kısayolu DEĞİLDİR: başlıkta serbest, ama metnin içinde
+"trust me, I'm a doctor" mantığı hâlâ yasak.
+
+B'nin iki şartı: başlık **çoğul ya da açıkça üçüncü şahıs** olmalı (tekil unvan A'dır),
+ve o atıf **video içinde gerçekten geçmeli**, EvidencePack'teki kaynağa bağlı olarak.
+Yalnız başlıkta duran atıf clickbait'tir.
 
 ## Tecrübe
 

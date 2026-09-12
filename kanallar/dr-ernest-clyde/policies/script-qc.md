@@ -1,6 +1,6 @@
 # Script QC — Dr. Ernest Clyde
 
-Kaynak: `kanalmd/Metin Kalite Kontrol Listesi.md` (12 maddelik Critical Gate + 60 maddelik
+Kaynak: `kanalmd/Metin Kalite Kontrol Listesi.md` (12 maddelik Critical Gate + 67 maddelik
 Full Quality Pass). Bu dosya denetçiye GİDEN talimat özeti.
 
 ## Critical Gate — biri bile FAIL ise metin revizyona döner
@@ -34,6 +34,20 @@ Kanıt katmanı (ResearchArtifact + EvidencePack + NarrativeArtifact) verildiyse
 - EvidencePack'te karşılığı olmayan kurum, dergi, çalışma ya da istatistik adı → ihlal.
 
 Bulunan her cümle ALINTILANIR. Bu maddedeki her ihlal kritiktir.
+
+## Başlık otorite kalıbı (§17.1) — metni değil BAŞLIĞI denetler
+
+**❌ FAIL:** Başlık ya da thumbnail Dr. Clyde'a uzmanlık unvanı atıyorsa —
+`Cardiologist Warns:` · `Urologist Reveals:` · `Neurologist Explains:` ya da tekil
+herhangi bir board-certified unvan. Tek eşleşme FAIL; sahip olmadığımız kimlik beyanı.
+
+**⚠️ REVIEW:** Başlık `Doctor Explains:` / `Doctor Reveals:` kalıbındaysa ve önceki video
+da öyleyse, ya da son dört videonun biri/fazlası öyleyse. Kalıbın kendisi ihlal değil —
+izinli şerit; REVIEW yalnızca doyma içindir.
+
+**Çoğul atıf** (`Doctors Warn:`) persona maddesinden geçer ama kanıt maddelerine gider
+(Critical Gate 2/5/6), ve o atıf metnin içinde gerçekten geçmelidir — yalnız başlıkta
+duruyorsa kapanmamış vaattir.
 
 ## Ölçülmüş TTS bozulmaları — final metinde DOĞRUDAN aranır
 

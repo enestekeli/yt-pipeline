@@ -14,6 +14,172 @@ Bu dosya:
 
 dosyalarındaki kritik kuralları günlük kullanım için tek kontrol akışında toplar.
 
+# GERİ BAĞLANTILAR — bu belgeyi değiştirirken nereye bakılır
+
+Bu belgedeki atıflar bugüne kadar tek yönlüydü: belge başkalarına işaret ediyordu ama
+kimin bu belgeye dayandığı yazılı değildi. Bir kuralı burada değiştirip diğer belgede
+eski hâliyle bırakmak sistemin sessizce kendisiyle çelişmesidir; aşağıdaki tablo o
+sapmayı görünür kılmak için var.
+
+## Bu belgeye dayanan yerler
+
+| Nerede kullanılıyor | Ne tüketiyor |
+| --- | --- |
+| `Video Metni Stil Kılavuzu.md` üretim sırası — madde 14 | metin yazıldıktan sonra bu listenin zorunlu kapı olması |
+| `yt-extension/lib/promptlar.js` → `geminiKontrol` | Critical Gate ve olgu sınırı maddelerinin denetçi promptuna giden hâli |
+
+## Modele giden sıkıştırılmış hâli
+
+`kanallar/dr-ernest-clyde/policies/script-qc.md`
+
+Bu belge değişirse o dosya da güncellenir. Güncellenmezse sistem prompt seviyesinde
+eski kuralla çalışmaya devam eder ve fark denetimde görünmez.
+
+---
+
+# INDEKS — madde haritası
+
+Bu belge 900 satırın üzerinde. `§41.3` gibi bir maddeye atıf yapmak için belgeyi
+taramak gerekiyordu; bu harita onu ortadan kaldırıyor.
+
+**Atıf biçimi:** Critical Gate `QC §G4` · Full Quality Pass `QC §41.3`.
+Grup harfleri (`A`–`O`) yalnızca gezinme içindir, atıfta kullanılmaz — harfler
+yeniden düzenlenebilir, madde numaraları düzenlenemez.
+
+## AŞAMA 1 — CRITICAL GATE · 12 madde · tek FAIL kontrolü durdurur
+
+| # | Kontrol |
+| --- | --- |
+| `G1` | Evidence Pack yayın için PASS durumda mı |
+| `G2` | Başlık Evidence Pack'in desteklediği iddia sınırları içinde mi |
+| `G3` | Hero mechanism yeterli bilimsel kanıtla destekleniyor mu |
+| `G4` | Tüm spesifik Data Point'lerin doğrulanabilir locator'ı var mı |
+| `G5` | Yüksek etkili iddialar ikinci bağımsız kaynakla destekleniyor mu |
+| `G6` | Kanıtın nedensellik seviyesi senaryoda doğru korunmuş mu |
+| `G7` | Metin vaka gerçekliği politikasına tam uyuyor mu |
+| `G8` | Red flags ve güvenlik sınırı tıbben doğru ve yeterli mi |
+| `G9` | İlaç ve supplement tavsiyeleri güvenlik standardına uyuyor mu |
+| `G10` | Countdown varsa #1 gerçekten en güçlü payoff mu |
+| `G11` | Kritik TTS ve tıbbi terim kontrolü temiz mi |
+| `G12` | Evidence Pack §44 şablonuna göre yapısal olarak eksiksiz mi |
+
+## AŞAMA 2 — FULL QUALITY PASS · 67 madde · 15 grup
+
+**A. KONU VE VAAT** — `1`–`5` (5 madde)
+
+* `1` Yanlış hedef net biçimde tanımlanmış mı
+* `2` Gerçek mekanizma yanlış hedeften anlamlı biçimde ayrılıyor mu
+* `3` Hero mechanism tek cümlede ifade edilebiliyor mu
+* `4` Thumbnail başlıkla aynı temel vaadi taşıyor mu
+* `5` Başlık → thumbnail → ilk 60 saniye aynı vaat zincirini kuruyor mu
+
+**B. İLK 60 SANİYE** — `6`–`10` (5 madde)
+
+* `6` İlk cümle güçlü bir pattern interrupt oluşturuyor mu
+* `7` Açılış gereksiz ısınma cümlelerinden arındırılmış mı
+* `8` Yanlış hedef ilk 30 saniye içinde kırılıyor mu
+* `9` İlk 60 saniyede retention contract kuruluyor mu
+* `10` Hook'ta geciktirilen her vaat videoda gerçek payoff alıyor mu
+
+**C. COUNTDOWN VE YAPI** — `11`–`14` (4 madde)
+
+* `11` Maddelerin sıralaması merak ve mekanizma yoğunluğuna göre kurulmuş mu
+* `12` En kolay tahmin edilen maddeler listenin daha erken bölümünde mi
+* `13` Hero item / supporting item dengesi video uzunluğuna uygun mu
+* `14` Gövde hedef kelime aralığına gereksiz filler eklemeden uyuyor mu
+
+**D. DR. ERNEST CLYDE PERSONASI** — `15`–`19` (6 madde)
+
+* `15` Karakterin ismi ve genel kimliği `Doktor Persona - Sabit Kimlik.md` ile tam u…
+* `16` Tanıtım hook'tan sonra ve kısa biçimde geliyor mu
+* `17` Konuya göre odak değişirken doktorun temel preventive senior-health kimliği s…
+* `17.1` Başlık otorite kalıbı `Doktor Persona §5.1` ile uyumlu mu
+* `18` Metin komplo ve gizli-bilgi dilinden tamamen arındırılmış mı
+* `19` Persona senior izleyiciye sakin, saygılı ve suçlamayan bir tonla konuşuyor mu
+
+**E. BİLİMSEL ANLATIM** — `20`–`25` (6 madde)
+
+* `20` Ana biyolojik mekanizma yüzeysel sloganın ötesinde açıklanıyor mu
+* `21` Mekanizmanın tıbbi adı doğru veriliyor mu
+* `22` Teknik mekanizma ardından sade İngilizceyle açıklanıyor mu
+* `23` Bilimsel açıklama tekrar günlük belirti veya davranışa bağlanıyor mu
+* `24` Temel fizyoloji ile yaşa özgü veya semptoma özgü iddialar doğru ayrılmış mı
+* `25` Mekanizmayı destekleyen kanıt ile klinik outcome kanıtı senaryoda birbirinden…
+
+**F. VERİ VE KAYNAK DİLİ** — `26`–`30` (5 madde)
+
+* `26` Tipik uzun videoda yaklaşık 4–6 güçlü ve doğrulanmış spesifik veri noktası ku…
+* `27` Tüm dramatik rakamlar gerçek kaynağa ve doğru popülasyona bağlı mı
+* `28` Risk ölçüleri doğru yorumlanmış mı
+* `29` Ünlü kurum isimleri yalnızca gerçek kaynak bağlantısı olduğunda kullanılıyor…
+* `30` Kaynak dili yeterince spesifik mi
+
+**G. VAKA KALİTESİ** — `31`–`36.2` (8 madde)
+
+* `31` Kullanılan vaka sayısı video uzunluğu ve yapısıyla uyumlu mu
+* `32` Vakalar farklı maddelere değer katıyor mu
+* `33` Her vaka net bir anlatı payoff'u üretiyor mu
+* `34` Vakalardaki davranış değişikliğinin öznesi mümkün olduğunda kişinin kendisi mi
+* `35` Edilgen klinik müdahale imaları tamamen temizlenmiş mi
+* `36` Vaka zaman çizelgeleri izleyici vaadinden açıkça ayrılmış mı
+* `36.1` Vaka isimleri ve profilleri `Konu ve Teaser Takibi.md` §7.1 Vaka Ledger'ı ile…
+* `36.2` Yeni videonun vakaları ledger'a kaydedildi mi
+
+**H. ANLATIM VE RİTİM** — `37`–`41` (5 madde)
+
+* `37` Metin uzun ve kısa cümleler arasında doğal ritim kuruyor mu
+* `38` Vurucu kısa cümleler yalnızca önemli anlarda kullanılıyor mu
+* `39` Retorik sorular doğal konuşma hissi yaratıyor mu
+* `40` Retorik sorular sorulduktan kısa süre içinde cevaplanıyor mu
+* `41` Her mekanizma ve sonuç yalnızca anlatı için gerekli olduğu kadar tekrar edili…
+
+**I. RETENTION KONTROLLERİ (yalnız ⚠️ REVIEW)** — `41.1`–`41.4` (4 madde)
+
+* `41.1` Orta bölge (%30–80) retention aracı bakımından çıplak bırakılmamış mı
+* `41.2` En az bir geri bağlama (callback) kullanılmış mı
+* `41.3` Hook'ta verilen vaat, ilgili maddeye yaklaşırken hatırlatılmış mı
+* `41.4` Video yayına girdiğinde Retention Ledger kaydı açılacak mı
+
+**J. İMZA DİLİ** — `42`–`44` (3 madde)
+
+* `42` “quietly” kullanımı kontrollü mü
+* `43` `genuinely`, `here's the thing`, `almost no one talks about` gibi imza ifadel…
+* `44` Metin yasaklı ve yıpranmış ifadelerden arındırılmış mı
+
+**K. CTA** — `45`–`48` (4 madde)
+
+* `45` Açılış CTA'sı doğal ve konuya uygun mu
+* `46` Orta-video CTA'sı anlatının doğal geçiş noktasına yerleştirilmiş mi
+* `47` CTA sayısı izleyiciyi rahatsız etmeyecek düzeyde mi
+* `48` Subscribe/share CTA'sı kanalın gerçek vaadiyle ilişkilendirilmiş mi
+
+**L. GÜVENLİK BÖLÜMÜNÜN UYGULAMASI** — `49`–`51` (3 madde)
+
+* `49` Güvenlik bölümü ana içerikten sonra ve action protocol'den önce doğru yerde k…
+* `50` Emergency, prompt evaluation ve routine discussion ayrımı anlaşılır biçimde y…
+* `51` Güvenlik bölümü korku üretmeden doğrudan ve ciddi bir ton taşıyor mu
+
+**M. ACTION PROTOCOL** — `52`–`55` (4 madde)
+
+* `52` İzleyici video sonunda yarın ne yapacağını net biçimde biliyor mu
+* `53` Tavsiyeler mümkün olduğunda zaman, sıra, süre, miktar veya tetikleyici içeriy…
+* `54` Her önemli protokol önerisi Evidence Pack'teki uygun kategoriye dayanıyor mu
+* `55` Takip veya mini-deney önerileri gözlem süresiyle sınırlı ve garanti içermeyen…
+
+**N. KAPANIŞ VE TEASER** — `56`–`58` (3 madde)
+
+* `56` Kapanış videonun ana biyolojik mesajını kısa biçimde yeniden çerçeveliyor mu
+* `57` Emotional reframe izleyiciyi korku yerine anlayış ve kontrol hissiyle bırakıy…
+* `58` Teaser kullanıldıysa `Konu ve Teaser Takibi.md` ile uyumlu ve gerçekten üreti…
+
+**O. TTS FINAL QUALITY** — `59`–`60` (2 madde)
+
+* `59` Saat, sıcaklık, miktar ve ölçüler kullanılan TTS motorunun doğru okuyacağı bi…
+* `60` Kurum isimleri, kısaltmalar ve diğer zor telaffuz edilen ifadeler final TTS t…
+
+`I` grubu (`41.1`–`41.4`) yalnızca **⚠️ REVIEW** üretir; kanal analytics verisi
+birikene kadar hiçbiri FAIL'e dönüşmez.
+
 ---
 
 # 1. KULLANIM KURALI
@@ -497,6 +663,28 @@ Hard minimum ancak Retention Ledger'da yeterli gerçek kanal verisi biriktikten 
 
 ## 17. Konuya göre odak değişirken doktorun temel preventive senior-health kimliği sabit kalıyor mu?
 
+## 17.1. Başlık otorite kalıbı `Doktor Persona §5.1` ile uyumlu mu?
+
+Bu madde **başlığı** denetler, metni değil.
+
+**❌ FAIL — `A1`:** Başlık ya da thumbnail Dr. Clyde'a uzmanlık unvanı atıyor mu?
+`Cardiologist Warns:` · `Urologist Reveals:` · `Neurologist Explains:` · tekil herhangi
+bir board-certified unvan. Tek eşleşme FAIL'dir; sahip olmadığımız bir kimlik beyanıdır.
+
+**⚠️ REVIEW — `A2` üst sınırı:** Başlık `Doctor Explains:` / `Doctor Reveals:` kalıbında
+mı? Öyleyse `Konu ve Teaser Takibi.md §7.3` kontrol edilir:
+
+* önceki video da `A2` ise → REVIEW
+* son dört videonun biri veya fazlası `A2` ise → REVIEW
+
+`A2`'nin kendisi ihlal değildir — izinli şerittir. REVIEW yalnızca **doyma** içindir.
+
+**`B` ise `§G2/G5/G6`'ya gider:** `Doctors Warn:` gibi çoğul atıf persona maddesinden
+geçer, ama kanıt maddelerinden geçmek zorundadır. Ayrıca o atıf metnin içinde gerçekten
+geçmeli — yalnız başlıkta duruyorsa kapanmamış vaattir (`§10` ile birlikte bakılır).
+
+**Kayıt:** Yayın sonrası kalıp kodu `§7.3` ledger'ına işlenmiş olmalı.
+
 ## 18. Metin komplo ve gizli-bilgi dilinden tamamen arındırılmış mı?
 
 Şunlar kullanılmıyor mu?
@@ -657,7 +845,11 @@ Kaydedilmeyen vaka bir sonraki videoda tekrar riski üretir.
 
 ---
 
-# I. İMZA DİLİ
+# I. RETENTION KONTROLLERİ (yalnız ⚠️ REVIEW)
+
+> Bu dört madde daha önce `İMZA DİLİ` başlığı altında duruyordu; imza diliyle ilgisi
+> yok. Numaraları (`41.1–41.4`) korunuyor çünkü `policies/script-qc.md` ve promptlar
+> bu numaralara atıf yapıyor — yalnızca doğru başlık altına taşındılar.
 
 ## 41.1. Orta bölge (%30–80) retention aracı bakımından çıplak bırakılmamış mı?
 
@@ -688,6 +880,9 @@ Korpusta 13 metinde toplam 2 kez kullanılmıştır — serbest kazanç alanıd�
 
 Yayın + 28 gün ölçüm tarihi not edilmiş olmalıdır.
 
+---
+
+# J. İMZA DİLİ
 
 ## 42. “quietly” kullanımı kontrollü mü?
 
@@ -713,7 +908,7 @@ Genel hedef:
 
 ---
 
-# J. CTA
+# K. CTA
 
 ## 45. Açılış CTA'sı doğal ve konuya uygun mu?
 
@@ -725,7 +920,7 @@ Genel hedef:
 
 ---
 
-# K. GÜVENLİK BÖLÜMÜNÜN UYGULAMASI
+# L. GÜVENLİK BÖLÜMÜNÜN UYGULAMASI
 
 ## 49. Güvenlik bölümü ana içerikten sonra ve action protocol'den önce doğru yerde konumlanıyor mu?
 
@@ -737,7 +932,7 @@ Genel hedef:
 
 ---
 
-# L. ACTION PROTOCOL
+# M. ACTION PROTOCOL
 
 ## 52. İzleyici video sonunda yarın ne yapacağını net biçimde biliyor mu?
 
@@ -753,7 +948,7 @@ Genel hedef:
 
 ---
 
-# M. KAPANIŞ VE TEASER
+# N. KAPANIŞ VE TEASER
 
 ## 56. Kapanış videonun ana biyolojik mesajını kısa biçimde yeniden çerçeveliyor mu?
 
@@ -763,7 +958,7 @@ Genel hedef:
 
 ---
 
-# N. TTS FINAL QUALITY
+# O. TTS FINAL QUALITY
 
 ## 59. Saat, sıcaklık, miktar ve ölçüler kullanılan TTS motorunun doğru okuyacağı biçimde yazılmış mı?
 

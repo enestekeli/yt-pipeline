@@ -26,8 +26,15 @@ gerçekten risk anlatılan yerde kullanılır, yoksa etkisini kaybeder.
 
 ## Thumbnail metni
 
-İdeal **2–5 kelime**, en çok ~6 kısa kelime. Thumbnail ile video içi board aynı şey
+İdeal **2–5 kelime**, en çok ~6 kısa kelime. **Bu sayı VARSAYIM'dır** — referans
+malzemede ölçülecek tek bir thumbnail yok (13 referans görselin tamamı video içi
+board'dır). Yön olarak kullanılır, FAIL eşiği olarak kullanılmaz. Thumbnail ile video içi board aynı şey
 değildir; board daha fazla metin taşıyabilir, thumbnail taşımaz.
+
+Thumbnail metni otorite etiketi taşıyorsa persona sınırı geçerlidir: `CARDIOLOGIST
+WARNS` gibi tekil uzmanlık unvanı yasak, `DOCTOR EXPLAINS` izinli (bkz. persona §5.1).
+Pratikte nadir olmalı — `2–5 kelime` bütçesinde iki kelimeyi etikete harcamak tek ipucu
+kuralıyla çelişir; etiket başlığın işi.
 
 Tek baskın konu (dominant subject), tek ipucu. Kalabalık kompozisyon öneri akışında
 kaybolur — thumbnail 27 inç ekranda değil, küçük karede kazanır.

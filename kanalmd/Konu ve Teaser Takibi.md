@@ -36,6 +36,30 @@ Ancak:
 
 yeni bir başlık altında tekrar sunuluyorsa kanal kendini tekrar ediyor demektir.
 
+# GERİ BAĞLANTILAR — bu belgeyi değiştirirken nereye bakılır
+
+Bu belgedeki atıflar bugüne kadar tek yönlüydü: belge başkalarına işaret ediyordu ama
+kimin bu belgeye dayandığı yazılı değildi. Bir kuralı burada değiştirip diğer belgede
+eski hâliyle bırakmak sistemin sessizce kendisiyle çelişmesidir; aşağıdaki tablo o
+sapmayı görünür kılmak için var.
+
+## Bu belgeye dayanan yerler
+
+| Nerede kullanılıyor | Ne tüketiyor |
+| --- | --- |
+| `Video Metni Stil Kılavuzu.md` §1 Mekanizma | 1 ana + 2–4 destek mekanizması seçiminde tekrar kontrolü |
+| `Video Metni Stil Kılavuzu.md` §18.3 ve §19.3 | Retention Ledger'da 10 video biriktiğinde uzunluk ve orta bölge kurallarının sayısallaşması |
+| `Video Metni Stil Kılavuzu.md` §28 Teaser Kuralı | açık teaser borçlarının kaydı ve kapanması |
+| `Metin Kalite Kontrol Listesi.md` §36.1 ve §58 | vaka isim/profil çakışması ve teaser'ın üretilebilirliği |
+| `Thumbnail ve Görsel Stil Standardı.md` §0.3 | CTR verisi biriktiğinde thumbnail VARSAYIM'larının ölçülmüş kurala dönmesi |
+
+## Modele giden sıkıştırılmış hâli
+
+`kanallar/dr-ernest-clyde/policies/content-tracker.md`
+
+Bu belge değişirse o dosya da güncellenir. Güncellenmezse sistem prompt seviyesinde
+eski kuralla çalışmaya devam eder ve fark denetimde görünmez.
+
 ---
 
 # 1. BU DOSYA NE ZAMAN KULLANILIR?
@@ -1052,6 +1076,73 @@ Bu ledger dolana kadar:
 Tahmin edilmiş bir eşiğe FAIL bağlamak, kural olmamasından kötüdür.
 
 Çünkü sistem doğrulanmış gibi görünür.
+
+---
+
+# 7.3. BAŞLIK OTORİTESİ LEDGER
+
+Bu ledger, `Doktor Persona - Sabit Kimlik.md §5.1` içindeki başlık otorite kalıplarının
+üst sınırını takip eder. Sınır takip edilmezse sınır değildir.
+
+## Neden ayrı bir ledger?
+
+`§7` mekanizma tekrarını, `§7.1` vaka tekrarını takip ediyor. Başlık kalıbı üçüncü bir
+tekrar riskidir ve ikisine de yakalanmıyor: iki video tamamen farklı mekanizma ve farklı
+vaka kullanıp ikisi de `Doctor Explains:` diye başlayabilir. Abone akışında yan yana
+görüldüğünde kanal şablonla çalışıyormuş gibi görünür.
+
+## Kalıp kodları
+
+| Kod | Kalıp | Durum |
+| --- | --- | --- |
+| `A1` | tekil uzmanlık unvanı — `Cardiologist Warns:` | **YASAK** (`§5.1 A`) |
+| `A2` | tekil `Doctor` — `Doctor Explains:` · `Doctor Reveals:` | izinli, üst sınırlı (`§5.1 C`) |
+| `B` | çoğul / üçüncü şahıs — `Doctors Warn:` | izinli, kanıt katmanına bağlı (`§5.1 B`) |
+| `-` | otorite çerçevesi yok | serbest |
+
+## Üst sınır kontrolü — yeni başlık yazılmadan önce
+
+`A2` seçilecekse iki soru sorulur:
+
+1. **Önceki videonun kalıbı `A2` miydi?** Evetse `A2` kullanılmaz. Art arda iki yasak.
+2. **Son dört videonun kaçı `A2`?** Biri veya fazlasıysa `A2` kullanılmaz.
+
+Bu iki kontrol dışında `A2` serbesttir ve kullanılmaması için sebep yoktur — rakip
+kanallarda ölçülen en yaygın otorite kalıbıdır (uzmanlık çerçevesi taşıyan 27 başlığın
+14'ü).
+
+> **DURUM: `%25` oranı ÖLÇÜLDÜ** (2026-09-12, 57 rakip başlık). **"Art arda iki yasak"
+> kuralı VARSAYIM'dır** — doyma riskine karşı tasarım kararıdır, kendi performans
+> verimizle doğrulanmamıştır. CTR verisi birikince `§7.2` üzerinden gözden geçirilir.
+
+## Kayıt şablonu
+
+Her video yayınlandığında **hemen** doldurulur — retention gibi 28 gün beklemez.
+
+### VXX — Başlık
+
+**Tam başlık metni:**
+...
+
+**Kalıp kodu:**
+`A2` / `B` / `-`
+
+**`A2` ise: önceki dört videonun kodları**
+... / ... / ... / ...
+
+**`B` ise: atıf video içinde nerede geçiyor + EvidencePack kaynağı**
+...
+
+---
+
+## ŞU AN — kayıt yok
+
+Kanalın yayınlanmış videolarının başlık kalıbı henüz bu ledger'a işlenmedi. İlk kayıt
+açılana kadar "son dört video" kontrolü yapılamaz; o zamana kadar `A2` kullanımı
+operatörün elle takibindedir.
+
+Referans korpusun (13 metin) başlıkları bu ledger'a **girmez** — onlar bu kanalın
+yayınladığı videolar değil.
 
 ---
 

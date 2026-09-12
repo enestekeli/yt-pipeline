@@ -65,3 +65,19 @@ yoğunluğu ↔ %50 drop-off karşılaştırılabilir hale gelir.
 
 Ölçülene kadar hiçbir retention sayısı kural değildir. Tahmin edilmiş bir eşiğe FAIL
 bağlamak, kural olmamasından kötüdür — çünkü sistem doğrulanmış gibi görünür.
+
+## Başlık otoritesi ledger'ı (§7.3)
+
+Mekanizma ve vaka tekrarının yanında **üçüncü** bir tekrar riski var: başlık kalıbı.
+İki video tamamen farklı mekanizma ve farklı vaka kullanıp ikisi de `Doctor Explains:`
+diye başlayabilir; abone akışında yan yana görüldüğünde kanal şablonla çalışıyor gibi
+görünür.
+
+Kalıp kodları: `A1` tekil uzmanlık unvanı (**YASAK**) · `A2` tekil `Doctor` (izinli,
+üst sınırlı) · `B` çoğul/üçüncü şahıs (izinli, kanıt katmanına bağlı) · `-` çerçeve yok.
+
+`A2` seçilecekse iki kontrol: önceki video `A2` miydi (evetse kullanılmaz) · son dört
+videonun biri veya fazlası `A2` miydi (evetse kullanılmaz). Bunlar dışında `A2` serbest.
+
+Bu ledger şu an **boş** — kanalın yayınlanmış başlıkları henüz işlenmedi, dolayısıyla
+"son dört video" kontrolü yapılamıyor. Referans korpus başlıkları buraya girmez.

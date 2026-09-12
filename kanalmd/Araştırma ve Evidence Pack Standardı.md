@@ -26,6 +26,68 @@ Amaç, metnin ortasında:
 
 gibi geriye dönük bilimsel dekor üretimini tamamen engellemektir.
 
+# GERİ BAĞLANTILAR — bu belgeyi değiştirirken nereye bakılır
+
+Bu belgedeki atıflar bugüne kadar tek yönlüydü: belge başkalarına işaret ediyordu ama
+kimin bu belgeye dayandığı yazılı değildi. Bir kuralı burada değiştirip diğer belgede
+eski hâliyle bırakmak sistemin sessizce kendisiyle çelişmesidir; aşağıdaki tablo o
+sapmayı görünür kılmak için var.
+
+## Bu belgeye dayanan yerler
+
+| Nerede kullanılıyor | Ne tüketiyor |
+| --- | --- |
+| `Metin Kalite Kontrol Listesi.md` — Critical Gate 1–6 | Evidence Pack PASS durumu, locator zorunluluğu, iki bağımsız kaynak kuralı ve nedensellik seviyesinin korunması |
+| `Video Metni Stil Kılavuzu.md` — uydurma yasağı bölümü | hiçbir sayı/çalışma/kurum bağlantısının metni bilimsel göstermek için üretilemeyeceği kuralı |
+| `Konu ve Teaser Takibi.md` §1 civarı | takip dosyasının bilimsel doğruluk kaynağı OLMADIĞI sınırı — doğruluk buraya devredilir |
+| `Thumbnail ve Görsel Stil Standardı.md` girişi | görselin taşıyabileceği iddianın bilimsel sınırı |
+| `yt-extension/lib/content-intelligence.js` · `ayarlar.json → evidencePolicy` | evidenceLevel A–D, provenance, verified/fetched alanları ve yeterlilik kapıları |
+
+## Modele giden sıkıştırılmış hâli
+
+`kanallar/dr-ernest-clyde/policies/evidence-standard.md`
+
+Bu belge değişirse o dosya da güncellenir. Güncellenmezse sistem prompt seviyesinde
+eski kuralla çalışmaya devam eder ve fark denetimde görünmez.
+
+---
+
+# 0. BU BELGENİN DAYANAĞI
+
+Diğer beş belge referans malzemeden **çıkarılmıştır**: kelime sayıları, TTS bozulmaları,
+isim tekrarları, palet, açık döngü konumları hep sayılmış şeylerdir.
+
+Bu belge öyle değil ve bu bilinçlidir.
+
+## 0.1. NEDEN REFERANSTAN ÇIKARILMADI
+
+Referans korpusun kanıt davranışı **taklit edilecek bir model değil.** 13 referans
+metinde locator taşıyan veri noktası yok; kurum adları anlatıya dekor olarak
+yerleştirilmiş, nedensellik seviyesi korunmamış. Yani bu belgeyi referanstan türetmek,
+düzeltmek için yazıldığı hatayı standart hâline getirmek olurdu.
+
+Sonuç: bu belge **tasarlanmış** bir standarttır. Dayanağı referans korpus değil,
+iddianın doğrulanabilir olması gerekliliğidir.
+
+## 0.2. BUNUN PRATİK SONUCU
+
+| Ne | Nasıl okunmalı |
+| --- | --- |
+| Locator zorunluluğu · iki bağımsız kaynak · nedensellik seviyesinin korunması | **Sert kural.** Ölçüme bağlı değil; doğrulanabilirliğin tanımı bunlar. Veri geldiğinde de gevşemez. |
+| `4–6 ana veri noktası` ve `§`'teki dağılımı (hook sonrası 1 · hero 1–2 · maddeler 2–3) | **VARSAYIM — ölçülmemiş.** Anlatı yoğunluğu sezgisidir, doğruluk kuralı değildir. |
+| `1–3 cümlelik sade özet` gibi biçim sınırları | Biçim tercihi. FAIL üretmez. |
+
+Karışıklığın maliyeti şudur: `4–6` bir doğruluk kuralı sanılırsa, beşinci veri noktasını
+bulmak için zayıf bir kaynak pakete sokulur. Kanıt kuralları paketi **daraltmak** için
+vardır; doldurmak için değil.
+
+## 0.3. NE ZAMAN DEĞİŞİR
+
+Veri noktası sayısı ↔ retention ilişkisi `Konu ve Teaser Takibi.md §7.2` ledger'ında
+10 video biriktiğinde ölçülebilir. O zaman `4–6` gerçek bir banda dönüşür ya da kalkar.
+
+Locator ve bağımsız kaynak kuralları o ölçümden **etkilenmez.**
+
 ---
 
 # 1. EVIDENCE PACK'İN AMACI
@@ -372,6 +434,11 @@ Veriler stratejik olarak dağıtılır.
 Toplam:
 
 yaklaşık 4–6 ana veri noktası.
+
+> **DURUM: VARSAYIM — ÖLÇÜLMEMİŞ** (bkz. `§0.2`)
+> Bu sayı ve yukarıdaki dağılım referans korpustan çıkarılmadı; anlatı yoğunluğu
+> sezgisidir. Bir doğruluk kuralı değildir: paketi `4`'e tamamlamak için zayıf kaynak
+> eklenmez, `6`'yı geçmemek için doğrulanmış bir veri atılmaz.
 
 Daha fazla veri yalnızca gerçekten gerekiyorsa kullanılır.
 
