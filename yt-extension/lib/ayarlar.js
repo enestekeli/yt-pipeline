@@ -21,7 +21,10 @@ const duzNesne = (d) => d != null && typeof d === "object" && !Array.isArray(d);
 //
 // Profil yoksa (helper hiç çalışmamış, kanal seçilmemiş) yerel ayarlar aynen döner:
 // kurulum helper'sız da açılabilmeli, yoksa ilk çalıştırmada hiçbir ekran yüklenmez.
-export const KANAL_ALANLARI = ["format", "promptlar", "videoQuality", "youtube", "policies"];
+// evidencePolicy ve evidenceSources burada: kanalUygula() bu listeden merge yapar.
+// Listede olmayan bir alan profil içinde olsa bile ayarlar'a geçmez — ctx.evidencePolicy
+// boş kalır ve research step autoAcquire/requireLiveWebResearch'i göremez.
+export const KANAL_ALANLARI = ["format", "promptlar", "videoQuality", "youtube", "policies", "evidencePolicy", "evidenceSources"];
 
 export function kanalUygula(yerel) {
   const y = duzNesne(yerel) ? yerel : {};

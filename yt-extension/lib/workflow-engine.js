@@ -14,7 +14,22 @@ const duzNesne = (d) => d != null && typeof d === "object" && !Array.isArray(d);
 export function workflowCoz(job) {
   const snapshot = duzNesne(job && job.channelSnapshot) ? job.channelSnapshot : null;
   const workflowVerildi = snapshot && Object.prototype.hasOwnProperty.call(snapshot, "workflow");
-  if (!workflowVerildi || snapshot.workflow == null) return workflow.VARSAYILAN_URETIM;
+  if (!workflowVerildi) {
+    // channelId set edilmiş aktif kanal işi için workflow property'si hiç yoksa → stale cache.
+    // Sessizce VARSAYILAN_URETIM'e düşmek research/narrative'i görünmez atlattırır:
+    // operatör "neden araştırma adımına girmedi" sorusunun cevabını bulamaz.
+    // channelId null olan eski/unbound işler için geriye uyumluluk korunur.
+    const channelId = job && String(job.channelId || "").trim();
+    if (channelId && snapshot) {
+      throw new Error(
+        `channelSnapshot.workflow eksik (kanal: ${channelId}) — kanal profilini yeniden yükleyin. ` +
+        `Sessizce varsayılan workflow'a düşmek research/narrative adımlarını atlatır.`
+      );
+    }
+    return workflow.VARSAYILAN_URETIM;
+  }
+  // Açık null → "bu kanalın workflow.json'ı yok" sözleşmesi; varsayılana düş.
+  if (snapshot.workflow == null) return workflow.VARSAYILAN_URETIM;
   const hatalar = workflow.dogrula(snapshot.workflow);
   if (hatalar.length) throw new Error("geçersiz workflow: " + hatalar.join(" · "));
   return snapshot.workflow;

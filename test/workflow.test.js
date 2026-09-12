@@ -202,10 +202,17 @@ export default async function calistir() {
     esit(workflowEngine.durumAdimi(job).id, "script", "mevcut legacy durum generic script adımına çözülmeli");
   });
 
-  await test("workflow yoksa veya bozuksa varsayılan üretime düşer", () => {
-    esit(workflowEngine.workflowCoz({}).id, workflow.VARSAYILAN_URETIM.id, "workflow yoksa default");
+  await test("workflow yoksa varsayılan üretime düşer (channelId null / unbound işler)", () => {
+    // channelId null → eski/unbound iş: geriye uyumluluk, sessizce default.
+    esit(workflowEngine.workflowCoz({}).id, workflow.VARSAYILAN_URETIM.id, "job yok → default");
+    esit(workflowEngine.workflowCoz({ channelId: null, channelSnapshot: null }).id,
+      workflow.VARSAYILAN_URETIM.id, "channelId null, snapshot null → default");
+    // channelId set olmayan job için snapshot varsa ama workflow yok → default (eski davranış).
+    esit(workflowEngine.workflowCoz({ channelId: "", channelSnapshot: { format: {} } }).id,
+      workflow.VARSAYILAN_URETIM.id, "channelId boş, snapshot var ama workflow yok → default");
+    // Açık null → 'bu kanalın workflow.json'ı yok' sözleşmesi; default'a düş.
     esit(workflowEngine.workflowCoz({ channelSnapshot: { workflow: null } }).id,
-      workflow.VARSAYILAN_URETIM.id, "workflow null ise default");
+      workflow.VARSAYILAN_URETIM.id, "workflow: null → default");
   });
 
   await test("explicit bozuk workflow sessizce varsayılana düşmez", () => {
@@ -217,6 +224,133 @@ export default async function calistir() {
       patladi = String(e && e.message || e).includes("geçersiz workflow");
     }
     dogru(patladi, "explicit bozuk workflow fail-closed olmalı");
+  });
+
+  // --- REGRESSION: Dr Ernest benzeri workflow ---
+
+  await test("channelId set edilmiş iş snapshot workflow eksikse workflowCoz fail-visible atar", () => {
+    // stale kanalOnbellek: snapshot var, channelId set, ama workflow property yok.
+    // Sessizce varsayılan workflow'a düşmek research/narrative'i görünmez atlattırır.
+    const stale = { channelId: "dr-ernest-clyde", channelSnapshot: { format: { dil: "English" } } };
+    let patladi = false;
+    let mesaj = "";
+    try { workflowEngine.workflowCoz(stale); } catch (e) {
+      patladi = true;
+      mesaj = String(e && e.message || e);
+    }
+    dogru(patladi, "channelId set + snapshot var + workflow eksik → hata fırlatmalı");
+    dogru(mesaj.includes("channelSnapshot.workflow eksik"), "hata mesajı sorunu açıklamalı");
+    dogru(mesaj.includes("dr-ernest-clyde"), "hata mesajı kanal adını içermeli");
+  });
+
+  await test("ONAY_BEKLIYOR_KONU sonrası Dr Ernest workflow'unda ilk durum ARASTIRMA_YAPILIYOR", () => {
+    // Kök neden testi: ONAY_BEKLIYOR_KONU → sonrakiDurum(job, 'SENARYO_YAZILIYOR')
+    // Dr Ernest workflow (topic→research→narrative→script) ile SENARYO_YAZILIYOR değil
+    // ARASTIRMA_YAPILIYOR dönmeli.
+    const drErnestWorkflow = {
+      id: "dr-ernest-content-intelligence",
+      adimlar: ["topic", "research", "narrative", "script", "quality", "package", "visual", "media", "audio", "description", "render"]
+    };
+    const job = {
+      id: "regression-konu-onay",
+      durum: "ONAY_BEKLIYOR_KONU",
+      channelId: "dr-ernest-clyde",
+      channelSnapshot: { workflow: drErnestWorkflow },
+    };
+    esit(
+      workflowEngine.sonrakiDurum(job, "SENARYO_YAZILIYOR"),
+      "ARASTIRMA_YAPILIYOR",
+      "ONAY_BEKLIYOR_KONU sonrası Dr Ernest workflow'unda research atlanmamalı"
+    );
+  });
+
+  await test("ONAY_BEKLIYOR_KONU sonrası varsayılan workflow SENARYO_YAZILIYOR'a gider (default kırılmaz)", () => {
+    // Varsayılan üretim workflow'u (topic→script) değişmemeli.
+    const job = {
+      id: "regression-default",
+      durum: "ONAY_BEKLIYOR_KONU",
+      channelId: null,
+      channelSnapshot: { workflow: null }, // açık null → default'a düş
+    };
+    esit(
+      workflowEngine.sonrakiDurum(job, "SENARYO_YAZILIYOR"),
+      "SENARYO_YAZILIYOR",
+      "varsayılan workflow'da topic onayı doğrudan script'e geçmeli"
+    );
+  });
+
+  await test("Dr Ernest workflow'unda ONAY_BEKLIYOR_KONU sonrası sıra: ARASTIRMA → ANLATI → SENARYO", () => {
+    const drErnestWorkflow = {
+      id: "dr-ernest-content-intelligence",
+      adimlar: ["topic", "research", "narrative", "script", "quality", "package", "visual", "media", "audio", "description", "render"]
+    };
+    // ARASTIRMA_YAPILIYOR sonrası → ANLATI_HAZIRLANIYOR
+    const jobResearch = {
+      id: "dr-ernest-research",
+      durum: "ARASTIRMA_YAPILIYOR",
+      channelId: "dr-ernest-clyde",
+      channelSnapshot: { workflow: drErnestWorkflow },
+    };
+    esit(
+      workflowEngine.sonrakiDurum(jobResearch, "ANLATI_HAZIRLANIYOR"),
+      "ANLATI_HAZIRLANIYOR",
+      "research adımı narrative'e geçmeli"
+    );
+    // ANLATI_HAZIRLANIYOR sonrası → SENARYO_YAZILIYOR
+    const jobNarrative = {
+      id: "dr-ernest-narrative",
+      durum: "ANLATI_HAZIRLANIYOR",
+      channelId: "dr-ernest-clyde",
+      channelSnapshot: { workflow: drErnestWorkflow },
+    };
+    esit(
+      workflowEngine.sonrakiDurum(jobNarrative, "SENARYO_YAZILIYOR"),
+      "SENARYO_YAZILIYOR",
+      "narrative adımı script'e geçmeli"
+    );
+  });
+
+  await test("evidencePolicy KANAL_ALANLARI üzerinden kanalUygula'ya aktarılır", async () => {
+    const { kanalUygula, KANAL_ALANLARI } = await import("../yt-extension/lib/ayarlar.js");
+    dogru(KANAL_ALANLARI.includes("evidencePolicy"), "evidencePolicy KANAL_ALANLARI'nda olmalı");
+    dogru(KANAL_ALANLARI.includes("evidenceSources"), "evidenceSources KANAL_ALANLARI'nda olmalı");
+    const yerel = { kanalOnbellek: { evidencePolicy: { autoAcquire: true, requireLiveWebResearch: true, maxDiscoveredSources: 5 } } };
+    const sonuc = kanalUygula(yerel);
+    dogru(sonuc.evidencePolicy && sonuc.evidencePolicy.autoAcquire === true, "autoAcquire kanalUygula'dan geçmeli");
+    dogru(sonuc.evidencePolicy && sonuc.evidencePolicy.requireLiveWebResearch === true, "requireLiveWebResearch kanalUygula'dan geçmeli");
+  });
+
+  await test("sentetik Dr Ernest benzeri loop: ONAY_BEKLIYOR_KONU → ARASTIRMA → ANLATI → SENARYO → terminal", async () => {
+    chromeStubKur();
+    const metin = Array.from({ length: 900 }, (_, i) => `kelime${i}`).join(" ");
+    const drErnestWorkflow = {
+      id: "dr-ernest-ci",
+      adimlar: ["topic", "research", "narrative", "script"],
+    };
+    const job = {
+      id: "w-dr-ernest-regression",
+      durum: "SIRADA",
+      test_modu: true,
+      channelId: "dr-ernest-clyde",
+      channelSnapshot: {
+        workflow: drErnestWorkflow,
+        format: { kelimeMin: 100, dil: "English", kanalStil: "Dr Ernest" },
+        promptlar: { research: "DR ERNEST RESEARCH PROMPT", narrative: "DR ERNEST NARRATIVE PROMPT" },
+        evidenceSources: [{ id: "source_1", title: "Dr Ernest kaynak", content: "Klinik kanıt", provenance: "channel_reference", verified: true }],
+        evidencePolicy: { autoAcquire: false }, // test ortamı: canlı web araması yapma
+      },
+    };
+    const runtime = sentetikRuntime(metin);
+    const ziyaret = await sentetikWorkflowDongusu(job, runtime);
+    // Sıra garantisi: research atlanmamalı
+    dogru(ziyaret.indexOf("ARASTIRMA_YAPILIYOR") < ziyaret.indexOf("ANLATI_HAZIRLANIYOR"),
+      "ARASTIRMA_YAPILIYOR, ANLATI_HAZIRLANIYOR'dan ÖNCE gelmeli");
+    dogru(ziyaret.indexOf("ANLATI_HAZIRLANIYOR") < ziyaret.indexOf("SENARYO_YAZILIYOR"),
+      "ANLATI_HAZIRLANIYOR, SENARYO_YAZILIYOR'dan ÖNCE gelmeli");
+    dogru(!ziyaret.includes("GEMINI_KONTROL"), "dr-ernest-ci workflow'unda quality yoksa atlanmalı");
+    esit(job.durum, "TAMAM", "Dr Ernest benzeri workflow terminale ulaşmalı");
+    dogru(job.research && job.research.keyFindings.length > 0, "research artifact üretilmeli");
+    dogru(job.narrative && job.narrative.centralMechanism, "narrative artifact üretilmeli");
   });
 
   await test("workflow dışındaki legacy üretim durumu engine tarafından çalıştırılmaz", async () => {
