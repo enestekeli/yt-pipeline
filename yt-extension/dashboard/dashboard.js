@@ -224,25 +224,28 @@ function renderJobs() {
 
 function renderLogs(loglar) {
   const tumLoglar = loglar || [];
-
-  // Filtre çipleri: mevcut aşamalardan dinamik üret
   const asamalar = [...new Set(tumLoglar.map((k) => k.asama).filter(Boolean))];
-  const filtreler = $("logFiltreler");
-  if (filtreler) {
-    filtreler.innerHTML = `<button class="log-filt${logFiltre === "" ? " aktif" : ""}" data-filt="">Tümü</button>` +
-      asamalar.map((a) => `<button class="log-filt${logFiltre === a ? " aktif" : ""}" data-filt="${escapeHtml(a)}">${escapeHtml(a.replace(/_/g, " "))}</button>`).join("");
-    filtreler.querySelectorAll("[data-filt]").forEach((btn) => {
-      btn.addEventListener("click", () => { logFiltre = btn.dataset.filt; renderLogs(tumLoglar); });
-    });
-  }
-
   const son = tumLoglar.filter((k) => !logFiltre || k.asama === logFiltre).slice(-90).reverse();
-  $("logList").innerHTML = son.length ? son.map((k) => {
+  const listeHtml = son.length ? son.map((k) => {
     const d = new Date(k.zaman || Date.now());
     const saat = `${iki(d.getHours())}:${iki(d.getMinutes())}`;
     const level = escapeHtml(k.seviye || "bilgi");
     return `<li><span class="time">${saat}</span><span class="step">${escapeHtml(k.asama || "")}</span><span>${escapeHtml(k.mesaj || "")}</span><span class="level ${level}">${level}</span></li>`;
   }).join("") : `<li><span class="time">—</span><span class="step">log</span><span>${logFiltre ? "Bu aşamada kayıt yok." : "Henüz kayıt yok."}</span><span class="level">—</span></li>`;
+
+  [
+    { filtreler: $("logFiltreler"), liste: $("logList") },
+    { filtreler: $("emptyLogFiltreler"), liste: $("emptyLogList") },
+  ].forEach(({ filtreler, liste }) => {
+    if (filtreler) {
+      filtreler.innerHTML = `<button class="log-filt${logFiltre === "" ? " aktif" : ""}" data-filt="">Tümü</button>` +
+        asamalar.map((a) => `<button class="log-filt${logFiltre === a ? " aktif" : ""}" data-filt="${escapeHtml(a)}">${escapeHtml(a.replace(/_/g, " "))}</button>`).join("");
+      filtreler.querySelectorAll("[data-filt]").forEach((btn) => {
+        btn.addEventListener("click", () => { logFiltre = btn.dataset.filt; renderLogs(tumLoglar); });
+      });
+    }
+    if (liste) liste.innerHTML = listeHtml;
+  });
 }
 
 function renderPipeline(job) {
@@ -1532,7 +1535,13 @@ $("cancelJob").addEventListener("click", async () => {
 });
 $("cleanDone").addEventListener("click", () => action({ tip: "gecmisiTemizle" }, "Biten işler temizlendi."));
 $("openPromptEditor").addEventListener("click", () => setView("prompts"));
-$("clearLogs").addEventListener("click", async () => { await chrome.storage.local.set({ loglar: [] }); renderLogs([]); toast("Akış kaydı temizlendi."); });
+async function loglariTemizle() {
+  await chrome.storage.local.set({ loglar: [] });
+  renderLogs([]);
+  toast("Akış kaydı temizlendi.");
+}
+$("clearLogs").addEventListener("click", loglariTemizle);
+$("emptyClearLogs").addEventListener("click", loglariTemizle);
 $("addScenes").addEventListener("click", async () => {
   if (!selectedId) return;
   if (!confirm("Storyboard'a senaryoyla uyumlu 10 yeni sahne promptu eklensin mi? Flow x2 aktif olduğu için 20 görsel üretilecek.")) return;

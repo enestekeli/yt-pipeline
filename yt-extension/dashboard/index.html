@@ -48,10 +48,20 @@
       </header>
 
       <section class="empty-state" id="emptyState" hidden>
-        <div class="empty-reel" aria-hidden="true"><i></i><i></i><i></i></div>
-        <p>Yayın masası boş</p>
-        <h1>İlk konuyu kuyruğa bırak.</h1>
-        <button id="emptyNewJob">Yeni yayın oluştur</button>
+        <div class="empty-intro">
+          <div class="empty-reel" aria-hidden="true"><i></i><i></i><i></i></div>
+          <p>Yayın masası boş</p>
+          <h1>İlk konuyu kuyruğa bırak.</h1>
+          <button id="emptyNewJob">Yeni yayın oluştur</button>
+        </div>
+        <article class="ops-card empty-log-panel">
+          <div class="section-title compact">
+            <div><span class="kicker">AKIŞ KAYDI</span><h2>Son hareketler</h2></div>
+            <button class="quiet-button" id="emptyClearLogs">Akışı temizle</button>
+          </div>
+          <div class="log-filtreler" id="emptyLogFiltreler"></div>
+          <ul class="log-list" id="emptyLogList"></ul>
+        </article>
       </section>
 
       <div id="dashboard" hidden>
