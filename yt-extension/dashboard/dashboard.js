@@ -1106,11 +1106,22 @@ function gorselPromptSatirlariniAyir(metin, mevcutPromptlar = [], mevcutCapalar 
   const satirlar = String(metin || "").split("\n")
     .map((x) => x.replace(/^\s*\d+\.\s*/, "").trim())
     .filter(Boolean);
+  
+  const satirSayisiAyni = satirlar.length === mevcutPromptlar.length;
+
   return satirlar.reduce((acc, satir, idx) => {
     const i = satir.indexOf("‖");
     if (i < 0) {
       acc.promptlar.push(satir);
-      acc.capalar.push(mevcutPromptlar[idx] === satir ? String(mevcutCapalar[idx] || "") : "");
+      if (satirSayisiAyni) {
+        // Satır sayısı değişmediyse, kullanıcı promptu tamamen değiştirse bile
+        // o sıradaki çapayı koru (kullanıcı "‖" ayracını yanlışlıkla silse dahi).
+        acc.capalar.push(String(mevcutCapalar[idx] || ""));
+      } else {
+        // Satır eklendi veya çıkarıldıysa indeksler kayacağı için
+        // yalnızca eski metinle TAM olarak aynı kalan satırların çapasını tutabiliriz.
+        acc.capalar.push(mevcutPromptlar[idx] === satir ? String(mevcutCapalar[idx] || "") : "");
+      }
     } else {
       acc.promptlar.push(satir.slice(0, i).trim());
       acc.capalar.push(satir.slice(i + 1).trim());
