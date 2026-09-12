@@ -214,6 +214,34 @@ export default async function calistir() {
     }
   });
 
+  await test("konu fikir parserı BITIS olmayan ardışık blokları tüketmeden ayırır", async () => {
+    const blok = (i, bitis = false) => [
+      "###FIKIR###",
+      `KATEGORI: ${i <= 5 ? "BENZER" : i <= 10 ? "FARKLI" : "VIRAL"}`,
+      `BASLIK: Başlık ${i}`,
+      `ACIKLAMA: Açıklama ${i}`,
+      `WRONG_TARGET: Yanlış odak ${i}`,
+      `HERO_MECHANISM: Mekanizma ${i}`,
+      `PAYOFF: Kazanım ${i}`,
+      "NOVELTY: HIGH",
+      "YAKIN_KAYNAK: YOK",
+      `NEDEN: Neden ${i}`,
+      ...(bitis ? ["###BITIS###"] : []),
+    ].join("\n");
+    const ardisik = Array.from({ length: 15 }, (_, i) => blok(i + 1, false)).join("\n");
+    const bitisli = Array.from({ length: 15 }, (_, i) => blok(i + 1, true)).join("\n");
+    const claude = await import("../yt-extension/adapters/claude.js?fikir-parser");
+    const gemini = await import("../yt-extension/adapters/gemini.js?fikir-parser");
+    for (const [ad, adapter] of [["claude", claude], ["gemini", gemini]]) {
+      const a = adapter.fikirAyikla(ardisik);
+      const b = adapter.fikirAyikla(bitisli);
+      esit(a.length, 15, ad + ": ardışık FIKIR blokları tam parse edilmeli");
+      esit(b.length, 15, ad + ": FIKIR + BITIS blokları tam parse edilmeli");
+      esit(a[0].baslik, "Başlık 1", ad + ": ilk blok korunmalı");
+      esit(a[14].baslik, "Başlık 15", ad + ": son blok korunmalı");
+    }
+  });
+
   await test("konu promptları kompakt runtime contract kullanır", () => {
     const src = oku("lib", "promptlar.js");
     const meta = 'yerTutucular: ["{topicCapsule}", "{hardAvoid}", "{softAvoid}", "{dil}"]';

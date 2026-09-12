@@ -72,9 +72,9 @@ function tamSayiDogrula(liste, beklenen, ad) {
 }
 
 // ###FIKIR### bloklarından fikir listesi çıkar.
-function fikirAyikla(metin) {
+export function fikirAyikla(metin) {
   const oneriler = [];
-  const re = /###\s*FIKIR\s*###([\s\S]*?)(?:###\s*BITIS\s*###|###\s*FIKIR\s*###|$)/gi;
+  const re = /###\s*FIKIR\s*###([\s\S]*?)(?=###\s*(?:BITIS|FIKIR)\s*###|$)/gi;
   let m;
   while ((m = re.exec(metin)) && oneriler.length < 24) {
     const blok = m[1];
