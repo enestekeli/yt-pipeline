@@ -945,15 +945,64 @@ Klinik müdahale iddiası yok / edilgen kaçış yok → PASS
 
 # 7.2. RETENTION LEDGER
 
-## Durum: BOŞ — veri toplanmayı bekliyor
+## Durum: İLK KAYITLAR AÇILDI (2026-09-13)
 
-Şu an kanal analytics verisi yoktur.
+Kaynak: YouTube Studio → Gelişmiş mod dışa aktarımı (`Tablo verileri.csv`, veri
+2026-09-11'e kadar) + bir videonun kitle tutma ve trafik kaynağı ekranları.
 
-Bu ledger **bugün boş olduğu için değersiz değildir.**
+### Kanal toplamı — 6 video (V7 aralık dışında)
 
-Değeri şudur: veri gelmeye başladığında koyacak yer hazır olur.
+| Metrik | Değer |
+| --- | --- |
+| Küçük resim gösterimi | 3.980 |
+| Küçük resim tıklama oranı | %2,09 |
+| Görüntüleme | 177 |
+| Ortalama görüntüleme süresi | 2:56 |
+| Ortalama görüntülenen yüzde | %13,05 |
+| İzlenme süresi | 5,77 saat |
+| Abone | 0 |
 
-# Yeri olmayan veri toplanmaz.
+### Video bazında
+
+| Video | Süre | Gösterim | CTR | İzlenme | Ort. süre | % |
+| --- | --- | --- | --- | --- | --- | --- |
+| Bright light (49605jBb5lk) | 23:38 | 1.834 | %2,18 | 99 | 2:44 | %11,6 |
+| Handshake (EvmdLu-SJ1I) | 24:27 | 938 | %2,03 | 30 | 3:37 | %14,8 |
+| Tongue (Km4XfJPk14E) | 17:12 | 742 | %1,48 | 22 | 2:48 | %16,3 |
+| 10 second test (1gNeZshDpXg) | 21:46 | 368 | %2,72 | 20 | 3:06 | %14,2 |
+| Heart attack survive (HxS3cY0LSA4) | 24:13 | 56 | %3,57 | 3 | 1:28 | %6,1 |
+| Grocery store (rpzeZ85gCtY) | 17:37 | 38 | %2,63 | 3 | 1:20 | %7,6 |
+
+### Bright light — kitle tutma (görselden yaklaşık)
+
+`0:30 %54 (tipik)` · `~1:50 %33` · `~2:45 %24` · `~3:50 %12` · `~5:40 → son %7–10 düz`
+
+Trafik: önerilen %48 · göz atma %41 · arama %5 · doğrudan %4 · kanal sayfası %2.
+
+### Okuma
+
+* **Dağıtım engeli yok.** YouTube videoları deniyor; trafiğin %89'u öneri yüzeylerinden.
+* **Ana darboğaz 0:30–4:00.** Hook tipik, gövde tutuyor; kayıp aradaki kurulumda.
+  Değişiklik: `Video Metni Stil Kılavuzu.md §5.1–5.3`, senaryo promptu, `QC §9.1/9.2/16`.
+* **İkincil darboğaz CTR.** %2,09 — YouTube'a göre kanal ve videoların yarısı %2–10
+  aralığında; alt uçtayız.
+* **Algoritmanın tepkisi görünür:** en erken kaybeden iki video (1:20, 1:28) 38 ve 56
+  gösterimde kaldı.
+
+### Bu veriyle YAPILAMAYACAKLAR
+
+* **Videolar arası CTR kıyası.** Farklar 1–40 tıklamaya dayanıyor; gürültüdür. Başlık
+  varyantı ya da otorite etiketi karşılaştırması bu veriyle yapılmaz.
+* **Tek eğriden eşik.** Aşağıdaki sayılar karşılaştırma noktasıdır, hedef değildir.
+
+### Açılış değişikliğinin başlangıç değerleri
+
+Yeni yapıdaki ilk 3–5 videoda şu iki sayı bu satırla kıyaslanır:
+
+| Ölçüt | Başlangıç |
+| --- | --- |
+| 0:30'da kalan | %54 (düşmemeli) |
+| ~4:00'te kalan | ~%12 |
 
 ---
 
@@ -1132,6 +1181,34 @@ En yeniden eskiye:
 | V2 | 2026-09-03 | `Cardiologist Warns: Millions Have No Idea Their Heart Is Aging Faster Than They Are` | **`A1` ⚠️** |
 | V1 | 2026-09-02 | `Cardiologist Warns: If Your Grip Feels Weaker Than Before, Your Heart May Be Involved` | **`A1` ⚠️** |
 
+## DÜZELTME (2026-09-13) — başlıklar tek değil, TEST VARYANTI
+
+Yukarıdaki tablo her video için **tek bir başlık** kaydediyor. Bu eksik. 2026-09-13'te aynı
+video ID'leri farklı isteklerde farklı başlık döndürdü; YouTube **Test & Compare** çalışıyor
+(sistemdeki "Yayın paketi A / B / C" ile uyumlu). `V6`'nın en az 3 varyantı görüldü.
+
+Görülen ek varyantlar:
+
+| # | Varyant | Kod |
+| --- | --- | --- |
+| V7 | `Over 60? The Best Side to Sleep On for Nighttime Heartburn — Doctor Explains Why` | `A2` |
+| V6 | `The One Body Part You Check Least. And It Knows the Most.` | `-` |
+| V6 | `Doctor Reveals: Why Your Tongue Looks Different Every Morning After 60` | `A2` |
+| V5 | `Doctor Warns: Why Bright Light Suddenly Feels Painful After 60 (It's Not Your Eyes Weakening)` | `A2` |
+| V4 | `Cardiologist Reveals: Why Some Heart Attack Patients Survive and Others Don't` | **`A1` ⚠️** |
+| V3 | `Cardiologist Reveals: The Grocery Store Moment That Reveals Your True Heart Age` | **`A1` ⚠️** |
+| V2 | `Cardiologist Warns: This 10 Second Test Reveals Your Real Heart Age After 50` | **`A1` ⚠️** |
+| V1 | `Cardiologist Warns: Your Handshake Could Be Predicting a Heart Attack` | **`A1` ⚠️** |
+
+Sonuçlar:
+
+* `A1` **dört** videoda var (`V1`–`V4`), üç değil. `V4`'ün de `Cardiologist` varyantı var.
+* Studio düzeltmesi "başlığı değiştir" değil, **Test & Compare varyantlarından `A1`
+  olanları çıkar** demektir. Aşağıdaki "Düzeltme bekliyor" tablosu buna göre okunur.
+* Kalıp kodu **video başına değil varyant başına** tutulur. Üst sınır kontrolünde bir
+  videonun herhangi bir varyantı `A2` ise o video `A2` sayılır.
+* 3–100 izlenmeyle Test & Compare sonuca ulaşamaz. Zararı yok, bilgi de üretmez.
+
 ## BULGU 1 — üç video `A1` kalıbıyla yayınlanmış
 
 `V1`, `V2` ve `V3` `Cardiologist Warns:` kullanıyor. `§5.1 A`'ya göre bu **yasak**:
@@ -1167,6 +1244,9 @@ Neden düzeltiliyor, neden şimdi:
 | V1 | `Cardiologist Warns: If Your Grip Feels Weaker Than Before, Your Heart May Be Involved` | `If Your Grip Feels Weaker Than Before, Your Heart May Be Involved` | `A1` → `-` | ⏳ bekliyor |
 | V2 | `Cardiologist Warns: Millions Have No Idea Their Heart Is Aging Faster Than They Are` | `Millions Have No Idea Their Heart Is Aging Faster Than They Are` | `A1` → `-` | ⏳ bekliyor |
 | V3 | `Cardiologist Warns: This Common Grocery Store Habit Is Silently Testing Your Heart After 60!` | `Doctor Warns: This Common Grocery Store Habit Is Silently Testing Your Heart After 60!` | `A1` → `A2` | ⏳ bekliyor |
+| V4 | `Cardiologist Reveals: Why Some Heart Attack Patients Survive and Others Don't` (test varyantı) | varyant Test & Compare'dan çıkarılır; kalan varyantlar korunur | `A1` → çıkar | ⏳ bekliyor |
+
+> **Not (2026-09-13):** V1–V4'te `A1` başlıklar Test & Compare varyantı olarak duruyor. Uygulama: her videonun testinden `Cardiologist` içeren varyant(lar) çıkarılır; tabloda önerilen başlık, çıkarılan varyantın yerine konabilecek dürüst karşılıktır.
 
 Sonuç: kanalın baskın kalıbı `-` olur (`V1`, `V2`, `V4`, `V5`, `V6`) — `V4`–`V6` zaten
 öyle, yani düzeltme kanalı kendi doğal çizgisine getirir.
@@ -1194,7 +1274,7 @@ başlık değiştirilmez.**
 `§7.3` iki soru soruyor. Bugünkü cevap:
 
 1. **Önceki video `A2` miydi?** `V7` = `A2` → **EVET.**
-2. **Son dört videonun kaçı `A2`?** `V7 A2` · `V6 -` · `V5 -` · `V4 -` → **bir tane.**
+2. **Son dört videonun kaçı `A2`?** `V7 A2` · `V6 A2 varyantı` · `V5 A2 varyantı` · `V4 A1 varyantı` → **üç tane** (2026-09-13 varyant düzeltmesiyle; ilk sayımda bir görünüyordu).
 
 # Sonuç: sıradaki videoda `A2` KULLANILMAZ.
 

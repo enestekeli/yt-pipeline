@@ -1,6 +1,6 @@
 # Script QC — Dr. Ernest Clyde
 
-Kaynak: `kanalmd/Metin Kalite Kontrol Listesi.md` (12 maddelik Critical Gate + 68 maddelik
+Kaynak: `kanalmd/Metin Kalite Kontrol Listesi.md` (12 maddelik Critical Gate + 70 maddelik
 Full Quality Pass). Bu dosya denetçiye GİDEN talimat özeti.
 
 ## Critical Gate — biri bile FAIL ise metin revizyona döner
@@ -48,6 +48,16 @@ izinli şerit; REVIEW yalnızca doyma içindir.
 **Çoğul atıf** (`Doctors Warn:`) persona maddesinden geçer ama kanıt maddelerine gider
 (Critical Gate 2/5/6), ve o atıf metnin içinde gerçekten geçmelidir — yalnız başlıkta
 duruyorsa kapanmamış vaattir.
+
+## Açılış yapısı (§9.1 · §9.2 · §16)
+
+**❌ FAIL:** Hook ile başlığın sorusuna ilk cevap arasında tanıtım, kanal amacı, arka plan
+ya da tarihçe var. · Tanıtım ilk cevaptan önce.
+
+**⚠️ REVIEW:** İlk 250 kelimede başlığın sorusuna tek bir gerçek cevap cümlesi yok. ·
+Tanıtım birden fazla cümle ya da 25 kelimeden uzun. · Konu eylem içeriyor ama ilk 600
+kelimede yapılacak ya da kontrol edilecek bir şey yok (desteklenmiş adım yoksa atlamak
+doğrudur).
 
 ## Persona hacim beyanı (§15.1)
 

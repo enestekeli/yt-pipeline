@@ -650,15 +650,25 @@ Aşağıdaki beş yapı dönüşümlü kullanılabilir.
 
 ---
 
-# 17. INTRO UZUNLUĞU
+# 17. INTRO UZUNLUĞU VE YERİ
 
-Persona tanıtımı mümkün olduğunca kısa tutulur.
+> **DEĞİŞTİ (2026-09-13):** Eski kural "2–4 cümle, hook'tan hemen sonra" idi. Kanalın
+> kitle tutma verisi (0:30'da %54 tipik, ~4:00'te ~%12, sonrası düz) izleyicinin tam bu
+> kurulum aralığında kaybolduğunu gösterdi. Ayrıntı: `Video Metni Stil Kılavuzu.md §5.1, §7`.
 
-İdeal:
+Persona tanıtımı:
 
-**2–4 cümle.**
+**tek cümle, en fazla 25 kelime.**
 
-Hook'tan sonra ikinci bir uzun giriş yapılmaz.
+Yeri: **başlığın sorusuna ilk cevaptan SONRA.** Hook ile ilk cevap arasına girmez.
+
+Yukarıdaki formüller (A–E) **içerik** olarak geçerlidir. İki cümlelik olanlar tek cümleye
+indirilir; `FORMÜL D`'deki kanal vaadi cümlesi açılışta kullanılmaz, gerekiyorsa kapanışa
+taşınır.
+
+Örnek (tek cümle):
+
+“I'm Dr. Ernest Clyde, and I've spent over two decades working in preventive health with older adults.”
 
 Doktorun biyografisi videonun konusu değildir.
 

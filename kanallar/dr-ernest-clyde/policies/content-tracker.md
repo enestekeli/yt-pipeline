@@ -56,15 +56,22 @@ kanallardan derlenmiş örneklerdir. Bir referans videosu kanalın kendi geçmi�
 sunulamaz. Ve referansta bir şeyin sık geçmesi performans kanıtı değildir — gerçek
 analytics verisi her zaman daha yüksek önceliklidir.
 
-## Retention ledger'ı — şu an BOŞ
+## Retention ledger'ı — ilk kayıtlar (2026-09-13)
 
-Kanal analytics verisi yoktur. Bu ledger bugün boş olduğu için değersiz değil: veri
-gelmeye başladığında koyacak yer hazır. En az 10 yayınlanmış video biriktiğinde hook
-modeli ↔ 30 sn retention, açık döngü sayısı ↔ ortalama izlenme yüzdesi ve orta bölge
-yoğunluğu ↔ %50 drop-off karşılaştırılabilir hale gelir.
+6 video: 3.980 gösterim · CTR %2,09 · ortalama izlenme 2:56 (%13) · 0 abone. En çok izlenen
+videonun kitle tutması: 0:30 %54 (tipik) → ~4:00 ~%12 → 5. dakikadan sonra düz. Trafik
+%89 öneri yüzeylerinden, yani dağıtım engeli yok.
 
-Ölçülene kadar hiçbir retention sayısı kural değildir. Tahmin edilmiş bir eşiğe FAIL
-bağlamak, kural olmamasından kötüdür — çünkü sistem doğrulanmış gibi görünür.
+**Ana darboğaz 0:30–4:00 arasındaki kurulum; ikincil darboğaz CTR.** Açılış yapısı buna
+göre değişti (script-style: ilk cevap ilk 250 kelimede, tanıtım tek cümle ve cevaptan
+sonra). Yeni videolarda karşılaştırma noktası: 0:30'da %54 düşmemeli, ~4:00'te ~%12.
+
+Videolar arası CTR farkları 1–40 tıklamaya dayanıyor — gürültü; başlık ya da otorite
+etiketi kıyası bu veriyle yapılmaz. Tek eğriden eşik çıkarılmaz.
+
+**Başlık varyantları:** YouTube Test & Compare çalışıyor; kalıp kodu varyant başına tutulur.
+`A1` varyantı V1–V4'te var (dört video). Düzeltme = Test & Compare'dan `A1` varyantlarını
+çıkarmak.
 
 ## Başlık otoritesi ledger'ı (§7.3)
 
@@ -83,7 +90,7 @@ Ledger'da **7 kayıt** var (kanalın yayınlanmış videoları, 2026-09-12 itiba
 Referans korpus ve rakip kanal başlıkları buraya girmez.
 
 **Bugünkü durum — sıradaki videoda `A2` KULLANILMAZ.** Önceki video (`V7`
-`Doctor Warns: This Sleeping Position…`) `A2`; son dört pencerede de bir `A2` var.
+`Doctor Warns: This Sleeping Position…`) `A2`; son dört pencerede varyantlar sayılınca üç `A2` var.
 İki kontrol de kapatıyor. Sıradaki başlık `-` (otorite çerçevesi yok) ya da `B`
 olmalı; `B` kullanılırsa atıf metnin içinde gerçekten geçmeli.
 

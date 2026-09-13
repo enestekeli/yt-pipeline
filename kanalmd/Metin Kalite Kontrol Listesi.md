@@ -63,7 +63,7 @@ yeniden düzenlenebilir, madde numaraları düzenlenemez.
 | `G11` | Kritik TTS ve tıbbi terim kontrolü temiz mi |
 | `G12` | Evidence Pack §44 şablonuna göre yapısal olarak eksiksiz mi |
 
-## AŞAMA 2 — FULL QUALITY PASS · 68 madde · 15 grup
+## AŞAMA 2 — FULL QUALITY PASS · 70 madde · 15 grup
 
 **A. KONU VE VAAT** — `1`–`5` (5 madde)
 
@@ -73,12 +73,14 @@ yeniden düzenlenebilir, madde numaraları düzenlenemez.
 * `4` Thumbnail başlıkla aynı temel vaadi taşıyor mu
 * `5` Başlık → thumbnail → ilk 60 saniye aynı vaat zincirini kuruyor mu
 
-**B. İLK 60 SANİYE** — `6`–`10` (5 madde)
+**B. İLK 60 SANİYE** — `6`–`10` (7 madde)
 
 * `6` İlk cümle güçlü bir pattern interrupt oluşturuyor mu
 * `7` Açılış gereksiz ısınma cümlelerinden arındırılmış mı
 * `8` Yanlış hedef ilk 30 saniye içinde kırılıyor mu
 * `9` İlk 60 saniyede retention contract kuruluyor mu
+* `9.1` Başlığın sorusuna ilk gerçek cevap ilk 250 kelime içinde veriliyor mu
+* `9.2` İlk somut adım (ya da fark edilecek şey) ilk 600 kelime içinde mi
 * `10` Hook'ta geciktirilen her vaat videoda gerçek payoff alıyor mu
 
 **C. COUNTDOWN VE YAPI** — `11`–`14` (4 madde)
@@ -92,7 +94,7 @@ yeniden düzenlenebilir, madde numaraları düzenlenemez.
 
 * `15` Karakterin ismi ve genel kimliği `Doktor Persona - Sabit Kimlik.md` ile tam u…
 * `15.1` Persona tecrübesini SÜRE ile mi, uydurulmuş HACİM ile mi kuruyor
-* `16` Tanıtım hook'tan sonra ve kısa biçimde geliyor mu
+* `16` Tanıtım tek cümle mi ve ilk cevaptan SONRA mı geliyor
 * `17` Konuya göre odak değişirken doktorun temel preventive senior-health kimliği s…
 * `17.1` Başlık otorite kalıbı `Doktor Persona §5.1` ile uyumlu mu
 * `18` Metin komplo ve gizli-bilgi dilinden tamamen arındırılmış mı
@@ -594,6 +596,30 @@ Açılış aşağıdaki gereksiz ısınma ifadelerinden arındırılmış mı?
 
 anlıyor mu?
 
+## 9.1. Başlığın sorusuna ilk gerçek cevap ilk 250 kelime içinde veriliyor mu?
+
+`Video Metni Stil Kılavuzu.md §5.1`.
+
+İlk 250 kelime okunur. Başlık bir soru ya da vaat taşıyorsa, o soruya **ilk doğru katman**
+bu aralıkta verilmiş mi?
+
+**⚠️ REVIEW:** 250. kelimeye kadar yalnızca sahne, yanlış hedef, vaat ve tanıtım var;
+cevaba dair tek bir gerçek cümle yok.
+
+**❌ FAIL:** Hook ile ilk cevap arasında tanıtım, kanal amacı, arka plan ya da tarihçe var.
+
+Neden: kanalın kitle tutma verisinde hook'u geçen izleyicinin ~%78'i 0:30–4:00 arasında,
+yani cevap gelmeden önceki kurulumda kayboldu.
+
+## 9.2. İlk somut adım (ya da fark edilecek şey) ilk 600 kelime içinde mi?
+
+`Video Metni Stil Kılavuzu.md §5.2`.
+
+**⚠️ REVIEW:** Konu eylem içeriyor ama 600. kelimeye kadar yapılacak ya da kontrol
+edilecek hiçbir şey yok.
+
+Desteklenmiş bir adım yoksa atlanması **doğrudur** — REVIEW üretmez.
+
 ## 10. Hook'ta geciktirilen her vaat videoda gerçek payoff alıyor mu?
 
 Her curiosity gap gerçek bir payoff ile kapanıyor mu?
@@ -672,11 +698,16 @@ Başlık, thumbnail ve metin içinde aranır.
 Ayrım sorusu: sayı **Dr. Clyde'ın kendi pratiğini** mi sayıyor, yoksa **bir çalışmayı** mı?
 İlki FAIL, ikincisi `§G4/G5` kanıt kontrollerine gider.
 
-## 16. Tanıtım hook'tan sonra ve kısa biçimde geliyor mu?
+## 16. Tanıtım tek cümle mi ve ilk cevaptan SONRA mı geliyor?
 
-İdeal:
+`Video Metni Stil Kılavuzu.md §7`.
 
-2–4 cümle.
+**❌ FAIL:** Tanıtım hook ile ilk cevap arasında duruyor.
+
+**⚠️ REVIEW:** Tanıtım birden fazla cümle ya da 25 kelimeden uzun; açılışta kanal amacı
+cümlesi var.
+
+(Eski ölçüt "2–4 cümle, hook'tan hemen sonra" idi; kitle tutma verisiyle değişti.)
 
 ## 17. Konuya göre odak değişirken doktorun temel preventive senior-health kimliği sabit kalıyor mu?
 

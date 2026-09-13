@@ -591,6 +591,8 @@ Rules:
 - Preserve claim status, source IDs and evidence IDs from the research. Do not upgrade unsupported or uncertain claims into facts.
 - The central mechanism must explain why the viewer should care, not merely name the topic.
 - Beats must be ordered and each beat must have a purpose.
+- The first beat after the hook must be a FIRST ANSWER: the first true layer of the answer to the exact question the topic promises, stated within claim status. Narrator introduction, background and definitions are never beats placed before it. Keep the strongest reveal for later.
+- If a supported, safe first step or thing to check exists, place it as an early beat (within roughly the first quarter of the plan), not only at the end.
 - Exclusions must list tempting angles or claims the script should avoid.
 
 {outputContract}`
@@ -624,10 +626,15 @@ Speak to the viewer as "you" inside the first 60 words. Open with ONE of these t
 - A PERSON. One adult, an age if useful, and what changed for them. Never a child.
 Then, within the next few sentences, state the GAP: the important explanation the viewer has probably not been given. "Here is what most people do not know." Vary the wording every time; this sentence carries the whole video.
 
-2. THE INTRODUCTION — between 2% and 9% into the script, right after the hook.
-Name, then the perspective from which the narrator speaks, then how long or why. Use ONLY the identity and credentials defined in the persona above — do not invent a specialty, a title, a workplace or a number of years to fit the topic. If no narrator identity is defined above, skip this step entirely rather than inventing one.
+2. THE FIRST ANSWER — inside the first 250 words (about 90 seconds spoken).
+The viewer clicked a question. Give them a real, partial answer to that exact question before anything else: the first true layer of what is actually happening, in one or two plain sentences, inside the evidence boundary below. Then name the deeper layer that is still coming. The curiosity gap stays open — the viewer simply does not have to sit through setup with nothing in hand.
+Viewers who get past the hook but hear only setup leave steadily over the next few minutes; viewers who receive a first answer and pass that stretch tend to stay to the end. Everything between the hook and the first answer is the most expensive part of the script. Background, definitions, history and credentials do not belong there.
+A first answer is not the whole payoff and not the strongest point of a list. Keep the strongest reveal for later; give the first answer now.
 
-3. THE BODY — announce your list items out loud.
+3. THE INTRODUCTION — ONE sentence, placed AFTER the first answer, never before it.
+Name and the perspective from which the narrator speaks, in a single sentence of no more than 25 words. No channel mission statement, no second sentence of credentials. Use ONLY the identity and credentials defined in the persona above — do not invent a specialty, a title, a workplace or a number of years to fit the topic. If no narrator identity is defined above, skip this step entirely rather than inventing one.
+
+4. THE BODY — announce your list items out loud.
 If the chosen format is a list, number the points as you speak them: "Number one, ...", "Mistake number four, ...", "Habit three, ...". If the topic works better as a narrative or investigation, use clear verbal signposts instead. The listener should always know where they are in a video they cannot see the length of.
 Ground every claim in MECHANISM, explained step by step: what changes, in what order, what causes it, and why it matters. That is what makes a claim land — not a name attached to it.
 EVIDENCE BOUNDARY — THE HARD RULE OF THIS SCRIPT.
@@ -637,23 +644,26 @@ Do not invent institutions, journals, studies or statistics. If the ResearchArti
 When you find yourself writing a confident causal chain that the research does not contain — "X raises Y through Z, and this gets worse with age" — that is the sentence to cut. Sounding authoritative is not the same as being supported.
 Numbers that come from the topic itself are fine and expected — ages, hours, timings, durations the viewer will act on. Roughly 14 per 1000 words. Round hours here are correct: this is where instructions live.
 
+FIRST USEFUL THING — inside the first 600 words (about 4 minutes spoken).
+If the topic allows an action, give ONE concrete, safe first step the viewer can take — something to do or to check — before the 600-word mark. It may be expanded later in the protocol. If the topic is purely about understanding, give one concrete thing to notice or check instead. The step must map to a supported claim like everything else; if nothing supported can be offered, skip it rather than inventing one.
+
 CASES COME FROM THE RESEARCH LAYER — YOU DO NOT INVENT THEM.
 Use a named person, an age, a timeline or an outcome ONLY if that case is present in the supplied NarrativeArtifact or ResearchArtifact. If the upstream artifacts contain no case, write the mechanism without one; an unillustrated mechanism is correct, an invented person is not.
 Never invent a first name, an age, a diagnosis, a treatment, a duration or a result ("within three weeks his readings came down"). A fabricated outcome is a medical claim wearing a story, and it is the part a viewer repeats to someone else. Never a child.
 
 If the topic has a point where the viewer genuinely needs outside help, expert review, or direct verification rather than acting alone, say so plainly in one or two sentences at that point. Do not build it into a standing section, and never let it read as a disclaimer.
 
-4. THE RETENTION BEATS — optional, and they never outrank accuracy.
+5. THE RETENTION BEATS — optional, and they never outrank accuracy.
 Where the script needs a handhold, a re-engagement beat may be placed: after the hook, between major turns, before the strongest reveal, or near the close. None of these is mandatory — a script with no comment prompt and no subscribe line is acceptable; a script that bends a claim to create one is not.
 - Ask for a comment only when the question genuinely fits the topic. It can be a short answer, one number, or a concrete viewer experience.
 - If you ask them to type something, name exactly what to type and go straight into the next point; the call is a transition, not a detour.
 - A subscribe/bell line near the close is allowed in one sentence if it fits the channel tone. Omit it rather than forcing it.
 Each beat must earn its place with different wording. Never two identical asks.
 
-5. THE PROTOCOL — near the end, when the topic allows one.
-If the advice can be carried out, give it as something to do rather than something to know: numbered steps, or a timed routine anchored to the clock ("3 hours before bed", "the first 30 minutes after you wake"). Say when to start — tonight, tomorrow morning. Skip this when the topic is understanding rather than action; a forced protocol is worse than none.
+6. THE PROTOCOL — near the end, when the topic allows one.
+If the advice can be carried out, give it as something to do rather than something to know: numbered steps, or a timed routine anchored to the clock ("3 hours before bed", "the first 30 minutes after you wake"). Say when to start — tonight, tomorrow morning. Skip this when the topic is understanding rather than action; a forced protocol is worse than none. If a first step was already given early, build on it here instead of repeating it.
 
-6. THE CLOSE — four parts, in this order.
+7. THE CLOSE — four parts, in this order.
 - Tease the next video by naming a SPECIFIC unresolved gap, never a vague promise. "Two critical details most people get completely wrong: the timing of when you take them, and a combination that cancels out the benefit."
 - Ask one specific comment question about what they just heard.
 - Subscribe and bell.
@@ -669,7 +679,7 @@ VOICE:
 
 REHOOK (section-by-section re-engagement): At the end of each section, leave a hook that pulls the viewer into the next — an unanswered question, a cliffhanger, the promise of a reveal. Never force it: if a natural hook does not exist, end the section cleanly. Repeated clichés ("coming up next", "we'll get to that soon" back to back) are worse than no hook. Each hook must use a different technique.
 
-NO SECTION TITLES IN THE TEXT — and note exactly what this forbids. It forbids SCAFFOLDING you leave in by accident: headings, subheadings, labels, "Section 1", "Introduction", "Summary and Close", or any line that names a part of the script instead of speaking to the viewer. It does NOT forbid spoken list markers in step 3 — "Number one", "Mistake number four" are valid narration when the chosen format is a list. The test is simple: would a person say this sentence out loud to someone sitting across from them? "Mistake number four, reheating eggs in the microwave" yes. "Section 2: Common Errors" no.
+NO SECTION TITLES IN THE TEXT — and note exactly what this forbids. It forbids SCAFFOLDING you leave in by accident: headings, subheadings, labels, "Section 1", "Introduction", "Summary and Close", or any line that names a part of the script instead of speaking to the viewer. It does NOT forbid spoken list markers in step 4 — "Number one", "Mistake number four" are valid narration when the chosen format is a list. The test is simple: would a person say this sentence out loud to someone sitting across from them? "Mistake number four, reheating eggs in the microwave" yes. "Section 2: Common Errors" no.
 
 MINIMUM {kelimeMin} words — hard lower limit. No spelling errors. No grammar errors. No special characters, decorative dashes, or symbols — this goes straight to a voice synthesizer. No references to children or child-based examples. Write numbers as numerals (not spelled out). Do not use words or claims that violate YouTube policies.
 

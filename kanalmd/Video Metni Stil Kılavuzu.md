@@ -313,6 +313,77 @@ Ama boş clickbait yapılmaz.
 
 Geciktirilen bilgi gerçekten güçlü payoff üretmelidir.
 
+## 5.1. İLK CEVAP — ilk 250 kelime (~90 saniye) içinde
+
+> **DURUM: KENDİ VERİMİZ — 1 video, YÖN** (2026-09-13)
+>
+> `Doctor Warns: Why Bright Light Suddenly Feels Painful After 60` (23:38) kitle tutma
+> eğrisi, görselden yaklaşık okunmuş değerler:
+>
+> | An | Kalan |
+> | --- | --- |
+> | 0:30 | **%54** (YouTube: "tipik") |
+> | ~1:50 | ~%33 |
+> | ~2:45 | ~%24 |
+> | ~3:50 | ~%12 |
+> | ~5:40 → son | ~%7–10, **düz** |
+>
+> Trafik: önerilen %48 · göz atma %41 · arama %5 → izleyici organik, veri temiz.
+> Kanal toplamı (6 video): ortalama izlenme 2:56 · %13,05 · CTR %2,09 · 3.980 gösterim.
+>
+> Tek eğridir, ölçülmüş bir eşik değildir. Ama yönü açıktır ve referans korpustan gelen
+> sıklık bilgisinden **daha yüksek önceliklidir** (`Konu ve Teaser Takibi.md`: "gerçek
+> analytics verisi her zaman daha yüksek önceliklidir").
+
+Eğri üç şey söylüyor:
+
+1. **Hook sorun değil.** 0:30'daki %54 tipik.
+2. **Kayıp 0:30 ile 4:00 arasında.** Hook'u geçenlerin ~%78'i bu aralıkta gidiyor.
+3. **Gövde sorun değil.** 5. dakikayı geçen izleyici sona kadar kalıyor.
+
+Eski yapıda bu aralıkta şunlar vardı: metnin %2–9'una yayılan tanıtım (23:38'lik videoda
+~0:28–2:08), yanlış hedefin kurulması, retention contract — ve **ancak ondan sonra**
+başlığın sorusunun cevabı. İzleyici soruyla geliyor, dört dakika kurulum dinliyor, gidiyor.
+
+Kural:
+
+# Başlığın sorusuna ilk gerçek cevap ilk 250 kelime içinde verilir.
+
+İlk cevap:
+
+* başlığın sorduğu şeyin **ilk doğru katmanıdır** ("gözlerin zayıflamıyor, asıl değişen şu"),
+* bir-iki sade cümledir,
+* kanıt sınırının içindedir,
+* ardından **daha derin katmanın hâlâ geleceği** söylenir.
+
+İlk cevap:
+
+* tüm payoff değildir,
+* geri sayımın `#1`'i değildir (`§6` aynen geçerli),
+* merak boşluğunu kapatmaz — izleyiciyi eli boş bekletmeyi bırakır.
+
+Hook ile ilk cevap arasında arka plan, tanım, tarihçe ve kimlik **yer almaz.**
+
+## 5.2. İLK SOMUT ŞEY — ilk 600 kelime (~4 dakika) içinde
+
+Konu eylem içeriyorsa izleyiciye 600. kelimeden önce **bir** güvenli, somut ilk adım
+verilir: yapılacak ya da kontrol edilecek bir şey. Sonradan protokolde genişletilebilir.
+
+Konu yalnızca anlamaya dayanıyorsa bunun yerine fark edilecek ya da kontrol edilecek bir
+şey verilir.
+
+Adım da her iddia gibi desteklenmiş bir claim'e bağlıdır. Desteklenmiş bir şey yoksa
+**atlanır**; uydurulmaz.
+
+## 5.3. NASIL ÖLÇÜLÜR
+
+Yeni yapıdaki videolarda iki sayı bu videoyla kıyaslanır (`Konu ve Teaser Takibi.md §7.2`):
+
+* **~4:00'te kalan izleyici** — başlangıç ~%12. Hedef değil, karşılaştırma noktası.
+* **0:30'da kalan izleyici** — %54 düşmemeli. Açılış değişikliği hook'u bozmamalı.
+
+3–5 video biriktiğinde yön doğrulanır ya da kural geri alınır.
+
 ---
 
 # 6. GERİ SAYIM VE #1 SIRALAMA KURALI
@@ -355,7 +426,13 @@ Bu cümle güçlü biçimde doldurulamıyorsa sıralama yeniden düşünülür.
 
 # 7. DR. ERNEST CLYDE TANITIMI
 
-Tanıtım hook'tan sonra gelmelidir.
+> **DEĞİŞTİ (2026-09-13):** Tanıtım artık **tek cümle** ve **ilk cevaptan sonra** gelir
+> (`§5.1`). Eski kural "hook'tan hemen sonra, 2–4 cümle, metnin %2–9'u" idi; kanalın
+> kitle tutma verisi bu aralığın izleyici kaybettiği bölgeye denk geldiğini gösterdi.
+> Aşağıdaki örnekler **içerik** olarak geçerlidir (isim + odak + tecrübe), **uzunluk ve
+> yer** olarak değil.
+
+Tanıtım ilk cevaptan sonra gelmelidir.
 
 Persona için tek kaynak:
 
@@ -377,13 +454,14 @@ Ardından kanal amacı:
 
 “This channel exists to give adults over 60 the kind of clear, research-based information that rarely fits into a routine appointment.”
 
-Tanıtım ideal olarak:
+Tanıtım:
 
-# 2–4 cümle
+# tek cümle, en fazla 25 kelime
 
-olmalıdır.
+olmalıdır. Kanal amacı cümlesi (`This channel exists to…`) açılışta **kullanılmaz**;
+gerekiyorsa kapanışa taşınır.
 
-Hook'tan sonra ikinci bir uzun giriş yapılmaz.
+Hook ile ilk cevap arasına hiçbir giriş yapılmaz.
 
 Persona dosyasında tanımlanmış genel tecrübe ifadeleri vaka gerçekliği kuralının kapsamında değildir.
 

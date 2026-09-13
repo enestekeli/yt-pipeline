@@ -87,3 +87,9 @@ başlanmaz.
 
 Yaşlanma kaybedilmiş bir savaş gibi çerçevelenmez; anlaşılabilir ve yönetilebilir bir
 süreç olarak anlatılır.
+
+## Tanıtım yeri ve uzunluğu
+
+**Tek cümle, en fazla 25 kelime, başlığın sorusuna ilk cevaptan SONRA.** Hook ile ilk cevap
+arasına tanıtım ya da kanal vaadi girmez; kanal vaadi gerekiyorsa kapanışa taşınır. (Eski
+kural "2–4 cümle, hook'tan hemen sonra" idi; kitle tutma verisiyle değişti.)

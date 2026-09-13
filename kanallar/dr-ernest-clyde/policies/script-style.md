@@ -22,7 +22,21 @@ sahneyi öldürür, talimat gibi okunur.
 **10–60 sn.** Boşluk açıkça söylenir ("işte kimsenin söylemediği şey"), sonra retention
 contract kurulur: videonun ilerisinde kapanacak bir vaat. Vaat edilen şey mutlaka kapanır.
 
-Tanıtım metnin **%2–9** aralığında, kancadan hemen sonra gelir.
+**İLK CEVAP — ilk 250 kelime içinde.** Başlığın sorusuna ilk gerçek katmanı ver ("asıl
+değişen şu"), sonra daha derin katmanın geleceğini söyle. Merak boşluğu açık kalır; izleyici
+eli boş beklemez. İlk cevap tüm payoff değildir, geri sayımın #1'i değildir.
+
+**Tanıtım TEK CÜMLE (≤25 kelime) ve ilk cevaptan SONRA.** Hook ile ilk cevap arasına
+tanıtım, kanal amacı, arka plan, tanım ya da tarihçe girmez.
+
+**İLK SOMUT ŞEY — ilk 600 kelime içinde.** Konu eylem içeriyorsa bir güvenli ilk adım;
+yalnız anlamaya dayanıyorsa fark edilecek ya da kontrol edilecek bir şey. Desteklenmiş
+claim'e bağlı değilse atlanır.
+
+Neden: kanalın kitle tutma verisi (23:38'lik video) — 0:30'da %54 tipik, ~4:00'te ~%12,
+5. dakikadan sonra sona kadar düz. Hook ve gövde çalışıyor; izleyici aradaki kurulumda
+kayboluyor. Eski kural (tanıtım metnin %2–9'u, hook'tan hemen sonra) tam bu aralığa
+denk geliyordu. Tek eğri: eşik değil yön; 3–5 yeni videoyla doğrulanacak.
 
 ## Gövde
 

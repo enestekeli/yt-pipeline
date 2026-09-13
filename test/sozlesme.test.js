@@ -99,7 +99,15 @@ export default async function calistir() {
     dogru(p.includes("If you ask them to type something"), "yorum/CTA mekanigi secime bagli durmali");
     dogru(p.includes("Median sentence 12 words"), "cumle uzunlugu hedefi durmali");
     dogru(p.includes("first 60 words"), "kanca penceresi durmali");
-    dogru(p.includes("between 2% and 9%"), "tanitim penceresi durmali");
+    // Tanitim penceresi "metnin %2-9'u" idi. Kanalin kendi kitle tutma verisi (2026-09-13,
+    // 23:38'lik video: 0:30'da %54 tipik, ~4:00'te ~%12, 5. dakikadan sonra duz) kaybin
+    // hook'ta degil, hook ile ilk cevap arasindaki kurulumda oldugunu gosterdi. Pencere
+    // ilk cevaba ve tek cumlelik tanitima cevrildi.
+    dogru(p.includes("THE FIRST ANSWER — inside the first 250 words"), "ilk cevap penceresi durmali");
+    dogru(p.includes("ONE sentence, placed AFTER the first answer"), "tanitim tek cumle ve ilk cevaptan sonra olmali");
+    dogru(!p.includes("between 2% and 9%"), "eski yuzde penceresi geri gelmemeli");
+    dogru(p.includes("FIRST USEFUL THING — inside the first 600 words"), "ilk somut adim penceresi durmali");
+    dogru(p.includes("if nothing supported can be offered, skip it rather than inventing one"), "erken adim kanit sinirina bagli olmali");
     dogru(p.includes("never a round hour"), "tuhaf saat / yuvarlak saat ayrimi durmali");
   });
 
