@@ -10,6 +10,7 @@ import * as ses from "./adapters/ses.js";
 import * as ffmpeg from "./adapters/ffmpeg.js";
 import * as capcut from "./adapters/capcut.js";
 import * as youtubeAnalytics from "./adapters/youtube-analytics.js";
+import { analyticsTaramaZamaniGeldiMi } from "./lib/growth-analytics.js";
 import * as gorseldb from "./lib/gorseldb.js";
 import * as saglik from "./lib/saglik.js";
 import * as saglayici from "./lib/saglayici.js";
@@ -147,6 +148,44 @@ function jobBaslikAdaylari(job) {
   return [...new Set(adaylar.map(baslikNormalize).filter(Boolean))];
 }
 
+// KOTA. search.list YouTube Data API'de gunde 100 cagriyla sinirli. Eslesmeyen tek bir is, dakikalik
+// taramada bu kotayi ~1 saat 40 dakikada bitiriyordu. Kanal video listesi 6 saat onbellekte tutulur.
+const KANAL_VIDEO_ONBELLEK_KEY = "ytKanalVideoOnbellek";
+const KANAL_VIDEO_ONBELLEK_MS = 6 * 60 * 60 * 1000;
+
+async function kanalVideolariOnbellekli(dataClient, simdi = Date.now()) {
+  const kayit = (await chrome.storage.local.get(KANAL_VIDEO_ONBELLEK_KEY))[KANAL_VIDEO_ONBELLEK_KEY];
+  if (kayit && Array.isArray(kayit.videos) && simdi - Number(kayit.zaman || 0) < KANAL_VIDEO_ONBELLEK_MS) {
+    return kayit.videos;
+  }
+  const liste = await youtubeAnalytics.kanalVideolariCek(dataClient, { maxResults: 50 });
+  await chrome.storage.local.set({ [KANAL_VIDEO_ONBELLEK_KEY]: { zaman: simdi, videos: liste.videos } });
+  return liste.videos;
+}
+
+// Reach (thumbnail gosterimi/CTR) Reporting API isi. Bir kez olusturulur, kimligi saklanir.
+// Olusturma basarisizsa (ornegin OAuth yetkisi) 24 saat sonra yeniden denenir.
+const REACH_JOB_KEY = "ytReachJob";
+const REACH_JOB_TEKRAR_MS = 24 * 60 * 60 * 1000;
+
+async function reachJobIdAl(simdi = Date.now()) {
+  const kayit = (await chrome.storage.local.get(REACH_JOB_KEY))[REACH_JOB_KEY] || {};
+  if (kayit.jobId) return kayit.jobId;
+  if (kayit.hataZamani && simdi - Number(kayit.hataZamani) < REACH_JOB_TEKRAR_MS) return null;
+  try {
+    const j = await youtubeAnalytics.reachJobHazirla(youtubeAnalytics.youtubeReportingClient());
+    await chrome.storage.local.set({ [REACH_JOB_KEY]: { jobId: j.jobId, olusturuldu: j.olusturuldu } });
+    if (j.yeniOlusturuldu) {
+      await log.bilgi("ANALYTICS", "Thumbnail gösterim/CTR raporu işi oluşturuldu (Reporting API). İlk raporlar 48 saat içinde gelir; geriye dönük 30 gün de üretilir.");
+    }
+    return j.jobId;
+  } catch (e) {
+    await chrome.storage.local.set({ [REACH_JOB_KEY]: { hataZamani: simdi, hata: String((e && e.message) || e).slice(0, 300) } });
+    await log.uyari("ANALYTICS", "Thumbnail gösterim/CTR raporu işi hazırlanamadı (24 saat sonra yeniden denenecek): " + String((e && e.message) || e));
+    return null;
+  }
+}
+
 async function yayinMetadataOtomatikTamamla(job) {
   if (!job) return false;
   const dataClient = youtubeAnalytics.youtubeDataClient();
@@ -163,8 +202,8 @@ async function yayinMetadataOtomatikTamamla(job) {
 
   const adayBasliklar = jobBaslikAdaylari(job);
   if (!adayBasliklar.length) return false;
-  const liste = await youtubeAnalytics.kanalVideolariCek(dataClient, { maxResults: 50 });
-  const eslesenler = liste.videos.filter((v) => adayBasliklar.includes(baslikNormalize(v.title)));
+  const videos = await kanalVideolariOnbellekli(dataClient);
+  const eslesenler = videos.filter((v) => adayBasliklar.includes(baslikNormalize(v.title)));
   if (eslesenler.length !== 1) return false;
   const meta = eslesenler[0];
   job.youtube_video_id = meta.videoId;
@@ -200,8 +239,17 @@ async function analyticsGuncelle(job, secenekler = {}) {
     return { ok: false, hata: "YouTube videosu otomatik eşleşmedi. Video başlığı job başlığıyla aynı değilse ID/yayın zamanı elle girilebilir." };
   }
   const client = youtubeAnalytics.googleAnalyticsClient();
-  const sonuc = await kanalIstemci.growthAnalyticsArsivle(job, client, secenekler);
+  const reachJobId = await reachJobIdAl();
+  const sonuc = await kanalIstemci.growthAnalyticsArsivle(job, client, {
+    ...secenekler,
+    reachClient: reachJobId ? youtubeAnalytics.youtubeReportingClient() : null,
+    reachJobId,
+  });
   if (!sonuc) return { ok: false, hata: "YouTube Analytics güncellenemedi; sağlayıcı ayarlarını ve logları kontrol et." };
+  const hatalar = Array.isArray(sonuc.hatalar) ? sonuc.hatalar : [];
+  if (hatalar.length) {
+    await log.uyari("ANALYTICS", "Kısmi analytics hatası: " + hatalar.map((h) => h.adim + " → " + h.hata).join(" | "), { jobId: job.id });
+  }
   if (sonuc.changed || secenekler.force || secenekler.forceWrite) {
     await analyticsSonucunuJobaYaz(job, sonuc);
   }
@@ -211,20 +259,31 @@ async function analyticsGuncelle(job, secenekler = {}) {
   } else if (!secenekler.sessiz) {
     await log.bilgi("ANALYTICS", "Growth analytics güncel: " + (sonuc.skippedReason || "çekilecek yeni pencere yok"), { jobId: job.id });
   }
-  return { ok: true, changed: !!sonuc.changed, fetchedAnalytics: pencereler, fetchedRetention: !!sonuc.fetchedRetention, skippedReason: sonuc.skippedReason || null };
+  if (!sonuc.changed && hatalar.length) {
+    return { ok: false, hata: hatalar[0].adim + " → " + hatalar[0].hata, hatalar };
+  }
+  return { ok: true, changed: !!sonuc.changed, fetchedAnalytics: pencereler, fetchedRetention: !!sonuc.fetchedRetention, skippedReason: sonuc.skippedReason || null, hatalar };
 }
 
+// Otomatik tarama beklemesi growth-analytics.js'te (saf, test edilebilir). Elle "Analytics cek"
+// bu beklemeye takilmaz.
 async function analyticsTara(jobs) {
   const adaylar = (Array.isArray(jobs) ? jobs : [])
     .filter(analyticsJobUygunMu)
+    .filter((j) => analyticsTaramaZamaniGeldiMi(j))
     .slice(0, 3);
   for (const j of adaylar) {
+    let basarili = false;
     try {
       const r = await analyticsGuncelle(j, { sessiz: true });
+      basarili = !!r.ok;
       if (!r.ok) await log.uyari("ANALYTICS", r.hata, { jobId: j.id });
     } catch (e) {
       await log.uyari("ANALYTICS", "otomatik analytics kontrolü atlandı: " + String(e && e.message || e), { jobId: j.id });
     }
+    j.growth_analytics_denendi = new Date().toISOString();
+    j.growth_analytics_hata_sayisi = basarili ? 0 : Math.min(8, (Number(j.growth_analytics_hata_sayisi) || 0) + 1);
+    await state.kaydet(j);
   }
 }
 

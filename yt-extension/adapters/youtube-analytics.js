@@ -9,13 +9,19 @@ export const OLCUM_PENCERELERI = Object.freeze(["48h", "7d", "28d"]);
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const REPORTS_URL = "https://youtubeanalytics.googleapis.com/v2/reports";
+const REPORTING_URL = "https://youtubereporting.googleapis.com/v1";
 const DATA_SEARCH_URL = "https://youtube.googleapis.com/youtube/v3/search";
 const DATA_VIDEOS_URL = "https://youtube.googleapis.com/youtube/v3/videos";
 const VIDEO_ID = /^[a-zA-Z0-9_-]{11}$/;
 const PENCERE_GUN = Object.freeze({ "48h": 2, "7d": 7, "28d": 28 });
+// THUMBNAIL GOSTERIMI VE CTR BU LISTEDE YOK — bilerek.
+// Analytics API reports.query'de "impressions" thumbnail gosterimi DEGIL, reklam gosterimlerinin
+// (adImpressions) eski adi ve para kazanma izni ister; "impressionsClickThroughRate" diye bir
+// metrik hic yok. Tek gecersiz metrik butun sorguyu dusurur. Thumbnail gosterimi/CTR 2026-01-15'te
+// Reporting API'ye eklendi: channel_reach_basic_a1 raporu, video_thumbnail_impressions ve
+// video_thumbnail_impressions_ctr (yuzde). Asagida ayrica cekilir.
+// Kaynak: developers.google.com/youtube/analytics/metrics · /youtube/analytics/revision_history
 const TEMEL_METRIKLER = Object.freeze([
-  "impressions",
-  "impressionsClickThroughRate",
   "views",
   "estimatedMinutesWatched",
   "averageViewDuration",
@@ -103,12 +109,21 @@ function sayi(d, varsayilan = null) {
   return Number.isFinite(n) ? n : varsayilan;
 }
 
-// API bazen oranlari 0.065, bazen 6.5 gibi yuzde deger olarak verebilir. Snapshot icinde
-// tum oranlar 0..1 bandinda tutulur; audienceWatchRatio tekrar izlemelerde 1'i asabilir.
-function oran(d, { clamp = true, percent = true } = {}) {
-  let n = sayi(d, null);
+// Birimler METRIK BASINA SABITTIR, degerden tahmin edilmez. Eskiden "1'den buyukse yuzdedir"
+// tahmini vardi: %0,8'lik bir deger 0,8 olarak kalip %80 diye kaydediliyordu.
+// Snapshot icinde tum oranlar 0..1 bandinda tutulur.
+//   averageViewPercentage (Analytics API)            -> yuzde (0-100)
+//   video_thumbnail_impressions_ctr (Reporting API)  -> yuzde
+//   audienceWatchRatio, relativeRetentionPerformance -> oran (tekrar izlemede 1'i asabilir)
+function yuzdedenOrana(d) {
+  const n = sayi(d, null);
   if (n == null) return null;
-  if (percent && Math.abs(n) > 1) n = n / 100;
+  return Math.max(0, Math.min(1, n / 100));
+}
+
+function oran(d, { clamp = true } = {}) {
+  const n = sayi(d, null);
+  if (n == null) return null;
   if (!clamp) return n < 0 ? 0 : n;
   return Math.max(0, Math.min(1, n));
 }
@@ -125,11 +140,14 @@ function responseMap(response) {
   return out;
 }
 
-export function metrikSnapshotOlustur({ videoId, pencere, response, capturedAt = new Date() } = {}) {
+// reach: reachOzeti() ciktisi (Reporting API). Yoksa gosterim/CTR null kalir — sifir DEGIL:
+// "olculmedi" ile "kimse gormedi" ayni sey degil.
+export function metrikSnapshotOlustur({ videoId, pencere, response, reach = null, capturedAt = new Date() } = {}) {
   const id = videoIdDogrula(videoId);
   const p = pencereDogrula(pencere);
   const m = responseMap(response);
-  const ctr = oran(m.impressionsClickThroughRate);
+  const reachTamam = !!(reach && reach.status === "ok");
+  const ctr = reachTamam ? reach.ctr : null;
   const averageViewDurationSec = sayi(m.averageViewDuration, null);
   return {
     schemaVersion: 1,
@@ -137,12 +155,12 @@ export function metrikSnapshotOlustur({ videoId, pencere, response, capturedAt =
     window: p,
     capturedAt: tarihObjesi(capturedAt, new Date()).toISOString(),
     metrics: {
-      impressions: sayi(m.impressions, 0),
+      impressions: reachTamam ? reach.impressions : null,
       impressionsClickThroughRate: ctr,
       views: sayi(m.views, 0),
       estimatedMinutesWatched: sayi(m.estimatedMinutesWatched, 0),
       averageViewDurationSec,
-      averageViewPercentage: oran(m.averageViewPercentage),
+      averageViewPercentage: yuzdedenOrana(m.averageViewPercentage),
       subscribersGained: sayi(m.subscribersGained, 0),
       subscribersLost: sayi(m.subscribersLost, 0),
     },
@@ -152,6 +170,9 @@ export function metrikSnapshotOlustur({ videoId, pencere, response, capturedAt =
         : null,
       netSubscribers: sayi(m.subscribersGained, 0) - sayi(m.subscribersLost, 0),
     },
+    reach: reach
+      ? { status: reach.status, kaynak: "reporting_api:" + REACH_RAPOR_TIPI, gunSayisi: reach.gunSayisi == null ? null : reach.gunSayisi, neden: reach.neden || null }
+      : null,
   };
 }
 
@@ -165,9 +186,9 @@ export function retentionCurveOlustur({ videoId, response, capturedAt = new Date
   const iAudience = idx("audienceWatchRatio");
   const iRelative = idx("relativeRetentionPerformance");
   const points = rows.map((row) => ({
-    elapsedVideoTimeRatio: oran(row[iElapsed], { percent: false }),
-    audienceWatchRatio: oran(row[iAudience], { clamp: false, percent: false }),
-    relativeRetentionPerformance: oran(row[iRelative], { clamp: false, percent: false }),
+    elapsedVideoTimeRatio: oran(row[iElapsed]),
+    audienceWatchRatio: oran(row[iAudience], { clamp: false }),
+    relativeRetentionPerformance: oran(row[iRelative], { clamp: false }),
   })).filter((p) => p.elapsedVideoTimeRatio != null && p.audienceWatchRatio != null)
     .sort((a, b) => a.elapsedVideoTimeRatio - b.elapsedVideoTimeRatio);
   return {
@@ -213,6 +234,159 @@ export async function retentionSnapshotCek(client, args = {}) {
   const q = retentionSorgusu(args);
   const response = await client.query(q);
   return retentionCurveOlustur({ ...args, response });
+}
+
+// --- Reporting API: thumbnail gosterimi ve CTR ------------------------------------------------
+//
+// Reporting API anlik sorgu degil, TOPLU RAPOR: bir kez "is" (job) olusturulur, YouTube her gun
+// icin kanalin tum videolarini iceren bir CSV uretir. Is ilk olusturuldugunda geriye donuk 30
+// gunun raporlari da uretilir; ilk raporlar 48 saat icinde hazir olur. Ayni gun icin sonradan
+// duzeltilmis yeni surum gelebilir — en yeni createTime kullanilir.
+// Kaynak: developers.google.com/youtube/reporting/v1/reports
+
+export const REACH_RAPOR_TIPI = "channel_reach_basic_a1";
+
+export async function reachJobHazirla(client) {
+  if (!client || typeof client.jobsList !== "function" || typeof client.jobCreate !== "function") {
+    throw new Error("youtube reporting client gerekli");
+  }
+  const liste = await client.jobsList();
+  const joblar = Array.isArray(liste && liste.jobs) ? liste.jobs : [];
+  const mevcut = joblar.find((j) => j && j.reportTypeId === REACH_RAPOR_TIPI);
+  if (mevcut) return { jobId: mevcut.id, yeniOlusturuldu: false, olusturuldu: mevcut.createTime || null };
+  const yeni = await client.jobCreate({ reportTypeId: REACH_RAPOR_TIPI, name: "yt-pipeline reach basic" });
+  if (!yeni || !yeni.id) throw new Error("Reporting API işi oluşturulamadı");
+  return { jobId: yeni.id, yeniOlusturuldu: true, olusturuldu: yeni.createTime || new Date().toISOString() };
+}
+
+// Ayni gun icin birden fazla surum varsa en yeni createTime'li raporu tutar.
+export function enYeniRaporlar(raporlar) {
+  const gunluk = new Map();
+  for (const r of Array.isArray(raporlar) ? raporlar : []) {
+    if (!r || !r.downloadUrl || !r.startTime) continue;
+    const anahtar = r.startTime + "|" + (r.endTime || "");
+    const onceki = gunluk.get(anahtar);
+    if (!onceki || String(r.createTime || "") > String(onceki.createTime || "")) gunluk.set(anahtar, r);
+  }
+  return [...gunluk.values()].sort((a, b) => String(a.startTime).localeCompare(String(b.startTime)));
+}
+
+function csvSatiri(satir) {
+  const out = [];
+  let alan = "";
+  let tirnak = false;
+  for (let i = 0; i < satir.length; i++) {
+    const c = satir[i];
+    if (tirnak) {
+      if (c === '"' && satir[i + 1] === '"') { alan += '"'; i++; }
+      else if (c === '"') tirnak = false;
+      else alan += c;
+    } else if (c === '"') tirnak = true;
+    else if (c === ",") { out.push(alan); alan = ""; }
+    else alan += c;
+  }
+  out.push(alan);
+  return out;
+}
+
+// channel_reach_basic_a1: date, channel_id, video_id, video_thumbnail_impressions,
+// video_thumbnail_impressions_ctr. Sutun sirasina guvenmez, basliktan okur.
+export function reachCsvAyristir(csv) {
+  const satirlar = String(csv || "").split(/\r?\n/).filter((x) => x.trim());
+  if (!satirlar.length) return [];
+  const baslik = csvSatiri(satirlar[0]).map((x) => x.trim());
+  const ix = (ad) => baslik.indexOf(ad);
+  const iDate = ix("date"), iVideo = ix("video_id"), iImp = ix("video_thumbnail_impressions"), iCtr = ix("video_thumbnail_impressions_ctr");
+  if (iDate < 0 || iVideo < 0 || iImp < 0 || iCtr < 0) {
+    throw new Error("reach raporu beklenen sütunları taşımıyor: " + baslik.join(","));
+  }
+  return satirlar.slice(1).map((l) => {
+    const a = csvSatiri(l);
+    const tarihHam = metin(a[iDate]);
+    const tarih = /^\d{8}$/.test(tarihHam) ? `${tarihHam.slice(0, 4)}-${tarihHam.slice(4, 6)}-${tarihHam.slice(6, 8)}` : tarihHam;
+    return { date: tarih, videoId: metin(a[iVideo]), impressions: sayi(a[iImp], 0), ctr: yuzdedenOrana(a[iCtr]) };
+  }).filter((r) => r.videoId && r.date);
+}
+
+// Bir videonun pencere icindeki gunlerini toplar. CTR gunluk oranlarin ortalamasi DEGIL,
+// gosterim agirlikli: tiklama = gosterim x ctr; toplam tiklama / toplam gosterim.
+export function reachOzeti(satirlar, { videoId, publishedAt = null, pencere = "48h", capturedAt = new Date() } = {}) {
+  const id = videoIdDogrula(videoId);
+  const aralik = olcumAraligi({ publishedAt, pencere, capturedAt });
+  const ilgili = (Array.isArray(satirlar) ? satirlar : [])
+    .filter((r) => r.videoId === id && r.date >= aralik.startDate && r.date <= aralik.endDate);
+  if (!ilgili.length) {
+    return { status: "bekliyor", neden: "pencere için reach satırı yok (rapor henüz üretilmemiş olabilir)", gunSayisi: 0 };
+  }
+  let gosterim = 0;
+  let tiklama = 0;
+  for (const r of ilgili) {
+    gosterim += r.impressions;
+    if (r.ctr != null) tiklama += r.impressions * r.ctr;
+  }
+  return {
+    status: "ok",
+    impressions: gosterim,
+    ctr: gosterim > 0 ? tiklama / gosterim : null,
+    gunSayisi: new Set(ilgili.map((r) => r.date)).size,
+  };
+}
+
+// Pencereyi kapsayan gunlerin raporlarini indirir, videonun satirlarini toplar.
+export async function reachVerisiCek(client, { jobId, videoId, publishedAt = null, pencere = "48h", capturedAt = new Date() } = {}) {
+  if (!client || typeof client.reportsList !== "function" || typeof client.download !== "function") {
+    throw new Error("youtube reporting client gerekli");
+  }
+  if (!jobId) return { status: "bekliyor", neden: "reach raporu işi yok", gunSayisi: 0 };
+  const aralik = olcumAraligi({ publishedAt, pencere, capturedAt });
+  const once = new Date(Date.parse(aralik.startDate + "T00:00:00Z") - 24 * 60 * 60 * 1000).toISOString();
+  const raporlar = [];
+  let pageToken = "";
+  for (let sayfa = 0; sayfa < 10; sayfa++) {
+    const r = await client.reportsList(jobId, { startTimeAtOrAfter: once, pageToken });
+    raporlar.push(...(Array.isArray(r && r.reports) ? r.reports : []));
+    pageToken = metin(r && r.nextPageToken);
+    if (!pageToken) break;
+  }
+  const sonGun = aralik.endDate + "T23:59:59Z";
+  const secilen = enYeniRaporlar(raporlar).filter((r) => String(r.startTime) <= sonGun);
+  const satirlar = [];
+  for (const rapor of secilen) {
+    satirlar.push(...reachCsvAyristir(await client.download(rapor.downloadUrl)));
+  }
+  return reachOzeti(satirlar, { videoId, publishedAt, pencere, capturedAt });
+}
+
+export function youtubeReportingClient(config = null) {
+  const istek = async (method, url, body = null) => {
+    const token = await accessTokenAl(config);
+    const headers = { Authorization: "Bearer " + token };
+    if (body) headers["Content-Type"] = "application/json";
+    return fetch(url, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  };
+  const json = async (method, url, body = null) => {
+    const r = await istek(method, url, body);
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) dataHatasi("YouTube Reporting API başarısız", r, j);
+    return j;
+  };
+  return {
+    async jobsList() { return json("GET", REPORTING_URL + "/jobs"); },
+    async jobCreate(body) { return json("POST", REPORTING_URL + "/jobs", body); },
+    async reportsList(jobId, q = {}) {
+      return json("GET", REPORTING_URL + "/jobs/" + encodeURIComponent(jobId) + "/reports?" + queryString(q));
+    },
+    async download(url) {
+      // Token yalniz Reporting API'nin kendi adresine gider; rapor listesinden gelen baska bir
+      // adrese Bearer token gonderilmez.
+      if (!String(url || "").startsWith(REPORTING_URL + "/")) {
+        throw new Error("reach raporu indirme adresi beklenmedik: " + String(url || "").slice(0, 60));
+      }
+      const r = await istek("GET", url);
+      if (!r.ok) throw new Error("reach raporu indirilemedi: HTTP " + r.status);
+      return r.text();
+    },
+  };
 }
 
 export async function accessTokenAl(config = null) {
