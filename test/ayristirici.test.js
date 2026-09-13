@@ -179,6 +179,48 @@ KAPAK1_EN: Cover one
     esit(gorselPromptlariAyristir(metin, 10).length, 10);
   });
 
+  grup("görsel promptları — kesilen cevaba devam");
+
+  const { gorselDevamDurumu, gorselMetinBirlestir, gorselDevamMesaji, gorselCapalariAyristir: capalar } =
+    await import("../yt-extension/lib/parsers.js");
+  const capali = (i) => `${i}. ${uzun(i)} ‖ capa cumlesi numara ${i}`;
+
+  await test("kesik son satır (çapasız) tam sayılmaz ve birleştirmede atılır", () => {
+    const kesik = [1, 2, 3].map(capali).join("\n") + "\n4. sahne aciklamasi yarim kaldi ve bur";
+    const d = gorselDevamDurumu(kesik);
+    esit(d.tamSatir, 3);
+    esit(d.sonNumara, 3);
+    dogru(d.kesikSon, "son satir kesik isaretlenmeli");
+    esit(d.sonCapa, "capa cumlesi numara 3");
+    const birlesik = gorselMetinBirlestir(kesik, [4, 5].map(capali).join("\n"));
+    esit(gorselPromptlariAyristir(birlesik, 5).length, 5);
+    dogru(!birlesik.includes("yarim kaldi"), "yarim prompt Flow'a gitmemeli");
+  });
+
+  await test("devam tekrar eden ve 1'den baslayan satirlari almaz — kopya kare yok", () => {
+    const ilk = [1, 2, 3].map(capali).join("\n");
+    const devam = [2, 3, 4, 5].map(capali).join("\n") + "\n1. " + uzun(99) + " ‖ bastan yazilmis";
+    const birlesik = gorselMetinBirlestir(ilk, devam);
+    const c = capalar(birlesik);
+    esit(c.length, 5);
+    esit(c.join("|"), [1, 2, 3, 4, 5].map((i) => "capa cumlesi numara " + i).join("|"), "sira ve capa hizasi korunmali");
+  });
+
+  await test("çapa kullanmayan listede son satır kesik sayılmaz", () => {
+    const capasiz = Array.from({ length: 10 }, (_, i) => `${i + 1}. ${uzun(i)}`).join("\n");
+    const d = gorselDevamDurumu(capasiz);
+    esit(d.tamSatir, 10);
+    dogru(!d.kesikSon, "capasiz format kesiklik sayilmamali");
+  });
+
+  await test("devam mesajı doğru numaradan başlatır ve çapa sırasını hatırlatır", () => {
+    const m = gorselDevamMesaji(87, 140, "and that is where the pressure builds");
+    dogru(m.includes('Start at "88."'), "88'den baslamali");
+    dogru(m.includes("prompts 88 to 140"), "aralik acik olmali");
+    dogru(m.includes("LATER in the script"), "capa geri donmemeli");
+    dogru(m.includes("final sentence of the script"), "son kare kapanisi kapsamali");
+  });
+
   grup("flow — sonuç eşleştirme (fail-closed)");
 
   await test("prompt echo'su varsa karışık sıra düzeltilir", () => {

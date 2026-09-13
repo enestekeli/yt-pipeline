@@ -338,7 +338,19 @@ ${String(senaryo || "").slice(0, 24000)}
     adet: kare,
     geminiNotu: geminiNotu ? `\n\nEditör notu (dikkate al): ${geminiNotu}` : ""
   });
-  const metin = await gonder(istek);
+  let metin = await gonder(istek);
+  // DEVAM: Gemini'de sohbet zinciri yok, bu yüzden devam isteği metni ve kuralları yeniden
+  // taşır; yazılmış son satırlar da bağlam olarak eklenir ki çapa sırası geriye dönmesin.
+  for (let tur = 0; tur < parsers.GORSEL_DEVAM_TUR; tur++) {
+    const d = parsers.gorselDevamDurumu(metin);
+    if (!d.tamSatir || d.tamSatir >= kare) break;
+    const sonSatirlar = metin.split("\n").filter((s) => /^\d+[.)]/.test(s.trim())).slice(0, d.tamSatir).slice(-3).join("\n");
+    const devam = await gonder(istek + `\n\nYou already wrote prompts 1 to ${d.tamSatir}. The last ones were:\n${sonSatirlar}\n\n` +
+      parsers.gorselDevamMesaji(d.tamSatir, kare, d.sonCapa));
+    const birlesik = parsers.gorselMetinBirlestir(metin, devam);
+    if (parsers.gorselDevamDurumu(birlesik).tamSatir <= d.tamSatir) break; // ilerleme yok
+    metin = birlesik;
+  }
   const liste = parsers.gorselPromptlariAyristir(metin, kare);
   if (!liste.length) throw new Error("gemini: görsel promptu listesi boş döndü");
   return { promptlar: liste, capalar: parsers.gorselCapalariAyristir(metin), oturum: null };

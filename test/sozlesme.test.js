@@ -185,6 +185,22 @@ export default async function calistir() {
     dogru(!cl.includes("gorselPromptlariAyristir(r.metin, f.gorselAdet)"), "sabit ayara bakan cagri kalmamali");
   });
 
+  // Kare sayisi rakip gorsel sikligina (~10 sn) yaklasinca tek sohbet cevabi kesilebiliyor ve
+  // %80 esigi butun adimi dusuruyordu. Iki adapter da AYRISTIRMADAN ONCE devam turu atmali.
+  await test("gorsel adapterleri kesilen listeye ayristirmadan once devam eder", async () => {
+    const fs = await import("node:fs");
+    for (const [ad, cagri] of [["claude", "gorselPromptlariAyristir(r.metin, kare)"], ["gemini", "gorselPromptlariAyristir(metin, kare)"]]) {
+      const src = fs.readFileSync(`yt-extension/adapters/${ad}.js`, "utf8");
+      const devam = src.indexOf("parsers.gorselDevamDurumu(");
+      dogru(devam > 0, ad + " devam durumunu okumali");
+      dogru(src.includes("parsers.gorselMetinBirlestir("), ad + " devam cevabini birlestirmeli");
+      dogru(src.includes("parsers.GORSEL_DEVAM_TUR"), ad + " devam turu sinirli olmali");
+      dogru(devam < src.indexOf(cagri), ad + " devam ayristirmadan once gelmeli");
+    }
+    const { KARE_UST } = await import("../yt-extension/lib/format.js");
+    dogru(KARE_UST >= 170, "kare tavani rakip siklik olcumunu (~140-178 gorsel) kesmemeli");
+  });
+
   await test("gorsel promptu tipografiyi kanal ayarindan alir", async () => {
     const fs = await import("node:fs");
     const p = fs.readFileSync("yt-extension/lib/promptlar.js", "utf8");

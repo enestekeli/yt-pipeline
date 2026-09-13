@@ -45,6 +45,66 @@ export function gorselCapalariAyristir(metin) {
   return gorselSatirlari(metin).map((x) => x.capa);
 }
 
+// --- Görsel promptları: kesilen cevaba DEVAM --------------------------------
+//
+// Kare sayısı rakiplerin görsel sıklığına yaklaştıkça (~10 sn/görsel, 140+ kare) tek sohbet
+// cevabı yetmeyebiliyor. Kesilme hep SONDAN olur: son satır yarım kalır, kapanış ve CTA
+// karesiz düşer — ki görsel promptunun "son çeyrek tabanı" kuralı tam bu hatadan çıktı.
+// Ayrıştırıcı %80 altını reddettiği için kesik cevap bütün adımı düşürüyordu.
+//
+// Çözüm aynı sohbette "N+1'den devam et". Buradakiler saf fonksiyon; ağ çağrısı adapterda.
+
+// Numaralı satırın numarasını ve çapa taşıyıp taşımadığını da veren ham okuma.
+function numaraliSatirlar(metin) {
+  return String(metin || "")
+    .split("\n")
+    .map((s) => s.trim())
+    .map((s) => ({ s, m: s.match(/^(\d+)[.)]\s*/) }))
+    .filter((x) => x.m)
+    .map((x) => ({ no: Number(x.m[1]), satir: x.s, capaVar: x.s.includes(CAPA_AYRACI) }));
+}
+
+// Cevabın ne kadarının kullanılabilir olduğu. Çapası olmayan SON satır kesik sayılır: çapa
+// satırın en sonunda durur, kesilen cevapta ilk kaybolan odur. Kesik satır birleştirmede
+// atılır ve devam isteği o numaradan başlar — yarım prompt Flow'a gitmez.
+export function gorselDevamDurumu(metin) {
+  const satirlar = numaraliSatirlar(metin);
+  let tam = satirlar;
+  let kesikSon = false;
+  // Liste hiç çapa kullanmıyorsa (çapasız eski/override prompt) çapa yokluğu kesiklik değildir.
+  const capaKullaniliyor = satirlar.slice(0, -1).some((x) => x.capaVar);
+  if (satirlar.length && capaKullaniliyor && !satirlar[satirlar.length - 1].capaVar) {
+    tam = satirlar.slice(0, -1);
+    kesikSon = true;
+  }
+  const son = tam[tam.length - 1];
+  const sonCapa = son ? son.satir.slice(son.satir.indexOf(CAPA_AYRACI) + CAPA_AYRACI.length).trim() : "";
+  return { tamSatir: tam.length, sonNumara: son ? son.no : 0, sonCapa, kesikSon };
+}
+
+// Önceki cevap + devam cevabı → tek numaralı liste metni. Devamdan yalnızca önceki listenin
+// son TAM numarasından BÜYÜK numaralı satırlar alınır: model son birkaç satırı tekrar yazarsa
+// ya da numarayı 1'den yeniden başlatırsa kopya kare oluşmaz, sıra bozulmaz.
+export function gorselMetinBirlestir(onceki, devam) {
+  const d = gorselDevamDurumu(onceki);
+  const eski = numaraliSatirlar(onceki).slice(0, d.tamSatir).map((x) => x.satir);
+  const yeni = numaraliSatirlar(devam).filter((x) => x.no > d.sonNumara).map((x) => x.satir);
+  return [...eski, ...yeni].join("\n");
+}
+
+export function gorselDevamMesaji(tamSatir, kare, sonCapa) {
+  const baslangic = tamSatir + 1;
+  return `Your list stopped early: ${tamSatir} of ${kare} prompts are complete. ` +
+    `Continue with prompts ${baslangic} to ${kare} ONLY, in exactly the same single-line format, style anchor and rules. ` +
+    `Start at "${baslangic}." and do not repeat earlier prompts. ` +
+    (sonCapa ? `Prompt ${tamSatir}'s sync anchor was "${sonCapa}" — every new anchor must come from LATER in the script than that, and the last prompt must cover the final sentence of the script. ` : "") +
+    `Output only the numbered prompts.`;
+}
+
+// Kaç devam turu. İki tur, bir cevabın üç katı uzunluğu kapsar; daha fazlası takılan bir
+// sohbeti sonsuza kadar döndürmek olur.
+export const GORSEL_DEVAM_TUR = 2;
+
 
 // --- Senaryoda bölüm başlığı avı ------------------------------------------
 //

@@ -336,6 +336,15 @@ export async function gorselPromptYaz(guncelSenaryo, geminiNotu, oturum, adet, f
       r = await gonder(duzeltMesaji, r.oturum);
     }
   }
+  // DEVAM: uzun listede cevap sondan kesilebiliyor; aynı sohbette eksik numaralardan devam et.
+  for (let tur = 0; tur < parsers.GORSEL_DEVAM_TUR; tur++) {
+    const d = parsers.gorselDevamDurumu(r.metin);
+    if (!d.tamSatir || d.tamSatir >= kare) break;
+    const devam = await gonder(parsers.gorselDevamMesaji(d.tamSatir, kare, d.sonCapa), r.oturum);
+    const birlesik = parsers.gorselMetinBirlestir(r.metin, devam.metin);
+    if (parsers.gorselDevamDurumu(birlesik).tamSatir <= d.tamSatir) break; // ilerleme yok
+    r = { metin: birlesik, oturum: devam.oturum };
+  }
   // capalar prompt listesiyle İNDEKS İNDEKS hizalı (aynı ayrıştırma, aynı filtre).
   return {
     promptlar: parsers.gorselPromptlariAyristir(r.metin, kare),

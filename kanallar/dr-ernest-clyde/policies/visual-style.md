@@ -63,6 +63,35 @@ birbirinden ayırt edilebilir olmalı — videonun temel iddiası görselde de o
 
 ## Ekran metni
 
-Her karede o anda anlatılan cümle, görselin İÇİNDE, tebeşirle yazılmış gibi durur.
-Başlık ~10 kelimeyi, liste maddesi ~4 kelimeyi geçmez: görsel üreticisi uzun metinde
-harf hatası yapıyor.
+Her karede o anda anlatılan cümle, görselin İÇİNDE, tebeşirle yazılmış gibi durur:
+**8–12 kelime**, seslendirilen cümleden **birebir** (cümle uzunsa anahtar kısmı), sağda dikey
+sütun, alt şerit boş. Etiketler en fazla 3–4 kelime. Tıbbi terim metindeki gibi yazılır.
+
+Neden kısa uç: referans board'lar 13–20+ kelime taşıyor ama görsel üreticisi uzun metinde ve
+tıbbi terimde harf hatası yapıyor. Boru hattında metni editörde bindiren bir adım yok; metni
+görsel üretici yazıyor. Kısa tutmak + Flow'daki ×2 varyanttan yazımı doğru olanı seçmek bu
+riskin pratik karşılığı.
+
+## Sahne tipleri
+
+Harfler `Thumbnail ve Görsel Stil Standardı.md §34–40` ile aynıdır: A hero mekanizma ·
+B yanlış hedef · C mekanizma zinciri · D anatomi · E araştırma (sembol, kanıt değil) ·
+F reveal · G CTA. Eklenenler: H günlük an (tebeşir figür) · I sayı/grafik · J adımlar ·
+K geniş tahta / gerçek el. Aynı harf art arda gelmez; açıklamayı A, C ve D taşır.
+
+## Görsel sıklığı — ÖLÇÜLDÜ (2026-09-13)
+
+Rakip kanallarda görsel başına **≤ ~10,6 sn** (Ares ve Elias, 24 video, YouTube önizleme
+kareleri üzerinden zoom'a dayanıklı karşılaştırma). Bizde **~17 sn** (7 video; ölçüm kendi
+bilinen değerimizle — 45 kelime/kare, ~160 kelime/dk — tutarlı çıktı). Rakip değeri üst
+sınırdır: önizleme 10 sn'de bir kare verdiği için daha sık değişim ayırt edilemiyor.
+
+Kanal ayarı: **28 kelime/kare ≈ 10,5 sn.** 3.900 kelimelik metin ≈ 139 kare.
+
+## Stil referansı
+
+Flow'a giden referans görseli `kanallar/dr-ernest-clyde/referans/stil-referansi.png`.
+Dosya yoksa (ve ayarlarda elle bir Flow referans ID'si girilmemişse) üretim **referanssız**
+sürer; prompt "doku/ışık referanstan gelir" dediği için stili hiçbir şey taşımaz.
+2026-09-13'te dosya bu yolda **yoktu** ve kanal profilinde görsel stil, sahne tipleri ve
+ekran metni ayarları boştu. Geçmiş videoların hangisinin referanssız üretildiği doğrulanmadı.

@@ -50,3 +50,6 @@ kanallar/*
 !kanallar/OKUBENI.md
 !kanallar/dr-ernest-clyde/
 !kanallar/dr-ernest-clyde/**
+# Stil referans gorseli baska bir kanalin videosundan alinmis bir kare: diskte durur
+# (flow.js onu burada arar), repoya girmez. e182d04 ile ayni ilke.
+kanallar/dr-ernest-clyde/referans/

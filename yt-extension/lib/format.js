@@ -59,7 +59,7 @@ export async function formatOku(ctx = null) {
 
 // Metnin kelime sayısından kare sayısı. Saf fonksiyon; kanal metinlerinden bağımsızdır.
 export const KARE_ALT = 12;
-export const KARE_UST = 120;
+export const KARE_UST = 180;
 
 export function kareSayisiHesapla(kelimeSayisi, f) {
   const oran = Number(f && f.kelimeBasinaKare);

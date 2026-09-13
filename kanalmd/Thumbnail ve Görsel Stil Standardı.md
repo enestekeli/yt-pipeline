@@ -1296,6 +1296,34 @@ kısa tutulmalıdır.
 
 ---
 
+# 40.1. EK BOARD TİPLERİ — H, I, J, K
+
+`§34–40` referans board'lardan çıkarılan tiplerdir. Aşağıdakiler kanalın ilk görsel
+promptunda (2026-08-30) içerik → görsel eşleştirmesi olarak vardı ve 2026-09-01'de prompt
+kanaldan bağımsız hâle getirilince kayboldu. Tip olarak geri eklendi.
+
+* **H — GÜNLÜK AN:** tanıdık bir günlük durumda (gece yatak kenarı, mutfak masası, banyo,
+  market reyonu, merdiven) basit tebeşir figür(ler). Tamamen tebeşir çizgi.
+* **I — SAYI BOARD:** seslendirilen sayı ya da zamanlama büyük tebeşirle + basit tebeşir
+  grafiği (eğri, çubuk, saat kadranı).
+* **J — ADIMLAR BOARD:** numaralı tebeşir liste, görünen en fazla 3 madde, anahtar terimler
+  açık mavi. Liste maddeleri ve pratik adımlar için.
+* **K — GENİŞ TAHTA:** ahşap çerçeve ve tebeşir rafı (tebeşirler + gri keçe silgi) görünen
+  geniş kadraj ya da tebeşirle yazan gerçek el (`§23`). Bölüm geçişi, açılış, kapanış.
+
+## Rotasyon
+
+* Aynı harf art arda gelmez.
+* Açıklamayı **A, C, D** taşır; karelerin çoğu bunlardır.
+* Hook kareleri **H** ve **B**'yi tercih eder.
+* Numaralı her liste maddesi bir **J** ya da **A** karesi alır; seslendirilen her sayı bir **I**.
+* **E, F, G, K** seyrek.
+
+Kanal profilinde (`kanallar/dr-ernest-clyde/ayarlar.json → format.sahneTipleri`) harfler bu
+belgeyle **birebir aynıdır.** Biri değişirse diğeri de değişir.
+
+---
+
 # 41. CTA BOARD
 
 Video içi CTA görseli gerekiyorsa:
@@ -1352,6 +1380,41 @@ Kullanılabilir:
 * 1 kısa explanatory block.
 
 Ancak izleyici videoyu durdurmak zorunda kalmamalıdır.
+
+---
+
+# 43.1. VİDEO İÇİ GÖRSEL SIKLIĞI
+
+> **DURUM: ÖLÇÜLDÜ** (2026-09-13)
+>
+> Yöntem: YouTube önizleme kareleri (10 sn'de bir), ardışık kare çiftleri zoom ve kaydırmaya
+> dayanıklı biçimde karşılaştırıldı. Dağılım iki tepeli çıktı (aynı görsel ~0,30, yeni
+> görsel ~0,95); eşik aradaki boşlukta 0,6.
+>
+> | Kanal | Video | Görsel başına | Video başına görsel |
+> | --- | --- | --- | --- |
+> | Biz | 7 | ~17 sn | ~75 |
+> | Ares | 12 | ≤ ~10,7 sn | ≥ ~140 |
+> | Elias | 12 | ≤ ~10,6 sn | ≥ ~144 |
+>
+> **Doğrulama:** bizim ölçülen ~17 sn, kodda bilinen değerle (45 kelime/kare, ~160 kelime/dk
+> ≈ 16,9 sn) tutuyor — yöntem kendi bilinen değerimizde doğru ölçüyor.
+>
+> **Sınır:** rakip değeri **üst sınırdır.** Önizleme 10 sn'de bir kare verdiği için 10 sn'nin
+> altındaki değişim ayırt edilemez; gerçek sıklık daha yüksek olabilir.
+
+Kural:
+
+# Görsel başına ~10,5 saniye — 28 kelime/kare.
+
+3.900 kelimelik metin ≈ 139 kare, 2.700 kelimelik ≈ 96 kare.
+
+Bu bir **üretim maliyeti** değişikliğidir: Flow ×2 varyantla kare başına iki üretim demek,
+video başına üretim ~154'ten ~278'e çıkar. Flow kotası sorun olursa ilk düşürülecek şey
+varyant çarpanıdır (`flowCarpan`), kare sıklığı değil.
+
+Uzun listelerde sohbet cevabı kesilebildiği için görsel adımı eksik numaralardan **devam
+eder** (`parsers.gorselDevamDurumu`); yarım kalan son satır Flow'a gitmez.
 
 ---
 
@@ -1539,6 +1602,20 @@ AI:
 Final text:
 
 Photoshop / editör içinde eklenir.
+
+> **DURUM: BORU HATTINDA UYGULANAMIYOR** (2026-09-13)
+>
+> Otomatik boru hattında görselin üstüne metin bindiren bir editör adımı yok; görseller
+> doğrudan montaja gidiyor. Ekran metni özelliği (her karede seslendirilen cümle) metni
+> görsel üreticiye yazdırıyor.
+>
+> Bu kuralın **amacı** (harf ve tıbbi terim hatası) şu üç şeyle karşılanıyor:
+>
+> 1. Ekran metni **kısa uçta:** 8–12 kelime, seslendirilen cümleden birebir.
+> 2. Tıbbi terim metindeki yazımıyla aynen yazılır.
+> 3. Flow ×2 varyant: operatör yazımı doğru olanı seçer, hatalıyı eler.
+>
+> Editörde metin bindirme adımı eklenirse bu kural yeniden birincil yol olur.
 
 ---
 
