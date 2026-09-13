@@ -247,6 +247,53 @@ export default async function calistir() {
     }
   });
 
+  // SIZINTI: thumbnail ve video içi kare kuralları tek policy dosyasındaydı (visual-style) ve o
+  // dosya hem başlık hem görsel promptuna giriyordu. 2026-09-14 thumbnail kararı (parlak renkli
+  // düz çizim, kırmızı kutu, Anton) video karelerini üreten prompta da girdi — model kara tahta
+  // yerine thumbnail stilinde kare üretebilirdi. İki dosya, iki prompt.
+  await test("thumbnail policy yalnız başlık promptuna, visual-style yalnız görsel promptuna gider", async () => {
+    chromeKur({ ayarlar: {} });
+    const jobContext = await import("../yt-extension/lib/job-context.js?thumb-ayrim");
+    const ikisi = await jobContext.olustur({ id: "j", channelId: "k", channelSnapshot: { format: {}, policies: {
+      "visual-style": { content: "KARE KURALI kara tahta" },
+      "thumbnail-style": { content: "KAPAK KURALI kirmizi kutu" },
+    } } });
+    const baslik = await promptlar.al("baslik", ikisi);
+    const gorsel = await promptlar.al("gorsel", ikisi);
+    dogru(baslik.includes("KAPAK KURALI"), "başlık thumbnail policy'sini görmeli");
+    dogru(!baslik.includes("KARE KURALI"), "başlık video karesi policy'sini almamalı (thumbnail varken)");
+    dogru(gorsel.includes("KARE KURALI"), "görsel visual-style policy'sini görmeli");
+    dogru(!gorsel.includes("KAPAK KURALI"), "görsel promptuna thumbnail kuralı SIZMAMALI");
+
+    // Başka kanallar: thumbnail-style yoksa başlık eskisi gibi visual-style alır.
+    const eski = await jobContext.olustur({ id: "j2", channelId: "k2", channelSnapshot: { format: {}, policies: {
+      "visual-style": { content: "ESKI KANAL STILI" },
+    } } });
+    dogru((await promptlar.al("baslik", eski)).includes("ESKI KANAL STILI"), "thumbnail dosyası yoksa geri düşme");
+  });
+
+  await test("gerçek kanal dosyaları: görsel promptunda thumbnail kararı yok, başlıkta var", async () => {
+    const dizin = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "kanallar", "dr-ernest-clyde");
+    const oku = (ad) => ({ content: fs.readFileSync(path.join(dizin, "policies", ad + ".md"), "utf8") });
+    const profil = JSON.parse(fs.readFileSync(path.join(dizin, "ayarlar.json"), "utf8"));
+    chromeKur({ ayarlar: {} });
+    const jobContext = await import("../yt-extension/lib/job-context.js?thumb-gercek");
+    const ctx = await jobContext.olustur({ id: "j", channelId: "dr-ernest-clyde", channelSnapshot: {
+      format: profil.format,
+      policies: { "visual-style": oku("visual-style"), "thumbnail-style": oku("thumbnail-style") },
+    } });
+    const gorsel = await promptlar.al("gorsel", ctx);
+    const baslik = await promptlar.al("baslik", ctx);
+    for (const ifade of ["KARAR C", "Anton", "kırmızı kutu", "parlak, renkli, düz çizim", "Doktor figürü yok"]) {
+      dogru(!gorsel.includes(ifade), "görsel promptuna thumbnail ifadesi sızmamalı: " + ifade);
+    }
+    dogru(gorsel.includes("KAPSAM: YALNIZ VIDEO İÇİ KARELER"), "görsel kapsam satırı");
+    dogru(gorsel.includes("MEDICAL CHALKBOARD EXPLAINER"), "video kareleri kara tahta kalmalı");
+    dogru(baslik.includes("KARAR C") && baslik.includes("KAPSAM: YALNIZ THUMBNAIL"), "başlık thumbnail kararını görmeli");
+    dogru(!baslik.includes("Görsel sıklığı"), "başlığa video karesi sıklığı girmemeli");
+    dogru(!baslik.includes("2–5 kelime` bütçesinde"), "eski 2–5 kelime çelişkisi kalmamalı");
+  });
+
   // Başlık adımı seçilen fikri görmüyordu: konu "günlük karar" çerçevesiyle seçilse bile
   // başlık üretimi yalnız metne bakıp kararı kaybedebiliyordu. Karar iş bağlamından gelir;
   // yoksa blok boş kalır ve yer tutucu asla ham kalmaz (iki sağlayıcı da aynı al() yolunu kullanır).

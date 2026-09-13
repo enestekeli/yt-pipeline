@@ -3,6 +3,9 @@
 Kaynak: `kanalmd/Thumbnail ve Görsel Stil Standardı.md`. Bu dosya o belgenin MODELE GİDEN
 talimat özeti.
 
+> **KAPSAM: YALNIZ VIDEO İÇİ KARELER.** Buradaki her kural kara tahta üzerindeki video karesi
+> içindir. Thumbnail (kapak) kuralları ayrı bir dosyadadır ve video karelerine uygulanmaz.
+
 ## Ana görsel kimlik
 
 **MEDICAL CHALKBOARD EXPLAINER.**
@@ -19,37 +22,17 @@ gibi de görünmez.
 ## Palet
 
 Tahta zemin yaklaşık `#1C2021 – #282C2D`. **Tam düz siyah tercih edilmez** — tahta
-dokusu görünmelidir. Çizim beyaz + açık mavi; sıcak turuncu-kırmızı yalnız vurgu için.
+dokusu görünmelidir. Çizim ve yazı beyaz; **açık mavi kanalın imza vurgu rengidir** (turkuaz ya da
+yeşil değil). Sıcak turuncu-kırmızı nadir: yalnız hasar/ısı/iltihap anlatılırken birkaç ince çizgi,
+asla dolgu. Organlar beyaz tebeşir çizgi + taramayla çizilir, anlatılan bölge açık mavi; organlar
+pembe/ten/turuncu boyanmaz.
+
+Ölçüm (2026-09-14, referans 13 kare vs yayınlanmış kareler, aynı boy ve JPEG sıkıştırmasıyla
+kontrollü): açık mavi referansta ~%2, V5/V7 karelerinde ~%0,01–0,06; turuncu-kırmızı referansta
+~%0,3–0,5, V5/V7'de ~%3,3–4,2. Parlaklık ve kontrast referansla aynıydı — fark renk vurgusunda.
 
 Kırmızı alarm estetiği **varsayılan değildir.** Her kare uyarı tonunda çizilmez; kırmızı
 gerçekten risk anlatılan yerde kullanılır, yoksa etkisini kaybeder.
-
-## Thumbnail metni
-
-**İki kapak bloğu birlikte 6–8 kelime, açık bir cümle** — bilmece ya da kişileştirme değil
-("YOUR GRIP IS TALKING" yerine "STOP SLEEPING / IN THIS POSITION"). Üst blok kanca, alt blok
-vuruş (kırmızı kutu). Günlük karar varsa kapak onu söyler; kararın nesnesi çizilir.
-
-Gözlem (2026-09-14, n küçük, eşik değil): rakip hit thumbnail'ları 6–11 kelime (medyan ~9,5),
-bu kanalınkiler 4–7 (medyan 6). Rakiplerde tasarım hit ile flopu ayırmıyor — şablon türün giriş
-bileti; ama bu kanal stil tutarlılığı ve küçük boyda okunabilirlikte geride. Eski "2–5 kelime"
-referanssız bir sezgiydi, değişti. Thumbnail ile video içi board aynı şey
-değildir; board daha fazla metin taşıyabilir, thumbnail taşımaz.
-
-Thumbnail metni otorite etiketi taşıyorsa persona sınırı geçerlidir: `CARDIOLOGIST
-WARNS` gibi tekil uzmanlık unvanı yasak, `DOCTOR EXPLAINS` izinli (bkz. persona §5.1).
-Pratikte nadir olmalı — `2–5 kelime` bütçesinde iki kelimeyi etikete harcamak tek ipucu
-kuralıyla çelişir; etiket başlığın işi.
-
-**Thumbnail görseli — KARAR C (2026-09-14):** yazı solda %55–60 (Anton, üst blok sarı, alt blok
-beyaz + kırmızı kutu); sağda %40–45 parlak renkli düz çizim: yaşlı karakter + kararın nesnesi +
-kalın kırmızı ok; zemin kara tahta dokusu ama görselin en az %35–40'ı parlak; nesnenin yanında
-küçük beyaz tebeşir etiketi. Doktor figürü yok. Her videoda aynı stil, font ve renkler.
-Gerekçe: nişte tasarım hit ile flopu ayırmıyor ama bu kanal karanlık (%49 koyu piksel, nişin çok
-izlenenlerinde %21), bilmece dili ve stil tutarsızlığıyla giriş biletinde geride.
-
-Tek baskın konu (dominant subject), tek ipucu. Kalabalık kompozisyon öneri akışında
-kaybolur — thumbnail 27 inç ekranda değil, küçük karede kazanır.
 
 ## Işık ve atmosfer STİL ÇAPASINA aittir
 

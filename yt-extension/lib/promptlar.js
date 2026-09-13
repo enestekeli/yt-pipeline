@@ -706,10 +706,10 @@ MINIMUM {kelimeMin} words — hard lower limit. No spelling errors. No grammar e
     ad: "Başlık üretimi (20 öneri)",
     sira: "4",
     nezaman: "Kalite kontrolünden sonra çalışır. 20 başlık önerisi üretir (10 kanal kalıbına yakın + 10 özgün), her biri İngilizce karşılığı ve 2 kapak yazısıyla; operatör 3 tanesini A/B/C seçer.",
-    aciklama: "Başlık üretimi: 10 tanesi kanal başlık kalıbına yakın, 10 tanesi özgün. Kanal başlık kalıbı sağlayıcıya verilen proje/kanal bağlamından veya kanal ayarlarından çıkarılır. Kapak yazısı kalıbı AYARLARDAN gelir (Kanal & format → kapak formülü). {geminiNotu} = editör notu (varsa). {gunlukKararBloku} = konu seçiminde belirlenen günlük karar (varsa; yoksa boş). {visualStylePolicyBloku} kullanılabilir.",
-    yerTutucular: ["{geminiNotu}", "{kapakFormuluBloku}", "{visualStylePolicyBloku}", "{gunlukKararBloku}"],
+    aciklama: "Başlık üretimi: 10 tanesi kanal başlık kalıbına yakın, 10 tanesi özgün. Kanal başlık kalıbı sağlayıcıya verilen proje/kanal bağlamından veya kanal ayarlarından çıkarılır. Kapak yazısı kalıbı AYARLARDAN gelir (Kanal & format → kapak formülü). {geminiNotu} = editör notu (varsa). {gunlukKararBloku} = konu seçiminde belirlenen günlük karar (varsa; yoksa boş). {thumbnailStylePolicyBloku} = thumbnail politikası (yoksa visual-style).",
+    yerTutucular: ["{geminiNotu}", "{kapakFormuluBloku}", "{thumbnailStylePolicyBloku}", "{gunlukKararBloku}"],
     metin:
-`{visualStylePolicyBloku}Önce sana verilen kanal/proje bağlamındaki video başlıklarını detaylı analiz et. Başlıklar yoksa bunu açıkça varsayım yapmadan belirt ve yalnızca mevcut senaryo ile kanal stilinden başlık üret. Ne anlatılmış, neye yer verilmiş, cümle yapısı nasıl kurulmuş, hangi kelimeler hangi işlevle kullanılmış bunları çıkar.
+`{thumbnailStylePolicyBloku}Önce sana verilen kanal/proje bağlamındaki video başlıklarını detaylı analiz et. Başlıklar yoksa bunu açıkça varsayım yapmadan belirt ve yalnızca mevcut senaryo ile kanal stilinden başlık üret. Ne anlatılmış, neye yer verilmiş, cümle yapısı nasıl kurulmuş, hangi kelimeler hangi işlevle kullanılmış bunları çıkar.
 
 Ardından YUKARIDA yazdığın video metni için başlık önerileri ver.
 
@@ -936,6 +936,12 @@ async function kanalDegerleri(ctx = null) {
     scriptStylePolicyBloku: policyBloku("script-style"),
     scriptQcPolicyBloku: policyBloku("script-qc"),
     visualStylePolicyBloku: policyBloku("visual-style"),
+    // Thumbnail kurallari ayri dosyada: tek dosyayken thumbnail karari video karelerini ureten
+    // gorsel promptuna da giriyordu. Kanalda thumbnail-style yoksa baslik promptu eskisi gibi
+    // visual-style alir (baska kanallarin davranisi degismez).
+    thumbnailStylePolicyBloku: policyMetni("thumbnail-style")
+      ? policyBloku("thumbnail-style")
+      : policyBloku("visual-style"),
     contentTrackerPolicyBloku: policyBloku("content-tracker"),
     kanalStilBloku: blok(f.kanalStil, "KANAL NİŞİ VE STİL"),
     senaryoRegisterBloku: blok(f.senaryoRegister, "SENARYO REGISTER'I"),

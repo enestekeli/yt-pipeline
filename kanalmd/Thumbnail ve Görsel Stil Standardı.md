@@ -45,7 +45,13 @@ sapmayı görünür kılmak için var.
 
 ## Modele giden sıkıştırılmış hâli
 
-`kanallar/dr-ernest-clyde/policies/visual-style.md`
+`kanallar/dr-ernest-clyde/policies/visual-style.md` — **yalnız video içi kareler** (görsel promptuna gider)
+
+`kanallar/dr-ernest-clyde/policies/thumbnail-style.md` — **yalnız thumbnail** (başlık promptuna gider)
+
+İkisi 2026-09-14'e kadar tek dosyaydı ve thumbnail kararı video karelerini üreten prompta da
+giriyordu. Bu belgede thumbnail bölümü değişirse `thumbnail-style.md`, video içi bölüm değişirse
+`visual-style.md` güncellenir.
 
 Bu belge değişirse o dosya da güncellenir. Güncellenmezse sistem prompt seviyesinde
 eski kuralla çalışmaya devam eder ve fark denetimde görünmez.
@@ -105,7 +111,7 @@ değiştirilir. O zamana kadar VARSAYIM etiketi kalır.
 benzeri bölümler **varyant kataloğudur**: yapılabilecek sahne türlerini örnekler.
 
 Katalog faydalıdır ama üretim kararı üretmez. Prompta yalnızca normatif kısım girer
-(bkz. `kanallar/dr-ernest-clyde/policies/visual-style.md`); katalog operatör referansı
+(bkz. `policies/visual-style.md` video içi, `policies/thumbnail-style.md` thumbnail); katalog operatör referansı
 olarak burada kalır.
 
 ---
