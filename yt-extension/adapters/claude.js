@@ -119,6 +119,7 @@ export function fikirAyikla(metin) {
       closestPrior: al("YAKIN_KAYNAK") || al("CLOSEST_PRIOR"),
       novelty: al("NOVELTY"),
       kanitUygunlugu: al("KANIT_UYGUNLUGU") || al("EVIDENCE_FEASIBILITY"),
+      gunlukKarar: al("GUNLUK_KARAR") || al("EVERYDAY_DECISION"),
     });
   }
   return oneriler;

@@ -220,6 +220,15 @@ Ancak yanıltıcı da olmamalıdır.
 
 Başlıktaki vaat Evidence Pack tarafından taşınabilmelidir.
 
+## 3.1. GÜNLÜK KARAR BAŞLIĞA GİRER
+
+Konu izleyicinin sıradan bir günde verdiği bir kararı değiştiriyorsa (ne sıklıkla, ne zaman,
+ne kadar, hangisi, devam mı bırak mı), **başlık o kararla açılır**; mekanizma videonun
+içinde kalır. Rakip verisinde bu çerçevedeki başlıkların medyan izlenmesi ~5× yüksekti
+(korelasyon; ayrıntı `Konu ve Teaser Takibi.md §13.1`).
+
+Karar yoksa uydurulmaz.
+
 # Başlık → Thumbnail → Hook
 
 aynı vaat zincirinin üç parçasıdır.

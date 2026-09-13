@@ -352,6 +352,13 @@ Will the viewer leave with a meaningfully different understanding?
 CLICK POTENTIAL
 Is there a genuine curiosity gap without deception?
 
+EVERYDAY DECISION
+Is there a decision the viewer already makes on an ordinary day that this idea changes — how often, when, how much, which one, whether to keep doing something, whether to stop? Ideas built around a decision the viewer recognises from their own day are the ones an audience clicks and stays for. An idea that only reveals how something works gives the viewer no reason to act, and often no reason to click.
+
+FRAME, DO NOT REPLACE. The hero mechanism stays the engine of the video. Put the everyday decision in the title and the promise; keep the mechanism inside the video as the reason that decision should change. Shape (not a topic): "How often should you do X?" — wrong target "more is always better" — hero mechanism explains why it is not.
+
+Aim for roughly half of the ideas to carry a real everyday decision. Never force one: if an idea is honestly about understanding only, keep it and write GUNLUK_KARAR: YOK. A decision invented to fit this rule is worse than no decision.
+
 DEPTH
 Can this support a full video instead of only a short fact?
 
@@ -412,6 +419,7 @@ HERO_MECHANISM: (videoyu taşıyan TEK ana açıklayıcı fikir — TÜRKÇE)
 PAYOFF: (izleyicinin video sonunda neyi farklı anlayacağı — TÜRKÇE)
 NOVELTY: HIGH | MEDIUM
 KANIT_UYGUNLUGU: GUCLU | ORTA | ZAYIF — (tek cümle TÜRKÇE gerekçe: ne tür kanıt bulunabilir, en riskli iddia hangisi)
+GUNLUK_KARAR: (izleyicinin sıradan bir günde zaten verdiği ve bu videonun değiştireceği karar, tek cümle TÜRKÇE — ne sıklıkla / ne zaman / ne kadar / hangisi / devam mı bırak mı; gerçek bir karar yoksa YOK)
 YAKIN_KAYNAK: (en yakın YAYINLANMIS video / seçilmiş-üretilmiş fikir / REFERANS / KANAL YENİ / YOK)
 NEDEN: (neden aynı kitleye uyduğu, kitlenin neden izleyeceği ve neden mevcut içeriğin basit tekrarı olmadığı — TÜRKÇE)
 ###BITIS###
@@ -445,6 +453,8 @@ Before answering, silently verify:
 15. Does any idea reuse a HERO_MECHANISM + PAYOFF pair from the used-mechanism hard avoid list?
 16. Does every idea have a KANIT_UYGUNLUGU judgement, and did you avoid inventing sources while making it?
 17. Did you mark an idea GUCLU when the claim actually rests only on plausible physiology?
+18. Do roughly half of the ideas carry a real everyday decision — and does every GUNLUK_KARAR name a decision the viewer actually makes, not one invented to satisfy this rule?
+19. Where an idea has an everyday decision, does the TITLE lead with that decision while the hero mechanism stays inside the video?
 
 If any item fails, fix or replace the idea before producing the final 15 blocks.
 `
@@ -507,6 +517,8 @@ MEKANIZMA YENILIGI: Yalnızca başlık düzeyinde değil, HERO_MECHANISM + PAYOF
 
 KANIT UYGUNLUGU: Fikrin ana iddiası araştırma katmanının gerçekten doğrulayabileceği bir kanıtla (bulunabilir çalışma, kılavuz, derleme, veri seti) desteklenebiliyor mu — yoksa yalnızca kulağa makul gelen fizyolojiye mi dayanıyor? Burada ARAŞTIRMA YAPMA ve kaynak gösterme; sadece o tür kanıtın var olup olmadığını dürüstçe değerlendir. Bu kriter görmezden gelinirse EN SON patlar ve araştırma bütçesi zaten harcanmış olur.
 
+GUNLUK KARAR: İzleyicinin sıradan bir günde zaten verdiği ve bu videonun değiştireceği bir karar var mı — ne sıklıkla, ne zaman, ne kadar, hangisi, devam mı bırak mı? Böyle bir karar etrafında kurulan fikirler kitlenin tıkladığı ve izlemeye devam ettiği fikirlerdir; yalnızca bir şeyin nasıl çalıştığını anlatan fikir izleyiciye harekete geçmek için sebep vermez. ÇERÇEVELE, YERİNE KOYMA: hero mechanism videonun motoru olarak kalır; karar başlığa ve vaade girer, mekanizma videonun içinde kararın neden değişmesi gerektiğini açıklar. Fikirlerin yaklaşık yarısında gerçek bir günlük karar olsun, ama asla zorlama: fikir yalnızca anlamaya dayanıyorsa GUNLUK_KARAR: YOK yaz. Bu kurala uydurulmuş bir karar, hiç karar olmamasından kötüdür.
+
 Her fikir için Video başlığı, Kısa açıklama ve neden kanalıma uyduğu. Ayrıca 15 fikri EN SONDA yine şu biçimde blok blok tekrarla:
 ###FIKIR###
 KATEGORI: (yalnızca şu üç kelimeden biri: BENZER / FARKLI / VIRAL)
@@ -517,6 +529,7 @@ HERO_MECHANISM: (asıl yeni mekanizma — TÜRKÇE)
 PAYOFF: (izleyicinin kazanımı — TÜRKÇE)
 NOVELTY: (yalnızca HIGH veya MEDIUM; LOW yazma, LOW ise fikri değiştir)
 KANIT_UYGUNLUGU: (GUCLU / ORTA / ZAYIF — tek cümle TÜRKÇE gerekçe: ne tür kanıt bulunabilir, en riskli iddia hangisi)
+GUNLUK_KARAR: (izleyicinin sıradan bir günde verdiği ve bu videonun değiştireceği karar, tek cümle TÜRKÇE; yoksa YOK)
 YAKIN_KAYNAK: (en yakın yayınlanmış video, seçilmiş/üretilmiş fikir, referans pattern veya "KANAL YENİ / YOK" — TÜRKÇE)
 NEDEN: (neden kanala uyduğu ve kitlenin neden izleyeceği — TÜRKÇE)
 ###BITIS###`

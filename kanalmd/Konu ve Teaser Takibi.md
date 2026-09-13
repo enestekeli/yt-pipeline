@@ -1860,6 +1860,76 @@ YES ise:
 
 ---
 
+# 13.1. GÜNLÜK KARAR KRİTERİ
+
+> **DURUM: ÖLÇÜLDÜ — KORELASYON, NEDEN DEĞİL** (2026-09-13)
+>
+> Rakip kanallar (Dr. Ares, Dr. Elias), en az 7 günlük **48 video**. Başlığında izleyicinin
+> her gün yaptığı bir davranış geçen (uyku, su içme, yemek, banyo, yatma saati, sabah,
+> gece idrar, yumurta, meyve, kahve) videolar:
+>
+> | | n | Medyan izlenme |
+> | --- | --- | --- |
+> | Günlük davranış var | 27 | ~123 bin |
+> | Yok | 21 | ~24 bin |
+>
+> Fark **~5,1×** — incelenen başlık özellikleri arasında en büyüğü. Örneklem küçük ve konu,
+> korku dili ve kanal yaşıyla iç içe; sayı hedef değil, yön.
+
+## Neden bu kanal için ayrıca önemli
+
+Kanalın temel formülü (`Video Metni Stil Kılavuzu §1`: yanlış hedef → görünmeyen mekanizma)
+fikirleri bilerek **anlama** konularına itiyor. Yayınlanmış videolarımız bunu gösteriyor:
+*vücudun yedek yolları*, *tokalaşma kalp krizini öngörüyor*, *markette kalp yaşını ortaya
+çıkaran an*. Rakiplerin tutan videoları ise izleyicinin **zaten verdiği bir karar**:
+suyu nasıl içmeli, kaçta yatmalı, ne sıklıkla banyo yapmalı, hangi ameliyeti reddetmeli.
+
+Kanalın kitle tutma verisi de aynı yöne işaret ediyor (`§7.2`): izleyici başlığın sorusunun
+cevabını ve somut bir şey beklerken kurulumda kayboluyor.
+
+## Kural
+
+İki soru:
+
+1. **İzleyici bu konuda sıradan bir günde zaten bir karar veriyor mu?** Ne sıklıkla · ne
+   zaman · ne kadar · hangisi · devam mı bırak mı.
+2. **Bu video o kararı değiştiriyor mu?**
+
+İkisi de evetse karar **başlığa ve vaade** girer.
+
+# Çerçevele, yerine koyma.
+
+Hero mechanism videonun motoru olarak kalır. Karar izleyiciyi çağırır; mekanizma kararın
+neden değişmesi gerektiğini açıklar.
+
+| Anlama çerçevesi | Aynı konu, günlük karar çerçevesi |
+| --- | --- |
+| Cildin bariyer tabakası yaşla nasıl değişir | How Often Should You Shower After 60? |
+| Gece idrarında kalp sinyalinin rolü | When Should You Stop Drinking Water Before Bed? |
+
+(Örnekler çerçeve biçimini gösterir; konu önerisi değildir. Her başlık yine Evidence Pack'in
+taşıyabileceği vaatle sınırlıdır.)
+
+## Zorlanmaz
+
+* Hedef **fikirlerin yaklaşık yarısı.** Kota değil.
+* Fikir yalnızca anlamaya dayanıyorsa `GUNLUK_KARAR: YOK` doğru cevaptır.
+* **Kurala uydurulmuş bir karar, hiç karar olmamasından kötüdür.** Sahte bir "bunu yapmayı
+  bırakın" vaadi, kanıtın desteklemediği bir davranış talimatıdır.
+
+## Sistemde nerede
+
+Konu promptu `EVERYDAY DECISION` kriteri ve `GUNLUK_KARAR` alanı (ilk üretim ve "↻ Farklı
+fikirler"); panelde fikir kartında **Günlük karar** satırı.
+
+## Nasıl doğrulanır
+
+Kanalın kendi verisiyle: `§7.2` Retention Ledger'da günlük karar çerçeveli videolar ile
+anlama çerçeveli videoların gösterim, CTR ve ~4:00 tutması karşılaştırılır. 5+5 video
+birikince yön ya doğrulanır ya da kriter gevşetilir.
+
+---
+
 # 14. YENİ TEASER OLUŞTURMA KURALI
 
 Yeni teaser yazılmadan önce bu tracker açılır.

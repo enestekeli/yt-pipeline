@@ -373,6 +373,43 @@ export default async function calistir() {
     }
   });
 
+  await test("günlük karar kriteri konu seçiminde sorulur, zorlanmaz ve parse edilir", async () => {
+    // Rakip kanallarda (48 olgun video) izleyicinin her gün verdiği bir karara dayanan
+    // başlıkların medyan izlenmesi ~5 kat yüksekti (korelasyon). Kanalın "yanlış hedef ->
+    // mekanizma" yapısı ise bilerek anlama konularına itiyordu. Kriter mekanizmayı
+    // değiştirmez, kararı başlığa ve vaade taşır.
+    const prompt = oku("lib", "promptlar.js");
+    const konuBas = prompt.indexOf("  konu: {");
+    const konuSon = prompt.indexOf("  konuTest:", konuBas);
+    const konuBloku = prompt.slice(konuBas, konuSon);
+    const yenileBas = prompt.indexOf("  konuYenile: {");
+    const yenileBloku = prompt.slice(yenileBas, prompt.indexOf("\n  },", yenileBas));
+
+    dogru(konuBloku.includes("EVERYDAY DECISION"), "konu promptunda kriter olmali");
+    dogru(konuBloku.includes("FRAME, DO NOT REPLACE"), "mekanizma motor olarak kalmali");
+    dogru(konuBloku.includes("Never force one"), "karar zorlanmamali — kota degil yon");
+    dogru(konuBloku.includes("GUNLUK_KARAR: (izleyicinin"), "konu cikti sozlesmesinde alan olmali");
+    dogru(konuBloku.includes("18. Do roughly half of the ideas carry a real everyday decision"), "oz kontrolde olmali");
+    dogru(yenileBloku.includes("GUNLUK KARAR:") && yenileBloku.includes("GUNLUK_KARAR: ("), "yenileme promptu da ayni kriteri tasimali");
+    dogru(yenileBloku.includes("asla zorlama"), "yenilemede de zorlama yasagi olmali");
+
+    // Konu varsayilani kanal kimligi tasimaz: kriter genel ornekle yazilir.
+    const kriter = konuBloku.slice(konuBloku.indexOf("EVERYDAY DECISION"), konuBloku.indexOf("DEPTH", konuBloku.indexOf("EVERYDAY DECISION")));
+    for (const kelime of ["doctor", "patient", "symptom", "medication", "senior", "heart", "bladder"]) {
+      dogru(!kriter.toLowerCase().includes(kelime), "kriter alan kelimesi tasimamali: " + kelime);
+    }
+
+    const blok = ["###FIKIR###", "KATEGORI: BENZER", "BASLIK: Test", "ACIKLAMA: A", "WRONG_TARGET: W", "HERO_MECHANISM: M",
+      "PAYOFF: P", "NOVELTY: HIGH", "KANIT_UYGUNLUGU: ORTA — gerekce", "GUNLUK_KARAR: Suyu aksam ne zaman birakmali", "YAKIN_KAYNAK: YOK", "NEDEN: N", "###BITIS###"].join("\n");
+    for (const dosya of ["claude.js", "gemini.js"]) {
+      const adapter = await import("../yt-extension/adapters/" + dosya + "?gunluk-karar");
+      const [fikir] = adapter.fikirAyikla(blok);
+      esit(fikir.gunlukKarar, "Suyu aksam ne zaman birakmali", dosya + ": gunluk karar parse edilmeli");
+      esit(fikir.kanitUygunlugu.slice(0, 4), "ORTA", dosya + ": onceki alanlar bozulmamali");
+    }
+    dogru(oku("dashboard", "dashboard.js").includes("idea.gunlukKarar"), "panel gunluk karari gostermeli");
+  });
+
   await test("seçilmeyen konu önerileri kalıcı hard-ban listesine yazılmaz", () => {
     const topic = oku("steps", "topic-step.js");
     const background = oku("background.js");

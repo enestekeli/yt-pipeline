@@ -100,3 +100,16 @@ FAIL yakalar. Geçmiş üç başlık **düzeltilecek** (V1, V2 → ön eksiz `-`
 `Doctor Warns:`), çünkü başlık promptu kanalın kendi başlıklarını taklit ediyor —
 bırakılırsa kalıbı her videoda yeniden öğretirler. Düzeltme Studio'da yapılana kadar
 bu üç başlık `A1` olarak sayılır.
+
+## Günlük karar kriteri
+
+Fikir izleyicinin sıradan bir günde zaten verdiği bir kararı değiştiriyor mu — ne sıklıkla,
+ne zaman, ne kadar, hangisi, devam mı bırak mı? Evetse karar başlığa ve vaade girer,
+hero mechanism videonun içinde motor olarak kalır (çerçevele, yerine koyma).
+
+Rakip verisi (48 olgun video): başlığında günlük davranış geçen videoların medyan izlenmesi
+~123 bin, geçmeyenlerin ~24 bin (~5×, korelasyon). Kanalın yanlış hedef → mekanizma yapısı
+bilerek anlama konularına itiyor; bu kriter o eğilimi dengeler.
+
+Hedef fikirlerin **yaklaşık yarısı**, kota değil. Karar yoksa `GUNLUK_KARAR: YOK`.
+Kurala uydurulmuş karar, hiç karar olmamasından kötüdür.
