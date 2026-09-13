@@ -26,9 +26,14 @@ gerçekten risk anlatılan yerde kullanılır, yoksa etkisini kaybeder.
 
 ## Thumbnail metni
 
-İdeal **2–5 kelime**, en çok ~6 kısa kelime. **Bu sayı VARSAYIM'dır** — referans
-malzemede ölçülecek tek bir thumbnail yok (13 referans görselin tamamı video içi
-board'dır). Yön olarak kullanılır, FAIL eşiği olarak kullanılmaz. Thumbnail ile video içi board aynı şey
+**İki kapak bloğu birlikte 6–8 kelime, açık bir cümle** — bilmece ya da kişileştirme değil
+("YOUR GRIP IS TALKING" yerine "STOP SLEEPING / IN THIS POSITION"). Üst blok kanca, alt blok
+vuruş (kırmızı kutu). Günlük karar varsa kapak onu söyler; kararın nesnesi çizilir.
+
+Gözlem (2026-09-14, n küçük, eşik değil): rakip hit thumbnail'ları 6–11 kelime (medyan ~9,5),
+bu kanalınkiler 4–7 (medyan 6). Rakiplerde tasarım hit ile flopu ayırmıyor — şablon türün giriş
+bileti; ama bu kanal stil tutarlılığı ve küçük boyda okunabilirlikte geride. Eski "2–5 kelime"
+referanssız bir sezgiydi, değişti. Thumbnail ile video içi board aynı şey
 değildir; board daha fazla metin taşıyabilir, thumbnail taşımaz.
 
 Thumbnail metni otorite etiketi taşıyorsa persona sınırı geçerlidir: `CARDIOLOGIST

@@ -77,8 +77,8 @@ referans thumbnail mevcut değil:
 
 | Kural | Nerede | Durum |
 | --- | --- | --- |
-| Thumbnail metni `2–5 kelime` | `§10` | **VARSAYIM** |
-| Maksimum `~6 kısa kelime` | `§10` | **VARSAYIM** |
+| ~~Thumbnail metni `2–5 kelime`~~ | `§10` | **GÖZLEMLE DEĞİŞTİ** (2026-09-14, `§10.1`) |
+| ~~Maksimum `~6 kısa kelime`~~ | `§10` | **GÖZLEMLE DEĞİŞTİ** (2026-09-14, `§10.1`) |
 | `3–5 saniyelik nefes alanı` | CTA görseli bölümü | **VARSAYIM** |
 | `1–2 saniye içinde anlaşılmalı` | küçültme/QA bölümü | **VARSAYIM** |
 
@@ -424,11 +424,11 @@ stil uğruna bozulmaz.
 
 # 10. THUMBNAIL TEXT UZUNLUĞU
 
-> **DURUM: VARSAYIM — ÖLÇÜLMEMİŞ** (bkz. `§0.2`)
+> **DURUM: VARSAYIM GÖZLEMLE DEĞİŞTİ** (2026-09-14) — ayrıntı `§10.1`.
 >
-> `referans foto/` klasöründeki 13 görselin tamamı video içi board'dır; referans
-> thumbnail YOKTUR. Aşağıdaki kelime aralıkları tasarım sezgisidir, referans ölçümü
-> değildir. Kanal kendi CTR verisini biriktirene kadar bu şekilde kalır.
+> Aşağıdaki "2–5 kelime" kuralı referans thumbnail olmadan yazılmış bir sezgiydi. İki rakip
+> kanalın ve kanalın kendi thumbnail'larına bakıldığında türde 5–11 kelime kullanılıyor.
+> Geçerli kural `§10.1`'dedir; aşağıdaki bölüm tarihçe olarak durur.
 
 Thumbnail ile video içi board aynı şey değildir.
 
@@ -472,6 +472,64 @@ yaklaşık 6 kısa kelime.
 Daha uzun açıklama kullanılabilir.
 
 Ancak paragraf yazılmaz.
+
+---
+
+# 10.1. THUMBNAIL — GÖZLEM (2026-09-14)
+
+> **DURUM: GÖZLEM — n KÜÇÜK, EŞİK DEĞİL.**
+>
+> Kaynak: `i.ytimg.com` üzerinden indirilen herkese açık thumbnail'lar. Dr. Ares ve Dr. Elias'ın
+> en çok izlenen 8 ve en az izlenen 4 videosu (en az 7 günlük) + kanalın 7 videosu. Tam boyda
+> ve mobil önerilen-video önizlemesine yakın boyutta (168×94) karşılaştırıldı.
+
+## Kelime sayısı
+
+| Grup | Sayılar | Medyan |
+| --- | --- | --- |
+| Rakip hitleri (8) | 6, 6, 7, 9, 10, 10, 11, 11 | ~9,5 |
+| Rakip floplar (4) | 5, 5, 7, 10 | ~6 |
+| Bu kanal (7) | 4, 4, 5, 6, 6, 7, 7 | 6 |
+
+Hitler daha uzun yazı taşıyor ama 4 floptan sonuç çıkmaz.
+
+## Tasarım rakiplerde hit ile flopu AYIRMIYOR
+
+1,1 milyon izlenen ile 1.200 izlenen thumbnail **aynı şablonda:** siyah zemin, solda karenin
+%55–60'ını kaplayan büyük sarı-beyaz blok yazı, anahtar kısım kırmızı kutuda, sağda düz çizim
+bir yaşlı karakter ve kararın nesnesi (yatak, duş, su). Bu şablon türün **giriş bileti**;
+aradaki farkı konu ve zamanlama yapıyor (`Konu ve Teaser Takibi.md §13.1`).
+
+## Bu kanalın giriş biletinde geride kaldığı yerler
+
+| | Rakipler | Bu kanal |
+| --- | --- | --- |
+| Stil | Kanal başına tek düz çizim stili | 7 videoda 3–4 farklı stil (fotoğraf gerçekçi, çizgi film, dekupe) |
+| Yazının dili | Açık: "STOP SLEEPING IN THIS POSITION" | Bilmece: "YOUR GRIP IS TALKING", "SAME HEART ATTACK DIFFERENT ENDING" |
+| Küçük boyda | Okunuyor | V6 ve V4'te yazı küçük, fotoğraf koyu — okunmuyor |
+| Görsel | Kararın nesnesi görünüyor | Çoğunlukla yalnız yüz ve el |
+
+## Kural
+
+* **Yazı açık bir cümle**, bilmece değil. Kişileştirme ("X IS TALKING") kullanılmaz.
+* **İki kapak bloğu birlikte 6–8 kelime** (başlık promptunun sabit iki blok × en fazla 4 kelime
+  yapısı içinde). Üst blok kanca (sarı), alt blok vuruş (kırmızı kutu).
+* **Günlük karar varsa kapak onu söyler.**
+* **Kararın nesnesi çizilir**, yalnız yüz değil.
+* **Tek stil:** kanalın bütün thumbnail'ları aynı çizim stilinde. Kanalın mevcut videolarında
+  türe en yakın olanlar V3 (market arabası) ve V1 (tokalaşma). Stil kararı operatörün —
+  thumbnail görseli boru hattında üretilmiyor, elle hazırlanıyor.
+
+## Kopyalanmayacaklar
+
+Rakiplerde "IF YOU DO THIS EVERY MORNING YOU WILL DIE SOON!" (ölüm tehdidi) ve "THE FRUIT REPAIRS
+EYES OVERNIGHT" (desteklenmeyen tedavi vaadi) gibi kapaklar var. Bunlar YouTube politikası,
+`§28` (thumbnail vaadi Evidence Pack'i aşamaz) ve `§29` (görsel clickbait sınırı) ile çelişir.
+
+## Sistemde nerede
+
+`kanallar/dr-ernest-clyde/ayarlar.json → format.kapakFormulu` — başlık promptu kapak yazılarını
+(KAPAK1/KAPAK2) bu kurallarla üretir.
 
 ---
 
