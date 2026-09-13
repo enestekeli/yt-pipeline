@@ -706,8 +706,8 @@ MINIMUM {kelimeMin} words — hard lower limit. No spelling errors. No grammar e
     ad: "Başlık üretimi (20 öneri)",
     sira: "4",
     nezaman: "Kalite kontrolünden sonra çalışır. 20 başlık önerisi üretir (10 kanal kalıbına yakın + 10 özgün), her biri İngilizce karşılığı ve 2 kapak yazısıyla; operatör 3 tanesini A/B/C seçer.",
-    aciklama: "Başlık üretimi: 10 tanesi kanal başlık kalıbına yakın, 10 tanesi özgün. Kanal başlık kalıbı sağlayıcıya verilen proje/kanal bağlamından veya kanal ayarlarından çıkarılır. Kapak yazısı kalıbı AYARLARDAN gelir (Kanal & format → kapak formülü). {geminiNotu} = editör notu (varsa). {visualStylePolicyBloku} kullanılabilir.",
-    yerTutucular: ["{geminiNotu}", "{kapakFormuluBloku}", "{visualStylePolicyBloku}"],
+    aciklama: "Başlık üretimi: 10 tanesi kanal başlık kalıbına yakın, 10 tanesi özgün. Kanal başlık kalıbı sağlayıcıya verilen proje/kanal bağlamından veya kanal ayarlarından çıkarılır. Kapak yazısı kalıbı AYARLARDAN gelir (Kanal & format → kapak formülü). {geminiNotu} = editör notu (varsa). {gunlukKararBloku} = konu seçiminde belirlenen günlük karar (varsa; yoksa boş). {visualStylePolicyBloku} kullanılabilir.",
+    yerTutucular: ["{geminiNotu}", "{kapakFormuluBloku}", "{visualStylePolicyBloku}", "{gunlukKararBloku}"],
     metin:
 `{visualStylePolicyBloku}Önce sana verilen kanal/proje bağlamındaki video başlıklarını detaylı analiz et. Başlıklar yoksa bunu açıkça varsayım yapmadan belirt ve yalnızca mevcut senaryo ile kanal stilinden başlık üret. Ne anlatılmış, neye yer verilmiş, cümle yapısı nasıl kurulmuş, hangi kelimeler hangi işlevle kullanılmış bunları çıkar.
 
@@ -718,10 +718,11 @@ Bu analizden sonra bu video için TOPLAM 20 başlık önerisi ver — iki grupta
 GRUP 1 — KANAL KALIBI (10 başlık): Verilen kanal başlıklarını veya kanal stilini analiz ederek, cümle yapısı, kelime seçimi ve kalıbı izleyen başlıklar. Kanalın bilinen sesini koru.
 GRUP 2 — OZGUN (10 başlık): Kanal kalıbını birebir tekrarlamayan başlıklar — yeni bir açı, yeni bir kurgu. Ama AYNI kitleye sesleniyor olsun: kalıp değişir, hitap ettiği insan değişmez.
 
-BAŞLIĞIN TAŞIMASI GEREKENLER — her başlıkta en az İKİSİ, tercihen üçü:
+{gunlukKararBloku}BAŞLIĞIN TAŞIMASI GEREKENLER — her başlıkta en az İKİSİ, tercihen üçü:
 - İZLEYİCİYE HİTAP: başlık izleyiciye doğrudan seslensin ("sen/senin" ya da kanal dilindeki karşılığı), veya onun sahip olduğu/yaşadığı somut bir şeyi işaret etsin. Kanal verisi bunu destekliyorsa doğrudan hitabı öne çıkar; desteklemiyorsa yine de izleyicinin kişisel payını görünür kıl. "Başkaları hakkında bilgi" veren başlık, çoğu formatta izleyicinin kişisel payını sıfırlar.
 - SOMUT SAYI: 3 saat, 40 gün, 7 işaret, saat 3 gibi. Belirsiz nicelik ("bazı", "çoğu", "birçok") sayı sayılmaz.
 - KİŞİSEL BAHİS: izleyicinin şu anda yapıyor olabileceği, kaçırıyor olabileceği ya da onu bekleyen somut bir sonuç. Aciliyeti bu yaratıyor.
+- GÜNLÜK KARAR: video izleyicinin sıradan bir günde zaten verdiği bir kararı değiştiriyorsa (ne sıklıkla, ne zaman, ne kadar, hangisi, devam mı bırak mı), başlık o kararla açılsın — izleyicinin kendi gününden tanıyacağı bir soru ya da eylem. Mekanizmayı başlığa taşıma; mekanizma videonun içinde kalır. Metinde böyle bir karar yoksa uydurma.
 
 GERÇEK KİŞİYE UYDURMA ATIF — YASAK: Başlıkta gerçek bir kişiyi, kurumu ya da çalışmayı ADIYLA anıyorsan, ona atfettiğin şeyi gerçekten söylemiş/yapmış olması gerekir. "X'in şu yasası", "X'in keşfi", "X'in kuralı" gibi kalıpları o kişinin gerçek işine dayanmıyorsa kurma — bunun yerine iddiayı isim vermeden yaz. Metin promptunda bu kural zaten uygulanıyor; başlık ondan muaf değil ve en çok paylaşılan kısım başlık.
 
@@ -924,6 +925,8 @@ async function kanalDegerleri(ctx = null) {
   return {
     dil: f.dil,
     kelimeMin: f.kelimeMin,
+    // Konu seçiminden gelir; seçim yoksa ya da karar "YOK" ise boş (yer tutucu asla ham kalmaz).
+    gunlukKararBloku: gunlukKararBloku(ctx && ctx.secilenKonu),
     kelimeMax: f.kelimeMax,
     gorselAdet: f.gorselAdet,
     persona: f.persona,
@@ -963,6 +966,23 @@ async function kanalDegerleri(ctx = null) {
       ? `lettering reads "{ON-SCREEN TEXT}" placed {POSITION}`
       : `{if visual text is needed: lettering reads "{TEXT TO WRITE}"}`
   };
+}
+
+// Konu seçiminde belirlenen günlük kararı başlık promptuna taşır. Başlık adımı seçilen
+// fikri görmüyordu: konu "günlük karar" çerçevesiyle seçilse bile başlık üretimi yalnız
+// metne bakıp kararı kaybedebiliyordu. Karar yoksa ya da "YOK" ise blok BOŞ döner —
+// uydurulmuş karar hiç karar olmamasından kötü (bkz. konu promptu EVERYDAY DECISION).
+export function gunlukKararBloku(secim) {
+  const ham = secim && typeof secim === "object" ? String(secim.gunlukKarar || "").trim() : "";
+  if (!ham || /^(yok|none|n\/a)\b/i.test(ham) || /^[-–—\s]+$/.test(ham)) return "";
+  const karar = ham.replace(/\s+/g, " ").slice(0, 300);
+  return `GÜNLÜK KARAR — BU VİDEONUN ÇERÇEVESİ:
+Konu seçiminde bu videonun, izleyicinin sıradan bir günde zaten verdiği şu kararı değiştirdiği belirlendi: "${karar}"
+- 20 başlığın EN AZ YARISI bu kararla açılsın: izleyicinin kendi gününden tanıyacağı bir soru ya da eylem biçiminde. Mekanizma başlığa taşınmaz, videonun içinde kalır.
+- Önce metne bak: bu karar metinde gerçekten işleniyor mu? Metin başka yere gittiyse kararı başlığa zorlama; o başlıkları diğer kurallarla yaz.
+- Başlıktaki davranış vaadi (ne sıklıkla, ne zaman, ne kadar, bırakmalı mı) metnin desteklediği iddianın ötesine geçemez.
+
+`;
 }
 
 export async function al(anahtar, ctx = null) {

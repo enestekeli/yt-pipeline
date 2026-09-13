@@ -247,6 +247,40 @@ export default async function calistir() {
     }
   });
 
+  // Başlık adımı seçilen fikri görmüyordu: konu "günlük karar" çerçevesiyle seçilse bile
+  // başlık üretimi yalnız metne bakıp kararı kaybedebiliyordu. Karar iş bağlamından gelir;
+  // yoksa blok boş kalır ve yer tutucu asla ham kalmaz (iki sağlayıcı da aynı al() yolunu kullanır).
+  await test("başlık promptu seçilen fikrin günlük kararını iş bağlamından alır", async () => {
+    chromeKur({ ayarlar: {} });
+    const jobContext = await import("../yt-extension/lib/job-context.js?gunluk-karar");
+    const kur = (secilen_konu) => jobContext.olustur({ id: "j", channelId: "k", channelSnapshot: { format: { dil: "English" } }, secilen_konu });
+
+    const karar = "Aksam suyu ne zaman birakmali";
+    const ctx = await kur({ baslik: "T", heroMechanism: "M", gunlukKarar: karar });
+    esit(ctx.secilenKonu.gunlukKarar, karar, "is baglami secilen fikri tasimali");
+    const p = await promptlar.al("baslik", ctx);
+    dogru(p.includes("GÜNLÜK KARAR — BU VİDEONUN ÇERÇEVESİ:"), "karar bloku gelmeli");
+    dogru(p.includes(`"${karar}"`), "kararin kendisi prompta girmeli");
+    dogru(p.indexOf("GÜNLÜK KARAR — BU VİDEONUN") < p.indexOf("BAŞLIĞIN TAŞIMASI GEREKENLER"), "blok kurallardan once gelmeli");
+    dogru(p.includes("Önce metne bak"), "metin karari desteklemiyorsa zorlanmamali");
+
+    for (const [ad, secim] of [["YOK", { gunlukKarar: "YOK" }], ["YOK aciklamali", { gunlukKarar: "YOK — anlama konusu" }], ["tire", { gunlukKarar: "-" }],
+                               ["bos", { gunlukKarar: "" }], ["secim yok", undefined]]) {
+      const c = await kur(secim);
+      const q = await promptlar.al("baslik", c);
+      dogru(!q.includes("BU VİDEONUN ÇERÇEVESİ"), ad + ": karar yoksa blok eklenmemeli");
+      dogru(!/\{\w+Bloku\}/.test(q), ad + ": yer tutucu ham kalmamali");
+    }
+
+    dogru(p.includes("- GÜNLÜK KARAR: video izleyicinin sıradan bir günde"), "genel kural maddesi de olmali");
+
+    // Kopya: prompt katmani job'u degistiremez.
+    const job = { id: "j2", channelId: "k", secilen_konu: { gunlukKarar: "x" } };
+    const c2 = await jobContext.olustur(job);
+    c2.secilenKonu.gunlukKarar = "degisti";
+    esit(job.secilen_konu.gunlukKarar, "x", "is baglami secimi kopyalamali");
+  });
+
   // Boş alan = "bu kanalda böyle bir tarif yok". Yarım kalan bir başlık ("GÖRSEL STİL:"
   // altında hiçbir şey) modele boş bölüm doldurtuyordu; şablonun geri kalanı da artık
   // var olmayan bir bölüme atıf yapmamalı.

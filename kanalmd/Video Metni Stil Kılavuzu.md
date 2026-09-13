@@ -229,6 +229,9 @@ içinde kalır. Rakip verisinde bu çerçevedeki başlıkların medyan izlenmesi
 
 Karar yoksa uydurulmaz.
 
+Başlık promptu bu kararı konu seçiminden otomatik alır ve 20 önerinin en az yarısını onunla
+açtırır; metin kararı desteklemiyorsa zorlamaz.
+
 # Başlık → Thumbnail → Hook
 
 aynı vaat zincirinin üç parçasıdır.

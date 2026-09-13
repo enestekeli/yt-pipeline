@@ -24,7 +24,10 @@ export async function olustur(job) {
     youtube: ayarlar.youtube || {},
     policies: ayarlar.policies && typeof ayarlar.policies === "object" && !Array.isArray(ayarlar.policies) ? ayarlar.policies : {},
     evidenceSources: Array.isArray(ayarlar.evidenceSources) ? ayarlar.evidenceSources : [],
-    evidencePolicy: ayarlar.evidencePolicy && typeof ayarlar.evidencePolicy === "object" ? ayarlar.evidencePolicy : {}
+    evidencePolicy: ayarlar.evidencePolicy && typeof ayarlar.evidencePolicy === "object" ? ayarlar.evidencePolicy : {},
+    // Operatörün seçtiği fikir. Kanal ayarı değil, işin yaratıcı girdisi: başlık promptu
+    // konu seçiminde belirlenen günlük kararı buradan okur. Kopya: prompt katmanı job'u değiştiremez.
+    secilenKonu: duzNesne(job && job.secilen_konu) ? kopyala(job.secilen_konu) : null
   };
 }
 

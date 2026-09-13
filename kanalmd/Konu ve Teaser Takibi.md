@@ -1919,8 +1919,14 @@ taşıyabileceği vaatle sınırlıdır.)
 
 ## Sistemde nerede
 
-Konu promptu `EVERYDAY DECISION` kriteri ve `GUNLUK_KARAR` alanı (ilk üretim ve "↻ Farklı
-fikirler"); panelde fikir kartında **Günlük karar** satırı.
+* **Konu promptu:** `EVERYDAY DECISION` kriteri ve `GUNLUK_KARAR` alanı (ilk üretim ve "↻ Farklı
+  fikirler"); panelde fikir kartında **Günlük karar** satırı.
+* **Başlık promptu:** genel `GÜNLÜK KARAR` maddesi + seçilen fikrin kararı iş bağlamından
+  (`secilenKonu`) blok olarak gelir: 20 başlığın en az yarısı o kararla açılır, metin kararı
+  desteklemiyorsa zorlanmaz. Karar `YOK`/boşsa blok eklenmez.
+
+Başlık adımı eskiden seçilen fikri görmüyordu; konu karar çerçevesiyle seçilse bile başlık
+yalnız metne bakıp kararı kaybedebiliyordu.
 
 ## Nasıl doğrulanır
 
