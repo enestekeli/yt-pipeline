@@ -896,6 +896,10 @@ tercih edilir.
 
 # 24. DR. ERNEST CLYDE'IN GÖRSELDEKİ ROLÜ
 
+> **THUMBNAIL İÇİN DEĞİŞTİ (2026-09-14):** Thumbnail kuralı artık `§26.1 KARAR C`. Bu bölüm ve
+> `§25–26` referans thumbnail olmadan yazılmıştı; video içi görseller için geçerliliğini korur.
+> Doktor figürü thumbnail'da da **kullanılmaz** — bu kısım `§26.1`'de aynen korundu.
+
 Yüklenen referansların ana dili doktor yüzü değildir.
 
 Bu nedenle:
@@ -965,6 +969,87 @@ Bu sistem:
 başlığı tekrar etmez.
 
 Başlığa ikinci katman ekler.
+
+---
+
+# 26.1. KARAR C — KARMA THUMBNAIL (2026-09-14)
+
+> **DURUM: OPERATÖR KARARI, gözleme dayalı gerekçeli tercih — kanıtlanmış değil.**
+>
+> Kaynak araştırma: YouTube aramasında 8 sorgu, 103 kanaldan 118 uzun video; 400 günden yeni
+> olanlar günlük izlenmeye göre sıralandı; thumbnail'lar piksel ölçümü ve görsel incelemeyle
+> karşılaştırıldı (ayrıntı `§10.1`).
+>
+> **Bulgu 1 — tasarım giriş bileti:** çok izlenen ve az izlenen üçte birlik gruplar arasında renk,
+> parlaklık, kontrast farkı YOK (oranlar ~1). Aynı malzemeyle (sarı yazı, su bardağı, yaşlı
+> figür) 287 bin ve ~0 izlenme var. Farkı konu ve zamanlama yapıyor.
+>
+> **Bulgu 2 — bu kanal giriş biletinde geride:**
+>
+> | | Nişin çok izlenen üçte biri | Bu kanal (7) |
+> | --- | --- | --- |
+> | Koyu piksel | %21 | **%49** |
+> | Parlaklık | 0,52 | 0,37 |
+> | Beyaz alan | %7 | %3 |
+> | Yazı dili | açık eylem | bilmece |
+>
+> **Bulgu 3 — nişin en çok izlenen 24 thumbnail'ının hiçbiri kara tahta değil;** çoğu fotoğraf
+> gerçekçi, işaret eden doktor figürü. `§24–26` bu veriyle çelişiyor ve referanssız yazılmıştı.
+> Kanalın yayınladığı 7 thumbnail da `§24–26`'ya uymuyordu.
+>
+> **Neden A (niş formülü, gerçekçi doktor) değil:** gerçek olmayan bir hekimi gerçek hekim gibi
+> gösterir — `Doktor Persona §5.1 A` uzmanlık unvanı yasağıyla aynı dürüstlük sorunu; yüzlerce
+> benzerinden de ayırt edilemez.
+>
+> **Neden B (tam kara tahta) değil:** nişin çok izlenenlerinde örneği yok ve kanalın en büyük
+> sapmasını (karanlık) büyütür.
+
+## Yerleşim — 1280×720
+
+| Alan | Genişlik | İçerik |
+| --- | --- | --- |
+| **Sol** | %55–60 | Kapak yazısı: iki blok, toplam 6–8 kelime (`format.kapakFormulu`) |
+| **Sağ** | %40–45 | TEK odak: kararın nesnesi / sahnesi + kalın kırmızı ok |
+
+## Yazı
+
+* Font: **Anton** (Google Fonts, açık lisans) — kalın, dar, büyük harf. Her videoda AYNI font.
+* Üst blok **sarı `#FFD400`**, alt blok **beyaz `#FFFFFF`** ve **kırmızı kutu `#E11D2A`** içinde.
+* Harflerin çevresinde ince siyah kontur ya da gölge — küçük boyda okunurluk için.
+* **Yazı boyutu en uzun satıra göre** ayarlanır; hiçbir satır sol %58 alanını aşmaz. Taslakta
+  sabit 118 px'te "STOP DRINKING" sağdaki çizim alanına taştı; sığan boyut 108 px oldu. Satır
+  sayısı 3'ü geçerse cümle kısaltılır, yazı küçültülmez.
+* Açık cümle; bilmece ve kişileştirme yok ("X IS TALKING" yasak).
+* Sağ alt köşeye önemli kelime konmaz: YouTube süre etiketi orayı kapatır.
+
+## Görsel
+
+* **Parlak, renkli, düz çizim:** izleyiciyi temsil eden yaşlı karakter (60+) ve kararın nesnesi
+  (yatak, su bardağı, duş, merdiven, tabak). Net ama abartısız duygu.
+* **Doktor figürü yok.** Beyaz önlük, steteskop, işaret eden hekim kullanılmaz (`§24`, persona §5.1).
+* **Kalın kırmızı ok** `#E11D2A` nesneye ya da kritik detaya.
+* **Zemin:** koyu kara tahta dokusu `#1C2021–#282C2D`, ama görselin **en az %35–40'ı** parlak ve
+  renkli öğelerden oluşur (karakter, nesne, yazı blokları).
+* **Marka detayı:** nesnenin yanında küçük bir **beyaz tebeşir** etiket ya da ok — video içindeki
+  kara tahta diliyle bağ.
+
+## Stil kilidi
+
+Kanalın bütün thumbnail'ları: aynı çizim stili, aynı font, aynı renk kodları, aynı yerleşim.
+Değişen yalnız yazı, karakterin pozu ve nesne.
+
+## Yasaklar (değişmedi)
+
+Ölüm ya da kesin zarar tehdidi · desteklenmeyen tedavi vaadi ve kanıtlanmamış before/after ·
+sahte tıbbi görüntü (MRI, röntgen, EKG) · uzmanlık unvanı · videoda olmayan şeyi vaat eden
+görsel (YouTube thumbnail politikası: "misleads viewers to think they're about to view
+something that's not in the video"). `§28–30` aynen geçerli.
+
+## Ne zaman yeniden bakılır
+
+Analytics artık reach (gösterim/CTR) verisini Reporting API'den çekiyor. C şablonuyla **5 video**
+yayınlandığında CTR, bu kararın öncesindeki 6 videonun **%2,09** CTR'ı ile kıyaslanır. Konu ve
+zamanlama da değiştiği için bu bir A/B testi değildir; yön kontrolüdür.
 
 ---
 
@@ -1711,6 +1796,29 @@ Temel şablon:
 
 # 58. THUMBNAIL PROMPT
 
+> **DEĞİŞTİ (2026-09-14):** Geçerli şablon aşağıdaki **KARAR C** şablonudur. Eski tam kara tahta
+> şablonu tarihçe olarak altta duruyor.
+
+## KARAR C — görsel üretim şablonu (yazısız)
+
+Metin görsel üreticiye YAZDIRILMAZ: yazım hatası riski (`§52`) ve font kilidi için yazı editörde
+(Canva, Photopea) **Anton** fontuyla eklenir. Görsel, sol %55–60'ı yazıya boş bırakacak şekilde
+üretilir.
+
+> YouTube thumbnail background art, 16:9, 1280x720. Right 42% of the frame: a bright, colorful,
+> clean flat illustration of [SCENE — e.g. "a worried man in his late 60s sitting on the edge of
+> his bed at night, holding a glass of water"], clearly showing [DECISION OBJECT — e.g. "the glass
+> of water"]. A thick bold red (#E11D2A) arrow points at [DECISION OBJECT]. Next to the object, a
+> small hand-drawn white chalk label arrow. Left 58% of the frame: empty dark charcoal chalkboard
+> texture (#1C2021 to #282C2D) with faint chalk dust, no objects, kept clear for large text to be
+> added later. High contrast, vivid saturated colors on the character and object, clean edges,
+> readable at very small size. No text, no letters, no doctor, no white coat, no stethoscope, no
+> hospital, no medical scans, no blood, no gore, no photorealism.
+
+Kontrol: sağdaki çizim ve nesne toplam görselin en az %35–40'ını dolduruyor mu?
+
+## Eski şablon (tarihçe — tam kara tahta, 2–5 kelime)
+
 Thumbnail için daha az detay:
 
 > YouTube thumbnail in the Dr. Ernest Clyde Senior Health chalkboard visual style, wide 16:9. Dark matte blackboard background with realistic chalk smudges. One very large hand-drawn white chalk illustration of [HERO OBJECT / ORGAN], with one key area highlighted in cyan chalk. One simple visual contradiction or curiosity device such as a chalk X, arrow, hidden silhouette, or highlighted target. Extremely clear at small size, minimal elements, strong negative space for 2–5 words of manually added thumbnail text. No embedded text, no photorealistic doctor, no hospital stock imagery, no neon, no clutter.
@@ -1851,6 +1959,27 @@ Bu kanal için default olarak kullanılmaz:
 ---
 
 # 64. THUMBNAIL FINAL CHECK
+
+> **DEĞİŞTİ (2026-09-14) — KARAR C listesi:** geçerli kontrol listesi budur. Eski 15 madde
+> (tam kara tahta, 2–5 kelime) tarihçe olarak altta.
+
+## KARAR C — son kontrol
+
+1. **Yerleşim:** yazı solda %55–60, tek odak sağda %40–45 mi?
+2. **Yazı açık bir cümle mi?** Bilmece ya da kişileştirme yok mu?
+3. **İki blok toplam 6–8 kelime mi?** Üst sarı, alt beyaz kırmızı kutuda mı? Font Anton mu?
+4. **Kararın nesnesi** görünüyor ve **kırmızı ok** ona gidiyor mu?
+5. **Parlaklık:** görselin en az %35–40'ı parlak ve renkli mi? Thumbnail bütünüyle koyu değil mi?
+6. **Doktor figürü yok mu?** Önlük, steteskop, işaret eden hekim yok mu?
+7. **Küçük boy testi:** 168×94 boyutunda yazı okunuyor, nesne seçiliyor mu (`§61`)?
+8. **Stil kilidi:** önceki thumbnail'larla aynı çizim stili, font, renkler mi?
+9. **Marka detayı:** nesnenin yanında küçük beyaz tebeşir etiketi / oku var mı?
+10. **Vaat videoda karşılanıyor mu?** İlk cevap ilk 250 kelimede geliyor mu (`Video Metni Stil Kılavuzu §5.1`)?
+11. **Evidence Pack'i aşmıyor mu?** Tedavi vaadi, kesinlik, ölüm tehdidi yok mu (`§28–29`)?
+12. **Uzmanlık unvanı ve sahte tıbbi görüntü yok mu?**
+13. **Yazım:** her kelime ve varsa tıbbi terim doğru yazılmış mı?
+
+## Eski liste (tarihçe)
 
 Her thumbnail için:
 

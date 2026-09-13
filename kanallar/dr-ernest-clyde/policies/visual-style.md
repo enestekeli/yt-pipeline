@@ -41,6 +41,13 @@ WARNS` gibi tekil uzmanlık unvanı yasak, `DOCTOR EXPLAINS` izinli (bkz. person
 Pratikte nadir olmalı — `2–5 kelime` bütçesinde iki kelimeyi etikete harcamak tek ipucu
 kuralıyla çelişir; etiket başlığın işi.
 
+**Thumbnail görseli — KARAR C (2026-09-14):** yazı solda %55–60 (Anton, üst blok sarı, alt blok
+beyaz + kırmızı kutu); sağda %40–45 parlak renkli düz çizim: yaşlı karakter + kararın nesnesi +
+kalın kırmızı ok; zemin kara tahta dokusu ama görselin en az %35–40'ı parlak; nesnenin yanında
+küçük beyaz tebeşir etiketi. Doktor figürü yok. Her videoda aynı stil, font ve renkler.
+Gerekçe: nişte tasarım hit ile flopu ayırmıyor ama bu kanal karanlık (%49 koyu piksel, nişin çok
+izlenenlerinde %21), bilmece dili ve stil tutarsızlığıyla giriş biletinde geride.
+
 Tek baskın konu (dominant subject), tek ipucu. Kalabalık kompozisyon öneri akışında
 kaybolur — thumbnail 27 inç ekranda değil, küçük karede kazanır.
 
