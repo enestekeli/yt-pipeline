@@ -1115,6 +1115,98 @@ kanallarda ölçülen en yaygın otorite kalıbıdır (uzmanlık çerçevesi ta�
 > kuralı VARSAYIM'dır** — doyma riskine karşı tasarım kararıdır, kendi performans
 > verimizle doğrulanmamıştır. CTR verisi birikince `§7.2` üzerinden gözden geçirilir.
 
+## KAYITLAR — 7 yayınlanmış video
+
+Kaynak: `youtube.com/@Dr.ErnestClyde/videos`, 2026-09-12'de sayıldı. Tarihler YouTube'un
+göreli etiketlerinden çevrildi, **yaklaşıktır**; kesin tarih Studio'dan doğrulanmalı.
+
+En yeniden eskiye:
+
+| # | Tarih (yaklaşık) | Başlık | Kod |
+| --- | --- | --- | --- |
+| V7 | 2026-09-12 | `Doctor Warns: This Sleeping Position Can Make Heartburn Worse After 60!` | **`A2`** |
+| V6 | 2026-09-10 | `I Looked at 1000 Tongues Over 20 Years. Here Is What Yours Is Telling You.` | `-` |
+| V5 | 2026-09-08 | `The Eye Number That Predicts Falls Better Than Your Vision Chart Ever Could` | `-` |
+| V4 | 2026-09-06 | `The Secret Backup Roads Inside Your Body That Decide Who Survives` | `-` |
+| V3 | 2026-09-05 | `Cardiologist Warns: This Common Grocery Store Habit Is Silently Testing Your Heart After 60!` | **`A1` ⚠️** |
+| V2 | 2026-09-03 | `Cardiologist Warns: Millions Have No Idea Their Heart Is Aging Faster Than They Are` | **`A1` ⚠️** |
+| V1 | 2026-09-02 | `Cardiologist Warns: If Your Grip Feels Weaker Than Before, Your Heart May Be Involved` | **`A1` ⚠️** |
+
+## BULGU 1 — üç video `A1` kalıbıyla yayınlanmış
+
+`V1`, `V2` ve `V3` `Cardiologist Warns:` kullanıyor. `§5.1 A`'ya göre bu **yasak**:
+Dr. Ernest Clyde kardiyolog değil, konumlandırması `preventive health for older adults`.
+Yani kanal, kuralın şimdi FAIL saydığı şeyi üç kez yayınlamış.
+
+Bu, kuralı gevşetmek için bir sebep **değildir** — üç kez yapılmış olması beyanı doğru
+hâle getirmiyor. Ama operatörün bilmesi gereken bir durum:
+
+* Yeni videolar `§5.1 A`'ya uyar; `QC §17.1` bunu FAIL olarak yakalar.
+* `V1–V3` için karar verildi: **başlıklar düzeltilecek.** Aşağıdaki tabloya bakın.
+* Üçü **art arda** (`2026-09-02`, `-03`, `-05`). Yani yalnız kalıp değil, doyma
+  problemi de yaşanmış: üst üste üç video aynı otorite etiketiyle çıkmış.
+
+### DÜZELTME BEKLİYOR — Studio'da operatör yapar
+
+Neden düzeltiliyor, neden şimdi:
+
+1. **Geri besleme döngüsü.** `baslik` promptunun `GRUP 1 — KANAL KALIBI` bölümü
+   kanalın kendi yayınlanmış başlıklarını taklit etmekle görevli. Üç `Cardiologist Warns:`
+   geçmişte durdukça model her videoda o kalıbı kanalın sesi olarak görür ve üretmeye
+   teşvik edilir; `QC §17.1` her seferinde çıktıyı filtrelemek zorunda kalır. Kaynak
+   kapatılmadan çıktı temizlenemez.
+2. **Maliyet sıfıra yakın.** İzlenmeler yaklaşık 29 / 20 / 3. Başlık değişikliğinin
+   normal bedeli (öğrenilmiş tıklama sinyalinin kaybı) burada yok. Video izlenmeye
+   başladıktan sonra aynı değişiklik gerçek maliyet taşır — bu pencere kapanır.
+
+Üçü aynı kalıba çevrilmez; yoksa üç ardışık `A2` bloğu oluşur, doyma kuralının
+önlediği şeyin aynısı:
+
+| # | Şimdiki başlık | Hedef başlık | Kod | Durum |
+| --- | --- | --- | --- | --- |
+| V1 | `Cardiologist Warns: If Your Grip Feels Weaker Than Before, Your Heart May Be Involved` | `If Your Grip Feels Weaker Than Before, Your Heart May Be Involved` | `A1` → `-` | ⏳ bekliyor |
+| V2 | `Cardiologist Warns: Millions Have No Idea Their Heart Is Aging Faster Than They Are` | `Millions Have No Idea Their Heart Is Aging Faster Than They Are` | `A1` → `-` | ⏳ bekliyor |
+| V3 | `Cardiologist Warns: This Common Grocery Store Habit Is Silently Testing Your Heart After 60!` | `Doctor Warns: This Common Grocery Store Habit Is Silently Testing Your Heart After 60!` | `A1` → `A2` | ⏳ bekliyor |
+
+Sonuç: kanalın baskın kalıbı `-` olur (`V1`, `V2`, `V4`, `V5`, `V6`) — `V4`–`V6` zaten
+öyle, yani düzeltme kanalı kendi doğal çizgisine getirir.
+
+`V3`'ün `A2` olması sıradaki video kararını **etkilemez**: `V3` son dört penceresinin
+(`V7`–`V4`) dışında.
+
+**Operatör Studio'da değiştirdikten sonra:** yukarıdaki `KAYITLAR` tablosunda kodlar
+güncellenir, bu tablonun `Durum` sütunu `✅ yapıldı` + tarih olur.
+
+## BULGU 2 — `V6` persona sınırı açısından ayrıca incelenmeli
+
+`I Looked at 1000 Tongues Over 20 Years` bir otorite etiketi taşımıyor, kodu `-`.
+Ama `§6`'nın izin verdiği **genel** tecrübe beyanı (`over two decades`) ile `§7`'nin
+yasakladığı **spesifik klinik iddia** arasındaki sınıra yakın duruyor: "1000 dil
+inceledim" sayısal bir klinik muayene hacmi iddiasıdır.
+
+**Karar:** `§7` listesine girmiyor (işlem değil, gözlem) ama `1000` uydurulmuş bir
+hacim sayısı. Kural boşluğu `Doktor Persona §6.1` (süre beyanı ≠ hacim beyanı) ve
+`QC §15.1` ile kapatıldı. `V6` o kuraldan önce yayınlandığı için **geriye uygulanmaz,
+başlık değiştirilmez.**
+
+## SONRAKİ VİDEO İÇİN ÜST SINIR KONTROLÜ
+
+`§7.3` iki soru soruyor. Bugünkü cevap:
+
+1. **Önceki video `A2` miydi?** `V7` = `A2` → **EVET.**
+2. **Son dört videonun kaçı `A2`?** `V7 A2` · `V6 -` · `V5 -` · `V4 -` → **bir tane.**
+
+# Sonuç: sıradaki videoda `A2` KULLANILMAZ.
+
+İki kontrolün ikisi de kapatıyor. Sıradaki başlık ya otorite çerçevesi taşımaz (`-`,
+kanalın `V4`–`V6`'da kullandığı biçim) ya da `B` (çoğul/üçüncü şahıs) olur — `B`
+kullanılırsa atıf metnin içinde gerçekten geçmeli ve EvidencePack'e bağlı olmalı.
+
+`A2` sıradaki videodan **sonraki** videoda tekrar açılır (o zaman önceki video `A2`
+olmayacak ve son dört pencerede `V7` kalmayacak).
+
+---
+
 ## Kayıt şablonu
 
 Her video yayınlandığında **hemen** doldurulur — retention gibi 28 gün beklemez.
@@ -1135,14 +1227,17 @@ Her video yayınlandığında **hemen** doldurulur — retention gibi 28 gün be
 
 ---
 
-## ŞU AN — kayıt yok
+## LEDGER DURUMU
 
-Kanalın yayınlanmış videolarının başlık kalıbı henüz bu ledger'a işlenmedi. İlk kayıt
-açılana kadar "son dört video" kontrolü yapılamaz; o zamana kadar `A2` kullanımı
-operatörün elle takibindedir.
+7 kayıt açık (yukarıda). "Son dört video" kontrolü artık çalışıyor.
 
 Referans korpusun (13 metin) başlıkları bu ledger'a **girmez** — onlar bu kanalın
-yayınladığı videolar değil.
+yayınladığı videolar değil. Rakip kanalların 57 başlığı da girmez; onlar `§5.1 C`
+ölçümünün kaynağıdır, bu kanalın geçmişi değil.
+
+Yeni video yayınlandığında kayıt **hemen** eklenir ve üst sınır kontrolü yeniden
+hesaplanır. Ekleme atlanırsa kontrol sessizce yanlış cevap verir — eski pencere
+üzerinden hesaplar.
 
 ---
 

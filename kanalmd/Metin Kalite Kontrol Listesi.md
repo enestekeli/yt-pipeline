@@ -63,7 +63,7 @@ yeniden düzenlenebilir, madde numaraları düzenlenemez.
 | `G11` | Kritik TTS ve tıbbi terim kontrolü temiz mi |
 | `G12` | Evidence Pack §44 şablonuna göre yapısal olarak eksiksiz mi |
 
-## AŞAMA 2 — FULL QUALITY PASS · 67 madde · 15 grup
+## AŞAMA 2 — FULL QUALITY PASS · 68 madde · 15 grup
 
 **A. KONU VE VAAT** — `1`–`5` (5 madde)
 
@@ -88,9 +88,10 @@ yeniden düzenlenebilir, madde numaraları düzenlenemez.
 * `13` Hero item / supporting item dengesi video uzunluğuna uygun mu
 * `14` Gövde hedef kelime aralığına gereksiz filler eklemeden uyuyor mu
 
-**D. DR. ERNEST CLYDE PERSONASI** — `15`–`19` (6 madde)
+**D. DR. ERNEST CLYDE PERSONASI** — `15`–`19` (7 madde)
 
 * `15` Karakterin ismi ve genel kimliği `Doktor Persona - Sabit Kimlik.md` ile tam u…
+* `15.1` Persona tecrübesini SÜRE ile mi, uydurulmuş HACİM ile mi kuruyor
 * `16` Tanıtım hook'tan sonra ve kısa biçimde geliyor mu
 * `17` Konuya göre odak değişirken doktorun temel preventive senior-health kimliği s…
 * `17.1` Başlık otorite kalıbı `Doktor Persona §5.1` ile uyumlu mu
@@ -654,6 +655,22 @@ Hard minimum ancak Retention Ledger'da yeterli gerçek kanal verisi biriktikten 
 # D. DR. ERNEST CLYDE PERSONASI
 
 ## 15. Karakterin ismi ve genel kimliği `Doktor Persona - Sabit Kimlik.md` ile tam uyumlu mu?
+
+## 15.1. Persona tecrübesini SÜRE ile mi, uydurulmuş HACİM ile mi kuruyor?
+
+`Doktor Persona - Sabit Kimlik.md §6.1`.
+
+Başlık, thumbnail ve metin içinde aranır.
+
+**❌ FAIL:** Persona kişisel bir hacim sayısı beyan ediyor mu?
+`I've looked at 1,000 …` · `I've reviewed over 5,000 …` · `In 3,000 patients I've seen …` ·
+`Out of every hundred people who come to me …`
+
+**✅ PASS:** Yalnız süre (`over two decades`) ya da EvidencePack'e bağlı araştırma sayısı
+(`A study of 1,000 adults found …`).
+
+Ayrım sorusu: sayı **Dr. Clyde'ın kendi pratiğini** mi sayıyor, yoksa **bir çalışmayı** mı?
+İlki FAIL, ikincisi `§G4/G5` kanıt kontrollerine gider.
 
 ## 16. Tanıtım hook'tan sonra ve kısa biçimde geliyor mu?
 

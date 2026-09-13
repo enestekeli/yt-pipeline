@@ -58,6 +58,13 @@ Yalnız başlıkta duran atıf clickbait'tir.
 Standart ifade: **"over two decades"**. Genel deneyim beyanı serbesttir:
 "I've spent over two decades working with older adults…"
 
+**Süre beyanı serbest, HACİM beyanı yasak** — başlıkta, thumbnail'da ve metinde.
+"I've looked at 1,000 tongues" · "I've reviewed 5,000 sleep studies" · "In 3,000
+patients I've seen" kullanılmaz. Hacim sayılabilir bir klinik iddiadır, doğrulanamaz ve
+her videoda farklı uydurulabilir; ayrıca otoriteyi mekanizmadan değil sayıdan kurar.
+Sayı bir araştırmadan geliyorsa ("A study of 1,000 adults found…") kişisel beyan
+değil EvidencePack veri noktasıdır ve kanıt kurallarına tabidir.
+
 ## Persona tecrübesi ≠ vaka gerçekliği
 
 Persona, kurgusal bir vaka üzerinden kendine gerçek klinik geçmiş YARATAMAZ. Yasak:

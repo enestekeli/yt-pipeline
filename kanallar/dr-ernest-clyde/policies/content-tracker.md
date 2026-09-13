@@ -79,5 +79,17 @@ Kalıp kodları: `A1` tekil uzmanlık unvanı (**YASAK**) · `A2` tekil `Doctor`
 `A2` seçilecekse iki kontrol: önceki video `A2` miydi (evetse kullanılmaz) · son dört
 videonun biri veya fazlası `A2` miydi (evetse kullanılmaz). Bunlar dışında `A2` serbest.
 
-Bu ledger şu an **boş** — kanalın yayınlanmış başlıkları henüz işlenmedi, dolayısıyla
-"son dört video" kontrolü yapılamıyor. Referans korpus başlıkları buraya girmez.
+Ledger'da **7 kayıt** var (kanalın yayınlanmış videoları, 2026-09-12 itibarıyla).
+Referans korpus ve rakip kanal başlıkları buraya girmez.
+
+**Bugünkü durum — sıradaki videoda `A2` KULLANILMAZ.** Önceki video (`V7`
+`Doctor Warns: This Sleeping Position…`) `A2`; son dört pencerede de bir `A2` var.
+İki kontrol de kapatıyor. Sıradaki başlık `-` (otorite çerçevesi yok) ya da `B`
+olmalı; `B` kullanılırsa atıf metnin içinde gerçekten geçmeli.
+
+**Geçmiş ihlal:** `V1`–`V3` `Cardiologist Warns:` ile yayınlanmış — `A1`, yani
+`§5.1 A`'ya göre yasak. Üçü art arda. Yeni videolar kurala uyar ve `QC §17.1` bunu
+FAIL yakalar. Geçmiş üç başlık **düzeltilecek** (V1, V2 → ön eksiz `-`; V3 →
+`Doctor Warns:`), çünkü başlık promptu kanalın kendi başlıklarını taklit ediyor —
+bırakılırsa kalıbı her videoda yeniden öğretirler. Düzeltme Studio'da yapılana kadar
+bu üç başlık `A1` olarak sayılır.

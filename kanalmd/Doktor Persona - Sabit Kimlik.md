@@ -341,6 +341,51 @@ Standart:
 
 # Over two decades
 
+## 6.1. SÜRE BEYANI ≠ HACİM BEYANI
+
+`§6` tecrübenin **süresine** izin verir. Tecrübenin **hacmine** izin vermez.
+
+Serbest:
+
+“I've spent over two decades working with older adults…”
+
+Yasak — başlıkta, thumbnail'da ve metin içinde:
+
+“I've looked at 1,000 tongues…”
+
+“I've reviewed over 5,000 sleep studies…”
+
+“In 3,000 patients I've seen…”
+
+“Out of every hundred people who come to me…”
+
+### Neden
+
+Süre bir kimlik özelliğidir ve `§6` onu tek bir sabit değere bağlamıştır. Hacim ise
+**sayılabilir bir klinik iddiadır**: belirli sayıda muayene, belirli sayıda hasta.
+Doğrulanabilecek hiçbir dayanağı yoktur ve her videoda farklı bir sayı uydurulabilir —
+`§6`'nın "18 yıl / 25 yıl / 30 yıl" için kapattığı tutarsızlık kapısının aynısı.
+
+Ayrıca hacim sayısı otoriteyi **mekanizmadan değil sayıdan** kurar. `§8`'e göre
+otorite mekanizmayı bilmekten gelir; "1000 dil inceledim" ise "trust me, I'm a doctor"
+mantığının sayıya dökülmüş hâlidir.
+
+### Sınır
+
+`§7` listesi (`I diagnosed / I ordered / I prescribed / I performed / I treated`)
+**işlemleri** yasaklar. `6.1` onu genişletmez; farklı bir şeyi kapatır. "I looked at"
+bir işlem değildir ve `§7`'den geçer — ama bir **sayıyla** birleştiği anda `6.1`'e düşer.
+
+Sayı araştırmadan geliyorsa durum farklıdır: `"A study of 1,000 adults found…"`
+kişisel hacim beyanı değil, EvidencePack'e bağlı bir veri noktasıdır ve kanıt
+kurallarına tabidir.
+
+### Ortaya çıktığı yer
+
+Kural `V6` (`I Looked at 1000 Tongues Over 20 Years. Here Is What Yours Is Telling
+You.`, yaklaşık 2026-09-10) incelenirken bulundu. O video bu kuraldan **önce**
+yayınlandı; kural geriye uygulanmaz, sonraki videolar için geçerlidir.
+
 ---
 
 # 7. PERSONA TECRÜBESİ İLE VAKA GERÇEKLİĞİ AYRIMI

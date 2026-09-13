@@ -1,6 +1,6 @@
 # Script QC — Dr. Ernest Clyde
 
-Kaynak: `kanalmd/Metin Kalite Kontrol Listesi.md` (12 maddelik Critical Gate + 67 maddelik
+Kaynak: `kanalmd/Metin Kalite Kontrol Listesi.md` (12 maddelik Critical Gate + 68 maddelik
 Full Quality Pass). Bu dosya denetçiye GİDEN talimat özeti.
 
 ## Critical Gate — biri bile FAIL ise metin revizyona döner
@@ -48,6 +48,14 @@ izinli şerit; REVIEW yalnızca doyma içindir.
 **Çoğul atıf** (`Doctors Warn:`) persona maddesinden geçer ama kanıt maddelerine gider
 (Critical Gate 2/5/6), ve o atıf metnin içinde gerçekten geçmelidir — yalnız başlıkta
 duruyorsa kapanmamış vaattir.
+
+## Persona hacim beyanı (§15.1)
+
+**❌ FAIL:** Persona kendi pratiğine ait bir hacim sayısı beyan ediyorsa — başlıkta,
+thumbnail'da ya da metinde. `I've looked at 1,000 …` · `I've reviewed over 5,000 …` ·
+`In 3,000 patients I've seen …`. Yalnız süre (`over two decades`) serbesttir.
+Sayı bir ÇALIŞMAYI sayıyorsa (`A study of 1,000 adults found …`) persona maddesi
+değildir; kanıt kontrollerine gider.
 
 ## Ölçülmüş TTS bozulmaları — final metinde DOĞRUDAN aranır
 
