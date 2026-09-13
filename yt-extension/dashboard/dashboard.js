@@ -1109,13 +1109,13 @@ function yayinEslesmesiContentKart(job) {
   const analytics = job.growth_analytics && typeof job.growth_analytics === "object" ? job.growth_analytics : {};
   const dolu = ["48h", "7d", "28d"].filter((p) => analytics[p]);
   const retentionVar = !!(job.growth_retention_curve && typeof job.growth_retention_curve === "object");
-  const analyticsHazir = job.durum === "TAMAM" && videoId && publishedAt;
+  const analyticsHazir = job.durum === "TAMAM";
   const guncellendi = job.growth_analytics_guncellendi
     ? new Date(job.growth_analytics_guncellendi).toLocaleString("tr-TR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
     : "";
   const durum = dolu.length
     ? `${dolu.join(", ")}${retentionVar ? " + retention" : ""}${guncellendi ? ` · ${guncellendi}` : ""}`
-    : (analyticsHazir ? "Analytics çekilebilir" : "Analytics için video ID ve yayın zamanı bekleniyor");
+    : (analyticsHazir ? "Otomatik eşleşme denenir; gerekirse elle doldur" : "Analytics için işin TAMAM olması bekleniyor");
   return `<article class="content-card wide" data-content-card="publish">
     <div class="content-card-head"><h3>Yayın eşleşmesi</h3><span>${escapeHtml(durum)}</span></div>
     <div class="content-form-grid">
@@ -1124,7 +1124,7 @@ function yayinEslesmesiContentKart(job) {
     </div>
     <div class="content-actions">
       <button data-publish-save>Yayın eşleşmesini kaydet</button>
-      <button class="quiet-button" data-analytics-fetch${analyticsHazir ? "" : " disabled"}>Analytics çek</button>
+      <button class="quiet-button" data-analytics-fetch${analyticsHazir ? "" : " disabled"}>Analytics çek / otomatik bul</button>
     </div>
   </article>`;
 }
@@ -1427,6 +1427,13 @@ $("saglikKapat").addEventListener("click", () => { $("saglikPanel").hidden = tru
 $("refresh").addEventListener("click", load);
 $("forceTick").addEventListener("click", () => action({ tip: "tik" }, "Akış ilerletildi."));
 $("openSettings").addEventListener("click", () => setView("settings"));
+$("openAnalytics")?.addEventListener("click", () => {
+  const job = jobs.find((j) => j.id === selectedId);
+  if (!job) return;
+  contentOpen = true;
+  renderContent(job);
+  contentScroll();
+});
 $("openContent").addEventListener("click", () => {
   const job = jobs.find((j) => j.id === selectedId);
   if (!job) return;

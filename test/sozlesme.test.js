@@ -704,11 +704,15 @@ Video aciklamasi.
 
   await test("dashboard YouTube Analytics'i elle tetikler ve background arşivler", () => {
     const kaynak = EKRANLAR["dashboard/dashboard.js"];
+    const html = oku("dashboard", "index.html");
     dogru(MESAJ_TIPLERI.includes("analyticsCek"), "analyticsCek mesaj sozlesmesinde olmali");
+    dogru(html.includes('id="openAnalytics"'), "dashboard ust kontrol seridinde analytics kisayolu olmali");
+    dogru(kaynak.includes('$("openAnalytics")'), "analytics kisayolu yayin kartini acmali");
     dogru(kaynak.includes("data-analytics-fetch"), "dashboard analytics cek butonu gostermeli");
     dogru(kaynak.includes('tip: "analyticsCek"'), "dashboard analyticsCek mesaji gondermeli");
     dogru(BACKGROUND.includes('msg.tip === "analyticsCek"'), "background analyticsCek mesajini islemeli");
     dogru(BACKGROUND.includes("youtubeAnalytics.googleAnalyticsClient()"), "background canli YouTube Analytics client kurmali");
+    dogru(BACKGROUND.includes("youtubeAnalytics.youtubeDataClient()"), "background video ID ve yayin zamanini otomatik cekmeli");
     dogru(BACKGROUND.includes("growthAnalyticsArsivle"), "background Growth Record arsivini guncellemeli");
   });
 
@@ -850,6 +854,7 @@ Video aciklamasi.
     const manifest = oku("manifest.json");
     dogru(manifest.includes("https://oauth2.googleapis.com/*"), "OAuth token endpoint izni olmali");
     dogru(manifest.includes("https://youtubeanalytics.googleapis.com/*"), "YouTube Analytics endpoint izni olmali");
+    dogru(manifest.includes("https://youtube.googleapis.com/*"), "YouTube Data API endpoint izni olmali");
   });
 
   await test("Claude canary org uyuşmazlığında BAŞARISIZ döner", () => {

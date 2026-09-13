@@ -28,6 +28,7 @@ export default async function youtubeOauthToolTestleri() {
     esit(url.searchParams.get("client_id"), "client-id");
     esit(url.searchParams.get("redirect_uri"), "http://127.0.0.1:8080/oauth2callback");
     esit(url.searchParams.get("scope"), DEFAULT_SCOPE);
+    dogru(url.searchParams.get("scope").includes("youtube.readonly"), "video listesini otomatik cekmek icin Data API scope'u olmali");
     esit(url.searchParams.get("access_type"), "offline");
     esit(url.searchParams.get("prompt"), "consent");
     esit(url.searchParams.get("code_challenge_method"), "S256");

@@ -18,7 +18,10 @@ import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-export const DEFAULT_SCOPE = "https://www.googleapis.com/auth/yt-analytics.readonly";
+export const DEFAULT_SCOPE = [
+  "https://www.googleapis.com/auth/yt-analytics.readonly",
+  "https://www.googleapis.com/auth/youtube.readonly",
+].join(" ");
 export const DEFAULT_REDIRECT_PATH = "/oauth2callback";
 export const DEFAULT_CREDENTIALS_PATH = "secrets/youtube-analytics-oauth.json";
 export const DEFAULT_REDIRECT_URI = "http://127.0.0.1:8080/oauth2callback";

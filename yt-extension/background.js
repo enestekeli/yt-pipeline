@@ -125,7 +125,53 @@ chrome.alarms.onAlarm.addListener(async (a) => {
 });
 
 function analyticsJobUygunMu(job) {
-  return !!(job && job.durum === "TAMAM" && job.final_video && job.youtube_video_id && job.published_at);
+  return !!(job && job.durum === "TAMAM" && job.final_video);
+}
+
+function baslikNormalize(s) {
+  return String(s || "")
+    .toLowerCase()
+    .replace(/&amp;/g, "&")
+    .replace(/[^a-z0-9çğıöşü]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function jobBaslikAdaylari(job) {
+  const adaylar = [job && job.baslik];
+  const paketler = Array.isArray(job && job.baslik_paketleri) ? job.baslik_paketleri : [];
+  for (const p of paketler) {
+    if (!p || typeof p !== "object") continue;
+    adaylar.push(p.baslik, p.baslikDe, p.baslikEn, p.title);
+  }
+  return [...new Set(adaylar.map(baslikNormalize).filter(Boolean))];
+}
+
+async function yayinMetadataOtomatikTamamla(job) {
+  if (!job) return false;
+  const dataClient = youtubeAnalytics.youtubeDataClient();
+  if (job.youtube_video_id && !job.published_at) {
+    const meta = await youtubeAnalytics.videoBilgisiCek(dataClient, job.youtube_video_id);
+    if (meta && meta.publishedAt) {
+      job.published_at = meta.publishedAt;
+      job.youtube_eslesme = { kaynak: "youtube_data_api", tur: "video_id", baslik: meta.title || null, guncellendi: new Date().toISOString() };
+      await state.kaydet(job);
+      return true;
+    }
+  }
+  if (job.youtube_video_id && job.published_at) return false;
+
+  const adayBasliklar = jobBaslikAdaylari(job);
+  if (!adayBasliklar.length) return false;
+  const liste = await youtubeAnalytics.kanalVideolariCek(dataClient, { maxResults: 50 });
+  const eslesenler = liste.videos.filter((v) => adayBasliklar.includes(baslikNormalize(v.title)));
+  if (eslesenler.length !== 1) return false;
+  const meta = eslesenler[0];
+  job.youtube_video_id = meta.videoId;
+  job.published_at = meta.publishedAt || job.published_at || "";
+  job.youtube_eslesme = { kaynak: "youtube_data_api", tur: "baslik", baslik: meta.title || null, guncellendi: new Date().toISOString() };
+  await state.kaydet(job);
+  return true;
 }
 
 async function analyticsSonucunuJobaYaz(job, sonuc) {
@@ -142,7 +188,17 @@ async function analyticsSonucunuJobaYaz(job, sonuc) {
 }
 
 async function analyticsGuncelle(job, secenekler = {}) {
-  if (!analyticsJobUygunMu(job)) return { ok: false, hata: "Analytics için tamamlanmış iş, final video, YouTube video ID ve yayın zamanı gerekli." };
+  if (!analyticsJobUygunMu(job)) return { ok: false, hata: "Analytics için tamamlanmış iş ve final video gerekli." };
+  try {
+    await yayinMetadataOtomatikTamamla(job);
+  } catch (e) {
+    if (!job.youtube_video_id || !job.published_at) {
+      return { ok: false, hata: "YouTube video bilgisi otomatik çekilemedi: " + String(e && e.message || e) + ". OAuth'u youtube.readonly scope'u ile yenilemek gerekebilir." };
+    }
+  }
+  if (!job.youtube_video_id || !job.published_at) {
+    return { ok: false, hata: "YouTube videosu otomatik eşleşmedi. Video başlığı job başlığıyla aynı değilse ID/yayın zamanı elle girilebilir." };
+  }
   const client = youtubeAnalytics.googleAnalyticsClient();
   const sonuc = await kanalIstemci.growthAnalyticsArsivle(job, client, secenekler);
   if (!sonuc) return { ok: false, hata: "YouTube Analytics güncellenemedi; sağlayıcı ayarlarını ve logları kontrol et." };

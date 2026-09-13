@@ -9,6 +9,8 @@ export const OLCUM_PENCERELERI = Object.freeze(["48h", "7d", "28d"]);
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const REPORTS_URL = "https://youtubeanalytics.googleapis.com/v2/reports";
+const DATA_SEARCH_URL = "https://youtube.googleapis.com/youtube/v3/search";
+const DATA_VIDEOS_URL = "https://youtube.googleapis.com/youtube/v3/videos";
 const VIDEO_ID = /^[a-zA-Z0-9_-]{11}$/;
 const PENCERE_GUN = Object.freeze({ "48h": 2, "7d": 7, "28d": 28 });
 const TEMEL_METRIKLER = Object.freeze([
@@ -270,10 +272,76 @@ export function googleAnalyticsClient(config = null) {
   };
 }
 
+function dataHatasi(prefix, response, body) {
+  const neden = metin(body && body.error && (body.error.message || body.error.status) || ("HTTP " + response.status));
+  throw new Error(prefix + ": " + neden);
+}
+
+export function youtubeDataClient(config = null) {
+  const tokenliFetch = async (url, q) => {
+    const token = await accessTokenAl(config);
+    const r = await fetch(url + "?" + queryString(q), {
+      method: "GET",
+      headers: { Authorization: "Bearer " + token },
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) dataHatasi("YouTube Data API başarısız", r, j);
+    return j;
+  };
+  return {
+    async search(q) { return tokenliFetch(DATA_SEARCH_URL, q); },
+    async videos(q) { return tokenliFetch(DATA_VIDEOS_URL, q); },
+  };
+}
+
+export function videoMetadataOlustur(item) {
+  const it = item && typeof item === "object" ? item : {};
+  const idObj = it.id && typeof it.id === "object" ? it.id : {};
+  const snippet = it.snippet && typeof it.snippet === "object" ? it.snippet : {};
+  const id = metin(idObj.videoId || it.id);
+  if (!VIDEO_ID.test(id)) return null;
+  return {
+    videoId: id,
+    title: metin(snippet.title) || null,
+    publishedAt: tarihObjesi(snippet.publishedAt, null)?.toISOString() || null,
+    channelId: metin(snippet.channelId) || null,
+  };
+}
+
+export async function kanalVideolariCek(client, secenekler = {}) {
+  if (!client || typeof client.search !== "function") throw new Error("youtube data client.search gerekli");
+  const maxResults = Math.min(50, Math.max(1, Math.round(Number(secenekler.maxResults) || 25)));
+  const response = await client.search({
+    part: "snippet",
+    forMine: "true",
+    type: "video",
+    order: "date",
+    maxResults,
+    pageToken: secenekler.pageToken || "",
+  });
+  const items = Array.isArray(response.items) ? response.items : [];
+  return {
+    videos: items.map(videoMetadataOlustur).filter(Boolean),
+    nextPageToken: metin(response.nextPageToken) || null,
+  };
+}
+
+export async function videoBilgisiCek(client, videoId) {
+  if (!client || typeof client.videos !== "function") throw new Error("youtube data client.videos gerekli");
+  const id = videoIdDogrula(videoId);
+  const response = await client.videos({
+    part: "snippet",
+    id,
+    maxResults: 1,
+  });
+  const items = Array.isArray(response.items) ? response.items : [];
+  return videoMetadataOlustur(items[0]) || null;
+}
+
 export async function saglik() {
   try {
     await accessTokenAl();
-    return { ok: true, tani: "OAuth token hazır; reports.query istemcisi kurulabilir" };
+    return { ok: true, tani: "OAuth token hazır; Analytics ve Data API istemcileri kurulabilir" };
   } catch (e) {
     return { ok: false, tani: String((e && e.message) || e) };
   }

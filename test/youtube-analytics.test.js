@@ -6,12 +6,16 @@ import {
   analyticsSorgusu,
   analyticsSnapshotCek,
   googleAnalyticsClient,
+  kanalVideolariCek,
   metrikSnapshotOlustur,
   retentionCurveOlustur,
   retentionMoments,
   retentionSnapshotCek,
   retentionSorgusu,
   saglik,
+  videoBilgisiCek,
+  videoMetadataOlustur,
+  youtubeDataClient,
 } from "../yt-extension/adapters/youtube-analytics.js";
 
 const VIDEO_ID = "aB3dE5gH7iJ";
@@ -184,6 +188,60 @@ export default async function youtubeAnalyticsTestleri() {
       dogru(gorulenUrl.includes("filters=video%3D%3D" + VIDEO_ID), "video filtresi query string'e girmeli");
       esit(auth, "Bearer ya29.token");
       esit(r.rows[0][0], 3);
+    } finally {
+      globalThis.fetch = eskiFetch;
+    }
+  });
+
+  await test("YouTube Data API kanal videolarini ve tek video bilgisini normalize eder", async () => {
+    const item = {
+      id: { videoId: VIDEO_ID },
+      snippet: { title: "Video Title", publishedAt: PUBLISHED_AT, channelId: "channel-1" },
+    };
+    const meta = videoMetadataOlustur(item);
+    esit(meta.videoId, VIDEO_ID);
+    esit(meta.title, "Video Title");
+    esit(meta.publishedAt, PUBLISHED_AT);
+
+    const sorgular = [];
+    const client = {
+      async search(q) {
+        sorgular.push(["search", q]);
+        return { items: [item], nextPageToken: "next-1" };
+      },
+      async videos(q) {
+        sorgular.push(["videos", q]);
+        return { items: [{ id: VIDEO_ID, snippet: item.snippet }] };
+      },
+    };
+
+    const liste = await kanalVideolariCek(client, { maxResults: 99 });
+    const tek = await videoBilgisiCek(client, VIDEO_ID);
+    esit(liste.videos.length, 1);
+    esit(liste.nextPageToken, "next-1");
+    esit(sorgular[0][1].forMine, "true");
+    esit(sorgular[0][1].maxResults, 50);
+    esit(tek.videoId, VIDEO_ID);
+    esit(sorgular[1][1].id, VIDEO_ID);
+  });
+
+  await test("YouTube Data client search endpoint'ine bearer ile gider", async () => {
+    const eskiFetch = globalThis.fetch;
+    let gorulenUrl = "";
+    let auth = "";
+    globalThis.fetch = async (url, secenekler) => {
+      gorulenUrl = String(url);
+      auth = secenekler.headers.Authorization;
+      return {
+        ok: true,
+        async json() { return { items: [] }; },
+      };
+    };
+    try {
+      const client = youtubeDataClient({ accessToken: "ya29.token" });
+      await client.search({ part: "snippet", forMine: "true" });
+      dogru(gorulenUrl.startsWith("https://youtube.googleapis.com/youtube/v3/search?"), "Data API search endpoint kullanilmali");
+      esit(auth, "Bearer ya29.token");
     } finally {
       globalThis.fetch = eskiFetch;
     }

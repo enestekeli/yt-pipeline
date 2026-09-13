@@ -17,6 +17,7 @@
     "https://www.youtube.com/*",
     "https://oauth2.googleapis.com/*",
     "https://youtubeanalytics.googleapis.com/*",
+    "https://youtube.googleapis.com/*",
     "http://127.0.0.1/*",
     "http://localhost/*"
   ],
