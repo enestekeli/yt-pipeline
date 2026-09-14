@@ -24,7 +24,25 @@ function gorselSatirlari(metin) {
         ? { prompt: s, capa: "" }
         : { prompt: s.slice(0, i).trim(), capa: s.slice(i + CAPA_AYRACI.length).trim() };
     })
+    .map((x) => ({ ...x, prompt: sablonIsaretleriniTemizle(x.prompt) }))
     .filter((x) => x.prompt.length >= 20); // tek kelimelik/boş satır prompt değildir
+}
+
+// Model şablondaki yer tutucu işaretlerini bazen aynen kopyalıyor: "Exam room shot {wide
+// establishing shot, high angle}." Parantezler Flow'a gidince kareye yazı olarak basılabiliyor.
+// İçerik korunur, yalnız işaret kalkar. Tırnak içindeki ekran metnine dokunulmaz.
+export function sablonIsaretleriniTemizle(prompt) {
+  return String(prompt || "")
+    .split('"')
+    .map((parca, i) => i % 2 ? parca : parca
+      .replace(/\s*\{([^{}"]*)\}/g, (_, ic) => ic.trim() ? ", " + ic.trim() : "")
+      .replace(/\[([^\[\]"]*)\]/g, "$1")
+      // Kadraj yuvasına yazılan render stili referans görselin stilini eziyor.
+      .replace(/\bhyper[- ]?detailed(\s+illustration)?\s*,?\s*/gi, "")
+      .replace(/,\s*([.,])/g, "$1"))
+    .join('"')
+    .replace(/\s{2,}/g, " ")
+    .trim();
 }
 
 export function gorselPromptlariAyristir(metin, beklenenAdet) {

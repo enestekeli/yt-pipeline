@@ -51,6 +51,18 @@ KAPAK1_EN: Cover one
     esit(gorselPromptlariAyristir(metin, 10).length, 10);
   });
 
+  // Üretimde 112 karenin hepsi "Label {wide establishing shot, high angle}." biçiminde geldi;
+  // parantezler Flow'a gidince kareye yazı olarak basılabilir.
+  await test("şablon parantezleri Flow promptuna gitmez, ekran metni korunur", () => {
+    const metin = `1. Exam room shot {wide establishing shot, high angle}. An older adult sits in a chair. lettering reads "IT IS {9:14} NOW" placed right. ‖ It is 9:14`;
+    const [p] = gorselPromptlariAyristir(metin, 1);
+    esit(p, `Exam room shot, wide establishing shot, high angle. An older adult sits in a chair. lettering reads "IT IS {9:14} NOW" placed right.`);
+    const [q] = gorselPromptlariAyristir(`1. [cuff close] (C) tight close-up {}. ${"x".repeat(30)}`, 1);
+    dogru(!/[[\]]/.test(q) && !q.includes("{}"), "köşeli ve boş parantez kalmamalı: " + q);
+    const [r] = gorselPromptlariAyristir(`1. Correct posture {hyper-detailed illustration, full figure}. An older adult sits with back supported.`, 1);
+    esit(r, "Correct posture, full figure. An older adult sits with back supported.");
+  });
+
   await test("çapa prompttan AYRILIR — Flow'a gitmez, hizalama korunur", async () => {
     const { gorselCapalariAyristir, capayiCueyeEsle, capaPlaniKur } = await import("../yt-extension/lib/parsers.js");
     const metin = [

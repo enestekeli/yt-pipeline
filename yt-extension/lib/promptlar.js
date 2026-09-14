@@ -823,7 +823,11 @@ TEXT LANGUAGE: if a frame includes written text, that text must be in {dil}. (Ex
 {ekranMetniBloku}FORMAT FOR EACH PROMPT — SINGLE LINE (no line breaks; a broken prompt loses the frame):
 "N. [short English label] {sahneTipiEtiketBloku}{kadraj}. {the scene itself: who/what is present, what is happening, which color where}. {ekranMetniAlani}. {STYLE ANCHOR} ‖ {SYNC ANCHOR}"
 
+The braces and brackets above only mark WHERE content goes. Replace each one with plain words — the finished line contains NO curly braces { } and NO square brackets [ ]. Measured failure: lines came out as "Exam room shot {wide establishing shot, high angle}." and the braces went straight to the image generator.
+Example of a finished line (content invented for illustration only): "7. Arm below heart (D) wide side view. A white chalk arm hangs below heart level beside a chair, a dotted light-blue line marks heart height. lettering reads "THE READING CAN CHANGE WHEN YOUR ARM HANGS DOWN" with the word "ARM" in light blue, placed on the right side of the board as short stacked lines. <the style anchor sentence> ‖ <verbatim quote>"
+
 {STYLE ANCHOR} — a single English sentence summarizing the environment, palette, and lighting; derive it from the VISUAL STYLE section if present, otherwise from the channel/topic context. Write it yourself, then use THE EXACT SAME SENTENCE on every line — if it drifts frame to frame, the frames will look like they come from different videos. Do not copy the full style description into every line; a summary sentence is enough.
+The style anchor names ONLY the surface, the main colour and the main accent colour. A colour the VISUAL STYLE marks as rare, restricted or conditional NEVER goes into the style anchor — it belongs only inside the scene content of a frame whose narration meets that condition. Measured failure: a restricted orange-red was listed in the anchor of all 112 frames, so every frame invited it. Lighting words in the anchor must match the VISUAL STYLE exactly — do not add warm, glowing, dramatic or similar.
 
 LIGHTING/ATMOSPHERE BELONGS TO THE STYLE ANCHOR ONLY — never describe it in the scene content. Measured failure: a scene content wrote "a brightly lit gymnasium, harsh overhead fluorescent lights" while the style anchor said "worn dark chalkboard" — the two contradict, and the model dropped the chalkboard style entirely and rendered a realistic photo-like image instead. The scene content may describe WHAT is drawn (a figure, an object, a gesture, a chalk-drawn beam or glare as linework) but never real-world brightness, glow, or mood words like bright/harsh/soft/dim/glowing — those are the style anchor's job and contradicting it breaks the whole frame's style, not just that detail.
 
@@ -839,6 +843,7 @@ SYNC ANCHOR — REQUIRED ON EVERY LINE, after "‖" at the very end of the line:
 RULES:
 - "N." is required (for parsing). "[short English label]" is 2-4 words.{sahneTipiKuralBloku}
 - {kadraj} VARIETY IS MANDATORY: do not write the same framing on consecutive lines. Wide establishing shot, tight close-up on a single face, single object centered, small side-by-side panels, bird's-eye view, sparse layout with breathing room — choose what fits the scene type.
+- {kadraj} is CAMERA FRAMING ONLY: shot size, angle, layout. Never a rendering or art-style word — no "hyper-detailed", "illustration", "engraving", "realistic", "cinematic", "4K" and the like. Style comes from the VISUAL STYLE section and the reference image; a style word in a scene overrides them. Measured failure: "hyper-detailed illustration" was written as the framing of every figure scene.
 - Any text drawn on the frame must be in {dil} (not English unless {dil} is English), inside quotes. Length and format come from the on-screen text rules above, or from the scene type definition.
 
 CONTENT RULES:
@@ -958,7 +963,7 @@ async function kanalDegerleri(ctx = null) {
       ? blok(f.ekranMetni, "EKRAN METNİ GÖRÜNÜMÜ") +
 `ON-SCREEN TEXT — REQUIRED ON EVERY FRAME:
 - Every frame carries the sentence being narrated at that moment, written INSIDE the image, drawn the way the EKRAN METNİ GÖRÜNÜMÜ section describes.
-- LENGTH: 8-20 words, the sentence itself in ${f.dil} — not a summary, not an invented headline. Break it across 2-5 short lines set as a vertical column, the way someone writes on a board.
+- LENGTH: 8-20 words, the sentence itself in ${f.dil} — not a summary, not an invented headline. Break it across 2-5 short horizontal lines stacked one under another, forming a narrow column the way someone writes on a board. The letters themselves always run left to right — never one letter under another.
 - POSITION: the text column sits on ONE SIDE of the frame, usually the RIGHT, occupying roughly a third of the width; the drawing fills the rest. Move it to the left when the drawing reads better on the right. Do NOT place it as a banner across the top, and do NOT centre it over the artwork.
 - KEEP THE BOTTOM STRIP EMPTY: the burned-in subtitle track sits bottom-centre at render time. Text written low collides with it and both become unreadable.
 - EMPHASIS: the sentence is written in the primary chalk colour, with the ONE word that carries the point in the secondary colour — and optionally underlined. Emphasise one word per frame, never a whole line.
@@ -969,7 +974,7 @@ async function kanalDegerleri(ctx = null) {
 `
       : "",
     ekranMetniAlani: f.ekranMetniAktif
-      ? `lettering reads "{ON-SCREEN TEXT}" placed {POSITION}`
+      ? `lettering reads "{ON-SCREEN TEXT}" with the word "{EMPHASIS WORD}" in the accent colour, placed on the {left/right} side of the board as short stacked lines`
       : `{if visual text is needed: lettering reads "{TEXT TO WRITE}"}`
   };
 }

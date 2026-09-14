@@ -272,6 +272,11 @@ export default async function calistir() {
     // Altyazi preseti HEPSINDE alignment 2 (alt orta). Ekran metni oraya inerse
     // ikisi ust uste biner ve ikisi de okunmaz olur.
     dogru(p.includes("KEEP THE BOTTOM STRIP EMPTY"), "alt serit altyaziya birakilmali");
+    // Uretimde model vurgu kelimesini hic yazmadi; kural promptta vardi ama format satirinda yoktu.
+    dogru(p.includes('with the word "{EMPHASIS WORD}"'), "format satiri vurgu kelimesini istemeli");
+    dogru(p.includes("NO curly braces"), "yer tutucu parantezleri cikti satirinda yasak olmali");
+    // Kisitli renk 112 karenin stil capasina girmisti.
+    dogru(p.includes("NEVER goes into the style anchor"), "kisitli renk stil capasina girmemeli");
   });
 
   await test("gorsel promptu son ceyrek icin taban koyar", async () => {
