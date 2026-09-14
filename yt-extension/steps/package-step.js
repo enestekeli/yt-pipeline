@@ -12,23 +12,20 @@ import * as state from "../lib/state.js";
 import * as youtube from "../adapters/youtube.js";
 import * as baslikKontrol from "../lib/baslik-kontrol.js";
 
-// Başlık otorite geçmişi (§7.3). Tarama başarısızsa durum "bilinmiyor" döner: prompt bloğu boş
-// kalır ve kontrol A2'yi kapatmaz — geçmişi bilmeden yasak koymak da uydurma olurdu.
-export async function otoriteDurumu(job, ctx) {
+// Başlık otorite geçmişi. Kalıp kuralları kanal profilinden (format.baslikKurallari); profilde
+// kalıp yoksa geçmiş hiç taranmaz. Tarama başarısızsa durum "bilinmiyor" döner: prompt bloğu boş
+// kalır ve hiçbir kalıp kapatılmaz — geçmişi bilmeden yasak koymak da uydurma olurdu.
+export async function otoriteDurumu(job, ctx, kurallar) {
+  if (!kurallar.kaliplar.length) return baslikKontrol.sinirliDurum([], kurallar);
   let yayinlanan = [];
   try { yayinlanan = (await youtube.kanalBasliklari(false, ctx)).map((v) => v && v.title).filter(Boolean); }
-  catch (e) { await log.uyari("BASLIK_VE_PAKET", "yayın geçmişi okunamadı, A2 sınırı hesaplanamadı: " + String((e && e.message) || e), { jobId: job.id }); }
+  catch (e) { await log.uyari("BASLIK_VE_PAKET", "yayın geçmişi okunamadı, kalıp sınırı hesaplanamadı: " + String((e && e.message) || e), { jobId: job.id }); }
   const joblar = (await state.tumJoblar()).filter((j) => j.id !== job.id && state.ayniKanal(j, job));
-  return baslikKontrol.a2Durumu(baslikKontrol.sonVideolar(yayinlanan, joblar));
+  return baslikKontrol.sinirliDurum(baslikKontrol.sonVideolar(yayinlanan, joblar, kurallar), kurallar);
 }
 
-export function onerileriDenetle(oneriler, durum, format = {}) {
-  const secenekler = {
-    a2Kapali: !!(durum && durum.kapali),
-    a2Sebep: durum && durum.sebep,
-    kapakKelimeMin: format.kapakKelimeMin,
-    kapakKelimeMax: format.kapakKelimeMax,
-  };
+export function onerileriDenetle(oneriler, durum, format = {}, kurallar = baslikKontrol.kurallariHazirla(format.baslikKurallari)) {
+  const secenekler = { kurallar, durum, kapakKelimeMin: format.kapakKelimeMin, kapakKelimeMax: format.kapakKelimeMax };
   return (oneriler || []).map((o) => ({ ...o, kontrol: baslikKontrol.oneriKontrol(o, secenekler) }));
 }
 
@@ -66,16 +63,19 @@ export async function calistir(job, runtime) {
   const baslikSaglayici = saglayiciRuntime.saglayici;
   const bayatBaslik = scriptStep.saglayiciIcinGuncelSenaryo(job, baslikSaglayici);
   if (bayatBaslik) await log.bilgi("BASLIK_VE_PAKET", `senaryo düzenlenmiş — güncel metin ${saglayiciRuntime.etiket}'ye yeniden veriliyor`, { jobId: job.id });
-  const otorite = await otoriteDurumu(job, ctx);
+  const fmt = (ctx && ctx.format) || {};
+  const kurallar = baslikKontrol.kurallariHazirla(fmt.baslikKurallari);
+  const otorite = await otoriteDurumu(job, ctx, kurallar);
   if (ctx) ctx.baslikOtorite = otorite;
-  if (!otorite.bilinmiyor) await log.bilgi("BASLIK_VE_PAKET", `başlık otoritesi: A2 ${otorite.kapali ? "KAPALI" : "açık"} — ${otorite.sebep}`, { jobId: job.id });
+  const kapali = Object.entries(otorite.kapaliKodlar);
+  if (!otorite.bilinmiyor) await log.bilgi("BASLIK_VE_PAKET", "başlık kalıpları: " + (kapali.length ? kapali.map(([kod, neden]) => `${kod} KAPALI (${neden})`).join(" · ") : "sınırlı kalıpların hepsi açık"), { jobId: job.id });
   const r = await saglayiciRuntime.adapter.baslikUret(job.gemini_notu, saglayiciRuntime.oturum, bayatBaslik, ctx);
   if (!r.oneriler || !r.oneriler.length) throw new Error(`${baslikSaglayici}: başlık önerisi çıkarılamadı — cevap beklenen biçimde değil`);
   saglayiciRuntime.oturumYaz(r.oturum); // görsel promptları aynı sohbette devam eder
   if (bayatBaslik) scriptStep.senaryoSohbetDurumlariniGuncelle(job, baslikSaglayici); // sohbet artık güncel metni gördü
-  const oneriler = onerileriDenetle(r.oneriler, otorite, (ctx && ctx.format) || {});
+  const oneriler = onerileriDenetle(r.oneriler, otorite, fmt, kurallar);
   job.baslik_onerileri = oneriler;
-  job.baslik_otorite = { kapali: otorite.kapali, bilinmiyor: otorite.bilinmiyor, sebep: otorite.sebep };
+  job.baslik_otorite = { bilinmiyor: otorite.bilinmiyor, kapaliKodlar: otorite.kapaliKodlar };
   job.secilen_basliklar = null; // eski seçim yeni önerilere taşınmasın
   const kanalKalibiSayisi = oneriler.filter((o) => o.kaynak === "proje").length;
   const yasakli = oneriler.filter((o) => o.kontrol.uyarilar.some((u) => u.seviye === "yasak")).length;

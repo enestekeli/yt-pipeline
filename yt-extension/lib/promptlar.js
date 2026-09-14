@@ -2,7 +2,7 @@
 // doldurulur. Kullanıcı bunları tarayıcı editöründen (promptlar.html) override edebilir;
 // override'lar ayarlar.promptlar altında saklanır. Boşsa aşağıdaki VARSAYILAN kullanılır.
 
-import { otoriteBloku } from "./baslik-kontrol.js";
+import { otoriteBloku, kurallariHazirla } from "./baslik-kontrol.js";
 import * as state from "./state.js";
 import * as format from "./format.js";
 
@@ -727,7 +727,7 @@ GRUP 2 — OZGUN (10 başlık): Kanal kalıbını birebir tekrarlamayan başlık
 
 GERÇEK KİŞİYE UYDURMA ATIF — YASAK: Başlıkta gerçek bir kişiyi, kurumu ya da çalışmayı ADIYLA anıyorsan, ona atfettiğin şeyi gerçekten söylemiş/yapmış olması gerekir. "X'in şu yasası", "X'in keşfi", "X'in kuralı" gibi kalıpları o kişinin gerçek işine dayanmıyorsa kurma — bunun yerine iddiayı isim vermeden yaz. Metin promptunda bu kural zaten uygulanıyor; başlık ondan muaf değil ve en çok paylaşılan kısım başlık.
 
-İDDİA TAVANI — BAŞLIK VE KAPAK METİNDEN GÜÇLÜ OLAMAZ: metin "çoğu zaman", "olabilir", "genellikle" diyorsa başlık "her zaman", "the one that matters", "is wrong" diyemez. Metin bir şeye karşı ayrıca uyarıyorsa (ör. "ikinci ölçümü de otomatik doğru sayma") başlık tam o uyarının tersini vaat edemez. Tek bir alt maddeyi (altı hatadan biri gibi) bütün videonun iddiası gibi sunma.
+İDDİA TAVANI — BAŞLIK VE KAPAK METİNDEN GÜÇLÜ OLAMAZ: metin "çoğu zaman", "olabilir", "genellikle" diyorsa başlık "her zaman", "the one that matters", "is wrong" diyemez. Metin bir şeye karşı ayrıca uyarıyorsa başlık tam o uyarının tersini vaat edemez. Metindeki birkaç nedenden yalnızca birini bütün videonun iddiası gibi sunma.
 
 Her başlık için kurallar:
 - Maksimum 100 karakter.
@@ -737,7 +737,7 @@ Her başlık için kurallar:
 
 {kapakFormuluBloku}Kapak için değişmez kurallar:
 - Kelime sayısı: yukarıdaki KAPAK YAZISI KURALLARI bir toplam kelime aralığı veriyorsa (ör. iki blok birlikte 6-8) ona uy; vermiyorsa her blok en fazla 4 kelime. BÜYÜK HARF, uzaktan okunabilir.
-- Hiçbir blok yarım bırakılmaz: "YOUR CUFF IS", "THE STEP YOU" gibi bir blok cümleyi askıda bırakıyorsa ve öteki blok onu tamamlamıyorsa kapak geçersizdir.
+- Hiçbir blok yarım bırakılmaz: bir blok yüklemi ya da nesnesi eksik bir cümle parçasıyla bitiyorsa ve öteki blok onu tamamlamıyorsa kapak geçersizdir.
 - Başlığı kelime kelime TEKRAR ETME. Başlığı tamamla ve güçlendir.
 - İKİSİ ARDIŞIK OKUNDUĞUNDA anlamlı bir bütün çıkmalı. Yazdıktan sonra üst ve alt bloğu peş peşe oku; olmuyorsa yeniden yaz.{geminiNotu}
 
@@ -828,10 +828,10 @@ TEXT LANGUAGE: if a frame includes written text, that text must be in {dil}. (Ex
 "N. [short English label] {sahneTipiEtiketBloku}{kadraj}. {the scene itself: who/what is present, what is happening, which color where}. {ekranMetniAlani}. {STYLE ANCHOR} ‖ {SYNC ANCHOR}"
 
 The braces and brackets above only mark WHERE content goes. Replace each one with plain words — the finished line contains NO curly braces { } and NO square brackets [ ]. Measured failure: lines came out as "Exam room shot {wide establishing shot, high angle}." and the braces went straight to the image generator.
-Example of a finished line (content invented for illustration only): "7. Arm below heart (D) wide side view. A white chalk arm hangs below heart level beside a chair, a dotted light-blue line marks heart height. lettering reads "THE READING CAN CHANGE WHEN YOUR ARM HANGS DOWN" with the word "ARM" in light blue, placed on the right side of the board as short stacked lines. <the style anchor sentence> ‖ <verbatim quote>"
+Shape of a finished line (describe your own scene; the channel's look comes from the VISUAL STYLE section, not from this example): "7. Two cups compared (C) small side-by-side panels. A full cup on the left and an empty cup on the right, an arrow between them. lettering reads "THE SECOND CUP CHANGES THE ANSWER" with the word "SECOND" in the accent colour, placed on the right side of the frame as short stacked lines. <the style anchor sentence> ‖ <verbatim quote>"
 
 {STYLE ANCHOR} — a single English sentence summarizing the environment, palette, and lighting; derive it from the VISUAL STYLE section if present, otherwise from the channel/topic context. Write it yourself, then use THE EXACT SAME SENTENCE on every line — if it drifts frame to frame, the frames will look like they come from different videos. Do not copy the full style description into every line; a summary sentence is enough.
-The style anchor names ONLY the surface, the main colour and the main accent colour. A colour the VISUAL STYLE marks as rare, restricted or conditional NEVER goes into the style anchor — it belongs only inside the scene content of a frame whose narration meets that condition. Measured failure: a restricted orange-red was listed in the anchor of all 112 frames, so every frame invited it. Lighting words in the anchor must match the VISUAL STYLE exactly — do not add warm, glowing, dramatic or similar.
+The style anchor names ONLY the surface, the main colour and the main accent colour. A colour the VISUAL STYLE marks as rare, restricted or conditional NEVER goes into the style anchor — it belongs only inside the scene content of a frame whose narration meets that condition. Measured failure: a restricted accent colour was listed in the anchor of all 112 frames, so every frame invited it. Lighting words in the anchor must match the VISUAL STYLE exactly — do not add warm, glowing, dramatic or similar.
 
 LIGHTING/ATMOSPHERE BELONGS TO THE STYLE ANCHOR ONLY — never describe it in the scene content. Measured failure: a scene content wrote "a brightly lit gymnasium, harsh overhead fluorescent lights" while the style anchor said "worn dark chalkboard" — the two contradict, and the model dropped the chalkboard style entirely and rendered a realistic photo-like image instead. The scene content may describe WHAT is drawn (a figure, an object, a gesture, a chalk-drawn beam or glare as linework) but never real-world brightness, glow, or mood words like bright/harsh/soft/dim/glowing — those are the style anchor's job and contradicting it breaks the whole frame's style, not just that detail.
 
@@ -937,7 +937,7 @@ async function kanalDegerleri(ctx = null) {
     // Konu seçiminden gelir; seçim yoksa ya da karar "YOK" ise boş (yer tutucu asla ham kalmaz).
     gunlukKararBloku: gunlukKararBloku(ctx && ctx.secilenKonu),
     // Başlık adımı yayın geçmişinden hesaplar (steps/package-step.js); başka adımda boş.
-    baslikOtoriteBloku: otoriteBloku(ctx && ctx.baslikOtorite),
+    baslikOtoriteBloku: otoriteBloku(ctx && ctx.baslikOtorite, kurallariHazirla(f.baslikKurallari)),
     kelimeMax: f.kelimeMax,
     gorselAdet: f.gorselAdet,
     persona: f.persona,

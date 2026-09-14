@@ -1,5 +1,6 @@
 // Görsel prompt kontrolü — 2026-09-14 üretimindeki gerçek satırlarla.
 
+import fs from "node:fs";
 import { test, grup, esit, dogru } from "./yardimci.js";
 import { promptKontrol, topluKontrol, stilCumlesi, secenekler } from "../yt-extension/lib/gorsel-kontrol.js";
 
@@ -11,7 +12,7 @@ const ESKI = [
 ];
 const YENI = `Arm below heart (D) wide side view. A white chalk arm hangs below heart level beside a chair, a dotted light-blue line marks heart height. lettering reads "THE READING CAN CHANGE WHEN YOUR ARM HANGS DOWN" with the word "ARM" in light blue, placed on the right side of the board as short stacked lines. A worn charcoal chalkboard with white and light-blue chalk under flat, even classroom light, shot straight-on in 16:9.`;
 
-const KANAL = { sahneTipleriAktif: true, ekranMetniAktif: true, gorselKisitliRenkler: ["orange-red", "orange", "warm red"] };
+const KANAL = JSON.parse(fs.readFileSync("kanallar/dr-ernest-clyde/ayarlar.json", "utf8")).format;
 
 export default async function calistir() {
   grup("görsel prompt kontrolü");
@@ -59,7 +60,6 @@ export default async function calistir() {
   });
 
   await test("onay kapısı kontrolü güncel kuyrukta yeniden yapar ve rağmen onayı ister", async () => {
-    const fs = await import("node:fs");
     const bg = fs.readFileSync("yt-extension/background.js", "utf8");
     dogru(bg.includes("gorselKontrol.topluKontrol(j.gorsel_promptlar"), "onayda yeniden kontrol");
     dogru(bg.includes("!msg.kontrolRagmen"), "açık rağmen onayı");

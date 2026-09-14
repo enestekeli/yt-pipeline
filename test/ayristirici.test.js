@@ -60,7 +60,8 @@ KAPAK1_EN: Cover one
     const [q] = gorselPromptlariAyristir(`1. [cuff close] (C) tight close-up {}. ${"x".repeat(30)}`, 1);
     dogru(!/[[\]]/.test(q) && !q.includes("{}"), "köşeli ve boş parantez kalmamalı: " + q);
     const [r] = gorselPromptlariAyristir(`1. Correct posture {hyper-detailed illustration, full figure}. An older adult sits with back supported.`, 1);
-    esit(r, "Correct posture, full figure. An older adult sits with back supported.");
+    // Stil kelimesi temizliği parser işi DEĞİL (kanala özel, gorselKurallari yakalar): yalnız işaret kalkar.
+    esit(r, "Correct posture, hyper-detailed illustration, full figure. An older adult sits with back supported.");
   });
 
   await test("çapa prompttan AYRILIR — Flow'a gitmez, hizalama korunur", async () => {

@@ -37,8 +37,6 @@ export function sablonIsaretleriniTemizle(prompt) {
     .map((parca, i) => i % 2 ? parca : parca
       .replace(/\s*\{([^{}"]*)\}/g, (_, ic) => ic.trim() ? ", " + ic.trim() : "")
       .replace(/\[([^\[\]"]*)\]/g, "$1")
-      // Kadraj yuvasına yazılan render stili referans görselin stilini eziyor.
-      .replace(/\bhyper[- ]?detailed(\s+illustration)?\s*,?\s*/gi, "")
       .replace(/,\s*([.,])/g, "$1"))
     .join('"')
     .replace(/\s{2,}/g, " ")

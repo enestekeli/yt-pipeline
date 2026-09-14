@@ -1,22 +1,26 @@
-// Görsel promptlarının Flow'a gitmeden önceki kural kontrolü. Saf fonksiyonlar.
+// Görsel promptlarının Flow'a gitmeden önceki kural kontrolü — MOTOR. Saf fonksiyonlar.
 //
-// Neden: 2026-09-14 üretiminde 112 promptun hepsi aynı hataları taşıyordu — ham {…} parantez,
-// "hyper-detailed illustration", stil cümlesinde kısıtlı turuncu-kırmızı, anlatıcıyı doktor figürü
-// olarak çizen kareler. Hepsi operatör tek tek okuyunca yakalandı; onay kapısı hiçbir şey
-// söylemiyordu ve onaydan sonra Flow kredisi harcanıyor.
+// Neden: 2026-09-14 üretiminde 112 promptun hepsi aynı hataları taşıyordu ve operatör tek tek
+// okuyunca yakalandı; onay kapısı hiçbir şey söylemiyordu ve onaydan sonra Flow kredisi harcanıyor.
 //
-// "yasak": onay kapısı durur, operatör açıkça "yine de" demeden Flow'a geçilmez.
-// "uyari": gösterilir, onayı durdurmaz.
+// İKİ KATMAN:
+// - ŞABLON kuralları (bu dosyada): görsel prompt şablonunun kendi sözleşmesinden çıkar ve her
+//   kanalda aynıdır — yer tutucu parantezi kalmaz, çocuk çizilmez (şablonun CONTENT RULES'u),
+//   sahne tipi / ekran metni açıksa satır onları taşır.
+// - KANAL kuralları (ayarlar.json → format.gorselKurallari): stil kelimeleri, yasak figürler,
+//   kısıtlı renkler. Fotoğraf kullanan bir kanalda "realistic" yasak değildir; o yüzden burada yok.
+//
+// format.gorselKurallari şeması:
+// { yasakDesenler: [{ kod, desen, mesaj }], uyariDesenler: [{ kod, desen, mesaj }], kisitliRenkler: [..] }
+// Desenler tırnak içindeki ekran metnine uygulanmaz (yazılacak cümle kural değil içeriktir).
 
-const KURALLAR = [
+const tirnaksiz = (p) => p.replace(/"[^"]*"/g, "");
+
+const SABLON_KURALLARI = [
   { kod: "parantez", seviye: "yasak", mesaj: "şablon parantezi { } [ ] kalmış",
-    test: (p) => /[{}[\]]/.test(p.replace(/"[^"]*"/g, "")) },
-  { kod: "stil_kelimesi", seviye: "yasak", mesaj: "stil kelimesi (hyper-detailed / realistic / cinematic / photo…)",
-    test: (p) => /\b(?:hyper[- ]?detailed|photo[- ]?realistic|photograph(?:ic|y)?|realistic|cinematic|3d render|[48]k|engraving)\b/i.test(p.replace(/"[^"]*"/g, "")) },
-  { kod: "anlatici_figuru", seviye: "yasak", mesaj: "anlatıcı/doktor sunucu figürü",
-    test: (p) => /\b(?:doctor|physician|narrator|presenter)\s+(?:figure|character|stands?|standing|points?|pointing|gestur\w*)\b/i.test(p) },
+    test: (p) => /[{}[\]]/.test(tirnaksiz(p)) },
   { kod: "cocuk", seviye: "yasak", mesaj: "çocuk figürü",
-    test: (p) => /\b(?:child|children|kid|kids|infant|baby|toddler)\b/i.test(p.replace(/"[^"]*"/g, "")) },
+    test: (p) => /\b(?:child|children|kid|kids|infant|baby|toddler)\b/i.test(tirnaksiz(p)) },
   { kod: "kisitli_renk_capa", seviye: "yasak", mesaj: "stil cümlesinde kısıtlı renk",
     test: (p, o) => !!o.kisitliRenk && o.kisitliRenk.test(stilCumlesi(p)) },
   { kod: "sahne_tipi_yok", seviye: "uyari", mesaj: "sahne tipi harfi yok",
@@ -25,12 +29,9 @@ const KURALLAR = [
     test: (p, o) => !!o.ekranMetniAktif && !/\b(?:lettering|text)\s+reads\b/i.test(p) },
   { kod: "vurgu_yok", seviye: "uyari", mesaj: "ekran metninde vurgu kelimesi yok",
     test: (p, o) => !!o.ekranMetniAktif && /\b(?:lettering|text)\s+reads\b/i.test(p) && !/\bwith the word\s+"/i.test(p) },
-  { kod: "hekim_esyasi", seviye: "uyari", mesaj: "önlük/steteskop (doktor çağrışımı)",
-    test: (p) => /\b(?:white coat|lab coat|stethoscope)\b/i.test(p) },
 ];
 
-// Son cümle: şablonda her satır aynı stil cümlesiyle bitiyor ("… shot straight-on in 16:9.").
-// Tırnak içindeki ekran metnindeki noktalar cümle sonu sayılmaz.
+// Son cümle: şablonda her satır aynı stil cümlesiyle bitiyor. Tırnak içindeki noktalar sayılmaz.
 export function stilCumlesi(prompt) {
   const s = String(prompt || "").trim().replace(/\.\s*$/, "");
   let tirnakta = false, son = -1;
@@ -42,21 +43,30 @@ export function stilCumlesi(prompt) {
   return son < 0 ? s : s.slice(son + 1).trim();
 }
 
-export function promptKontrol(prompt, secenekler = {}) {
-  const p = String(prompt || "");
-  return KURALLAR.filter((k) => k.test(p, secenekler)).map(({ kod, seviye, mesaj }) => ({ kod, seviye, mesaj }));
-}
+const derle = (desen) => { try { return desen ? new RegExp(desen, "i") : null; } catch (e) { return null; } };
+const kacis = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-// Kanal biçiminden seçenekler. Kısıtlı renk kanal görsel stilinde "RARE" / "sparingly" diye işaretli
-// renkten türetilmez — belgelenmemiş bir çıkarım olurdu; kanal ayarında açıkça listelenir.
 export function secenekler(format = {}) {
-  const renkler = Array.isArray(format.gorselKisitliRenkler) ? format.gorselKisitliRenkler.filter(Boolean) : [];
-  const kacis = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const k = format.gorselKurallari && typeof format.gorselKurallari === "object" ? format.gorselKurallari : {};
+  const renkler = (Array.isArray(k.kisitliRenkler) ? k.kisitliRenkler : []).filter(Boolean);
+  const desenler = (liste, seviye) => (Array.isArray(liste) ? liste : [])
+    .map((x) => ({ kod: String(x.kod || "kanal_kurali"), seviye, mesaj: x.mesaj || x.kod || "kanal kuralı", re: derle(x.desen) }))
+    .filter((x) => x.re);
   return {
     sahneTipleriAktif: !!format.sahneTipleriAktif,
     ekranMetniAktif: !!format.ekranMetniAktif,
     kisitliRenk: renkler.length ? new RegExp(`\\b(?:${renkler.map(kacis).join("|")})\\b`, "i") : null,
+    kanalKurallari: [...desenler(k.yasakDesenler, "yasak"), ...desenler(k.uyariDesenler, "uyari")],
   };
+}
+
+export function promptKontrol(prompt, o = {}) {
+  const p = String(prompt || "");
+  const sonuc = SABLON_KURALLARI.filter((k) => k.test(p, o)).map(({ kod, seviye, mesaj }) => ({ kod, seviye, mesaj }));
+  for (const k of o.kanalKurallari || []) {
+    if (k.re.test(tirnaksiz(p))) sonuc.push({ kod: k.kod, seviye: k.seviye, mesaj: k.mesaj });
+  }
+  return sonuc;
 }
 
 // Tüm kuyruk. carpan: x2 kuyrukta aynı prompt iki kez durur; kare numarası benzersiz prompta göre.
@@ -75,9 +85,8 @@ export function topluKontrol(promptlar, format = {}, carpan = 1) {
       k.adet++;
     }
   }
-  const toplam = Math.ceil(liste.length / adim);
   return {
-    toplam,
+    toplam: Math.ceil(liste.length / adim),
     sorunlu: kareler.length,
     engel: Object.values(ozet).some((k) => k.seviye === "yasak"),
     ozet,

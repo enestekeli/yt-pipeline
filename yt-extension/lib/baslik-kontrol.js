@@ -1,135 +1,159 @@
-// Başlık ve kapak önerilerinin kural kontrolü. Saf fonksiyonlar: chrome/DOM yok.
+// Başlık ve kapak önerilerinin kural kontrolü — MOTOR. Saf fonksiyonlar: chrome/DOM yok.
 //
-// Neden kodda: kurallar dokümanda (kanalmd/Konu ve Teaser Takibi.md §7.3, persona §5.1,
-// thumbnail-style) ve promptta yazıyordu, ama seçim ekranı hiçbirini denetlemiyordu. 2026-09-14
-// üretiminde 20 önerinin içinden seçilen üç başlıktan biri o video için kapalı olan A2 kalıbıydı,
-// üç kapak yazısının üçü de 3 kelimelik yarım cümleydi ("YOUR CUFF IS"). Model kuralı atlayınca
-// operatör elle yakalamak zorunda kalıyordu.
+// Kurallar KANAL PROFİLİNDEN gelir (ayarlar.json → format.baslikKurallari). Bu dosyada hiçbir
+// kanalın dili, personası ya da kalıbı yazmaz: başka bir kanalda "Doctor Warns" diye bir kalıp
+// yoktur, kapak dili İngilizce olmayabilir. Profilde kural yoksa motor hiçbir şey işaretlemez.
+//
+// Neden kodda: kurallar dokümanda ve promptta yazıyordu ama seçim ekranı hiçbirini denetlemiyordu.
+// 2026-09-14 üretiminde seçilen üç başlıktan biri o video için kapalı bir kalıptı, üç kapak yazısının
+// üçü de yarım cümleydi. Model kuralı atlayınca operatör elle yakalamak zorunda kalıyordu.
+//
+// format.baslikKurallari şeması:
+// {
+//   otoriteKaliplari: [{ kod, desen, durum: "yasak"|"sinirli"|"serbest", aciklama, ornek }],
+//     desen: büyük/küçük harf duyarsız RegExp kaynağı. Sıra önemli: ilk eşleşen kod kazanır.
+//   sinirliPencere: 4,     // son kaç video sayılır
+//   sinirliEnFazla: 0,     // pencerede izin verilen "sinirli" video sayısı (0 = pencerede hiç yoksa açık)
+//   oncekiVideoYasak: true // önceki video aynı sınırlı kalıpsa kapalı
+//   kapakYasaklari: [{ desen, ad }],
+//   yarimBitis: [kelime…], // kapağın son bloğu bu kelimelerden biriyle bitiyorsa yarım cümle
+//   baslikMax: 100
+// }
 
-// Kalıp kodları (§7.3):
-//   A1 — tekil uzmanlık unvanı ("Cardiologist Warns:")          → YASAK
-//   A2 — tekil "Doctor" ("Doctor Explains:", "— Doctor Explains Why") → üst sınırlı
-//   B  — çoğul / üçüncü şahıs ("Doctors Warn:")                 → izinli
-//   -  — otorite çerçevesi yok
-const OTORITE_FIIL = "(?:warns?|reveals?|explains?|says|shares?|urges?|answers?)";
-const UZMANLIK = "(?:[a-z]+ologists?|surgeons?|pharmacists?|nurses?|physicians?|internists?|geriatricians?|dietitians?|nutritionists?|chiropractors?|physiotherapists?|podiatrists?|urologists?)";
-const RE_A1 = new RegExp(`\\b${UZMANLIK}\\s+${OTORITE_FIIL}\\b`, "i");
-const RE_A1_UNVAN = new RegExp(`^\\s*${UZMANLIK}\\s*[:—-]`, "i");
-const RE_A2 = new RegExp(`\\bdoctor\\s+${OTORITE_FIIL}\\b`, "i");
-const RE_B = new RegExp(`\\b(?:doctors|experts|physicians|researchers|scientists)\\s+(?:warn|reveal|explain|say|share|urge)\\b`, "i");
+const SERBEST = "-";
 
-export function kalipKodu(baslik) {
-  const s = String(baslik || "");
-  // "Doctor" kelimesi -ologist regex'ine düşmez; önce uzmanlık, sonra tekil doktor.
-  if (RE_A1.test(s) || RE_A1_UNVAN.test(s)) return "A1";
-  if (RE_A2.test(s)) return "A2";
-  if (RE_B.test(s)) return "B";
-  return "-";
+function derle(desen) {
+  try { return desen ? new RegExp(desen, "i") : null; } catch (e) { return null; }
 }
 
-// Bir videonun kodu: varyantlardan biri A1 ise A1, biri A2 ise A2 (§7.3 düzeltmesi:
-// "bir videonun herhangi bir varyantı A2 ise o video A2 sayılır").
-export function videoKodu(varyantlar) {
-  const kodlar = (varyantlar || []).map(kalipKodu);
-  if (kodlar.includes("A1")) return "A1";
-  if (kodlar.includes("A2")) return "A2";
-  if (kodlar.includes("B")) return "B";
-  return "-";
+export function kurallariHazirla(ham) {
+  const k = ham && typeof ham === "object" ? ham : {};
+  const kaliplar = (Array.isArray(k.otoriteKaliplari) ? k.otoriteKaliplari : [])
+    .map((x) => ({ kod: String(x.kod || ""), re: derle(x.desen), durum: x.durum || "serbest", aciklama: x.aciklama || "", ornek: x.ornek || "" }))
+    .filter((x) => x.kod && x.re);
+  const yarim = (Array.isArray(k.yarimBitis) ? k.yarimBitis : []).map((w) => String(w).trim()).filter(Boolean);
+  const kacis = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return {
+    kaliplar,
+    pencere: Math.max(1, Number(k.sinirliPencere) || 4),
+    enFazla: Math.max(0, Number(k.sinirliEnFazla) || 0),
+    oncekiVideoYasak: k.oncekiVideoYasak !== false,
+    kapakYasaklari: (Array.isArray(k.kapakYasaklari) ? k.kapakYasaklari : [])
+      .map((x) => ({ re: derle(x.desen), ad: x.ad || "yasak ifade" })).filter((x) => x.re),
+    yarimBitis: yarim.length ? new RegExp(`(?:^|\\s)(?:${yarim.map(kacis).join("|")})\\s*$`, "i") : null,
+    baslikMax: Number(k.baslikMax) || 100,
+    bos: !kaliplar.length && !yarim.length && !(Array.isArray(k.kapakYasaklari) && k.kapakYasaklari.length),
+  };
+}
+
+export function kalipKodu(baslik, kurallar) {
+  const s = String(baslik || "");
+  const bulunan = (kurallar && kurallar.kaliplar || []).find((k) => k.re.test(s));
+  return bulunan ? bulunan.kod : SERBEST;
+}
+
+// Bir videonun kodu: varyantlardan en kısıtlayıcı olan (yasak > sinirli > serbest). Test & Compare
+// varyantlarından biri sınırlı kalıptaysa video o kalıpta sayılır.
+export function videoKodu(varyantlar, kurallar) {
+  const kodlar = (varyantlar || []).map((v) => kalipKodu(v, kurallar));
+  const durum = (kod) => ((kurallar && kurallar.kaliplar || []).find((k) => k.kod === kod) || {}).durum;
+  return kodlar.find((k) => durum(k) === "yasak")
+    || kodlar.find((k) => durum(k) === "sinirli")
+    || kodlar.find((k) => k !== SERBEST)
+    || SERBEST;
 }
 
 const zaman = (t) => (typeof t === "number" ? t : Date.parse(t)) || 0;
 const normalize = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 // Son yayınlanan videoların varyant listesi, EN YENİDEN ESKİYE.
-// yayinlanan: kanal sayfasından taranan başlıklar (yeniden eskiye; sayfa o sırayla listeliyor).
-// joblar: aynı kanalın işleri; yayın paketi A/B/C varyantlarını taşır (Test & Compare).
-// Kanal sayfası tek varyant gösterir; eşleşen iş varsa tüm varyantlar ondan alınır.
-// Henüz taranmamış (önbellekteki listede olmayan) tamamlanmış işler en yeni sayılır.
-export function sonVideolar(yayinlanan, joblar, adet = 4) {
+// yayinlanan: kanal sayfasından taranan başlıklar (sayfa yeniden eskiye listeliyor).
+// joblar: aynı kanalın işleri; yayın paketi A/B/C varyantlarını taşır.
+// Henüz taranmamış tamamlanmış işler en yeni sayılır.
+export function sonVideolar(yayinlanan, joblar, kurallar, adet) {
+  const n = adet || (kurallar && kurallar.pencere) || 4;
   const paketBasliklari = (j) => (Array.isArray(j && j.baslik_paketleri) ? j.baslik_paketleri : [])
     .map((p) => p && p.baslik).filter(Boolean);
   const isler = (joblar || []).filter((j) => paketBasliklari(j).length);
   const eslesen = new Set();
   const videolar = [];
   for (const baslik of (yayinlanan || []).filter(Boolean)) {
-    const n = normalize(baslik);
-    const is = isler.find((j) => paketBasliklari(j).some((b) => normalize(b) === n));
+    const nb = normalize(baslik);
+    const is = isler.find((j) => paketBasliklari(j).some((b) => normalize(b) === nb));
     if (is) eslesen.add(is.id);
     videolar.push({ baslik, varyantlar: is ? paketBasliklari(is) : [baslik] });
   }
   const taranmamis = isler
-    .filter((j) => !eslesen.has(j.id) && j.durum === "TAMAM")
     // olusturuldu ISO metin (state.jobEkle); eski kayıtlarda sayı olabilir.
+    .filter((j) => !eslesen.has(j.id) && j.durum === "TAMAM")
     .sort((a, b) => zaman(b.olusturuldu) - zaman(a.olusturuldu))
     .map((j) => ({ baslik: paketBasliklari(j)[0], varyantlar: paketBasliklari(j) }));
-  return [...taranmamis, ...videolar].slice(0, adet).map((v) => ({ ...v, kod: videoKodu(v.varyantlar) }));
+  return [...taranmamis, ...videolar].slice(0, n).map((v) => ({ ...v, kod: videoKodu(v.varyantlar, kurallar) }));
 }
 
-// §7.3 üst sınır: önceki video A2 ise ya da son dört videonun biri veya fazlası A2 ise kapalı.
-export function a2Durumu(son) {
+// Her "sinirli" kalıbın bu video için açık/kapalı durumu.
+export function sinirliDurum(son, kurallar) {
   const liste = son || [];
-  const a2Sayisi = liste.filter((v) => v.kod === "A2").length;
-  const oncekiA2 = !!(liste[0] && liste[0].kod === "A2");
-  const kapali = oncekiA2 || a2Sayisi >= 1;
-  const sebep = !liste.length
-    ? "yayın geçmişi okunamadı"
-    : kapali
-      ? (oncekiA2 ? "önceki video A2" : `son ${liste.length} videonun ${a2Sayisi} tanesi A2`)
-      : `son ${liste.length} videoda A2 yok`;
-  return { kapali, bilinmiyor: !liste.length, a2Sayisi, sebep, son: liste };
+  const k = kurallar || kurallariHazirla(null);
+  const kapaliKodlar = {};
+  for (const kalip of k.kaliplar.filter((x) => x.durum === "sinirli")) {
+    const sayi = liste.filter((v) => v.kod === kalip.kod).length;
+    const onceki = !!(liste[0] && liste[0].kod === kalip.kod);
+    if (k.oncekiVideoYasak && onceki) kapaliKodlar[kalip.kod] = `önceki video ${kalip.kod}`;
+    else if (sayi > k.enFazla) kapaliKodlar[kalip.kod] = `son ${liste.length} videonun ${sayi} tanesi ${kalip.kod}`;
+  }
+  return { bilinmiyor: !liste.length, kapaliKodlar, son: liste };
 }
-
-// Kapakta ASLA olmayacak ifadeler (thumbnail-style Yasaklar + kapak formülü madde 6).
-const KAPAK_YASAK = [
-  [/\b[a-z]+ologists?\b|\bsurgeons?\b/i, "uzmanlık unvanı"],
-  [/\b(?:you will die|kills? you|deadly|death)\b/i, "ölüm/kesin zarar tehdidi"],
-  [/\b(?:cures?|reverses?|repairs?|heals?)\b/i, "tedavi vaadi"],
-  [/\bovernight\b/i, "kesinlik vaadi"],
-];
-// Yarım cümle işareti: blok bu kelimeyle bitiyorsa cümle tamamlanmamış demektir ("YOUR CUFF IS").
-const YARIM_BITIS = /\b(?:is|are|was|the|a|an|you|your|of|to|and|or|that|this|with|for|in|on|at|my|its|their)\s*$/i;
 
 const kelimeSayisi = (s) => String(s || "").trim().split(/\s+/).filter(Boolean).length;
 
 // Tek öneriyi denetler. Dönen: { kalip, kapakKelime, uyarilar: [{seviye:"yasak"|"uyari", mesaj}] }
-// secenekler: { a2Kapali, kapakKelimeMin, kapakKelimeMax, baslikMax }
+// secenekler: { kurallar, durum, kapakKelimeMin, kapakKelimeMax }
 export function oneriKontrol(oneri, secenekler = {}) {
+  const k = secenekler.kurallar || kurallariHazirla(null);
+  const durum = secenekler.durum || { kapaliKodlar: {} };
   const uyarilar = [];
   const baslik = String((oneri && (oneri.baslikDe || oneri.baslik)) || "");
-  const kalip = kalipKodu(baslik);
-  if (kalip === "A1") uyarilar.push({ seviye: "yasak", mesaj: "A1: uzmanlık unvanı yasak" });
-  if (kalip === "A2" && secenekler.a2Kapali) uyarilar.push({ seviye: "yasak", mesaj: "A2 bu videoda kapalı" + (secenekler.a2Sebep ? ` (${secenekler.a2Sebep})` : "") });
-  const baslikMax = Number(secenekler.baslikMax) || 100;
-  if (baslik.length > baslikMax) uyarilar.push({ seviye: "uyari", mesaj: `başlık ${baslik.length} karakter (en fazla ${baslikMax})` });
+  const kalip = kalipKodu(baslik, k);
+  const tanim = k.kaliplar.find((x) => x.kod === kalip);
+  if (tanim && tanim.durum === "yasak") uyarilar.push({ seviye: "yasak", mesaj: `${kalip}: ${tanim.aciklama || "yasak kalıp"}` });
+  if (durum.kapaliKodlar && durum.kapaliKodlar[kalip]) uyarilar.push({ seviye: "yasak", mesaj: `${kalip} bu videoda kapalı (${durum.kapaliKodlar[kalip]})` });
+  if (baslik.length > k.baslikMax) uyarilar.push({ seviye: "uyari", mesaj: `başlık ${baslik.length} karakter (en fazla ${k.baslikMax})` });
 
-  const kapaklar = ((oneri && oneri.kapaklar) || []).map((k) => String((k && k.de) || "").trim()).filter(Boolean);
-  const kapakKelime = kapaklar.reduce((t, k) => t + kelimeSayisi(k), 0);
+  const kapaklar = ((oneri && oneri.kapaklar) || []).map((x) => String((x && x.de) || "").trim()).filter(Boolean);
+  const kapakKelime = kapaklar.reduce((t, x) => t + kelimeSayisi(x), 0);
   const min = Number(secenekler.kapakKelimeMin) || 0;
   const max = Number(secenekler.kapakKelimeMax) || 0;
-  if (kapaklar.length < 2) uyarilar.push({ seviye: "uyari", mesaj: "kapakta iki blok yok" });
   if (min && kapakKelime < min) uyarilar.push({ seviye: "uyari", mesaj: `kapak ${kapakKelime} kelime (en az ${min})` });
   if (max && kapakKelime > max) uyarilar.push({ seviye: "uyari", mesaj: `kapak ${kapakKelime} kelime (en fazla ${max})` });
   const son = kapaklar[kapaklar.length - 1];
-  if (son && YARIM_BITIS.test(son)) uyarilar.push({ seviye: "uyari", mesaj: "kapak yarım cümle ile bitiyor" });
+  if (son && k.yarimBitis && k.yarimBitis.test(son)) uyarilar.push({ seviye: "uyari", mesaj: "kapak yarım cümle ile bitiyor" });
   const kapakMetni = kapaklar.join(" ");
-  for (const [re, ad] of KAPAK_YASAK) {
-    if (re.test(kapakMetni)) uyarilar.push({ seviye: "yasak", mesaj: `kapakta ${ad}` });
+  for (const y of k.kapakYasaklari) {
+    if (y.re.test(kapakMetni)) uyarilar.push({ seviye: "yasak", mesaj: `kapakta ${y.ad}` });
   }
   return { kalip, kapakKelime, uyarilar };
 }
 
-// Prompta giden blok: model A2'nin kapalı olduğunu ÜRETİMDEN ÖNCE bilsin. Kontrol yine de
-// üretimden sonra yapılır; prompt kuralı tek başına yetmedi.
-export function otoriteBloku(durum) {
-  if (!durum || durum.bilinmiyor) return "";
+// Prompta giden blok — içeriği tamamen profilden kurulur. Geçmiş bilinmiyorsa ya da profilde
+// kalıp tanımı yoksa boş: bilinmeyen durumda yasak uydurulmaz.
+export function otoriteBloku(durum, kurallar) {
+  const k = kurallar || kurallariHazirla(null);
+  if (!durum || durum.bilinmiyor || !k.kaliplar.length) return "";
   const satirlar = (durum.son || []).map((v, i) => `  ${i + 1}. [${v.kod}] ${v.baslik}`).join("\n");
-  const karar = durum.kapali
-    ? `A2 BU VİDEODA KAPALI (${durum.sebep}). "Doctor Explains/Reveals/Warns" gibi TEKİL "Doctor" çerçevesi hiçbir başlıkta, başlığın başında ya da sonunda KULLANILMAZ — GRUP 1 (kanal kalıbı) dahil. Otorite gerekiyorsa çerçevesiz yaz.`
-    : `A2 bu videoda açık (${durum.sebep}); yine de 20 başlığın en fazla 3'ü A2 olsun.`;
+  const kural = k.kaliplar
+    .filter((x) => x.durum !== "serbest")
+    .map((x) => {
+      const ornek = x.ornek ? ` (ör. ${x.ornek})` : "";
+      if (x.durum === "yasak") return `- ${x.kod} — ${x.aciklama}${ornek}: HER ZAMAN YASAK.`;
+      const kapali = durum.kapaliKodlar && durum.kapaliKodlar[x.kod];
+      return kapali
+        ? `- ${x.kod} — ${x.aciklama}${ornek}: BU VİDEODA KAPALI (${kapali}). Hiçbir başlıkta, başında ya da sonunda KULLANILMAZ — GRUP 1 (kanal kalıbı) dahil.`
+        : `- ${x.kod} — ${x.aciklama}${ornek}: bu videoda açık, ama 20 başlığın en fazla 3'ü.`;
+    }).join("\n");
   return `BAŞLIK OTORİTE DURUMU (yayın geçmişinden hesaplandı):
 ${satirlar}
-- A1 (tekil uzmanlık unvanı: "Cardiologist Warns", "Neurologist Reveals"…) HER ZAMAN YASAK.
-- ${karar}
+${kural}
 
 `;
 }
