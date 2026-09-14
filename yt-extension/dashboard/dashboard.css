@@ -325,15 +325,19 @@ button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .baslik-uyari.yasak { background: rgba(242,84,84,.14); color: var(--coral); font-weight: 600; }
 .kapak-panel { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
 .kapak-ust { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-.kapak-durum { font-size: 12px; opacity: .85; }
+.kapak-durum { color: #7f899f; font-size: 10.5px; }
 .kapak-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
 .kapak-kart { margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .kapak-kart img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
-.kapak-kart figcaption { font-size: 12px; display: flex; justify-content: space-between; gap: 8px; }
-.shorts-section { display: flex; flex-direction: column; gap: 10px; }
-.shorts-durum { margin: 0; font-size: 12px; opacity: .85; }
-.shorts-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
-.shorts-kart { padding: 14px 16px; background: var(--night-2); border: 1px solid var(--line); border-radius: 11px; display: flex; flex-direction: column; gap: 8px; }
-.shorts-kart p { margin: 0; font-size: 13px; line-height: 1.5; }
-.shorts-uyari { color: #f5c542; }
-.shorts-ac { align-self: flex-start; }
+.kapak-kart figcaption { display: flex; justify-content: space-between; gap: 8px; color: #68738c; font: 9px var(--mono); }
+.kapak-kart a { color: var(--blue); }
+.shorts-section { margin-bottom: 50px; }
+.shorts-durum { margin: -8px 0 14px; color: #7f899f; font-size: 10.5px; }
+.shorts-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+.shorts-kart { padding: 16px 18px; background: var(--night-2); border: 1px solid var(--line); border-radius: 11px; display: flex; flex-direction: column; gap: 8px; }
+.shorts-kart .baslik-no { color: var(--coral); font: 9px var(--mono); letter-spacing: 1px; }
+.shorts-kart strong { font: 15px/1.4 var(--body); color: var(--paper); }
+.shorts-kart p { margin: 0; max-height: 160px; overflow: auto; color: #8d97ae; font-size: 11px; line-height: 1.6; }
+.shorts-kart small { color: #68738c; font: 9px var(--mono); }
+.shorts-uyari { color: #f5c542 !important; }
+.shorts-kart .shorts-ac { margin-top: auto; }

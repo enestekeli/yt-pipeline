@@ -451,7 +451,7 @@ function renderShorts(job) {
   const cocuklar = jobs.filter((x) => x.ana_is_id === job.id && x.tur === "shorts");
   $("shortsGrid").innerHTML = liste.map((x, i) => {
     const cocuk = cocuklar.find((c) => c.shorts_sira === i && c.durum !== "IPTAL");
-    const durum = cocuk ? `<small>İş: ${escapeHtml(cocuk.durum)}</small>` : `<button class="shorts-ac" data-shorts-sira="${i}">Bu Shorts'u üret</button>`;
+    const durum = cocuk ? `<small>İş: ${escapeHtml(cocuk.durum)}</small>` : `<button class="replace-button shorts-ac" data-shorts-sira="${i}">Bu Shorts'u üret</button>`;
     return `<article class="shorts-kart">
     <span class="baslik-no">SHORTS ${i + 1}</span>
     <strong>${escapeHtml(x.baslik || "(başlık yok)")}</strong>
