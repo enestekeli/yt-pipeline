@@ -739,7 +739,13 @@ Her başlık için kurallar:
 - Kelime sayısı: yukarıdaki KAPAK YAZISI KURALLARI bir toplam kelime aralığı veriyorsa (ör. iki blok birlikte 6-8) ona uy; vermiyorsa her blok en fazla 4 kelime. BÜYÜK HARF, uzaktan okunabilir.
 - Hiçbir blok yarım bırakılmaz: bir blok yüklemi ya da nesnesi eksik bir cümle parçasıyla bitiyorsa ve öteki blok onu tamamlamıyorsa kapak geçersizdir.
 - Başlığı kelime kelime TEKRAR ETME. Başlığı tamamla ve güçlendir.
-- İKİSİ ARDIŞIK OKUNDUĞUNDA anlamlı bir bütün çıkmalı. Yazdıktan sonra üst ve alt bloğu peş peşe oku; olmuyorsa yeniden yaz.{geminiNotu}
+- İKİSİ ARDIŞIK OKUNDUĞUNDA anlamlı bir bütün çıkmalı. Yazdıktan sonra üst ve alt bloğu peş peşe oku; olmuyorsa yeniden yaz.
+
+KAPAK SAHNESİ (KAPAK_SAHNE_EN) — kapak görseli bu cümleden ÜRETİLİR:
+- Kapağın yazı dışındaki TEK odağı: kim/ne var, ne yapıyor, dikkat hangi nesnede. İngilizce, tek cümle, en fazla 40 kelime.
+- Yukarıdaki kapak/thumbnail kurallarına uy (yasak figürler, yasak vaatler).
+- Sahnede yazı, sayı, ekran değeri, ölçüm sonucu, logo YOK: görsel üreticiler bunları sahte kayıt ya da sahte veri sayıp isteği reddedebiliyor. Kapak yazısı görsele ayrıca eklenir; sahnede tekrar yazılmaz.
+- Stil, renk, ışık, kamera yazma — onlar kanalın kapak şablonundan gelir. Metinde olmayan bir şeyi gösterme.{geminiNotu}
 
 (Arayüz için: 20 öneriyi tam olarak aşağıdaki biçimde yaz, başka hiçbir şey yazma. ###ONERI_1### ile ###ONERI_20### arası numaralandır; 1-10 arası GRUP 1, 11-20 arası GRUP 2 olsun.)
 ###ONERI_1###
@@ -750,6 +756,7 @@ KAPAK1_KANAL: (ÜST blok — {dil}, BÜYÜK HARF)
 KAPAK1_EN: (İngilizce karşılığı)
 KAPAK2_KANAL: (ALT blok — {dil}, BÜYÜK HARF; üstle birlikte tek cümle olmalı)
 KAPAK2_EN: (İngilizce karşılığı)
+KAPAK_SAHNE_EN: (kapak görselinin tek odak sahnesi — İngilizce, tek cümle, yazı ve sayı yok)
 ###ONERI_2###
 KAYNAK: PROJE
 BASLIK_KANAL: ...

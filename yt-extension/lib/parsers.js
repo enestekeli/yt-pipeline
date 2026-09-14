@@ -380,6 +380,8 @@ export function baslikOnerileriAyristir(metin) {
       baslikDe,
       baslikEn: al("BASLIK_EN"),
       kapaklar,
+      // Kapak görselinin yazı dışındaki tek odak sahnesi (İngilizce). Kapak görsel şablonuna girer.
+      kapakSahne: al("KAPAK_SAHNE_EN"),
       kaynak: /OZGUN|ÖZGÜN|OZGÜN/i.test(al("KAYNAK")) ? "ozgun" : "proje"
     });
   }
@@ -391,7 +393,7 @@ export function baslikOnerileriAyristir(metin) {
   // "KAPAK1_DE: Sadece bir" gibi satırlar seçim ekranına başlık olarak düşüyordu.
   // BASLIK_DE değeri gerçek bir aday; diğer etiketler (KAYNAK, BASLIK_EN, KAPAK*) atılır.
   if (oneriler.length < 3) {
-    const ALAN_SATIRI = /^\s*(KAYNAK|BASLIK_(?:DE|KANAL)|BASLIK_EN|KAPAK\d+_(?:DE|KANAL)|KAPAK\d+_EN)\s*:\s*(.*)$/i;
+    const ALAN_SATIRI = /^\s*(KAYNAK|BASLIK_(?:DE|KANAL)|BASLIK_EN|KAPAK\d+_(?:DE|KANAL)|KAPAK\d+_EN|KAPAK_SAHNE_EN)\s*:\s*(.*)$/i;
     const adaylar = [];
     for (const satir of ham.split("\n")) {
       if (/^\s*###/.test(satir)) continue;

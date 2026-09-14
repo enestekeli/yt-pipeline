@@ -403,7 +403,10 @@ export default async function calistir() {
     dogru(m, "flow.js REFERANS_DOSYA_ADI sabitini tanımlamalı");
     const ad = m[1];
     dogru(!/A1A/i.test(flow), "flow.js'te eski kanalın dosya adı kalmamalı");
-    dogru(flow.includes("kanalIstemci.referansOku(REFERANS_DOSYA_ADI, ctx && ctx.channelId)"), "flow.js referansı job kanalından okumalı");
+    // Dosya adı çağrıya göre değişebilir (kapak kendi referansını seçer) ama varsayılan kanal stil
+    // referansıdır ve kanal her zaman job'dan okunur.
+    dogru(flow.includes("kanalIstemci.referansOku(dosya, ctx && ctx.channelId)")
+      && flow.includes("async function kanalReferansOku(ctx = null, dosya = REFERANS_DOSYA_ADI)"), "flow.js referansı job kanalından okumalı");
     dogru(!flow.includes("chrome.runtime.getURL(\"referans/"), "flow.js extension içine gömülü referans okumamalı");
     for (const ekran of [["dashboard", "index.html"]]) {
       const kaynak = fs.readFileSync(path.join(kok, ...ekran), "utf8");

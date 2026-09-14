@@ -323,3 +323,10 @@ button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .baslik-kalip { font-size: 11px; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--line); opacity: .8; }
 .baslik-uyari { font-size: 11px; padding: 2px 7px; border-radius: 6px; background: rgba(255,196,0,.12); color: #f5c542; }
 .baslik-uyari.yasak { background: rgba(242,84,84,.14); color: var(--coral); font-weight: 600; }
+.kapak-panel { margin-top: 14px; display: flex; flex-direction: column; gap: 10px; }
+.kapak-ust { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+.kapak-durum { font-size: 12px; opacity: .85; }
+.kapak-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.kapak-kart { margin: 0; display: flex; flex-direction: column; gap: 6px; }
+.kapak-kart img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+.kapak-kart figcaption { font-size: 12px; display: flex; justify-content: space-between; gap: 8px; }

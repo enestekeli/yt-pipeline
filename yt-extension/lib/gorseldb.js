@@ -59,6 +59,34 @@ export async function sesEkle(jobId, blob) {
   } finally { db.close(); }
 }
 
+// Kapak görselleri. Montaj karelerinden AYRI tutulur: jobGorselleri onları döndürmez, generation
+// temizliği silmez. sira artan; aynı sıra tekrar yazılırsa (indirme yeniden denendi) kopya oluşmaz.
+const kapakId = (jobId, sira) => `kapak:${jobId}:${sira}`;
+export async function kapakEkle(jobId, sira, blob, meta = {}) {
+  const db = await ac();
+  try {
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE, "readwrite");
+      tx.objectStore(STORE).put({ id: kapakId(jobId, sira), jobId, idx: -2, sira, tur: "kapak", paket: meta.paket ?? null, uretim: meta.uretim ?? null, blob, mime: blob.type || "image/jpeg", boyut: blob.size });
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+    });
+  } finally { db.close(); }
+}
+
+export async function kapaklar(jobId) {
+  const db = await ac();
+  try {
+    const liste = await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE, "readonly");
+      const req = tx.objectStore(STORE).index("jobId").getAll(IDBKeyRange.only(jobId));
+      req.onsuccess = () => resolve(req.result || []);
+      req.onerror = () => reject(req.error);
+    });
+    return liste.filter((k) => k.tur === "kapak").sort((a, b) => a.sira - b.sira);
+  } finally { db.close(); }
+}
+
 // Bir job'ın görselleri — sadece aktif generation'a ait + ses her zaman dahil.
 // gen null → legacy kayıtlar (gen alanı olmayan); gen 0+ → sadece r.gen === gen kayıtlar.
 export async function jobGorselleri(jobId, gen) {
@@ -74,6 +102,7 @@ export async function jobGorselleri(jobId, gen) {
     const tekil = new Map();
     for (const kayit of liste) {
       if (kayit.tur === "ses") { tekil.set("ses", kayit); continue; }
+      if (kayit.tur === "kapak") continue; // kapaklar montaj karesi değil (bkz. kapakEkle)
       // Gen filtresi: kayit.gen null ise eski format; gen alanı sayısal ise yeni format.
       const kayitGen = kayit.gen != null ? kayit.gen : null;
       if (kayitGen !== istenenGen) continue;
@@ -133,7 +162,7 @@ export async function eskiGenerasyonlariSil(jobId, currentGen) {
         if (c) {
           const r = c.value;
           const rgen = r.gen == null ? 0 : Number(r.gen); // null = legacy ilk üretim = gen 0
-          if (r && r.tur !== "ses" && rgen < currentGen) c.delete();
+          if (r && r.tur !== "ses" && r.tur !== "kapak" && rgen < currentGen) c.delete();
           c.continue();
         }
       };

@@ -22,6 +22,7 @@ import * as yasam from "./lib/yasam.js";
 import { AKIS_DURUMLARI, TEST_ATLANAN_DURUMLAR, ONAY_DURUMLARI, BITMIS_DURUMLARI, SONLANDIRILMIS_DURUMLARI, MONTAJ_DURUMLARI, ILERLETEN_MESAJLAR, BASLIK_SECIM_ADEDI, JOB_PATCH_ALANLARI, ARTIFACT_YENILE_DURUM, ALTYAZI_PRESETLERI, ALTYAZI_ANIMASYONLARI, ALTYAZI_MODLARI, MEDYA_MODLARI } from "./lib/sozlesme.js";
 import * as artifact from "./lib/artifact.js";
 import * as gorselKontrol from "./lib/gorsel-kontrol.js";
+import * as promptlar from "./lib/promptlar.js";
 import { adimaDon, montajTuruYenile } from "./lib/rewind.js";
 import * as workflowEngine from "./lib/workflow-engine.js";
 // Doğrudan kalan iki import: bunlar adım YÜRÜTMESİ değil, mesaj kanalından çağrılan
@@ -875,6 +876,69 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         await state.kaydet(j);
         ffmpeg.iptalIsaretiniSil(j.id);
         cevapla({ ok: false, hata: String((e && e.message) || e) });
+      }
+    } else if (msg.tip === "kapakUret") {
+      // KAPAK GÖRSELLERİ — Flow kredisi harcar, yalnız operatör düğmesiyle çalışır, otomatik
+      // tekrar yok. Prompt kanal profilindeki şablondan kurulur (format.kapakGorselSablonu:
+      // {UST} {ALT} {SAHNE}); kod hiçbir kanalın kapak stilini bilmez.
+      // Aşamalar job.kapak_uretim.durum'a yazılır: "uretiliyor" (istek gitti, sonuç yok) →
+      // "indirme_bekliyor" (URL'ler kayıtlı; tekrar basmak yalnız indirir) → "tamam" / "hata".
+      const j = await state.bul(msg.id);
+      if (!j) { cevapla({ ok: false, hata: "iş bulunamadı" }); return; }
+      const ctx = await jobContext.olustur(j);
+      const fmt = ctx.format || {};
+      const sablon = String(fmt.kapakGorselSablonu || "").trim();
+      if (!sablon) { cevapla({ ok: false, hata: "kanal profilinde kapak görsel şablonu yok (format.kapakGorselSablonu)" }); return; }
+      const tumu = await state.tumJoblar();
+      if (tumu.some((x) => ["FLOW_URETIM", "GORSEL_DEGISTIRME"].includes(x.durum))) {
+        cevapla({ ok: false, hata: "Flow şu an video kareleri üretiyor; o bitince kapak üret" }); return;
+      }
+      const onceki = j.kapak_uretim || {};
+      if (onceki.durum === "uretiliyor" && !msg.zorla) {
+        cevapla({ ok: false, belirsiz: true, hata: "önceki kapak üretiminin sonucu bilinmiyor — istek Flow'a ulaşmış ve kredi harcanmış olabilir. Flow projesine bak; yine de yeniden üretilsin mi?" }); return;
+      }
+      let urller = onceki.durum === "indirme_bekliyor" && Array.isArray(onceki.urller) && onceki.urller.length ? onceki.urller : null;
+      const uretimNo = urller ? onceki.uretimNo : (Number(onceki.uretimNo) || 0) + 1;
+      let paketSirasi = urller ? (onceki.paketSirasi || []) : [];
+      if (!urller) {
+        const paketler = (Array.isArray(j.baslik_paketleri) ? j.baslik_paketleri : []).filter((p) => p && p.baslik);
+        if (!paketler.length) { cevapla({ ok: false, hata: "yayın paketi yok — önce A/B/C başlıklarını seç" }); return; }
+        const eksik = paketler.map((p, i) => (String(p.kapakSahne || "").trim() ? null : ["A", "B", "C"][i] || i + 1)).filter(Boolean);
+        if (eksik.length) { cevapla({ ok: false, hata: `kapak sahnesi eksik (${eksik.join(", ")}) — bu paketler kapak sahnesi alanından önce üretildi; başlık adımını yeniden çalıştır ya da paketlere kapakSahne yaz` }); return; }
+        const kapakPromptlari = paketler.map((p) => promptlar.doldur(sablon, { UST: p.kapakYazisi || "", ALT: p.kapakYazisi2 || "", SAHNE: p.kapakSahne }));
+        paketSirasi = paketler.map((_, i) => i);
+        j.kapak_uretim = { durum: "uretiliyor", uretimNo, baslangic: Date.now(), promptlar: kapakPromptlari, paketSirasi };
+        await state.kaydet(j);
+        cevapla({ ok: true, basladi: true });
+        await log.bilgi("KAPAK", `${kapakPromptlari.length} kapak Flow'a gönderiliyor (üretim ${uretimNo})`, { jobId: j.id });
+        try {
+          urller = await flow.uretCoklu(kapakPromptlari, ctx, { referansDosya: fmt.kapakReferansDosya || null });
+        } catch (e) {
+          const mesaj = String((e && e.message) || e);
+          const g = await state.bul(j.id);
+          if (g) {
+            // Belirsiz sonuçta "uretiliyor" kalır: bir sonraki basışta operatöre sorulur.
+            g.kapak_uretim = { ...(g.kapak_uretim || {}), durum: /FLOW_BELIRSIZ/.test(mesaj) ? "uretiliyor" : "hata", hata: mesaj };
+            await state.kaydet(g);
+          }
+          await log.hata("KAPAK", "kapak üretimi başarısız: " + mesaj, { jobId: j.id });
+          return;
+        }
+        const g = await state.bul(j.id);
+        if (g) { g.kapak_uretim = { ...(g.kapak_uretim || {}), durum: "indirme_bekliyor", urller }; await state.kaydet(g); }
+      } else {
+        cevapla({ ok: true, basladi: true });
+      }
+      try {
+        for (let i = 0; i < urller.length; i++) {
+          const blob = await blobIndir(urller[i], `kapak ${i + 1}`);
+          await gorseldb.kapakEkle(j.id, uretimNo * 100 + i, blob, { paket: paketSirasi[i] ?? i, uretim: uretimNo });
+        }
+        const g = await state.bul(j.id);
+        if (g) { g.kapak_uretim = { ...(g.kapak_uretim || {}), durum: "tamam", adet: urller.length, bitis: Date.now() }; delete g.kapak_uretim.urller; await state.kaydet(g); }
+        await log.basari("KAPAK", `${urller.length} kapak görseli hazır (üretim ${uretimNo})`, { jobId: j.id });
+      } catch (e) {
+        await log.hata("KAPAK", "kapak indirilemedi (URL'ler kayıtlı, tekrar basınca yalnız indirilir): " + String((e && e.message) || e), { jobId: j.id });
       }
     } else if (msg.tip === "sesTaskAta") {
       // Kurtarma: iş eski davranışla task'ı silmişse ya da ses GenAIPro'da elle üretildiyse,

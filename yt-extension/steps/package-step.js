@@ -36,7 +36,8 @@ export function paketleriKur(secilenBasliklar) {
     kapakYazisi: (s.kapaklar && s.kapaklar[0] && s.kapaklar[0].de) || "",
     kapakYazisiEn: (s.kapaklar && s.kapaklar[0] && s.kapaklar[0].en) || "",
     kapakYazisi2: (s.kapaklar && s.kapaklar[1] && s.kapaklar[1].de) || "",
-    kapakYazisi2En: (s.kapaklar && s.kapaklar[1] && s.kapaklar[1].en) || ""
+    kapakYazisi2En: (s.kapaklar && s.kapaklar[1] && s.kapaklar[1].en) || "",
+    kapakSahne: s.kapakSahne || ""
   }));
 }
 

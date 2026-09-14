@@ -140,7 +140,11 @@ export async function uretTek(prompt, ctx = null) {
 
 // ÇOKLU görsel: Flow'un batchGenerateImages endpoint'i zaten requests[] dizisi alıyor.
 // Tek istekte birden fazla prompt göndermek üretimi kat kat hızlandırır (22 istek yerine ~6).
-export async function uretCoklu(promptlar, ctx = null) {
+// secenekler.referansDosya: bu çağrıya özel referans. Anahtar VERİLMEZSE video karelerinin kanal stil
+// referansı kullanılır (eski davranış). Verilirse — kapak gibi FARKLI stildeki üretimler — yalnız o
+// dosya kullanılır; boş/null ise referanssız üretilir. Kapak, video karelerinin tebeşir/çizim stil
+// referansıyla üretilirse kapak stili (kanalın ayrı kapak kararı) ezilir.
+export async function uretCoklu(promptlar, ctx = null, secenekler = {}) {
   // KRİTİK: promptun başındaki Türkçe etiketi ("[flackernde Lampe]") ve sondaki teknik notu ("no text.")
   // TEMİZLE — Flow'a saf İngilizce sahne açıklaması gitsin, yoksa etiket harflerini görsele yazmaya
   // kalkışabilir. Etiket promptlar.js şablonunda operatörün İçeriği aç sayfasında sahneyi anlaması için.
@@ -160,7 +164,7 @@ export async function uretCoklu(promptlar, ctx = null) {
   const projeTabId = await flowTabHazirla(cfg.projectUrl, cfg.projectId);
   const projeTab = await chrome.tabs.get(projeTabId);
   if (new URL(projeTab.url).hostname !== LABS_HOST) {
-    const referanslar = await referanslariHazirla(projeTabId, cfg, null, null, ctx, true);
+    const referanslar = await referanslariHazirla(projeTabId, cfg, null, null, ctx, true, secenekler);
     let r;
     try {
       const [enj] = await chrome.scripting.executeScript({
@@ -203,7 +207,7 @@ export async function uretCoklu(promptlar, ctx = null) {
       // DİNAMİK: manuel ID girilmediyse aktif kanal klasöründeki stil referansı seçili
       // projeye yüklenir ve ID proje başına cache'lenir.
       // Bu aşama üretim isteği ATMAZ: kredi harcanmadığı için güvenle tekrarlanabilir.
-      referanslar = await referanslariHazirla(tabId, cfg, bearer, hesap, ctx);
+      referanslar = await referanslariHazirla(tabId, cfg, bearer, hesap, ctx, false, secenekler);
     } catch (e) {
       const msg = String((e && e.message) || e);
       if (deneme === 0 && sekmeHatasi(msg)) {
@@ -291,12 +295,18 @@ export async function uret(gorselPromptlar, ctx = null) {
 // Cache artık dosyanın kimliğiyle (iz) etiketli: dosya değişince iz değişir, cache düşer
 // ve yenisi yüklenir. Yükleme üretim isteği ATMAZ — kredi harcamadığı için fazladan bir
 // yükleme, yanlış referansla üretim yapmaktan her zaman ucuzdur.
-async function referanslariHazirla(tabId, cfg, bearer, hesap, ctx = null, rpcMi = false) {
-  const manuel = String(cfg.referansMediaId || "").trim();
-  if (/^(-|yok|none|kapali|kapalı)$/i.test(manuel)) return []; // otomatik referans kapalı
-  if (manuel) return manuel.split(/[\s,]+/).filter(Boolean); // elle verilen ID(ler) aynen kullanılır
+async function referanslariHazirla(tabId, cfg, bearer, hesap, ctx = null, rpcMi = false, secenekler = {}) {
+  const ozelReferans = !!secenekler && Object.prototype.hasOwnProperty.call(secenekler, "referansDosya");
+  // Elle girilen media ID video karelerinin ayarı; özel referanslı çağrıyı (kapak) etkilemez.
+  if (!ozelReferans) {
+    const manuel = String(cfg.referansMediaId || "").trim();
+    if (/^(-|yok|none|kapali|kapalı)$/i.test(manuel)) return []; // otomatik referans kapalı
+    if (manuel) return manuel.split(/[\s,]+/).filter(Boolean); // elle verilen ID(ler) aynen kullanılır
+  }
+  const dosya = ozelReferans ? String(secenekler.referansDosya || "").trim() : REFERANS_DOSYA_ADI;
+  if (!dosya) return [];
 
-  const ref = await kanalReferansOku(ctx);
+  const ref = await kanalReferansOku(ctx, dosya);
   // Kanal görseli YOKSA referanssız üretilir — ve cache'e de BAKILMAZ. Dosyayı silmek,
   // "artık bu referansı kullanma" demenin en doğrudan yolu; cache onu geri getirmemeli.
   if (!ref) return [];
@@ -305,15 +315,18 @@ async function referanslariHazirla(tabId, cfg, bearer, hesap, ctx = null, rpcMi 
 
   const projectId = cfg.projectId;
   const { ayarlar = {} } = await chrome.storage.local.get("ayarlar");
-  const kayit = ((ayarlar.flow && ayarlar.flow.referansCache) || {})[projectId];
+  // Önbellek anahtarı dosyaya göre: tek anahtar olsaydı kapak ve kare referansı birbirini ezip
+  // her çağrıda yeniden yüklenirdi. Varsayılan dosya eski anahtarı (projectId) korur.
+  const cacheAnahtari = dosya === REFERANS_DOSYA_ADI ? projectId : `${projectId}:${dosya}`;
+  const kayit = ((ayarlar.flow && ayarlar.flow.referansCache) || {})[cacheAnahtari];
   // Eski kayıtlar düz string (izsiz): kimliği bilinmediği için güvenilmez, yeniden yüklenir.
   if (kayit && typeof kayit === "object" && kayit.iz === iz && kayit.name) return [kayit.name];
 
   const [r] = await chrome.scripting.executeScript({
     target: { tabId }, world: "MAIN",
     args: rpcMi
-      ? ["referans", { projectId, base64: b64, mimeType: ref.mime || "image/png", fileName: ref.dosya || REFERANS_DOSYA_ADI }]
-      : [projectId, b64, ref.mime || "image/png", ref.dosya || REFERANS_DOSYA_ADI, bearer],
+      ? ["referans", { projectId, base64: b64, mimeType: ref.mime || "image/png", fileName: ref.dosya || dosya }]
+      : [projectId, b64, ref.mime || "image/png", ref.dosya || dosya, bearer],
     func: rpcMi ? sayfadaFlowRpc : sayfadaReferansYukle
   });
   const sonuc = r && r.result;
@@ -322,7 +335,7 @@ async function referanslariHazirla(tabId, cfg, bearer, hesap, ctx = null, rpcMi 
 
   // cache'e yaz (proje başına). state.ayarPatch tek kuyruktan geçer: burada tüm ayarlar
   // nesnesini geri yazmak, aynı anda kaydedilen ekran ayarlarını siliyordu.
-  await state.ayarPatch({ flow: { referansCache: { [projectId]: { name: sonuc.name, iz } } } });
+  await state.ayarPatch({ flow: { referansCache: { [cacheAnahtari]: { name: sonuc.name, iz } } } });
   return [sonuc.name];
 }
 
@@ -330,9 +343,9 @@ async function referanslariHazirla(tabId, cfg, bearer, hesap, ctx = null, rpcMi 
 // kanallar/<aktif>/referans/stil-referansi.png. Dosya yoksa üretim referanssız sürer.
 const REFERANS_DOSYA_ADI = "stil-referansi.png";
 
-async function kanalReferansOku(ctx = null) {
+async function kanalReferansOku(ctx = null, dosya = REFERANS_DOSYA_ADI) {
   try {
-    return await kanalIstemci.referansOku(REFERANS_DOSYA_ADI, ctx && ctx.channelId);
+    return await kanalIstemci.referansOku(dosya, ctx && ctx.channelId);
   } catch (e) { return null; }
 }
 

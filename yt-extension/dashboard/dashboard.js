@@ -398,6 +398,42 @@ function renderSenaryo(job) {
   if (uyari) $("senaryoUyari").textContent = uyari;
 }
 
+// Kapak görselleri (Flow). Blob URL'leri ayrı tutulur: storyboard yeniden çizilince iptal edilmesin.
+let kapakUrls = [];
+let kapakCizim = 0;
+async function renderKapaklar(job) {
+  const panel = $("kapakPanel");
+  if (!panel) return;
+  const paketler = Array.isArray(job.baslik_paketleri) ? job.baslik_paketleri : [];
+  panel.hidden = !paketler.length;
+  if (!paketler.length) return;
+  const ku = job.kapak_uretim || {};
+  const durumMetni = {
+    uretiliyor: "Flow'da üretiliyor… (sonuç gelmediyse Flow projesine bak)",
+    indirme_bekliyor: "Üretildi, indirilemedi — tekrar basınca yalnız indirilir (kredi harcamaz)",
+    tamam: `Hazır: son üretimde ${ku.adet || 0} kapak`,
+    hata: "Hata: " + String(ku.hata || "").slice(0, 160),
+  }[ku.durum] || "Her A/B/C paketi için bir kapak üretilir (Flow kredisi harcar).";
+  $("kapakDurum").textContent = durumMetni;
+  $("kapakUret").textContent = ku.durum === "indirme_bekliyor" ? "Kapakları indir" : ku.durum === "tamam" ? "Yeni kapak seti üret" : "Kapakları Flow'da üret";
+  const cizim = ++kapakCizim;
+  let kayitlar = [];
+  try { kayitlar = await gorseldb.kapaklar(job.id); } catch (e) { console.warn(e); }
+  if (cizim !== kapakCizim) return;
+  kapakUrls.forEach(URL.revokeObjectURL);
+  kapakUrls = kayitlar.map((k) => URL.createObjectURL(k.blob));
+  $("kapakGrid").innerHTML = kayitlar.slice().reverse().map((k, ri) => {
+    const i = kayitlar.length - 1 - ri;
+    const harf = ["A", "B", "C"][k.paket] || "?";
+    const uzanti = /png/.test(k.mime || "") ? "png" : "jpg";
+    return `<figure class="kapak-kart">
+      <img src="${kapakUrls[i]}" alt="Kapak ${harf}">
+      <figcaption>${harf} · üretim ${escapeHtml(String(k.uretim ?? "?"))}
+        <a href="${kapakUrls[i]}" download="kapak-${escapeHtml(job.id)}-${harf}-${k.sira}.${uzanti}">indir</a></figcaption>
+    </figure>`;
+  }).join("");
+}
+
 function renderBaslikler(job) {
   const sec = $("baslikSection");
   if (!sec) return;
@@ -410,6 +446,7 @@ function renderBaslikler(job) {
     : secilenler;
   const gorunur = bekliyor || kalici.length;
   sec.hidden = !gorunur;
+  renderKapaklar(job);
   if (!gorunur) return;
 
   const baslikEl = sec.querySelector(".section-title h2");
@@ -1662,6 +1699,20 @@ $("sesTaskBagla").addEventListener("click", () => {
   // Zaman aşımına düşen ya da işten silinmiş ama GenAIPro'da tamamlanmış sesi kurtarır.
   const taskId = (window.prompt("GenAIPro task id (ses görevinin kimliği):") || "").trim();
   if (taskId) action({ tip: "sesTaskAta", id: selectedId, taskId }, "Ses görevi işe bağlandı; ses ve altyazı bu görevden çekilecek.");
+});
+$("kapakUret").addEventListener("click", async () => {
+  if (!selectedId) return;
+  const job = jobs.find((j) => j.id === selectedId);
+  const yalnizIndir = job && job.kapak_uretim && job.kapak_uretim.durum === "indirme_bekliyor";
+  if (!yalnizIndir && !window.confirm("Her A/B/C paketi için Flow'da bir kapak görseli üretilecek. Flow kredisi harcanır. Devam edilsin mi?")) return;
+  const msg = { tip: "kapakUret", id: selectedId };
+  const r = await chrome.runtime.sendMessage(msg).catch((err) => ({ ok: false, hata: String(err && err.message || err) }));
+  if (r && r.ok) { toast(yalnizIndir ? "Kapaklar indiriliyor." : "Kapak üretimi başladı; bitince burada görünecek."); await load(); return; }
+  if (r && r.belirsiz && window.confirm(r.hata)) {
+    await action({ ...msg, zorla: true }, "Kapak üretimi yeniden başladı.");
+    return;
+  }
+  toast((r && r.hata) || "Kapak üretimi başlatılamadı", true);
 });
 $("retryJob").addEventListener("click", () => selectedId && action({ tip: "yenidenDene", id: selectedId }, "İş kaldığı yerden yeniden denenecek."));
 $("remountJob").addEventListener("click", async () => {

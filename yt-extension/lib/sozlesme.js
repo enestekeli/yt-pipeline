@@ -143,6 +143,7 @@ export const MESAJ_TIPLERI = [
   "gecmisiTemizle",
   "yenidenDene",
   "sesTaskAta",
+  "kapakUret",
   "konuSec",
   "konuYenile",
   "baslikSec",
