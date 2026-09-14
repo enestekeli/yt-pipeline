@@ -44,7 +44,10 @@ export async function sayfadaFlowRpc(islem, veri) {
       }
       try { return JSON.parse(frame[2]); } catch { hata("Flow RPC içerik biçimi değişmiş: " + rpcId); }
     };
-    const rpc = async (rpcId, payload, uretim = false) => {
+    // Süre RPC'ye göre: küçük okuma çağrıları 20 sn; referans yükleme MB'larca base64 taşıdığı için
+    // yavaş yükleme hızında 20 sn'yi aşıyordu ve önbelleğe yazılamadığından her grupta tekrar ediyordu.
+    const rpc = async (rpcId, payload, uretim = false, sureMs = 20000) => {
+      const sure = uretim ? (veri.timeoutMs || 180000) : sureMs;
       const url = new URL(endpoint);
       url.search = new URLSearchParams({
         rpcids: rpcId, "source-path": location.pathname, bl: wiz.cfb2h,
@@ -61,10 +64,10 @@ export async function sayfadaFlowRpc(islem, veri) {
         const xhr = new XMLHttpRequest();
         xhr.open("POST", url.href);
         xhr.setRequestHeader("content-type", "application/x-www-form-urlencoded;charset=UTF-8");
-        xhr.timeout = uretim ? (veri.timeoutMs || 180000) : 20000;
+        xhr.timeout = sure;
         xhr.onload = () => resolve({ status: xhr.status, text: xhr.responseText });
         xhr.onerror = () => reject(new Error("Flow RPC ağ bağlantısı kesildi"));
-        xhr.ontimeout = () => reject(new Error("Flow RPC zaman aşımı"));
+        xhr.ontimeout = () => reject(new Error("Flow RPC zaman aşımı (" + rpcId + ", " + Math.round(sure / 1000) + " sn)"));
         xhr.onabort = () => reject(new Error("Flow RPC bağlantısı iptal edildi"));
         if (uretim) uretimGonderildi = true;
         xhr.send(body);
@@ -121,7 +124,7 @@ export async function sayfadaFlowRpc(islem, veri) {
       const cc = context(await recaptcha("UPLOAD_IMAGE"));
       const response = await rpc("maseQ", proto({
         1: cc, 2: veri.base64, 3: veri.mimeType, 4: true, 8: false, 9: veri.fileName,
-      }));
+      }), false, 120000);
       const name = response?.[0]?.[0];
       if (typeof name !== "string" || !name) hata("Flow referans yanıtında media name yok");
       return { ok: true, name };
