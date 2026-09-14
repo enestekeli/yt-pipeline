@@ -116,7 +116,10 @@
       ]
     },
     "kapakGorselSablonu": "A 16:9 YouTube thumbnail with a split layout. LEFT 55-60% of the frame: two blocks of tall, bold, condensed sans-serif capital letters with a thin black outline, stacked and left-aligned, fitting inside the left area. Top block in bright yellow (#FFD400) reads exactly \"{UST}\". Bottom block in white letters inside a solid red rectangle (#E11D2A) reads exactly \"{ALT}\". RIGHT 40-45%: one single focal point, a friendly, bright, colourful flat cartoon-style drawing: {SAHNE} A thick bold red arrow points at the object that matters. Background: dark chalkboard texture, with the drawing bright and cheerful so at least 35-40% of the frame is light and colourful. No doctor, no white coat, no stethoscope, no hospital, no numbers on screens or devices, no other text, no logos. High contrast, readable at small size.",
-    "kapakReferansDosya": ""
+    "kapakReferansDosya": "",
+    "shortsKelimeMin": 110,
+    "shortsKelimeMax": 140,
+    "shortsKapanis": "The full explanation is on my channel."
   },
   "saglayicilar": {
     "research": "claude",

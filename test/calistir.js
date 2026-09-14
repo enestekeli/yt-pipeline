@@ -30,12 +30,13 @@ import growthRecordTestleri from "./growth-record.test.js";
 import baslikKontrolTestleri from "./baslik-kontrol.test.js";
 import gorselKontrolTestleri from "./gorsel-kontrol.test.js";
 import kapakTestleri from "./kapak.test.js";
+import shortsTestleri from "./shorts.test.js";
 // Yaşam döngüsü testleri gerçek background.js'i çalıştırır; global chrome/fetch stub'larını
 // kendi kurduğu için EN SONA konur (diğer testlerin stub'larıyla sıra çakışmasın).
 import yasamTestleri from "./yasam.test.js";
 import { regresyonlar, gozlemciTestleri } from "./state.test.js";
 
-const hepsi = [sozlesmeTestleri, orkestraTestleri, artifactTestleri, gorseldbTestleri, rewindTestleri, stateTestleri, regresyonlar, gozlemciTestleri, ayarlarTestleri, sesTestleri, claudeTestleri, sunucuTestleri, guvenlikTestleri, ayristiriciTestleri, timingTestleri, paralelTestleri, saglayiciTestleri, capcutTestleri, kanalTestleri, workflowTestleri, contentIntelligenceTestleri, evidenceAcquisitionTestleri, youtubeOauthToolTestleri, youtubeAnalyticsTestleri, growthAnalyticsTestleri, growthRecordTestleri, baslikKontrolTestleri, gorselKontrolTestleri, kapakTestleri, yasamTestleri];
+const hepsi = [sozlesmeTestleri, orkestraTestleri, artifactTestleri, gorseldbTestleri, rewindTestleri, stateTestleri, regresyonlar, gozlemciTestleri, ayarlarTestleri, sesTestleri, claudeTestleri, sunucuTestleri, guvenlikTestleri, ayristiriciTestleri, timingTestleri, paralelTestleri, saglayiciTestleri, capcutTestleri, kanalTestleri, workflowTestleri, contentIntelligenceTestleri, evidenceAcquisitionTestleri, youtubeOauthToolTestleri, youtubeAnalyticsTestleri, growthAnalyticsTestleri, growthRecordTestleri, baslikKontrolTestleri, gorselKontrolTestleri, kapakTestleri, shortsTestleri, yasamTestleri];
 
 hepsi.splice(hepsi.indexOf(claudeTestleri) + 1, 0, flowTestleri);
 for (const calistir of hepsi) await calistir();

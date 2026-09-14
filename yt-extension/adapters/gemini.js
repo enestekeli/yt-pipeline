@@ -176,6 +176,18 @@ export function zamanCizelgesiKur(srt, azamiSatir = 160) {
 
 // Tek YouTube açıklaması + SRT'den türetilmiş bölümler. Seslendirme bittikten sonra çalışır.
 // Dönen: { aciklama, bolumler } — bolumler "MM:SS Ad" satırlarından oluşan düz metin.
+// Uzun videodan Shorts metinleri. Dönen: [{ baslik, kaynak, metin, kelime }]
+export async function shortsYaz(senaryo, baslik, adet, ctx = null) {
+  const istek = promptlar.doldur(await promptlar.al("shorts", ctx), {
+    senaryo: String(senaryo || ""),
+    baslik: String(baslik || ""),
+    adet: String(adet)
+  });
+  const liste = parsers.shortsAyristir(await gonder(istek));
+  if (!liste.length) throw new Error("shorts: metin ayrıştırılamadı (###SHORTS_N### bloku yok)");
+  return liste;
+}
+
 export async function aciklamaUret(senaryo, geminiNotu, baslik, srt, ctx = null) {
   const zamanCizelgesi = zamanCizelgesiKur(srt);
   const istek = promptlar.doldur(await promptlar.al("aciklama", ctx), {

@@ -877,6 +877,47 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         ffmpeg.iptalIsaretiniSil(j.id);
         cevapla({ ok: false, hata: String((e && e.message) || e) });
       }
+    } else if (msg.tip === "shortsYaz") {
+      // SHORTS — 1. aşama: yalnız METİN. Kredi harcamaz (LLM). Taslaklar uzun videonun işine
+      // yazılır; alt işler (dikey görsel, ses, render) sonraki aşamada bu taslaklardan açılır.
+      const j = await state.bul(msg.id);
+      if (!j) { cevapla({ ok: false, hata: "iş bulunamadı" }); return; }
+      if (j.durum !== "TAMAM") { cevapla({ ok: false, hata: "Shorts uzun video tamamlandıktan sonra üretilir" }); return; }
+      if (!String(j.senaryo || "").trim()) { cevapla({ ok: false, hata: "işte metin yok" }); return; }
+      if (j.shorts_yaziliyor && Date.now() - Number(j.shorts_yaziliyor) < 10 * 60 * 1000) {
+        cevapla({ ok: false, hata: "Shorts metinleri zaten yazılıyor" }); return;
+      }
+      const adet = Math.min(5, Math.max(1, Number(msg.adet) || 3));
+      j.shorts_yaziliyor = Date.now();
+      await state.kaydet(j);
+      cevapla({ ok: true, basladi: true });
+      try {
+        const ctx = await jobContext.olustur(j);
+        const secilen = await saglayici.saglayiciAl("shorts");
+        const adapter = secilen === "gemini" ? gemini : claude;
+        await log.bilgi("SHORTS", `${adet} Shorts metni ${saglayici.saglayiciEtiketi(secilen)}'den isteniyor`, { jobId: j.id });
+        const liste = (await adapter.shortsYaz(j.senaryo, j.baslik || (j.baslik_paketleri && j.baslik_paketleri[0] && j.baslik_paketleri[0].baslik) || j.konu || "", adet, ctx)).slice(0, adet);
+        const f = ctx.format || {};
+        const min = Number(f.shortsKelimeMin) || 110, max = Number(f.shortsKelimeMax) || 140;
+        const g = await state.bul(j.id);
+        if (g) {
+          g.shorts_taslaklari = {
+            olusturuldu: new Date().toISOString(),
+            saglayici: secilen,
+            aralik: [min, max],
+            liste: liste.map((x) => ({ ...x, araliktaMi: x.kelime >= min && x.kelime <= max })),
+          };
+          delete g.shorts_yaziliyor;
+          delete g.shorts_hata;
+          await state.kaydet(g);
+        }
+        const disarida = liste.filter((x) => x.kelime < min || x.kelime > max).length;
+        await log.basari("SHORTS", `${liste.length} Shorts metni hazır` + (disarida ? ` — ${disarida} tanesi ${min}-${max} kelime aralığı dışında` : ""), { jobId: j.id });
+      } catch (e) {
+        const g = await state.bul(j.id);
+        if (g) { delete g.shorts_yaziliyor; g.shorts_hata = String((e && e.message) || e); await state.kaydet(g); }
+        await log.hata("SHORTS", "Shorts metinleri yazılamadı: " + String((e && e.message) || e), { jobId: j.id });
+      }
     } else if (msg.tip === "kapakUret") {
       // KAPAK GÖRSELLERİ — Flow kredisi harcar, yalnız operatör düğmesiyle çalışır, otomatik
       // tekrar yok. Prompt kanal profilindeki şablondan kurulur (format.kapakGorselSablonu:

@@ -318,6 +318,29 @@ export function zamanCizelgesiKur(srt, azamiSatir = 160) {
   return satirlar.join("\n");
 }
 
+// ###SHORTS_N### blokları. Döner: [{ baslik, kaynak, metin, kelime }]. Metni boş blok atlanır.
+export function shortsAyristir(metin) {
+  const ham = String(metin || "");
+  const sonuc = [];
+  const re = /###\s*SHORTS_(\d+)\s*###([\s\S]*?)(?=###\s*SHORTS_\d+\s*###|###\s*BITIS\s*###|$)/gi;
+  let m;
+  while ((m = re.exec(ham))) {
+    const blok = m[2];
+    const alan = (ad) => { const x = blok.match(new RegExp("^\\s*" + ad + "\\s*:\\s*(.*)$", "im")); return x ? x[1].trim() : ""; };
+    const i = blok.search(/^\s*METIN\s*:/im);
+    const govde = i < 0 ? "" : blok.slice(i).replace(/^\s*METIN\s*:\s*/i, "").trim();
+    if (!govde) continue;
+    const temiz = govde.replace(/\s*\n\s*/g, " ").replace(/\s{2,}/g, " ").trim();
+    sonuc.push({
+      baslik: alan("BASLIK").replace(/^["'“”]+|["'“”]+$/g, ""),
+      kaynak: alan("KAYNAK").replace(/^["'“”]+|["'“”]+$/g, ""),
+      metin: temiz,
+      kelime: temiz.split(/\s+/).filter(Boolean).length,
+    });
+  }
+  return sonuc;
+}
+
 // ###ACIKLAMA### / ###KAYNAKCA### / ###BOLUMLER### bloklarını ayırır.
 // Döner: { aciklama, kaynakca, bolumler }
 export function aciklamaAyristir(metin) {

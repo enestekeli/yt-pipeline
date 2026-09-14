@@ -434,6 +434,29 @@ async function renderKapaklar(job) {
   }).join("");
 }
 
+function renderShorts(job) {
+  const sec = $("shortsSection");
+  if (!sec) return;
+  const taslak = job.shorts_taslaklari;
+  sec.hidden = !(job.durum === "TAMAM" || taslak);
+  if (sec.hidden) return;
+  const yaziliyor = job.shorts_yaziliyor && Date.now() - Number(job.shorts_yaziliyor) < 10 * 60 * 1000;
+  $("shortsYaz").disabled = !!yaziliyor || job.durum !== "TAMAM";
+  $("shortsYaz").textContent = taslak ? "Yeniden yaz" : "Shorts metinlerini yaz";
+  $("shortsDurum").textContent = yaziliyor ? "Metinler yazılıyor…"
+    : job.shorts_hata ? "Hata: " + job.shorts_hata
+    : taslak ? `${taslak.liste.length} taslak · ${taslak.aralik[0]}-${taslak.aralik[1]} kelime hedefi · ${new Date(taslak.olusturuldu).toLocaleString("tr-TR")}`
+    : "Uzun videonun metninden kendi başına anlaşılan kısa metinler çıkarılır. Kredi harcamaz.";
+  const liste = (taslak && taslak.liste) || [];
+  $("shortsGrid").innerHTML = liste.map((x, i) => `<article class="shorts-kart">
+    <span class="baslik-no">SHORTS ${i + 1}</span>
+    <strong>${escapeHtml(x.baslik || "(başlık yok)")}</strong>
+    <p>${escapeHtml(x.metin)}</p>
+    <small class="${x.araliktaMi ? "" : "shorts-uyari"}">${x.kelime} kelime · ~${Math.round(x.kelime / 2.5)} sn${x.araliktaMi ? "" : " · aralık dışında"}</small>
+    ${x.kaynak ? `<small>Kaynak: “${escapeHtml(x.kaynak)}”</small>` : ""}
+  </article>`).join("");
+}
+
 function renderBaslikler(job) {
   const sec = $("baslikSection");
   if (!sec) return;
@@ -447,6 +470,7 @@ function renderBaslikler(job) {
   const gorunur = bekliyor || kalici.length;
   sec.hidden = !gorunur;
   renderKapaklar(job);
+  renderShorts(job);
   if (!gorunur) return;
 
   const baslikEl = sec.querySelector(".section-title h2");
@@ -1699,6 +1723,10 @@ $("sesTaskBagla").addEventListener("click", () => {
   // Zaman aşımına düşen ya da işten silinmiş ama GenAIPro'da tamamlanmış sesi kurtarır.
   const taskId = (window.prompt("GenAIPro task id (ses görevinin kimliği):") || "").trim();
   if (taskId) action({ tip: "sesTaskAta", id: selectedId, taskId }, "Ses görevi işe bağlandı; ses ve altyazı bu görevden çekilecek.");
+});
+$("shortsYaz").addEventListener("click", () => {
+  if (!selectedId) return;
+  action({ tip: "shortsYaz", id: selectedId, adet: 3 }, "Shorts metinleri yazılıyor; hazır olunca burada görünecek.");
 });
 $("kapakUret").addEventListener("click", async () => {
   if (!selectedId) return;

@@ -22,6 +22,7 @@ export const ADIMLAR = {
   scenePlan: { ad: "Sahne planı",      varsayilan: "claude", saglayicilar: ["claude", "gemini"] },
   gorselPrompt: { ad: "Görsel promptları", varsayilan: "claude", saglayicilar: ["claude", "gemini"] },
   aciklama:  { ad: "Video açıklaması", varsayilan: "gemini", saglayicilar: ["gemini", "claude"] },
+  shorts:    { ad: "Shorts metinleri", varsayilan: "claude", saglayicilar: ["claude", "gemini"] },
 };
 
 // Neden kilitli olduğu arayüzde gösterilir — "seçenek yok" demek yetmez, sebebi gerekir.
@@ -46,6 +47,7 @@ export const PROMPT_ADIM = {
   gorsel: "gorselPrompt",
   geminiKontrol: "kalite",
   aciklama: "aciklama",
+  shorts: "shorts",
 };
 
 // Bir prompt şablonunun GERÇEKTE hangi sağlayıcıya gittiği.

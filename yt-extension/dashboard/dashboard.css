@@ -330,3 +330,9 @@ button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .kapak-kart { margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .kapak-kart img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
 .kapak-kart figcaption { font-size: 12px; display: flex; justify-content: space-between; gap: 8px; }
+.shorts-section { display: flex; flex-direction: column; gap: 10px; }
+.shorts-durum { margin: 0; font-size: 12px; opacity: .85; }
+.shorts-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; }
+.shorts-kart { padding: 14px 16px; background: var(--night-2); border: 1px solid var(--line); border-radius: 11px; display: flex; flex-direction: column; gap: 8px; }
+.shorts-kart p { margin: 0; font-size: 13px; line-height: 1.5; }
+.shorts-uyari { color: #f5c542; }

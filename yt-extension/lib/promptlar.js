@@ -764,6 +764,53 @@ BASLIK_KANAL: ...
 ###BITIS###`
   },
 
+  shorts: {
+    ad: "Shorts metinleri (uzun videodan)",
+    sira: "10",
+    nezaman: "Uzun video tamamlandıktan sonra operatör 'Shorts üret' dediğinde çalışır. Uzun videonun metninden kendi başına anlaşılan kısa Shorts metinleri çıkarır.",
+    aciklama: "Uzun videodan Shorts metinleri. {senaryo} = uzun videonun metni, {baslik} = uzun videonun başlığı, {adet} = kaç Shorts, {shortsKelimeMin}/{shortsKelimeMax} = kanal ayarından kelime aralığı, {shortsKapanis} = kanal ayarındaki kapanış cümlesi.",
+    yerTutucular: ["{senaryo}", "{baslik}", "{adet}", "{shortsKelimeMin}", "{shortsKelimeMax}", "{shortsKapanis}"],
+    metin:
+`{kanalStilBloku}{personaBloku}{senaryoRegisterBloku}{evidenceStandardPolicyBloku}Aşağıdaki UZUN VİDEO METNİNDEN tam olarak {adet} YouTube Shorts metni çıkar — {dil}.
+
+Shorts ayrı bir izleyiciye gösterilir: uzun videoyu hiç görmemiş, akışta kaydıran biri. Her Shorts TEK BAŞINA anlaşılmalı ve kanalı tanımayan birine ilk iki saniyede neden durması gerektiğini söylemeli.
+
+HER SHORTS İÇİN:
+- UZUNLUK: {shortsKelimeMin}-{shortsKelimeMax} kelime (yaklaşık 45-55 saniye). Bu aralığın dışına çıkma.
+- İLK CÜMLE KANCA: izleyicinin kendi hayatından tanıyacağı somut bir an, şaşırtan bir gerçek ya da doğrudan bir soru. "Merhaba", kanal tanıtımı, "bu videoda" gibi giriş YOK.
+- TEK FİKİR: uzun videodaki bir bölümün ana fikri. Birden fazla fikri sıkıştırma. Üç Shorts üç FARKLI fikir anlatır; aynı bölümü iki kez kullanma.
+- KANCADAN SONRA HEMEN CEVAP: cevabı sona saklama. Shorts'ta izleyici beklemez.
+- SOMUT BİR ŞEY BIRAK: izleyicinin yapabileceği ya da fark edebileceği bir şey.
+- KAPANIŞ: son cümle tam olarak şu olsun: "{shortsKapanis}"
+- ANLATICI: uzun videodaki anlatıcı kimliği aynen; kendini tanıtma cümlesi YOK (süre dar).
+
+KANIT SINIRI — YENİ İDDİA YOK: Shorts yalnızca uzun videonun metninde ZATEN söylenen iddiaları kullanır. Yeni sayı, yeni çalışma, yeni tavsiye ekleme. Kısaltırken bir iddiayı güçlendirme: uzun metin "olabilir / çoğu zaman" diyorsa Shorts "her zaman" diyemez. Uzun metindeki uyarı ve istisnalar (acil durum işaretleri gibi) kısalınca kayboluyorsa, o bölümü Shorts'a seçme.
+
+SESLENDİRMEYE HAZIR METİN: başlık, sahne notu, emoji, madde işareti, köşeli parantez yok. Sayıları metinde nasıl okunacaksa öyle yaz.
+
+BAŞLIK: her Shorts için {dil} kısa başlık, en fazla 60 karakter, metnin kancasıyla uyumlu. Metinde olmayan bir şeyi vaat etmez.
+
+(Arayüz için: tam olarak aşağıdaki biçimi kullan, başka hiçbir şey yazma.)
+###SHORTS_1###
+BASLIK: (kısa başlık)
+KAYNAK: (uzun metinde bu fikrin geçtiği yerden 5-10 kelimelik birebir alıntı)
+METIN:
+(Shorts metni — düz paragraf)
+###SHORTS_2###
+BASLIK: ...
+KAYNAK: ...
+METIN:
+...
+(… {adet} Shorts'a kadar devam et)
+###BITIS###
+
+---
+Uzun videonun başlığı: {baslik}
+
+UZUN VİDEO METNİ:
+{senaryo}`
+  },
+
   aciklama: {
     ad: "Video açıklaması (+ bölümler)",
     sira: "8b",
@@ -970,6 +1017,10 @@ async function kanalDegerleri(ctx = null) {
       ? " (TİP) tek harf: sahne tipleri bölümünde tanımlı A/B/C... harflerinden biri."
       : " Sahne harfi yazma; prompt doğal etiket + kadrajla başlasın.",
     kapakFormuluBloku: blok(f.kapakFormulu, "KAPAK YAZISI KURALLARI"),
+    // Shorts. Kelime aralığı ve kapanış kanal ayarından; ayar yoksa genel varsayılan.
+    shortsKelimeMin: Number(f.shortsKelimeMin) || 110,
+    shortsKelimeMax: Number(f.shortsKelimeMax) || 140,
+    shortsKapanis: String(f.shortsKapanis || "").trim() || "The full explanation is on the channel.",
     // Ekran metni MEKANİĞİ burada, GÖRÜNÜŞÜ ayarda: konum rotasyonu ve "birebir kısa
     // alıntı" kuralı kanaldan kanala değişmez, yazının nereye/nasıl çizildiği değişir.
     ekranMetniBloku: f.ekranMetniAktif
