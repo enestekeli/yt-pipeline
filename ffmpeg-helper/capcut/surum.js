@@ -108,7 +108,10 @@ function uyumDurumu(secenekler = {}) {
     beklenen,
     mesaj: `CapCut ${kurulu} kurulu ama şablon ${beklenen} sürümünden çıkarıldı. Draft şeması sürümle değişiyor: `
       + `üretilen proje açılmayabilir. CapCut'ta şablon projesini açıp kaydet, sonra `
-      + `\`node ffmpeg-helper/capcut/sablon-cikar.js\` çalıştır.`,
+      + `\`node ffmpeg-helper/capcut/sablon-cikar.js\` çalıştır. `
+      // Yol şart: aynı makinede projenin eski kopyaları var; yardımcı yanlış klasörden
+      // başlatılınca şablon yenilenmiş olsa bile eski SURUM.json okunuyordu.
+      + `(Okunan şablon: ${SURUM_DOSYASI} — yardımcı bu klasörden çalışıyor.)`,
   };
 }
 
