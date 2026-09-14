@@ -28,6 +28,9 @@ export const FFMPEG_FILTRE_REV = 18; // 18: mikro-SRT + active_word/phrase rende
 // medya yardımcıya motorun kendi kimliğiyle yüklendi, proje/çıktı ona göre üretiliyor.
 // Motor ancak montaj yeniden kurulduğunda (↺ / montaj_revizyon artınca) yeniden seçilir.
 export async function montajMotoru(job, state) {
+  // Shorts CapCut'ta kurulur (operatör kararı): dikey tuval, kapanış kartı ve altyazı konumu
+  // CapCut taslağında uygulanıyor; FFmpeg yolu bunları bilmez. Ayar ne derse desin sabit.
+  if (job.tur === "shorts") { job.render_motoru = "capcut"; return "capcut"; }
   if (MONTAJ_MOTORLARI.includes(job.render_motoru)) return job.render_motoru;
   const a = await state.ayarlar();
   const secilen = MONTAJ_MOTORLARI.includes(a.montajMotoru) ? a.montajMotoru : VARSAYILAN_MONTAJ_MOTORU;
@@ -102,6 +105,10 @@ async function capcutAdimi(job, scenePlan, runtime) {
   if (job.render_asama !== "export_bekliyor" || !job.capcut_is_id) {
     await asamaYaz(job, "medya_yukleniyor", state);
     const r = await capcut.projeKur(job, await planiKur());
+    if (r.uyumsuz && job.tur === "shorts") {
+      // FFmpeg dikey tuvali ve kapanış kartını bilmiyor: Shorts için sessiz yatay yedek yok.
+      throw new Error("capcut: Shorts CapCut gerektiriyor ama sürüm uyumsuz — " + r.uyumsuz.mesaj);
+    }
     if (r.uyumsuz) {
       // CapCut güncellenmiş ve şablon eski şemadan çıkarılmış. Üretilecek draft açılmayabilir;
       // hattı durdurmak yerine FFmpeg'e düşülüyor — video geç biter ama BİTER. Motor bu iş
@@ -205,9 +212,6 @@ export async function videoOnayi(job, runtime) {
 // FFMPEG_MONTAJ: altyazı kurtarma → tazelik kapısı → sahne planı → motor seçimi.
 // Yerel ffmpeg yardımcısı: görseller + zoom + altyazı + ses → MP4 (tek adım, arka planda, sağlam).
 export async function montajla(job, runtime) {
-  // Dikey (Shorts) render 3. aşamada geliyor. O zamana kadar yatay render sessizce yanlış bir
-  // video üretmesin: iş burada açık bir mesajla durur, görseller ve ses korunur.
-  if (job.tur === "shorts") throw new Error("SHORTS_RENDER_YOK: dikey render henüz hazır değil (Shorts 3. aşama) — görseller ve ses korunuyor");
   const { state, adimiCalistir, blobIndir, zamanlama } =
     stepRuntime.gerekli(runtime, ["state", "adimiCalistir", "blobIndir", "zamanlama"]);
   // Yoklama aralığı ve altyazı kurtarma penceresi audio adımıyla AYNI kaynaktan gelir.

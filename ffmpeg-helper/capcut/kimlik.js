@@ -61,6 +61,10 @@ const izeGirenAyar = (ayar) => {
     st.fontSize == null ? "" : String(st.fontSize),
     String(st.primaryColour || ""),
     st.kapali ? "kapali" : "",
+    // Shorts alanları yalnız VARSA eklenir: eklenmesi yatay işlerin mevcut izini değiştirmesin
+    // (değişirse hazır duran projeler sebepsiz yeniden üretilir).
+    ...(a.dikey ? ["dikey"] : []),
+    ...(a.kapanisKarti ? ["kapanis", String(a.kapanisKarti.metin || ""), Number(a.kapanisKarti.sure) || 0] : []),
   ];
 };
 

@@ -29,8 +29,22 @@ function ciktiAyari(job, ayarlar) {
   if (Number.isFinite(zoomSon) && zoomSon > 1) ff.zoomSon = zoomSon;
   const stil = job.altyazi_stili || {};
   const preset = ALTYAZI_PRESETLERI.includes(stil.preset) ? stil.preset : "classic";
+  // SHORTS: dikey tuval, altyazı Shorts arayüzünün (alt ~%25) üstünde, sonda kapanış kartı.
+  // Kartın metni işin kanal biçiminden (shortsKapanisKarti); yoksa genel varsayılan.
+  const shorts = job.tur === "shorts";
+  const isFormat = (job.channelSnapshot && job.channelSnapshot.format) || {};
+  const shortsAyar = shorts ? {
+    genislik: 1080,
+    yukseklik: 1920,
+    dikey: true,
+    kapanisKarti: {
+      metin: String(isFormat.shortsKapanisKarti || "").trim() || "Full video on the channel",
+      sure: Number(isFormat.shortsKapanisSure) || 2.5,
+    },
+  } : {};
   return {
     ...ff,
+    ...shortsAyar,
     altyaziStili: {
       preset,
       animation: ALTYAZI_ANIMASYONLARI.includes(stil.animation) ? stil.animation : (preset === "classic" ? "none" : "fade"),

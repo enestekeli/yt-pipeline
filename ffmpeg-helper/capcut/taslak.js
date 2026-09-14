@@ -367,6 +367,36 @@ function draftKur(plan, sablon) {
       demet.segment.extra_material_refs = (demet.segment.extra_material_refs || []).filter((r) => !atilan.has(r));
     }
     demet.segment.target_timerange = { start: us(cue.bas), duration: sureUs };
+    if (Number.isFinite(plan.metinKonumY) && demet.segment.clip && demet.segment.clip.transform) {
+      demet.segment.clip.transform.y = plan.metinKonumY;
+    }
+    textSegs.push(demet.segment);
+  }
+
+  // KAPANIŞ KARTI (Shorts). Altyazı kalıbından klonlanır — font ve CapCut şeması şablondan gelir,
+  // biz uydurmuyoruz. Ekranın üst-ortasında, altyazıdan büyük; animasyon ve parıltı yok.
+  if (plan.kapanisKarti && String(plan.kapanisKarti.metin || "").trim()) {
+    const kart = plan.kapanisKarti;
+    const demet = demetKlonla(presetKalibi || sablon.metin, indeks);
+    const sureUs = Math.max(1, us(kart.son - kart.bas));
+    const atilan = new Set(demet.materyaller
+      .filter((m) => m.kategori === "material_animations" || (m.kategori === "effects" && String(m.nesne.type) === "bloom"))
+      .map((m) => m.nesne.id));
+    for (const { kategori, nesne } of demet.materyaller) {
+      if (atilan.has(nesne.id)) continue;
+      if (kategori === "texts") {
+        stilModulu.stilUygula(nesne, plan.altyaziStili);
+        metinIcerigiYaz(nesne, { metin: String(kart.metin).trim() });
+        const icerik = JSON.parse(nesne.content);
+        for (const st of icerik.styles || []) st.size = Math.round((Number(st.size) || 12) * 1.4);
+        nesne.content = JSON.stringify(icerik);
+        if (Number.isFinite(Number(nesne.font_size))) nesne.font_size = Math.round(Number(nesne.font_size) * 1.4);
+      }
+      materyalEkle(kategori, nesne);
+    }
+    demet.segment.extra_material_refs = (demet.segment.extra_material_refs || []).filter((r) => !atilan.has(r));
+    demet.segment.target_timerange = { start: us(kart.bas), duration: sureUs };
+    if (demet.segment.clip && demet.segment.clip.transform) demet.segment.clip.transform.y = 0.3;
     textSegs.push(demet.segment);
   }
 

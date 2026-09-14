@@ -1359,4 +1359,61 @@ export default async function calistir() {
     dogru(!ham.includes("%KULLANICI_KOK%"), "belirteç üretimde yerele çevrilmeli");
     dogru(ham.includes("Cache/effect/"), "geçiş effect yolu korunmalı");
   });
+
+  grup("capcut — Shorts dikey taslak");
+
+  await test("dikey tuval, altyazı Shorts arayüzünün üstünde, kapanış kartı sonda", () => {
+    const d = gecici();
+    const plan = ornekPlan(d, { sahne: 3, altyazi: 2, sure: 4 });
+    plan.canvas = { genislik: 1080, yukseklik: 1920, fps: 30 };
+    plan.metinKonumY = -0.38;
+    plan.kapanisKarti = { metin: "Full video on the channel", bas: 9.5, son: 12 };
+    const r = taslak.projeUret({ ad: "shorts", plan, capcutKok: d });
+    const draft = draftOku(r);
+    esit(draft.canvas_config.width, 1080);
+    esit(draft.canvas_config.height, 1920);
+    const metinIzi = draft.tracks.find((t) => t.type === "text");
+    esit(metinIzi.segments.length, 3, "2 altyazı + 1 kart");
+    const [a0, a1, kart] = metinIzi.segments;
+    esit(a0.clip.transform.y, -0.38);
+    esit(a1.clip.transform.y, -0.38);
+    esit(kart.clip.transform.y, 0.3);
+    esit(kart.target_timerange.start, 9500000);
+    esit(kart.target_timerange.duration, 2500000);
+    const kartMetni = draft.materials.texts.find((m) => m.id === kart.material_id);
+    esit(JSON.parse(kartMetni.content).text, "Full video on the channel");
+    const mevcut = new Set();
+    for (const liste of Object.values(draft.materials)) if (Array.isArray(liste)) for (const o of liste) if (o && o.id) mevcut.add(o.id);
+    for (const ref of [kart.material_id, ...(kart.extra_material_refs || [])]) dogru(mevcut.has(ref), "kartın referansı çözülmeli: " + ref);
+  });
+
+  await test("yatay taslak eskisi gibi: konum ve kart yok", () => {
+    const d = gecici();
+    const draft = draftOku(taslak.projeUret({ ad: "yatay", plan: ornekPlan(d), capcutKok: d }));
+    const metinIzi = draft.tracks.find((t) => t.type === "text");
+    esit(metinIzi.segments.length, 2);
+    dogru(metinIzi.segments.every((x) => x.clip.transform.y !== -0.38));
+  });
+
+  await test("Shorts alanları yatay işlerin hazırlık izini değiştirmez", () => {
+    const yatay = { genislik: 1920, yukseklik: 1080, fps: 30, altyaziStili: { preset: "classic", mode: "phrase" } };
+    const temel = { gorselSayisi: 3, srt: "x", ayar: yatay };
+    esit(kimlik.hazirlikIzi(temel), kimlik.hazirlikIzi({ ...temel, ayar: { ...yatay, dikey: false, kapanisKarti: null } }));
+    dogru(kimlik.hazirlikIzi(temel) !== kimlik.hazirlikIzi({ ...temel, ayar: { ...yatay, dikey: true } }));
+  });
+
+  await test("Shorts işi CapCut'a sabitlenir, dikey çıktı ayarı ve kart metni kanal biçiminden", async () => {
+    const rp = await import(pathToFileURL(path.join(KOK, "yt-extension", "lib", "render-plan.js")).href);
+    const job = { id: "s1", tur: "shorts", gorsel_promptlar: ["a"], altyazi_srt: "1\n00:00:00,000 --> 00:00:01,000\nx\n", channelSnapshot: { format: { shortsKapanisKarti: "Watch the full video" } } };
+    const plan = rp.planKur(job, {});
+    esit(plan.ayar.genislik, 1080);
+    esit(plan.ayar.yukseklik, 1920);
+    dogru(plan.ayar.dikey === true);
+    esit(plan.ayar.kapanisKarti.metin, "Watch the full video");
+    const yatay = rp.planKur({ ...job, tur: undefined }, {});
+    dogru(!yatay.ayar.dikey && !yatay.ayar.kapanisKarti);
+    const rs = fs.readFileSync(path.join(KOK, "yt-extension", "steps", "render-step.js"), "utf8");
+    dogru(rs.includes('if (job.tur === "shorts") { job.render_motoru = "capcut"; return "capcut"; }'));
+    dogru(rs.indexOf('r.uyumsuz && job.tur === "shorts"') < rs.indexOf("if (r.uyumsuz) {"), "Shorts yatay FFmpeg yedeğine düşmez");
+  });
 }

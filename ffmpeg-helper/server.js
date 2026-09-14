@@ -721,6 +721,15 @@ function ayarlariSinirla(ham) {
   a.genislik = sayiSinirla(a.genislik, 256, 3840, 1920);
   a.yukseklik = sayiSinirla(a.yukseklik, 144, 2160, 1080);
   a.fps = sayiSinirla(a.fps, 10, 60, 30);
+  // Shorts: dikey tuval işareti ve kapanış kartı. Metin kısa, kontrol karakteri yok; süre 1-5 sn.
+  a.dikey = a.dikey === true;
+  if (a.kapanisKarti && typeof a.kapanisKarti === "object") {
+    const km = String(a.kapanisKarti.metin || "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 80);
+    const ks = Number(a.kapanisKarti.sure);
+    a.kapanisKarti = km ? { metin: km, sure: Number.isFinite(ks) ? Math.min(5, Math.max(1, ks)) : 2.5 } : null;
+  } else {
+    a.kapanisKarti = null;
+  }
   a.crf = sayiSinirla(a.crf, 0, 51, 23);
   const p  = String((a.altyaziStili && a.altyaziStili.preset)    || "");
   const an = String((a.altyaziStili && a.altyaziStili.animation) || "");
@@ -1800,6 +1809,13 @@ const sunucu = http.createServer(async (req, res) => {
 
       const plan = {
         canvas: { genislik: meta.ayar.genislik, yukseklik: meta.ayar.yukseklik, fps: meta.ayar.fps },
+        // Dikeyde şablonun alt altyazı konumu (y≈-0.72) Shorts arayüzünün altında kalır.
+        ...(meta.ayar.dikey ? { metinKonumY: -0.38 } : {}),
+        ...(meta.ayar.kapanisKarti ? { kapanisKarti: {
+          metin: meta.ayar.kapanisKarti.metin,
+          bas: Math.max(0, sesSn - meta.ayar.kapanisKarti.sure),
+          son: sesSn,
+        } } : {}),
         sahneler: sahneler.map((x, i) => ({ gorsel: capcutGorselYolu(isId, i), sure: x.sure, zoom: x.zoom, gecis: x.gecis })),
         ses: { yol: sesYol, sure: sesSn },
         altyazilar,
