@@ -778,17 +778,36 @@ Shorts ayrı bir izleyiciye gösterilir: uzun videoyu hiç görmemiş, akışta 
 HER SHORTS İÇİN:
 - UZUNLUK: {shortsKelimeMin}-{shortsKelimeMax} kelime (yaklaşık 45-55 saniye). Bu aralığın dışına çıkma.
 - İLK CÜMLE KANCA: izleyicinin kendi hayatından tanıyacağı somut bir an, şaşırtan bir gerçek ya da doğrudan bir soru. "Merhaba", kanal tanıtımı, "bu videoda" gibi giriş YOK.
-- TEK FİKİR: uzun videodaki bir bölümün ana fikri. Birden fazla fikri sıkıştırma. Üç Shorts üç FARKLI fikir anlatır; aynı bölümü iki kez kullanma.
+- TEK FİKİR: tek neden, tek mekanizma, tek eylem. Uzun metin bir yerde birkaç neden sayıyorsa (A da yapar, B de, C de) Shorts BİRİNİ seçer; "ayrıca şu da, şu da" diye liste kurmaz. Üç Shorts üç FARKLI fikir anlatır; aynı bölümü iki kez kullanma.
 - KANCADAN SONRA HEMEN CEVAP: cevabı sona saklama. Shorts'ta izleyici beklemez.
 - SOMUT BİR ŞEY BIRAK: izleyicinin yapabileceği ya da fark edebileceği bir şey.
 - KAPANIŞ: son cümle tam olarak şu olsun: "{shortsKapanis}"
 - ANLATICI: uzun videodaki anlatıcı kimliği aynen; kendini tanıtma cümlesi YOK (süre dar).
 
-KANIT SINIRI — YENİ İDDİA YOK: Shorts yalnızca uzun videonun metninde ZATEN söylenen iddiaları kullanır. Yeni sayı, yeni çalışma, yeni tavsiye ekleme. Kısaltırken bir iddiayı güçlendirme: uzun metin "olabilir / çoğu zaman" diyorsa Shorts "her zaman" diyemez. Uzun metindeki uyarı ve istisnalar (acil durum işaretleri gibi) kısalınca kayboluyorsa, o bölümü Shorts'a seçme.
+KANIT SINIRI — YENİ İDDİA YOK. Shorts yalnızca uzun videonun metninde ZATEN söylenen iddiaları kullanır. Yeni sayı, yeni çalışma, yeni tavsiye ekleme. Aşağıdaki dört kural bu sınırın parçasıdır; her biri ölçülmüş bir hatadan geldi:
+
+1. KESİNLİK KELİMELERİ AYNEN KALIR. Uzun metinde bir iddia "can / may / might / often / usually / tends to / sometimes / has been shown to" (ya da {dil} karşılığı) ile kuruluyorsa, Shorts'ta AYNI iddia AYNI yumuşatıcıyla kurulur. Kısaltmak için yumuşatıcıyı atmak iddiayı güçlendirmektir.
+   Yanlış: uzun metin "your arteries can tighten" → Shorts "your arteries tighten".
+   Yanlış: "the reading can come out higher" → "the reading comes out higher".
+   Doğru: yumuşatıcıyı koru, kelime tasarrufunu başka yerden yap.
+
+2. ÖLÇÜ VE KAPSAM KELİMELERİ DEĞİŞMEZ. Süre, sıklık, miktar ve kapsam uzun metindeki gibi kalır: "a few minutes out of your week" → "out of your life" olamaz; "some people" → "many people" olamaz; "about a minute" → "a minute" olamaz.
+
+3. TAVSİYE UYARISIYLA GELİR. Uzun metin bir tavsiyeyi bir koşul ya da uyarıyla birlikte veriyorsa (ör. "bir desen görürsen bunu doktorla konuş", "şu işaretler varsa beklemeden yardım al"), Shorts o tavsiyeyi verecekse uyarıyı da tek cümleyle verir. Uyarıya yer yoksa o tavsiyeyi Shorts'a koyma, başka bir bölüm seç.
+
+4. METİNDE OLMAYAN NİTELEME YOK. Uzun metnin kullanmadığı yargı kelimeleri eklenmez: sahte, gizli, gerçek, doğru olmayan, tehlikeli, yalan söyleyen ve benzerleri ({dil} karşılıkları: fake, hidden, truth, lie, secret, dangerous…). Ölçüm hatası "sahte" değildir; normal bir sonuç "gerçeği saklamaz".
 
 SESLENDİRMEYE HAZIR METİN: başlık, sahne notu, emoji, madde işareti, köşeli parantez yok. Sayıları metinde nasıl okunacaksa öyle yaz.
 
-BAŞLIK: her Shorts için {dil} kısa başlık, en fazla 60 karakter, metnin kancasıyla uyumlu. Metinde olmayan bir şeyi vaat etmez.
+BAŞLIK: her Shorts için {dil} kısa başlık, en fazla 60 karakter, metnin kancasıyla uyumlu. Metinde olmayan bir şeyi vaat etmez. Kanıt sınırının 1 ve 4. kuralları başlığa da uygulanır: başlık Shorts metninden kesin ya da dramatik olamaz.
+
+SON KONTROL — cevabı yazmadan önce her Shorts için sessizce yap, geçmeyeni yeniden yaz:
+- Shorts'taki her iddia cümlesini uzun metindeki karşılığıyla yan yana koy: yumuşatıcı düşmüş mü, ölçü değişmiş mi?
+- Birden fazla neden ya da eylem sayılıyor mu?
+- Verilen tavsiyenin uzun metinde bir uyarısı var mı, Shorts'ta da var mı?
+- Başlıkta ya da metinde uzun metnin kullanmadığı bir yargı kelimesi var mı?
+- Son cümle kelimesi kelimesine "{shortsKapanis}" mı?
+- Kelime sayısı {shortsKelimeMin}-{shortsKelimeMax} arasında mı?
 
 (Arayüz için: tam olarak aşağıdaki biçimi kullan, başka hiçbir şey yazma.)
 ###SHORTS_1###

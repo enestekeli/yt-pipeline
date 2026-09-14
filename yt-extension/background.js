@@ -899,13 +899,17 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         const liste = (await adapter.shortsYaz(j.senaryo, j.baslik || (j.baslik_paketleri && j.baslik_paketleri[0] && j.baslik_paketleri[0].baslik) || j.konu || "", adet, ctx)).slice(0, adet);
         const f = ctx.format || {};
         const min = Number(f.shortsKelimeMin) || 110, max = Number(f.shortsKelimeMax) || 140;
+        // Kapanış promptla aynı kaynaktan (promptlar.kanalDegerleri varsayılanıyla aynı).
+        const kapanis = String(f.shortsKapanis || "").trim() || "The full explanation is on the channel.";
+        const sade = (t) => String(t || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
         const g = await state.bul(j.id);
         if (g) {
           g.shorts_taslaklari = {
             olusturuldu: new Date().toISOString(),
             saglayici: secilen,
             aralik: [min, max],
-            liste: liste.map((x) => ({ ...x, araliktaMi: x.kelime >= min && x.kelime <= max })),
+            kapanis,
+            liste: liste.map((x) => ({ ...x, araliktaMi: x.kelime >= min && x.kelime <= max, kapanisTamam: sade(x.metin).endsWith(sade(kapanis)) })),
           };
           delete g.shorts_yaziliyor;
           delete g.shorts_hata;

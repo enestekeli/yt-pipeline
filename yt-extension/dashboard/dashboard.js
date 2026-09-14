@@ -457,6 +457,7 @@ function renderShorts(job) {
     <strong>${escapeHtml(x.baslik || "(başlık yok)")}</strong>
     <p>${escapeHtml(x.metin)}</p>
     <small class="${x.araliktaMi ? "" : "shorts-uyari"}">${x.kelime} kelime · ~${Math.round(x.kelime / 2.5)} sn${x.araliktaMi ? "" : " · aralık dışında"}</small>
+    ${x.kapanisTamam === false ? `<small class="shorts-uyari">Kapanış cümlesi kanal ayarındakiyle aynı değil: “${escapeHtml(taslak.kapanis || "")}”</small>` : ""}
     ${x.kaynak ? `<small>Kaynak: “${escapeHtml(x.kaynak)}”</small>` : ""}
     ${durum}
   </article>`;
