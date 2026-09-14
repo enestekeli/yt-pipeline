@@ -39,7 +39,7 @@ METIN:
 
   await test("prompt: tek başına anlaşılır, yeni iddia yok, kapanış ve aralık profilden", () => {
     const p = VARSAYILAN.shorts.metin;
-    for (const parca of ["{shortsKelimeMin}", "{shortsKelimeMax}", "{shortsKapanis}", "{senaryo}", "{adet}", "YENİ İDDİA YOK", "###SHORTS_1###"]) {
+    for (const parca of ["{shortsGovdeMin}", "{shortsGovdeMax}", "{shortsKapanis}", "{senaryo}", "{adet}", "YENİ İDDİA YOK", "###SHORTS_1###", "KAPANIŞ CÜMLESİ YAZMA"]) {
       dogru(p.includes(parca), "eksik: " + parca);
     }
     dogru(!/blood pressure|Ernest|chalk/i.test(p), "prompt kanal-tarafsız");
@@ -115,5 +115,36 @@ METIN:
     dogru(st.includes("const kaynak = await sonradanIslemSnapshotu(ana);"), "alt iş güncel profilden açılır");
     const bg = fs.readFileSync("yt-extension/background.js", "utf8");
     esit((bg.match(/jobContext\.olustur\(\{ \.\.\.j, channelSnapshot: await state\.sonradanIslemSnapshotu\(j\) \}\)/g) || []).length, 2, "shortsYaz + kapakUret");
+  });
+
+  await test("modelin kapanışı ayıklanır, sistem kanal cümlesini ekler", async () => {
+    const { shortsKapanisiAyikla } = await import("../yt-extension/lib/parsers.js");
+    const kanal = "The full explanation is on my channel.";
+    esit(shortsKapanisiAyikla("One idea here. Sit quietly first. The full explanation is on the channel.", kanal), "One idea here. Sit quietly first.");
+    esit(shortsKapanisiAyikla("One idea here. Sit quietly first.", kanal), "One idea here. Sit quietly first.", "kapanış yoksa dokunulmaz");
+    esit(shortsKapanisiAyikla("A point. The full explanation is on my channel. Subscribe for more.", kanal), "A point.");
+    const { shortsKapanisCumlesi } = await import("../yt-extension/lib/promptlar.js");
+    esit(shortsKapanisCumlesi({ shortsKapanis: kanal }), kanal);
+    const bg = fs.readFileSync("yt-extension/background.js", "utf8");
+    dogru(bg.includes('govde.replace(/\\s+$/, "") + " " + kapanis'), "kapanış kodla eklenir");
+  });
+
+  await test("denetim turu: ayrı prompt, sonuç kartta, başarısızlık işaretlenir", async () => {
+    const { shortsAyristir } = await import("../yt-extension/lib/parsers.js");
+    const r = shortsAyristir(`###SHORTS_1###
+KARAR: DUZELTILDI
+SORUNLAR: kanca koşulu genelleştirmiş
+BASLIK: T
+KAYNAK: k
+METIN:
+Fixed text.
+###BITIS###`);
+    esit(r[0].karar, "duzeltildi");
+    esit(r[0].sorunlar, "kanca koşulu genelleştirmiş");
+    const p = VARSAYILAN.shortsDenetim.metin;
+    for (const parca of ["KOŞUL GENELLEŞTİ Mİ", "TAVSİYENİN UYARISI DÜŞTÜ MÜ", "Sorun uydurma", "{taslaklar}"]) dogru(p.includes(parca), "eksik: " + parca);
+    dogru(saglayici.PROMPT_ADIM.shortsDenetim === "shorts");
+    const bg = fs.readFileSync("yt-extension/background.js", "utf8");
+    dogru(bg.includes('denetim: d ? (d.karar || "temiz") : "yapilamadi"'));
   });
 }

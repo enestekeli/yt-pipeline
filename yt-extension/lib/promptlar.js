@@ -768,20 +768,20 @@ BASLIK_KANAL: ...
     ad: "Shorts metinleri (uzun videodan)",
     sira: "10",
     nezaman: "Uzun video tamamlandıktan sonra operatör 'Shorts üret' dediğinde çalışır. Uzun videonun metninden kendi başına anlaşılan kısa Shorts metinleri çıkarır.",
-    aciklama: "Uzun videodan Shorts metinleri. {senaryo} = uzun videonun metni, {baslik} = uzun videonun başlığı, {adet} = kaç Shorts, {shortsKelimeMin}/{shortsKelimeMax} = kanal ayarından kelime aralığı, {shortsKapanis} = kanal ayarındaki kapanış cümlesi.",
-    yerTutucular: ["{senaryo}", "{baslik}", "{adet}", "{shortsKelimeMin}", "{shortsKelimeMax}", "{shortsKapanis}"],
+    aciklama: "Uzun videodan Shorts metinleri. {senaryo} = uzun videonun metni, {baslik} = uzun videonun başlığı, {adet} = kaç Shorts, {shortsGovdeMin}/{shortsGovdeMax} = kapanış hariç kelime aralığı (kanal ayarından), {shortsKapanis} = sistemin eklediği kapanış cümlesi.",
+    yerTutucular: ["{senaryo}", "{baslik}", "{adet}", "{shortsGovdeMin}", "{shortsGovdeMax}", "{shortsKapanis}"],
     metin:
 `{kanalStilBloku}{personaBloku}{senaryoRegisterBloku}{evidenceStandardPolicyBloku}Aşağıdaki UZUN VİDEO METNİNDEN tam olarak {adet} YouTube Shorts metni çıkar — {dil}.
 
 Shorts ayrı bir izleyiciye gösterilir: uzun videoyu hiç görmemiş, akışta kaydıran biri. Her Shorts TEK BAŞINA anlaşılmalı ve kanalı tanımayan birine ilk iki saniyede neden durması gerektiğini söylemeli.
 
 HER SHORTS İÇİN:
-- UZUNLUK: {shortsKelimeMin}-{shortsKelimeMax} kelime (yaklaşık 45-55 saniye). Bu aralığın dışına çıkma.
+- UZUNLUK: kapanış cümlesi HARİÇ {shortsGovdeMin}-{shortsGovdeMax} kelime (kapanışla birlikte yaklaşık 45-55 saniye). Bu aralığın dışına çıkma.
 - İLK CÜMLE KANCA: izleyicinin kendi hayatından tanıyacağı somut bir an, şaşırtan bir gerçek ya da doğrudan bir soru. "Merhaba", kanal tanıtımı, "bu videoda" gibi giriş YOK.
 - TEK FİKİR: tek neden, tek mekanizma, tek eylem. Uzun metin bir yerde birkaç neden sayıyorsa (A da yapar, B de, C de) Shorts BİRİNİ seçer; "ayrıca şu da, şu da" diye liste kurmaz. Üç Shorts üç FARKLI fikir anlatır; aynı bölümü iki kez kullanma.
 - KANCADAN SONRA HEMEN CEVAP: cevabı sona saklama. Shorts'ta izleyici beklemez.
 - SOMUT BİR ŞEY BIRAK: izleyicinin yapabileceği ya da fark edebileceği bir şey.
-- KAPANIŞ: son cümle tam olarak şu olsun: "{shortsKapanis}"
+- KAPANIŞ CÜMLESİ YAZMA: sistem metnin sonuna kanalın kapanış cümlesini ("{shortsKapanis}") kendisi ekler. Metin ondan önceki son cümleyle doğal biçimde bitsin; kanala, videoya ya da abone olmaya yönlendiren bir cümle yazma.
 - ANLATICI: uzun videodaki anlatıcı kimliği aynen; kendini tanıtma cümlesi YOK (süre dar).
 
 KANIT SINIRI — YENİ İDDİA YOK. Shorts yalnızca uzun videonun metninde ZATEN söylenen iddiaları kullanır. Yeni sayı, yeni çalışma, yeni tavsiye ekleme. Aşağıdaki beş kural bu sınırın parçasıdır; her biri ölçülmüş bir hatadan geldi:
@@ -810,8 +810,8 @@ SON KONTROL — cevabı yazmadan önce her Shorts için sessizce yap, geçmeyeni
 - Birden fazla neden ya da eylem sayılıyor mu?
 - Verilen tavsiyenin uzun metinde bir uyarısı var mı, Shorts'ta da var mı?
 - Başlıkta ya da metinde uzun metnin kullanmadığı bir yargı kelimesi var mı?
-- Son cümle kelimesi kelimesine "{shortsKapanis}" mı?
-- Kelime sayısı {shortsKelimeMin}-{shortsKelimeMax} arasında mı?
+- Metinde kanala/videoya yönlendiren bir kapanış cümlesi var mı? Varsa sil (sistem ekler).
+- Kelime sayısı {shortsGovdeMin}-{shortsGovdeMax} arasında mı?
 
 (Arayüz için: tam olarak aşağıdaki biçimi kullan, başka hiçbir şey yazma.)
 ###SHORTS_1###
@@ -830,6 +830,52 @@ METIN:
 ---
 Uzun videonun başlığı: {baslik}
 
+UZUN VİDEO METNİ:
+{senaryo}`
+  },
+
+  shortsDenetim: {
+    ad: "Shorts denetimi (uzun metinle karşılaştırma)",
+    sira: "10b",
+    nezaman: "Shorts metinleri yazıldıktan hemen sonra, ayrı bir çağrıyla çalışır. Her taslağı uzun metinle cümle cümle karşılaştırır; kural dışı yeri düzeltir ve ne düzelttiğini söyler.",
+    aciklama: "Shorts denetimi. {senaryo} = uzun video metni, {taslaklar} = numaralı Shorts taslakları (kapanış cümlesi hariç), {adet} = taslak sayısı.",
+    yerTutucular: ["{senaryo}", "{taslaklar}", "{adet}"],
+    metin:
+`Sen bir DENETÇİSİN, yazar değil. Aşağıdaki {adet} Shorts taslağının her birini UZUN VİDEO METNİ ile cümle cümle karşılaştır. Amaç Shorts'u daha iyi yazmak DEĞİL; uzun metnin söylemediği bir şeyi söyleyip söylemediğini yakalamak ve yalnızca o yerleri düzeltmek. {dil}.
+
+HER TASLAKTA, İLK CÜMLEDEN BAŞLAYARAK, HER CÜMLE İÇİN SOR:
+1. YUMUŞATICI DÜŞTÜ MÜ? Uzun metin "can / may / might / often / usually / tends to / sometimes / some people / for many people" diyorsa taslak da demeli.
+2. KOŞUL GENELLEŞTİ Mİ? Uzun metin "if you have ever felt…", "for some people…" gibi koşullu ya da kısmi söylüyorsa taslak bunu herkes için olan bir gerçeğe çeviremez ("your pulse quickens the moment you walk in" yanlış).
+3. MUTLAK KELİME EKLENDİ Mİ? never, always, every, all, only, nobody — uzun metinde yoksa.
+4. YENİ ÇERÇEVE YA DA YARGI EKLENDİ Mİ? Uzun metinde olmayan bir açıklama, benzetme ya da "that is not your imagination", "fake", "hidden", "the truth" gibi bir niteleme.
+5. ÖLÇÜ/KAPSAM DEĞİŞTİ Mİ? Süre, sıklık, miktar ("week" → "life", "about 5 minutes" → "5 minutes").
+6. TAVSİYENİN UYARISI DÜŞTÜ MÜ? Taslak bir eylem öneriyorsa ve uzun metin o eylemin yanında bir uyarı veriyorsa (ör. ev ölçümünün yanında "günlerce süren yüksek ya da düşük bir desen varsa bunu doktora götür"), uyarı taslakta da olmalı. Yoksa uyarıyı tek kısa cümleyle EKLE ya da eylemi çıkar.
+7. TEK FİKİR Mİ? Birden fazla neden ya da eylem sayılıyorsa en güçlüsünü tut, diğerlerini çıkar.
+
+DÜZELTME KURALLARI:
+- Yalnızca sorunlu cümleye dokun. Sorunsuz cümleleri kelimesi kelimesine bırak.
+- Düzeltirken uzun metindeki ifadeye yaklaş; yeni bir ifade icat etme.
+- Kanala/videoya yönlendiren kapanış cümlesi varsa sil (sistem ekler).
+- Başlığı da aynı 7 soruyla denetle.
+- Sorun yoksa taslağı aynen döndür ve KARAR: TEMIZ yaz. Sorun uydurma.
+
+(Arayüz için: tam olarak aşağıdaki biçimi kullan, başka hiçbir şey yazma. SORUNLAR Türkçe, kısa, madde başına tek satır, "; " ile ayrılmış; sorun yoksa "-".)
+###SHORTS_1###
+KARAR: TEMIZ | DUZELTILDI
+SORUNLAR: (ör. "kanca 'if you have ever' koşulunu genelleştirmiş; ev ölçümü uyarısı eklendi" ya da "-")
+BASLIK: (başlık)
+KAYNAK: (taslaktaki kaynak alıntısı aynen)
+METIN:
+(denetlenmiş metin)
+###SHORTS_2###
+...
+###BITIS###
+
+---
+SHORTS TASLAKLARI:
+{taslaklar}
+
+---
 UZUN VİDEO METNİ:
 {senaryo}`
   },
@@ -985,6 +1031,12 @@ Metni yeniden yazma, sadece rapor ver. Raporun EN SONUNA şunu ekle — başka h
 //
 // hepsi() bunu YAPMIYOR: editörde ham şablon görünmeli ki operatör {dil} yer tutucusunu
 // görsün ve isterse kendi override'ında sabit bir dil yazsın.
+// Shorts kapanış cümlesi TEK kaynaktan: prompt da, metne ekleyen kod da buradan okur.
+export function shortsKapanisCumlesi(f) {
+  return String((f && f.shortsKapanis) || "").trim() || "The full explanation is on the channel.";
+}
+const kelimeSay = (t) => String(t || "").trim().split(/\s+/).filter(Boolean).length;
+
 async function kanalDegerleri(ctx = null) {
   // Varsayılanlar format.js'ten okunuyor, burada TEKRARLANMIYOR: o dosya tam olarak
   // "iki adapter ayrı varsayılan tutunca biri eskide kalıyor" sorunu için yazılmıştı.
@@ -1043,7 +1095,10 @@ async function kanalDegerleri(ctx = null) {
     // Shorts. Kelime aralığı ve kapanış kanal ayarından; ayar yoksa genel varsayılan.
     shortsKelimeMin: Number(f.shortsKelimeMin) || 110,
     shortsKelimeMax: Number(f.shortsKelimeMax) || 140,
-    shortsKapanis: String(f.shortsKapanis || "").trim() || "The full explanation is on the channel.",
+    shortsKapanis: shortsKapanisCumlesi(f),
+    // Model gövdeyi yazar, kapanışı sistem ekler: gövde aralığı = toplam aralık − kapanış.
+    shortsGovdeMin: Math.max(40, (Number(f.shortsKelimeMin) || 110) - kelimeSay(shortsKapanisCumlesi(f))),
+    shortsGovdeMax: Math.max(50, (Number(f.shortsKelimeMax) || 140) - kelimeSay(shortsKapanisCumlesi(f))),
     // Ekran metni MEKANİĞİ burada, GÖRÜNÜŞÜ ayarda: konum rotasyonu ve "birebir kısa
     // alıntı" kuralı kanaldan kanala değişmez, yazının nereye/nasıl çizildiği değişir.
     ekranMetniBloku: f.ekranMetniAktif

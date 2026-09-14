@@ -318,6 +318,22 @@ export function zamanCizelgesiKur(srt, azamiSatir = 160) {
   return satirlar.join("\n");
 }
 
+// Shorts gövdesinin sonundaki kanal kapanışını ayıklar: modelin kendi yazdığı "full explanation /
+// on the channel" benzeri son cümle ya da kanal cümlesinin kendisi. Sistem doğrusunu ekler.
+export function shortsKapanisiAyikla(metin, kapanis) {
+  const sade = (t) => String(t || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  let m = String(metin || "").trim();
+  for (let i = 0; i < 2; i++) {
+    const cumleler = m.match(/[^.!?]+[.!?]+["”']?|[^.!?]+$/g) || [m];
+    const son = cumleler[cumleler.length - 1] || "";
+    const sadeSon = sade(son);
+    const kanalCumlesi = sadeSon === sade(kapanis) || /\b(full (explanation|video)|on (my|the|our) channel|subscribe)\b/.test(sadeSon);
+    if (!kanalCumlesi || cumleler.length < 2) break;
+    m = cumleler.slice(0, -1).join("").trim();
+  }
+  return m;
+}
+
 // ###SHORTS_N### blokları. Döner: [{ baslik, kaynak, metin, kelime }]. Metni boş blok atlanır.
 export function shortsAyristir(metin) {
   const ham = String(metin || "");
@@ -336,6 +352,9 @@ export function shortsAyristir(metin) {
       kaynak: alan("KAYNAK").replace(/^["'“”]+|["'“”]+$/g, ""),
       metin: temiz,
       kelime: temiz.split(/\s+/).filter(Boolean).length,
+      // Denetim cevabında dolu; yazım cevabında boş.
+      karar: /DUZELT/i.test(alan("KARAR")) ? "duzeltildi" : /TEMIZ/i.test(alan("KARAR")) ? "temiz" : "",
+      sorunlar: alan("SORUNLAR").replace(/^-$/, ""),
     });
   }
   return sonuc;

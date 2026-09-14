@@ -48,6 +48,7 @@ export const PROMPT_ADIM = {
   geminiKontrol: "kalite",
   aciklama: "aciklama",
   shorts: "shorts",
+  shortsDenetim: "shorts",
 };
 
 // Bir prompt şablonunun GERÇEKTE hangi sağlayıcıya gittiği.

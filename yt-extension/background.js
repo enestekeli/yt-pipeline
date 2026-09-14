@@ -23,6 +23,7 @@ import { AKIS_DURUMLARI, TEST_ATLANAN_DURUMLAR, ONAY_DURUMLARI, BITMIS_DURUMLARI
 import * as artifact from "./lib/artifact.js";
 import * as gorselKontrol from "./lib/gorsel-kontrol.js";
 import * as promptlar from "./lib/promptlar.js";
+import * as parsers from "./lib/parsers.js";
 import { adimaDon, montajTuruYenile } from "./lib/rewind.js";
 import * as workflowEngine from "./lib/workflow-engine.js";
 // Doğrudan kalan iki import: bunlar adım YÜRÜTMESİ değil, mesaj kanalından çağrılan
@@ -896,12 +897,33 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         const secilen = await saglayici.saglayiciAl("shorts");
         const adapter = secilen === "gemini" ? gemini : claude;
         await log.bilgi("SHORTS", `${adet} Shorts metni ${saglayici.saglayiciEtiketi(secilen)}'den isteniyor`, { jobId: j.id });
-        const liste = (await adapter.shortsYaz(j.senaryo, j.baslik || (j.baslik_paketleri && j.baslik_paketleri[0] && j.baslik_paketleri[0].baslik) || j.konu || "", adet, ctx)).slice(0, adet);
         const f = ctx.format || {};
         const min = Number(f.shortsKelimeMin) || 110, max = Number(f.shortsKelimeMax) || 140;
-        // Kapanış promptla aynı kaynaktan (promptlar.kanalDegerleri varsayılanıyla aynı).
-        const kapanis = String(f.shortsKapanis || "").trim() || "The full explanation is on the channel.";
-        const sade = (t) => String(t || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+        // Kapanışı MODEL YAZMAZ, kod ekler: iki üretimde de model kanal cümlesini değiştirdi.
+        const kapanis = promptlar.shortsKapanisCumlesi(f);
+        const taslak = (await adapter.shortsYaz(j.senaryo, j.baslik || (j.baslik_paketleri && j.baslik_paketleri[0] && j.baslik_paketleri[0].baslik) || j.konu || "", adet, ctx)).slice(0, adet)
+          .map((x) => ({ ...x, metin: parsers.shortsKapanisiAyikla(x.metin, kapanis) }));
+        // DENETİM TURU: ayrı çağrı, uzun metinle cümle cümle. Başarısızsa taslak kalır ama işaretlenir.
+        let denetlenmis = null, denetimHatasi = null;
+        try {
+          await log.bilgi("SHORTS", `${taslak.length} taslak uzun metinle karşılaştırılıyor (denetim turu)`, { jobId: j.id });
+          denetlenmis = await adapter.shortsDenetle(j.senaryo, taslak, ctx);
+          if (denetlenmis.length !== taslak.length) throw new Error(`denetim ${denetlenmis.length} taslak döndürdü, beklenen ${taslak.length}`);
+        } catch (e) { denetimHatasi = String((e && e.message) || e); denetlenmis = null; }
+        const liste = taslak.map((t, i) => {
+          const d = denetlenmis ? denetlenmis[i] : null;
+          const govde = parsers.shortsKapanisiAyikla(d ? d.metin : t.metin, kapanis);
+          const metin = (govde.replace(/\s+$/, "") + " " + kapanis).trim();
+          const kelime = metin.split(/\s+/).filter(Boolean).length;
+          return {
+            baslik: (d && d.baslik) || t.baslik,
+            kaynak: t.kaynak,
+            metin,
+            kelime,
+            denetim: d ? (d.karar || "temiz") : "yapilamadi",
+            denetimNotu: d ? (d.sorunlar || "") : (denetimHatasi || ""),
+          };
+        });
         const g = await state.bul(j.id);
         if (g) {
           g.shorts_taslaklari = {
@@ -909,14 +931,15 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
             saglayici: secilen,
             aralik: [min, max],
             kapanis,
-            liste: liste.map((x) => ({ ...x, araliktaMi: x.kelime >= min && x.kelime <= max, kapanisTamam: sade(x.metin).endsWith(sade(kapanis)) })),
+            liste: liste.map((x) => ({ ...x, araliktaMi: x.kelime >= min && x.kelime <= max })),
           };
           delete g.shorts_yaziliyor;
           delete g.shorts_hata;
           await state.kaydet(g);
         }
         const disarida = liste.filter((x) => x.kelime < min || x.kelime > max).length;
-        await log.basari("SHORTS", `${liste.length} Shorts metni hazır` + (disarida ? ` — ${disarida} tanesi ${min}-${max} kelime aralığı dışında` : ""), { jobId: j.id });
+        const duzeltilen = liste.filter((x) => x.denetim === "duzeltildi").length;
+        await log.basari("SHORTS", `${liste.length} Shorts metni hazır — denetim: ${denetimHatasi ? "YAPILAMADI (" + denetimHatasi + ")" : duzeltilen + " düzeltildi, " + (liste.length - duzeltilen) + " temiz"}` + (disarida ? ` — ${disarida} tanesi ${min}-${max} kelime aralığı dışında` : ""), { jobId: j.id });
       } catch (e) {
         const g = await state.bul(j.id);
         if (g) { delete g.shorts_yaziliyor; g.shorts_hata = String((e && e.message) || e); await state.kaydet(g); }

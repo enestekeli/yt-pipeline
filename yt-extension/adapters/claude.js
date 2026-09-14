@@ -315,6 +315,17 @@ export async function shortsYaz(senaryo, baslik, adet, ctx = null) {
   return liste;
 }
 
+// Shorts taslaklarını uzun metinle karşılaştırıp düzeltir. Dönen: shortsAyristir biçimi + karar/sorunlar.
+export async function shortsDenetle(senaryo, taslaklar, ctx = null) {
+  const metin = taslaklar.map((t, i) => `###SHORTS_${i + 1}###\nBASLIK: ${t.baslik || ""}\nKAYNAK: ${t.kaynak || ""}\nMETIN:\n${t.metin}`).join("\n");
+  const istek = promptlar.doldur(await promptlar.al("shortsDenetim", ctx), {
+    senaryo: String(senaryo || ""),
+    taslaklar: metin,
+    adet: String(taslaklar.length)
+  });
+  return parsers.shortsAyristir((await gonder(istek, null)).metin);
+}
+
 export async function aciklamaUret(senaryo, geminiNotu, baslik, srt, ctx = null) {
   const zamanCizelgesi = parsers.zamanCizelgesiKur(srt);
   const istek = promptlar.doldur(await promptlar.al("aciklama", ctx), {
