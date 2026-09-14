@@ -119,7 +119,8 @@
     "kapakReferansDosya": "",
     "shortsKelimeMin": 110,
     "shortsKelimeMax": 140,
-    "shortsKapanis": "The full explanation is on my channel."
+    "shortsKapanis": "The full explanation is on my channel.",
+    "shortsKelimeBasinaKare": 10
   },
   "saglayicilar": {
     "research": "claude",

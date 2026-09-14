@@ -205,6 +205,9 @@ export async function videoOnayi(job, runtime) {
 // FFMPEG_MONTAJ: altyazı kurtarma → tazelik kapısı → sahne planı → motor seçimi.
 // Yerel ffmpeg yardımcısı: görseller + zoom + altyazı + ses → MP4 (tek adım, arka planda, sağlam).
 export async function montajla(job, runtime) {
+  // Dikey (Shorts) render 3. aşamada geliyor. O zamana kadar yatay render sessizce yanlış bir
+  // video üretmesin: iş burada açık bir mesajla durur, görseller ve ses korunur.
+  if (job.tur === "shorts") throw new Error("SHORTS_RENDER_YOK: dikey render henüz hazır değil (Shorts 3. aşama) — görseller ve ses korunuyor");
   const { state, adimiCalistir, blobIndir, zamanlama } =
     stepRuntime.gerekli(runtime, ["state", "adimiCalistir", "blobIndir", "zamanlama"]);
   // Yoklama aralığı ve altyazı kurtarma penceresi audio adımıyla AYNI kaynaktan gelir.

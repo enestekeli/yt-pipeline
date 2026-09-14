@@ -918,6 +918,21 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         if (g) { delete g.shorts_yaziliyor; g.shorts_hata = String((e && e.message) || e); await state.kaydet(g); }
         await log.hata("SHORTS", "Shorts metinleri yazılamadı: " + String((e && e.message) || e), { jobId: j.id });
       }
+    } else if (msg.tip === "shortsIsAc") {
+      // Taslaktan Shorts alt işi açar. Açılan iş görsel prompt adımından başlar; Flow kredisi
+      // yine prompt onayından SONRA harcanır (mevcut onay kapısı).
+      const j = await state.bul(msg.id);
+      if (!j) { cevapla({ ok: false, hata: "iş bulunamadı" }); return; }
+      const liste = (j.shorts_taslaklari && j.shorts_taslaklari.liste) || [];
+      const sira = Number(msg.sira);
+      if (!Number.isInteger(sira) || !liste[sira]) { cevapla({ ok: false, hata: "Shorts taslağı bulunamadı" }); return; }
+      const acik = (await state.tumJoblar()).find((x) => x.ana_is_id === j.id && x.shorts_sira === sira && !["IPTAL"].includes(x.durum));
+      if (acik) { cevapla({ ok: false, hata: "bu taslak için zaten bir Shorts işi var" }); return; }
+      const cocuk = await state.shortsIsiEkle(j, liste[sira], sira);
+      await log.basari("SHORTS", `Shorts ${sira + 1} işi açıldı: ${cocuk.konu}`, { jobId: j.id });
+      await log.bilgi("GORSEL_PROMPT", `Shorts alt işi (ana: ${j.id}) — dikey 9:16, kısa akış`, { jobId: cocuk.id });
+      cevapla({ ok: true, id: cocuk.id });
+      ilerlet();
     } else if (msg.tip === "kapakUret") {
       // KAPAK GÖRSELLERİ — Flow kredisi harcar, yalnız operatör düğmesiyle çalışır, otomatik
       // tekrar yok. Prompt kanal profilindeki şablondan kurulur (format.kapakGorselSablonu:

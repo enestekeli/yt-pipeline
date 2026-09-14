@@ -96,6 +96,11 @@ export async function sayfadaFlowRpc(islem, veri) {
       return proto({ 1: token, 2: 1 });
     };
     const context = (rc) => proto({ 2: 22, 6: projectId, 11: rc });
+    // En-boy kodu (ImageAspectRatio): 3 = yatay 16:9 (canlı doğrulandı), 2 = dikey 9:16 (aynı enum'un
+    // PORTRAIT değeri; model desteği aşağıda KREDİSİZ kontrol edilir, sonuç boyutu medya adımında
+    // doğrulanır). Başka değer gelirse yatay kalınır.
+    const enBoyKodu = veri.enBoy === "dikey" ? 2 : 3;
+    const enBoyAdi = enBoyKodu === 2 ? "9:16" : "16:9";
     const modelSec = async (referansli) => {
       // GetModels -> config(field 1) -> image families(field 6).
       const models = await rpc("HTrJv", []);
@@ -106,10 +111,10 @@ export async function sayfadaFlowRpc(islem, veri) {
       const aile = aileler.find((a) => normalize(a?.[0]) === ad || normalize(a?.[3]) === ad);
       const gereken = referansli ? [1, 3] : [1];
       const model = aile?.[1]?.find((u) => typeof u?.[0] === "string"
-        && u?.[13]?.[0]?.includes(3)
+        && u?.[13]?.[0]?.includes(enBoyKodu)
         && u?.[8]?.[0]?.some((o) => Array.isArray(o?.[0])
           && o[0].length === gereken.length && gereken.every((n) => o[0].includes(n))));
-      if (!model) hata("Flow seçili model için 16:9" + (referansli ? " referanslı" : "") + " üretim seçeneği bulunamadı");
+      if (!model) hata("Flow seçili model için " + enBoyAdi + (referansli ? " referanslı" : "") + " üretim seçeneği bulunamadı");
       return { key: model[0], ad: aile[0] };
     };
     if (islem === "saglik") {
@@ -117,7 +122,7 @@ export async function sayfadaFlowRpc(islem, veri) {
       if (!String(project?.[0] || "").endsWith(projectId)) hata("oturum: Flow proje erişimi doğrulanamadı");
       const model = await modelSec(false);
       if (!wiz.xZbWve || !window.grecaptcha?.enterprise) hata("oturum: Flow reCAPTCHA hazır değil");
-      return { ok: true, tani: "Flow RPC · proje erişimi ✓ · " + model.ad + " · 16:9", model: model.key };
+      return { ok: true, tani: "Flow RPC · proje erişimi ✓ · " + model.ad + " · " + enBoyAdi, model: model.key };
     }
     if (islem === "referans") {
       if (!veri.base64 || !/^image\//.test(veri.mimeType)) hata("Flow referans dosyası geçersiz");
@@ -138,7 +143,7 @@ export async function sayfadaFlowRpc(islem, veri) {
     // Image request: references=3, seed=4, aspect=5, modelKey=6, context=8, prompt=9.
     const requests = veri.promptlar.map((p) => proto({
       3: refs.map((name) => proto({ 1: name, 5: 1 })),
-      4: Math.floor(Math.random() * 2147483647), 5: 3, 6: model.key,
+      4: Math.floor(Math.random() * 2147483647), 5: enBoyKodu, 6: model.key,
       8: cc, 9: [[[p]]],
     }));
     const response = await rpc("ogiZ0b", proto({

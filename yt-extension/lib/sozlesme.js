@@ -145,6 +145,7 @@ export const MESAJ_TIPLERI = [
   "sesTaskAta",
   "kapakUret",
   "shortsYaz",
+  "shortsIsAc",
   "konuSec",
   "konuYenile",
   "baslikSec",
@@ -194,7 +195,8 @@ export const ILERLETEN_MESAJLAR = [
   "artifactYenile",
   "artifactKurtar",
   "adimaDon",
-  "sesTaskAta"
+  "sesTaskAta",
+  "shortsIsAc"
 ];
 
 // jobPatch ile ekranlardan yazılabilen alanlar. Buraya eklenmeyen bir alan sessizce

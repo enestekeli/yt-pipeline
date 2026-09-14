@@ -77,6 +77,17 @@ export async function flowUret(job, runtime) {
   const bloblar = await paralel.havuz(urller, FLOW_INDIRME_ESZAMANLI,
     (url, i) => blobIndir(url, `görsel ${idx + i + 1}`));
 
+  // DİKEY DOĞRULAMA. Flow'a dikey kodu kredisiz model listesiyle doğrulanıyor ama gelen görselin
+  // gerçekten dikey olduğu ancak burada görülür. Değilse kalan gruplar için kredi harcanmadan durulur.
+  if ((await jobContext.olustur(job)).format?.enBoy === "dikey" && bloblar.length && typeof createImageBitmap === "function") {
+    const bmp = await createImageBitmap(bloblar[0]);
+    const { width, height } = bmp;
+    if (bmp.close) bmp.close();
+    if (!(height > width)) {
+      throw new Error(`FLOW_EN_BOY: dikey (9:16) istendi ama Flow ${width}x${height} döndürdü — kalan kareler üretilmedi. Flow en-boy kodu doğrulanmalı.`);
+    }
+  }
+
   // IndexedDB yazımları mantıksal anahtarla idempotenttir; worker ölürse aynı kayıtlar güncellenir.
   for (let i = 0; i < bloblar.length; i++) await gorseldb.ekle(job.id, job.image_generation ?? null, idx + i, bloblar[i]);
   for (let i = 0; i < urller.length; i++) job.video_urller[idx + i] = urller[i];

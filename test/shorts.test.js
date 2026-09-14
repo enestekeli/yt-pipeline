@@ -50,7 +50,7 @@ METIN:
     const { MESAJ_TIPLERI } = await import("../yt-extension/lib/sozlesme.js");
     dogru(MESAJ_TIPLERI.includes("shortsYaz"));
     const bg = fs.readFileSync("yt-extension/background.js", "utf8");
-    const blok = bg.slice(bg.indexOf('msg.tip === "shortsYaz"'), bg.indexOf('msg.tip === "kapakUret"'));
+    const blok = bg.slice(bg.indexOf('msg.tip === "shortsYaz"'), bg.indexOf('msg.tip === "shortsIsAc"'));
     dogru(blok.includes('j.durum !== "TAMAM"'), "yalnız tamamlanmış uzun video");
     dogru(!/flow\.|ses\.baslat|kredi/.test(blok.replace(/Kredi harcamaz/g, "")), "1. aşama kredi harcayan çağrı yapmaz");
   });
@@ -58,5 +58,47 @@ METIN:
   await test("kanal profili Shorts aralığını ve kapanışını taşır", () => {
     const f = JSON.parse(fs.readFileSync("kanallar/dr-ernest-clyde/ayarlar.json", "utf8")).format;
     dogru(f.shortsKelimeMin < f.shortsKelimeMax && typeof f.shortsKapanis === "string" && f.shortsKapanis.length > 5);
+  });
+
+  grup("shorts — dikey alt iş (2. aşama)");
+
+  await test("dikey işte görsel promptu dikey bloğu taşır, yatay işte taşımaz", async () => {
+    const { al } = await import("../yt-extension/lib/promptlar.js");
+    const ctx = (enBoy) => ({ ayarlar: { promptlar: {} }, promptlar: {}, format: { enBoy } });
+    dogru((await al("gorsel", ctx("dikey"))).includes("VERTICAL FRAME — 9:16"));
+    dogru(!(await al("gorsel", ctx(undefined))).includes("VERTICAL FRAME"));
+  });
+
+  await test("Flow en-boy kodu işten gelir; yatay varsayılan korunur", () => {
+    const rpc = fs.readFileSync("yt-extension/adapters/flow-rpc.js", "utf8");
+    dogru(rpc.includes("5: enBoyKodu") && rpc.includes("u?.[13]?.[0]?.includes(enBoyKodu)"), "istek ve kredisiz model kontrolü aynı kodu kullanır");
+    dogru(rpc.includes('veri.enBoy === "dikey" ? 2 : 3'));
+    const flow = fs.readFileSync("yt-extension/adapters/flow.js", "utf8");
+    dogru(flow.includes('enBoy === "dikey" ? "IMAGE_ASPECT_RATIO_PORTRAIT" : "IMAGE_ASPECT_RATIO_LANDSCAPE"'));
+  });
+
+  await test("yanlış yönde gelen görsel otomatik tekrarı durdurur", async () => {
+    const { hataSinifla, SINIF, hataMetni } = await import("../yt-extension/lib/orkestra.js");
+    esit(hataSinifla("FLOW_EN_BOY: dikey istendi ama 1920x1080"), SINIF.BELIRSIZ);
+    dogru(!hataMetni("FLOW_EN_BOY: x").includes("FLOW_EN_BOY"));
+    const media = fs.readFileSync("yt-extension/steps/media-step.js", "utf8");
+    dogru(media.indexOf("FLOW_EN_BOY") < media.indexOf("gorseldb.ekle"), "doğrulama kayıttan önce");
+  });
+
+  await test("Shorts alt işi kısa akış, dikey biçim, x1 ve açık metinle açılır", () => {
+    const st = fs.readFileSync("yt-extension/lib/state.js", "utf8");
+    const blok = st.slice(st.indexOf("export async function shortsIsiEkle"), st.indexOf("// Sırada işlenecek job."));
+    for (const parca of ['enBoy: "dikey"', "flowCarpan: 1", "snapshot.workflow = kopyala(SHORTS_WORKFLOW)", 'durum: "GORSEL_PROMPT"', "claude_senaryo_hash: null", 'tur: "shorts"', "ana_is_id: ana.id"]) {
+      dogru(blok.includes(parca), "eksik: " + parca);
+    }
+  });
+
+  await test("Shorts workflow tanımı geçerli", async () => {
+    const workflow = await import("../yt-extension/lib/workflow.js");
+    esit(workflow.dogrula({ id: "shorts", adimlar: ["visual", "media", "audio", "render"] }).length, 0);
+    const motor = await import("../yt-extension/lib/workflow-engine.js");
+    const is = (durum) => ({ durum, channelId: "k", channelSnapshot: { workflow: { id: "shorts", adimlar: ["visual", "media", "audio", "render"] } } });
+    esit(motor.sonrakiDurum(is("ONAY_BEKLIYOR_PROMPT"), "MEDYA_PLAN"), "MEDYA_PLAN");
+    esit(motor.sonrakiDurum(is("SESLENDIRME"), "ACIKLAMA_YAZILIYOR"), "ONAY_BEKLIYOR_VIDEO", "açıklama atlanır, render onayına gider");
   });
 }

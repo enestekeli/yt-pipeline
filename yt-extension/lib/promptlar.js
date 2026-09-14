@@ -864,7 +864,7 @@ Video senaryosu:
     // harf sistemi açıksa ({sahneTipleriBloku}) ayrıca ekleniyor — kanal değiştirmek için bu promptu
     // ellemek gerekmiyor, ki elleyince yukarıdaki kazanımlar sessizce kayboluyordu.
     aciklama: "Sahne sahne görsel promptları. Görselin dünyası AYARLARDAN gelir (Kanal & format → görsel stil). Sahne harf sistemi açıksa A/B/C gibi kare tipleri de ayarlardan eklenir; kapalıysa model doğal çeşitlilik kurar. Ekran metni açıksa her karede o an seslendirilen kısa ifade görselin içine yazdırılır (görünümü ayardan, konum rotasyonu bu şablondan). Bu şablon zamanlama çapasını, sıralamayı ve çıktı biçimini tutar. Doku/ışık ayrıca STİL REFERANS GÖRSELİNDEN gelir. {adet} = istenen görsel sayısı, {geminiNotu} = editör notu (varsa).",
-    yerTutucular: ["{adet}", "{geminiNotu}", "{kanalStilBloku}", "{gorselStilBloku}", "{sahneTipleriBloku}", "{sahneTipiEtiketBloku}", "{sahneTipiKuralBloku}", "{ekranMetniBloku}", "{ekranMetniAlani}", "{visualStylePolicyBloku}"],
+    yerTutucular: ["{adet}", "{geminiNotu}", "{kanalStilBloku}", "{gorselStilBloku}", "{sahneTipleriBloku}", "{sahneTipiEtiketBloku}", "{sahneTipiKuralBloku}", "{ekranMetniBloku}", "{ekranMetniAlani}", "{visualStylePolicyBloku}", "{enBoyBloku}"],
     metin:
 `{kanalStilBloku}{visualStylePolicyBloku}Use the VISUAL STYLE block below and the active channel style reference image if present. You write WHAT each scene shows; texture and lighting are carried by the Flow-side style reference image. If a VISUAL STYLE section exists below, every frame must live in that world; otherwise derive a simple consistent style from the channel/topic context and keep it CONSISTENT throughout.
 
@@ -878,7 +878,7 @@ EACH FRAME SHOWS A RELATIONSHIP OR A MOMENT: a generic topic illustration with t
 
 TEXT LANGUAGE: if a frame includes written text, that text must be in {dil}. (Exception: if a scene type definition calls for a specific alphabet, that stays.)
 
-{ekranMetniBloku}FORMAT FOR EACH PROMPT — SINGLE LINE (no line breaks; a broken prompt loses the frame):
+{ekranMetniBloku}{enBoyBloku}FORMAT FOR EACH PROMPT — SINGLE LINE (no line breaks; a broken prompt loses the frame):
 "N. [short English label] {sahneTipiEtiketBloku}{kadraj}. {the scene itself: who/what is present, what is happening, which color where}. {ekranMetniAlani}. {STYLE ANCHOR} ‖ {SYNC ANCHOR}"
 
 The braces and brackets above only mark WHERE content goes. Replace each one with plain words — the finished line contains NO curly braces { } and NO square brackets [ ]. Measured failure: lines came out as "Exam room shot {wide establishing shot, high angle}." and the braces went straight to the image generator.
@@ -1034,6 +1034,16 @@ async function kanalDegerleri(ctx = null) {
 - The text column must never overlap a face or the focal object.
 - Small caption labels naming drawn parts (an arrow with two or three words) are a separate, additional element and are always welcome.
 - This is a SEPARATE thing from the sync anchor: the on-screen sentence is part of the image and goes to the image generator; the anchor after "‖" never does.
+
+`
+      : "",
+    // Dikey (Shorts) iş: yatay varsayan her yerleşim tarifini ezer. Yatay işte boş.
+    enBoyBloku: f.enBoy === "dikey"
+      ? `VERTICAL FRAME — 9:16 (YouTube Shorts). This OVERRIDES every aspect ratio, layout, camera and text-position instruction above:
+- Every frame is portrait 9:16. The style anchor says "vertical 9:16" instead of any other ratio or "16:9".
+- Compose top to bottom: ONE focal subject filling the middle of the frame. No wide side-by-side layouts; a comparison is stacked top and bottom.
+- On-screen text sits in the UPPER THIRD as 2-4 short stacked lines spanning the frame width — never in a side column.
+- Keep the BOTTOM 30% free of text and key details: Shorts captions and app buttons cover it.
 
 `
       : "",

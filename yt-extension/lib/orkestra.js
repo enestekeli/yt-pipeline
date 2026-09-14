@@ -28,7 +28,9 @@ export const SINIF = {
 // SIRA ÖNEMLİ: bir mesaj birden çok desene uyabilir. Örneğin oturum düşmesi metninde "quota"
 // geçebilir; en spesifik ve en pahalı sonucu olan sınıf önce gelir.
 const DESENLER = [
-  [SINIF.BELIRSIZ, /FLOW_BELIRSIZ|SES_BELIRSIZ/i],
+  // FLOW_EN_BOY: dikey istenip yatay geldi. Kredi harcandı; otomatik tekrar aynı sonucu yeniden
+  // ücretlendirir → belirsizle aynı yol: dur, operatörü çağır.
+  [SINIF.BELIRSIZ, /FLOW_BELIRSIZ|SES_BELIRSIZ|FLOW_EN_BOY/i],
   [SINIF.SES_DURDUR, /SES_TASK_GECERSIZ|SES_ZAMAN_ASIMI|SES_ALTYAZI_YOK/i],
   [SINIF.OTURUM, /oturum/i],
   [SINIF.KOTA, /quota|exhausted|resource has been exhausted|rate.?limit/i]
@@ -53,6 +55,7 @@ export function hataMetni(mesaj) {
   return String(mesaj || "")
     .replace(/^Error:\s*/i, "")
     .replace(/(?:flow:\s*)?(?:FLOW|SES)_BELIRSIZ:\s*/i, "")
+    .replace(/FLOW_EN_BOY:\s*/i, "")
     .replace(/SES_(?:TASK_GECERSIZ|ZAMAN_ASIMI|ALTYAZI_YOK):\s*/i, "")
     .trim();
 }

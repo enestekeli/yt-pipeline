@@ -232,6 +232,66 @@ export async function jobEkle(konu, secenekler = {}) {
   return isaretle(job);
 }
 
+// SHORTS ALT İŞİ. Uzun videonun kanal kimliği ve snapshot'ı kopyalanır; üstüne yalnızca Shorts'a
+// özel iki şey yazılır: (1) kısa akış (görsel → medya → ses → render; konu, araştırma, kalite,
+// başlık, açıklama yok — metin uzun videodan geldi), (2) dikey biçim. Kanal kuralları (persona,
+// görsel stil, kanıt politikası) aynen gelir. Snapshot değiştiği için hash yeniden hesaplanır.
+export const SHORTS_WORKFLOW = Object.freeze({ id: "shorts", adimlar: Object.freeze(["visual", "media", "audio", "render"]) });
+
+export async function shortsIsiEkle(ana, taslak, sira) {
+  if (!ana || !ana.id) throw new Error("state: ana iş yok");
+  const metin = String((taslak && taslak.metin) || "").trim();
+  if (!metin) throw new Error("state: Shorts metni boş");
+  const snapshot = duzNesne(ana.channelSnapshot) ? kopyala(ana.channelSnapshot) : {};
+  const anaFormat = duzNesne(snapshot.format) ? snapshot.format : {};
+  snapshot.format = {
+    ...anaFormat,
+    enBoy: "dikey",
+    kelimeBasinaKare: Number(anaFormat.shortsKelimeBasinaKare) || 10,
+    // x2 çoğaltma Shorts'ta kredinin iki katı; kısa videoda tek set yeter.
+    flowCarpan: 1,
+  };
+  snapshot.workflow = kopyala(SHORTS_WORKFLOW);
+  const hash = kisaHash(snapshot);
+  const simdi = new Date().toISOString();
+  const job = {
+    channelId: ana.channelId || null,
+    channelRevision: hash,
+    channelConfigHash: hash,
+    channelSnapshot: snapshot,
+    test_modu: false,
+    id: `job_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    tur: "shorts",
+    ana_is_id: ana.id,
+    shorts_sira: sira,
+    konu: String(taslak.baslik || "").trim() || `Shorts ${sira + 1}`,
+    baslik: String(taslak.baslik || "").trim(),
+    schemaVersion: SEMA_SURUMU,
+    durum: "GORSEL_PROMPT",
+    deneme: 0,
+    senaryo: metin,
+    // Claude'da bu işin sohbeti yok: null, görsel promptuna metnin AÇIKÇA gönderilmesini sağlar.
+    claude_senaryo_hash: null,
+    gemini_notu: null,
+    gorsel_promptlar: [],
+    video_urller: [],
+    final_video: null,
+    medya_stratejisi: { mod: "full_flow" },
+    medya_plan: [],
+    hata: null,
+    onayIstendi: false,
+    artifacts: {},
+    olusturuldu: simdi,
+    guncellendi: simdi
+  };
+  await kilitli(async () => {
+    const jobs = await hamJoblar();
+    jobs.push(kopyala(job));
+    await chrome.storage.local.set({ [JOBS_KEY]: jobs });
+  });
+  return isaretle(job);
+}
+
 // Sırada işlenecek job. Önce gerçekten ilerleyebilecek ilk iş seçilir; böylece onay bekleyen
 // bir iş arkasındaki tüm kuyruğu kilitlemez. Hiçbiri ilerleyemiyorsa (hepsi operatör bekliyor)
 // bitmemiş ilk iş döner — dashboard'ın "aktif iş" görünümü boşalmasın.

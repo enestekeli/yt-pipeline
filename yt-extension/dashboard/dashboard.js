@@ -448,13 +448,26 @@ function renderShorts(job) {
     : taslak ? `${taslak.liste.length} taslak · ${taslak.aralik[0]}-${taslak.aralik[1]} kelime hedefi · ${new Date(taslak.olusturuldu).toLocaleString("tr-TR")}`
     : "Uzun videonun metninden kendi başına anlaşılan kısa metinler çıkarılır. Kredi harcamaz.";
   const liste = (taslak && taslak.liste) || [];
-  $("shortsGrid").innerHTML = liste.map((x, i) => `<article class="shorts-kart">
+  const cocuklar = jobs.filter((x) => x.ana_is_id === job.id && x.tur === "shorts");
+  $("shortsGrid").innerHTML = liste.map((x, i) => {
+    const cocuk = cocuklar.find((c) => c.shorts_sira === i && c.durum !== "IPTAL");
+    const durum = cocuk ? `<small>İş: ${escapeHtml(cocuk.durum)}</small>` : `<button class="shorts-ac" data-shorts-sira="${i}">Bu Shorts'u üret</button>`;
+    return `<article class="shorts-kart">
     <span class="baslik-no">SHORTS ${i + 1}</span>
     <strong>${escapeHtml(x.baslik || "(başlık yok)")}</strong>
     <p>${escapeHtml(x.metin)}</p>
     <small class="${x.araliktaMi ? "" : "shorts-uyari"}">${x.kelime} kelime · ~${Math.round(x.kelime / 2.5)} sn${x.araliktaMi ? "" : " · aralık dışında"}</small>
     ${x.kaynak ? `<small>Kaynak: “${escapeHtml(x.kaynak)}”</small>` : ""}
-  </article>`).join("");
+    ${durum}
+  </article>`;
+  }).join("");
+  $("shortsGrid").querySelectorAll("[data-shorts-sira]").forEach((el) => {
+    el.addEventListener("click", () => {
+      const sira = Number(el.dataset.shortsSira);
+      if (!window.confirm(`Shorts ${sira + 1} için dikey video işi açılacak. Görsel promptları yazılır; Flow ve ses kredisi onay kapılarından sonra harcanır. Devam?`)) return;
+      action({ tip: "shortsIsAc", id: job.id, sira }, "Shorts işi açıldı; iş listesinde görünür.");
+    });
+  });
 }
 
 function renderBaslikler(job) {

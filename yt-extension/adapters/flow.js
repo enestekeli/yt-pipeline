@@ -158,6 +158,8 @@ export async function uretCoklu(promptlar, ctx = null, secenekler = {}) {
   const cfg = await secim();
   if (!cfg.projectId) throw new Error("flow: proje seçilmedi (dashboard Ayarlar'dan Flow proje URL'si gir)");
   if (!promptlar.length) throw new Error("flow: üretim promptları boş");
+  // En-boy işin kanal biçiminden (Shorts alt işi "dikey" taşır); çağrı açıkça verirse o kazanır.
+  const enBoy = (secenekler && secenekler.enBoy) || (ctx && ctx.format && ctx.format.enBoy) || "yatay";
 
   // Select transport from the actual loaded page BEFORE requesting a Labs token.
   // A redirected/new Flow project authenticates its RPC on its own origin.
@@ -169,7 +171,7 @@ export async function uretCoklu(promptlar, ctx = null, secenekler = {}) {
     try {
       const [enj] = await chrome.scripting.executeScript({
         target: { tabId: projeTabId }, world: "MAIN", func: sayfadaFlowRpc,
-        args: ["uret", { projectId: cfg.projectId, promptlar, referanslar, timeoutMs: URETIM_TIMEOUT }],
+        args: ["uret", { projectId: cfg.projectId, promptlar, referanslar, timeoutMs: URETIM_TIMEOUT, enBoy }],
       });
       r = enj?.result;
     } catch {
@@ -234,7 +236,7 @@ export async function uretCoklu(promptlar, ctx = null, secenekler = {}) {
       const [enjekte] = await chrome.scripting.executeScript({
         target: { tabId },
         world: "MAIN",
-        args: [promptlar, cfg.projectId, RECAPTCHA_SITE_KEY, referanslar, URETIM_TIMEOUT, jeton],
+        args: [promptlar, cfg.projectId, RECAPTCHA_SITE_KEY, referanslar, URETIM_TIMEOUT, jeton, enBoy],
         func: sayfadaGorselUret
       });
       return enjekte?.result;
@@ -588,7 +590,7 @@ export function tamYuklenmeyiBekle(tabId, ekMs = 2500) {
 }
 
 // --- Flow sayfa bağlamında çalışır (MAIN world). ---
-function sayfadaGorselUret(promptlar, projectId, siteKey, referanslar, timeoutMs, bearer) {
+function sayfadaGorselUret(promptlar, projectId, siteKey, referanslar, timeoutMs, bearer, enBoy) {
   const liste = Array.isArray(promptlar) ? promptlar : [promptlar];
   const refler = Array.isArray(referanslar) ? referanslar : [];
   return (async () => {
@@ -618,7 +620,7 @@ function sayfadaGorselUret(promptlar, projectId, siteKey, referanslar, timeoutMs
         requests: liste.map((p) => ({
           clientContext: cc,
           imageModelName: "NARWHAL",
-          imageAspectRatio: "IMAGE_ASPECT_RATIO_LANDSCAPE",
+          imageAspectRatio: enBoy === "dikey" ? "IMAGE_ASPECT_RATIO_PORTRAIT" : "IMAGE_ASPECT_RATIO_LANDSCAPE",
           structuredPrompt: { parts: [{ text: p }] },
           seed: Math.floor(Math.random() * 900000) + 1,
           // Referans görseller (canlı doğrulandı): stil referansı olarak her isteğe eklenir.
