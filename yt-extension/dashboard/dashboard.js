@@ -615,8 +615,13 @@ async function renderDetails(job, montajDurum) {
     const videoOnayi  = job.durum === "ONAY_BEKLIYOR_VIDEO";
     const timingReview = videoOnayi && job.video_health && job.video_health.timing === "degraded";
     $("approvalTitle").textContent = promptOnayi ? "Görsel promptlarını kontrol et" : gorselOnayi ? "Flow görsellerini kontrol et" : timingReview ? "Timing review gerekli" : "Storyboard montaja hazır";
+    const kontrol = promptOnayi && job.gorsel_kontrol;
     $("approvalText").textContent = promptOnayi
       ? "Onay verdiğinde Flow her prompt için x2 görsel üretmeye başlayacak."
+        + (kontrol ? (kontrol.sorunlu
+          ? ` Kontrol: ${kontrol.sorunlu}/${kontrol.toplam} karede sorun — ` + Object.values(kontrol.ozet).map((k) => `${k.seviye === "yasak" ? "⛔" : "⚠"} ${k.mesaj}: ${k.adet}`).join(" · ")
+            + ` (ör. kare ${kontrol.kareler.slice(0, 8).map((k) => k.kare).join(", ")})`
+          : " Kontrol: sorun bulunmadı.") : "")
       : gorselOnayi
         ? "Kareleri değiştir veya render dışında bırak; onaydan sonra ses üretimi başlayacak."
         : timingReview
@@ -1611,7 +1616,17 @@ $("approveButton").addEventListener("click", async (e) => {
     const job = jobs.find((j) => j.id === selectedId);
     // Video onayında altyazı taslağı atomik olarak gönder; diğer onay adımlarında taslak yoktur.
     const msg = { tip: "onayVer", id: selectedId };
-    if (job && job.durum === "ONAY_BEKLIYOR_PROMPT") msg.medyaStratejisi = { mod: medyaTaslak.mod };
+    if (job && job.durum === "ONAY_BEKLIYOR_PROMPT") {
+      msg.medyaStratejisi = { mod: medyaTaslak.mod };
+      // Kural dışı prompt varsa background onayı reddeder; operatör gördükten sonra açıkça geçebilir.
+      const on = await chrome.runtime.sendMessage(msg).catch((err) => ({ ok: false, hata: String(err && err.message || err) }));
+      if (on && on.ok) { toast("Onay verildi; akış devam ediyor."); await load(); return; }
+      if (on && on.kontrolEngel && window.confirm(on.hata + "\n\nFlow kredisi harcanacak. Yine de onaylansın mı?")) {
+        await action({ ...msg, kontrolRagmen: true }, "Kontrol uyarısına rağmen onaylandı.");
+      } else if (on && !on.kontrolEngel) toast(on.hata || "İşlem tamamlanamadı", true);
+      await load();
+      return;
+    }
     if (job && job.durum === "ONAY_BEKLIYOR_VIDEO") msg.altyaziStili = { preset: altyaziTaslak.preset, animation: altyaziTaslak.animation, mode: altyaziTaslak.mode, fontSize: altyaziTaslak.fontSize, primaryColour: altyaziTaslak.primaryColour,
       ...(altyaziTaslak.kapali ? { kapali: true } : {}),
       // Animasyon KAPALIYKEN seçim gönderilmiyor: üretici zaten animasyonu düşürüyor, ama

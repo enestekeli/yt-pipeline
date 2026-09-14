@@ -3,6 +3,7 @@
 // Senaryodan storyboard/Flow promptlarını üretir, kare sayısını metinden hesaplar ve
 // Flow kuyruğunu iş üzerinde sabitler. Flow üretim blokları şimdilik orkestratörde kalır.
 
+import * as gorselKontrol from "../lib/gorsel-kontrol.js";
 import * as log from "../lib/log.js";
 import * as format from "../lib/format.js";
 import * as artifact from "../lib/artifact.js";
@@ -103,6 +104,11 @@ export async function promptlariHazirla(job, runtime) {
   if (bayatGorsel) scriptStep.senaryoSohbetDurumlariniGuncelle(job, gorselSaglayici);
   await log.basari("GORSEL_PROMPT", `${job.gorsel_promptlar.length} görsel kuyruğu hazır (${r.promptlar.length} prompt x${carpan}, ${gorselSaglayici})`, { jobId: job.id });
   artifact.uretildi(job, "gorselPromptlar", { senaryoRev: job.artifacts?.senaryo?.rev || 0, geminiRev: job.artifacts?.gemini?.rev || 0 });
+  // Flow'a gitmeden kural kontrolü. Onay kapısı sonucu gösterir ve "yasak" varsa durur.
+  job.gorsel_kontrol = gorselKontrol.topluKontrol(job.gorsel_promptlar, fmtGorsel, carpan);
+  const kontrolMetni = gorselKontrol.ozetMetni(job.gorsel_kontrol);
+  if (job.gorsel_kontrol.sorunlu) await log.uyari("GORSEL_PROMPT", kontrolMetni, { jobId: job.id });
+  else await log.bilgi("GORSEL_PROMPT", kontrolMetni, { jobId: job.id });
   job.onayIstendi = false;
   job.durum = "ONAY_BEKLIYOR_PROMPT";
 }

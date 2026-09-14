@@ -15,7 +15,12 @@
     "kelimeBasinaKare": 28,
     "kapakFormulu": "Kapak yazısı küçük önizlemede, rakip videoların hemen yanında okunur (trafiğin çoğu \"önerilen videolar\" ve ana sayfadan geliyor). Bu yüzden:\n\n1. AÇIK CÜMLE, BİLMECE DEĞİL. Üst ve alt blok ardışık okununca izleyiciye DOĞRUDAN bir şey söyleyen tek cümle çıkar: yapılacak/bırakılacak şey, bir uyarı ya da izleyicinin kendi sorusu. Kişileştirme ve çözülmesi gereken ifade YASAK: \"YOUR GRIP IS TALKING\", \"YOUR TONGUE IS TALKING\", \"SAME HEART ATTACK DIFFERENT ENDING\" gibi. İyi biçim: \"STOP SLEEPING / IN THIS POSITION\", \"HOW OFTEN SHOULD / YOU SHOWER?\", \"DRY MOUTH? / NEVER IGNORE THIS\".\n\n2. İKİ BLOĞU DA KULLAN: toplam 6-8 kelime. Tek bloklu 3-4 kelimelik kapak bu türde zayıf kalıyor; iki blok birlikte tam cümle kurar.\n\n3. ÜST BLOK = KANCA (sarı): konu ya da soru. ALT BLOK = VURUŞ (kırmızı kutu): izleyicinin bahsi ya da eylemi — \"IN THIS POSITION\", \"NEVER IGNORE THIS\", \"BEFORE BED\". Alt blok tek başına da anlam taşımalı.\n\n4. GÜNLÜK KARAR VARSA KAPAK ONU SÖYLER: ne sıklıkla, ne zaman, ne kadar, bırakmalı mı. Mekanizma kapağa taşınmaz.\n\n5. KISA KELİME, TEKNİK TERİM YOK. Küçük boyda okunmayan uzun tıbbi kelime kullanma (\"ORTHOSTATIC\", \"NATRIURETIC\" gibi); gündelik karşılığını yaz.\n\n6. YASAKLAR:\n- Ölüm ya da kesin zarar tehdidi: \"YOU WILL DIE\", \"THIS KILLS YOU\".\n- Kanıtın desteklemediği kesinlik ya da tedavi vaadi: \"REPAIRS EYES OVERNIGHT\", \"CURES\", \"REVERSES\".\n- Uzmanlık unvanı: \"CARDIOLOGIST\", \"UROLOGIST\", \"NEUROLOGIST\" (persona kuralı).\n- Kapaktaki davranış vaadi metnin desteklediği iddianın ötesine geçemez.",
     "kapakKelimeMin": 6,
-    "kapakKelimeMax": 8
+    "kapakKelimeMax": 8,
+    "gorselKisitliRenkler": [
+      "orange-red",
+      "orange",
+      "warm red"
+    ]
   },
   "saglayicilar": {
     "research": "claude",

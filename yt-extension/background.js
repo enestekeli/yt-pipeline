@@ -21,6 +21,7 @@ import * as kanalIstemci from "./lib/kanal-istemci.js";
 import * as yasam from "./lib/yasam.js";
 import { AKIS_DURUMLARI, TEST_ATLANAN_DURUMLAR, ONAY_DURUMLARI, BITMIS_DURUMLARI, SONLANDIRILMIS_DURUMLARI, MONTAJ_DURUMLARI, ILERLETEN_MESAJLAR, BASLIK_SECIM_ADEDI, JOB_PATCH_ALANLARI, ARTIFACT_YENILE_DURUM, ALTYAZI_PRESETLERI, ALTYAZI_ANIMASYONLARI, ALTYAZI_MODLARI, MEDYA_MODLARI } from "./lib/sozlesme.js";
 import * as artifact from "./lib/artifact.js";
+import * as gorselKontrol from "./lib/gorsel-kontrol.js";
 import { adimaDon, montajTuruYenile } from "./lib/rewind.js";
 import * as workflowEngine from "./lib/workflow-engine.js";
 // Doğrudan kalan iki import: bunlar adım YÜRÜTMESİ değil, mesaj kanalından çağrılan
@@ -436,6 +437,19 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       // Popup/dashboard'dan onay: prompt onayı ya da video onayı adımını geçir (Telegram gerekmez).
       const j = await state.bul(msg.id);
       if (j && (j.durum === "ONAY_BEKLIYOR_PROMPT" || j.durum === "ONAY_BEKLIYOR_GORSEL" || j.durum === "ONAY_BEKLIYOR_VIDEO")) {
+        // Onaydan sonra Flow kredisi harcanır: kontrol, operatörün arada elle düzenlediği
+        // promptlar dahil GÜNCEL kuyruk üzerinde yeniden yapılır. "yasak" varsa operatör açıkça
+        // kontrolRagmen göndermeden geçilmez.
+        if (j.durum === "ONAY_BEKLIYOR_PROMPT") {
+          const fmt = (await jobContext.olustur(j)).format || {};
+          j.gorsel_kontrol = gorselKontrol.topluKontrol(j.gorsel_promptlar, fmt, j.flow_prompt_carpan || 1);
+          if (j.gorsel_kontrol.engel && !msg.kontrolRagmen) {
+            await state.kaydet(j);
+            cevapla({ ok: false, kontrolEngel: true, hata: "Görsel prompt kontrolü: " + gorselKontrol.ozetMetni(j.gorsel_kontrol) });
+            return;
+          }
+          if (j.gorsel_kontrol.engel) await log.uyari("ONAY_BEKLIYOR_PROMPT", "kontrol uyarısına rağmen onaylandı: " + gorselKontrol.ozetMetni(j.gorsel_kontrol), { jobId: j.id });
+        }
         // Prompt onayında medya stratejisi atomik gönderilir.
         if (j.durum === "ONAY_BEKLIYOR_PROMPT" && msg.medyaStratejisi) {
           const mod = String(msg.medyaStratejisi.mod || "");
