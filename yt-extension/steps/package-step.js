@@ -8,6 +8,29 @@ import * as artifact from "../lib/artifact.js";
 import * as stepRuntime from "../lib/step-runtime.js";
 import * as scriptStep from "./script-step.js";
 import { BASLIK_SECIM_ADEDI } from "../lib/sozlesme.js";
+import * as state from "../lib/state.js";
+import * as youtube from "../adapters/youtube.js";
+import * as baslikKontrol from "../lib/baslik-kontrol.js";
+
+// Başlık otorite geçmişi (§7.3). Tarama başarısızsa durum "bilinmiyor" döner: prompt bloğu boş
+// kalır ve kontrol A2'yi kapatmaz — geçmişi bilmeden yasak koymak da uydurma olurdu.
+export async function otoriteDurumu(job, ctx) {
+  let yayinlanan = [];
+  try { yayinlanan = (await youtube.kanalBasliklari(false, ctx)).map((v) => v && v.title).filter(Boolean); }
+  catch (e) { await log.uyari("BASLIK_VE_PAKET", "yayın geçmişi okunamadı, A2 sınırı hesaplanamadı: " + String((e && e.message) || e), { jobId: job.id }); }
+  const joblar = (await state.tumJoblar()).filter((j) => j.id !== job.id && state.ayniKanal(j, job));
+  return baslikKontrol.a2Durumu(baslikKontrol.sonVideolar(yayinlanan, joblar));
+}
+
+export function onerileriDenetle(oneriler, durum, format = {}) {
+  const secenekler = {
+    a2Kapali: !!(durum && durum.kapali),
+    a2Sebep: durum && durum.sebep,
+    kapakKelimeMin: format.kapakKelimeMin,
+    kapakKelimeMax: format.kapakKelimeMax,
+  };
+  return (oneriler || []).map((o) => ({ ...o, kontrol: baslikKontrol.oneriKontrol(o, secenekler) }));
+}
 
 export function paketleriKur(secilenBasliklar) {
   return (secilenBasliklar || []).map((s) => ({
@@ -43,14 +66,20 @@ export async function calistir(job, runtime) {
   const baslikSaglayici = saglayiciRuntime.saglayici;
   const bayatBaslik = scriptStep.saglayiciIcinGuncelSenaryo(job, baslikSaglayici);
   if (bayatBaslik) await log.bilgi("BASLIK_VE_PAKET", `senaryo düzenlenmiş — güncel metin ${saglayiciRuntime.etiket}'ye yeniden veriliyor`, { jobId: job.id });
+  const otorite = await otoriteDurumu(job, ctx);
+  if (ctx) ctx.baslikOtorite = otorite;
+  if (!otorite.bilinmiyor) await log.bilgi("BASLIK_VE_PAKET", `başlık otoritesi: A2 ${otorite.kapali ? "KAPALI" : "açık"} — ${otorite.sebep}`, { jobId: job.id });
   const r = await saglayiciRuntime.adapter.baslikUret(job.gemini_notu, saglayiciRuntime.oturum, bayatBaslik, ctx);
   if (!r.oneriler || !r.oneriler.length) throw new Error(`${baslikSaglayici}: başlık önerisi çıkarılamadı — cevap beklenen biçimde değil`);
   saglayiciRuntime.oturumYaz(r.oturum); // görsel promptları aynı sohbette devam eder
   if (bayatBaslik) scriptStep.senaryoSohbetDurumlariniGuncelle(job, baslikSaglayici); // sohbet artık güncel metni gördü
-  const oneriler = r.oneriler;
+  const oneriler = onerileriDenetle(r.oneriler, otorite, (ctx && ctx.format) || {});
   job.baslik_onerileri = oneriler;
+  job.baslik_otorite = { kapali: otorite.kapali, bilinmiyor: otorite.bilinmiyor, sebep: otorite.sebep };
   job.secilen_basliklar = null; // eski seçim yeni önerilere taşınmasın
   const kanalKalibiSayisi = oneriler.filter((o) => o.kaynak === "proje").length;
-  await log.basari("BASLIK_VE_PAKET", `${oneriler.length} başlık önerisi hazır (${kanalKalibiSayisi} kanal kalıbı + ${oneriler.length - kanalKalibiSayisi} özgün)`, { jobId: job.id });
+  const yasakli = oneriler.filter((o) => o.kontrol.uyarilar.some((u) => u.seviye === "yasak")).length;
+  const uyarili = oneriler.filter((o) => o.kontrol.uyarilar.length).length;
+  await log.basari("BASLIK_VE_PAKET", `${oneriler.length} başlık önerisi hazır (${kanalKalibiSayisi} kanal kalıbı + ${oneriler.length - kanalKalibiSayisi} özgün) — ${yasakli} kural dışı, ${uyarili} uyarılı`, { jobId: job.id });
   job.durum = "ONAY_BEKLIYOR_BASLIK";
 }

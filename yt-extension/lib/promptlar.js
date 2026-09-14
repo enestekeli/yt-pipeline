@@ -2,6 +2,7 @@
 // doldurulur. Kullanıcı bunları tarayıcı editöründen (promptlar.html) override edebilir;
 // override'lar ayarlar.promptlar altında saklanır. Boşsa aşağıdaki VARSAYILAN kullanılır.
 
+import { otoriteBloku } from "./baslik-kontrol.js";
 import * as state from "./state.js";
 import * as format from "./format.js";
 
@@ -707,7 +708,7 @@ MINIMUM {kelimeMin} words — hard lower limit. No spelling errors. No grammar e
     sira: "4",
     nezaman: "Kalite kontrolünden sonra çalışır. 20 başlık önerisi üretir (10 kanal kalıbına yakın + 10 özgün), her biri İngilizce karşılığı ve 2 kapak yazısıyla; operatör 3 tanesini A/B/C seçer.",
     aciklama: "Başlık üretimi: 10 tanesi kanal başlık kalıbına yakın, 10 tanesi özgün. Kanal başlık kalıbı sağlayıcıya verilen proje/kanal bağlamından veya kanal ayarlarından çıkarılır. Kapak yazısı kalıbı AYARLARDAN gelir (Kanal & format → kapak formülü). {geminiNotu} = editör notu (varsa). {gunlukKararBloku} = konu seçiminde belirlenen günlük karar (varsa; yoksa boş). {thumbnailStylePolicyBloku} = thumbnail politikası (yoksa visual-style).",
-    yerTutucular: ["{geminiNotu}", "{kapakFormuluBloku}", "{thumbnailStylePolicyBloku}", "{gunlukKararBloku}"],
+    yerTutucular: ["{geminiNotu}", "{kapakFormuluBloku}", "{thumbnailStylePolicyBloku}", "{gunlukKararBloku}", "{baslikOtoriteBloku}"],
     metin:
 `{thumbnailStylePolicyBloku}Önce sana verilen kanal/proje bağlamındaki video başlıklarını detaylı analiz et. Başlıklar yoksa bunu açıkça varsayım yapmadan belirt ve yalnızca mevcut senaryo ile kanal stilinden başlık üret. Ne anlatılmış, neye yer verilmiş, cümle yapısı nasıl kurulmuş, hangi kelimeler hangi işlevle kullanılmış bunları çıkar.
 
@@ -715,16 +716,18 @@ Ardından YUKARIDA yazdığın video metni için başlık önerileri ver.
 
 Bu analizden sonra bu video için TOPLAM 20 başlık önerisi ver — iki grupta, her grupta TAM OLARAK 10 tane:
 
-GRUP 1 — KANAL KALIBI (10 başlık): Verilen kanal başlıklarını veya kanal stilini analiz ederek, cümle yapısı, kelime seçimi ve kalıbı izleyen başlıklar. Kanalın bilinen sesini koru.
+GRUP 1 — KANAL KALIBI (10 başlık): Verilen kanal başlıklarını veya kanal stilini analiz ederek, cümle yapısı, kelime seçimi ve kalıbı izleyen başlıklar. Kanalın bilinen sesini koru. Kanalın geçmiş başlıklarında artık yasak ya da bu video için kapalı bir kalıp varsa (bkz. BAŞLIK OTORİTE DURUMU) o kalıbı KOPYALAMA — geçmişte kullanılmış olması bugün serbest olduğu anlamına gelmez.
 GRUP 2 — OZGUN (10 başlık): Kanal kalıbını birebir tekrarlamayan başlıklar — yeni bir açı, yeni bir kurgu. Ama AYNI kitleye sesleniyor olsun: kalıp değişir, hitap ettiği insan değişmez.
 
-{gunlukKararBloku}BAŞLIĞIN TAŞIMASI GEREKENLER — her başlıkta en az İKİSİ, tercihen üçü:
+{baslikOtoriteBloku}{gunlukKararBloku}BAŞLIĞIN TAŞIMASI GEREKENLER — her başlıkta en az İKİSİ, tercihen üçü:
 - İZLEYİCİYE HİTAP: başlık izleyiciye doğrudan seslensin ("sen/senin" ya da kanal dilindeki karşılığı), veya onun sahip olduğu/yaşadığı somut bir şeyi işaret etsin. Kanal verisi bunu destekliyorsa doğrudan hitabı öne çıkar; desteklemiyorsa yine de izleyicinin kişisel payını görünür kıl. "Başkaları hakkında bilgi" veren başlık, çoğu formatta izleyicinin kişisel payını sıfırlar.
-- SOMUT SAYI: 3 saat, 40 gün, 7 işaret, saat 3 gibi. Belirsiz nicelik ("bazı", "çoğu", "birçok") sayı sayılmaz.
+- SOMUT SAYI: 3 saat, 40 gün, 7 işaret, saat 3 gibi. Belirsiz nicelik ("bazı", "çoğu", "birçok") sayı sayılmaz. Sayı METİNDE GEÇMELİ — metinde olmayan sayı uydurulmaz.
 - KİŞİSEL BAHİS: izleyicinin şu anda yapıyor olabileceği, kaçırıyor olabileceği ya da onu bekleyen somut bir sonuç. Aciliyeti bu yaratıyor.
 - GÜNLÜK KARAR: video izleyicinin sıradan bir günde zaten verdiği bir kararı değiştiriyorsa (ne sıklıkla, ne zaman, ne kadar, hangisi, devam mı bırak mı), başlık o kararla açılsın — izleyicinin kendi gününden tanıyacağı bir soru ya da eylem. Mekanizmayı başlığa taşıma; mekanizma videonun içinde kalır. Metinde böyle bir karar yoksa uydurma.
 
 GERÇEK KİŞİYE UYDURMA ATIF — YASAK: Başlıkta gerçek bir kişiyi, kurumu ya da çalışmayı ADIYLA anıyorsan, ona atfettiğin şeyi gerçekten söylemiş/yapmış olması gerekir. "X'in şu yasası", "X'in keşfi", "X'in kuralı" gibi kalıpları o kişinin gerçek işine dayanmıyorsa kurma — bunun yerine iddiayı isim vermeden yaz. Metin promptunda bu kural zaten uygulanıyor; başlık ondan muaf değil ve en çok paylaşılan kısım başlık.
+
+İDDİA TAVANI — BAŞLIK VE KAPAK METİNDEN GÜÇLÜ OLAMAZ: metin "çoğu zaman", "olabilir", "genellikle" diyorsa başlık "her zaman", "the one that matters", "is wrong" diyemez. Metin bir şeye karşı ayrıca uyarıyorsa (ör. "ikinci ölçümü de otomatik doğru sayma") başlık tam o uyarının tersini vaat edemez. Tek bir alt maddeyi (altı hatadan biri gibi) bütün videonun iddiası gibi sunma.
 
 Her başlık için kurallar:
 - Maksimum 100 karakter.
@@ -733,7 +736,8 @@ Her başlık için kurallar:
 - Her başlık için kapak yazısının İKİ BLOĞUNU da yaz (aşağıdaki kurallara göre); kanal dili İngilizce değilse İngilizce karşılıklarıyla birlikte.
 
 {kapakFormuluBloku}Kapak için değişmez kurallar:
-- Her blok en fazla 4 kelime, BÜYÜK HARF, uzaktan okunabilir.
+- Kelime sayısı: yukarıdaki KAPAK YAZISI KURALLARI bir toplam kelime aralığı veriyorsa (ör. iki blok birlikte 6-8) ona uy; vermiyorsa her blok en fazla 4 kelime. BÜYÜK HARF, uzaktan okunabilir.
+- Hiçbir blok yarım bırakılmaz: "YOUR CUFF IS", "THE STEP YOU" gibi bir blok cümleyi askıda bırakıyorsa ve öteki blok onu tamamlamıyorsa kapak geçersizdir.
 - Başlığı kelime kelime TEKRAR ETME. Başlığı tamamla ve güçlendir.
 - İKİSİ ARDIŞIK OKUNDUĞUNDA anlamlı bir bütün çıkmalı. Yazdıktan sonra üst ve alt bloğu peş peşe oku; olmuyorsa yeniden yaz.{geminiNotu}
 
@@ -742,9 +746,9 @@ Her başlık için kurallar:
 KAYNAK: PROJE
 BASLIK_KANAL: ({dil} başlık, maks 100 karakter)
 BASLIK_EN: (İngilizce karşılığı)
-KAPAK1_KANAL: (ÜST blok — {dil}, BÜYÜK HARF, maks 4 kelime)
+KAPAK1_KANAL: (ÜST blok — {dil}, BÜYÜK HARF)
 KAPAK1_EN: (İngilizce karşılığı)
-KAPAK2_KANAL: (ALT blok — {dil}, BÜYÜK HARF, maks 4 kelime; üstle birlikte tek cümle olmalı)
+KAPAK2_KANAL: (ALT blok — {dil}, BÜYÜK HARF; üstle birlikte tek cümle olmalı)
 KAPAK2_EN: (İngilizce karşılığı)
 ###ONERI_2###
 KAYNAK: PROJE
@@ -932,6 +936,8 @@ async function kanalDegerleri(ctx = null) {
     kelimeMin: f.kelimeMin,
     // Konu seçiminden gelir; seçim yoksa ya da karar "YOK" ise boş (yer tutucu asla ham kalmaz).
     gunlukKararBloku: gunlukKararBloku(ctx && ctx.secilenKonu),
+    // Başlık adımı yayın geçmişinden hesaplar (steps/package-step.js); başka adımda boş.
+    baslikOtoriteBloku: otoriteBloku(ctx && ctx.baslikOtorite),
     kelimeMax: f.kelimeMax,
     gorselAdet: f.gorselAdet,
     persona: f.persona,

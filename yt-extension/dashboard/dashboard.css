@@ -319,3 +319,7 @@ button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .timing-review strong { display: block; margin-bottom: 6px; color: #fbbf24; letter-spacing: .04em; }
 .timing-review p { margin: 0 0 8px; color: #fff7ed; }
 .timing-review div { color: #fed7aa; font-size: 13px; }
+.baslik-kontrol { display: flex; flex-wrap: wrap; gap: 6px; }
+.baslik-kalip { font-size: 11px; padding: 2px 7px; border-radius: 6px; border: 1px solid var(--line); opacity: .8; }
+.baslik-uyari { font-size: 11px; padding: 2px 7px; border-radius: 6px; background: rgba(255,196,0,.12); color: #f5c542; }
+.baslik-uyari.yasak { background: rgba(242,84,84,.14); color: var(--coral); font-weight: 600; }

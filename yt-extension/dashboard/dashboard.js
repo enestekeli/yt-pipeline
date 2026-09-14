@@ -328,6 +328,17 @@ function baslikMetni(b) {
 }
 
 // Kapak yazılarını "DE (EN)" satırları olarak yazdırır; yoksa boş döner.
+// Başlık kural kontrolü (lib/baslik-kontrol.js). "yasak" kırmızı, "uyari" sarı. Seçimi
+// ENGELLEMEZ — son karar operatörün — ama kural dışı öneri gözden kaçmasın.
+function kontrolSatiri(b) {
+  const k = b && b.kontrol;
+  if (!k) return "";
+  const rozet = `<span class="baslik-kalip">${escapeHtml(k.kalip === "-" ? "çerçevesiz" : k.kalip)} · kapak ${k.kapakKelime} kelime</span>`;
+  const uyarilar = (k.uyarilar || []).map((u) =>
+    `<span class="baslik-uyari ${u.seviye === "yasak" ? "yasak" : ""}">${escapeHtml(u.mesaj)}</span>`).join("");
+  return `<span class="baslik-kontrol">${rozet}${uyarilar}</span>`;
+}
+
 function kapakSatirlari(b) {
   const kapaklar = (b && b.kapaklar) || [];
   if (!kapaklar.length) return "";
@@ -443,6 +454,7 @@ function renderBaslikler(job) {
       <strong>${escapeHtml(de)}</strong>
       ${b && b.baslikEn ? `<span class="baslik-en">${escapeHtml(b.baslikEn)}</span>` : ""}
       ${kapakSatirlari(b)}
+      ${kontrolSatiri(b)}
       <small>${de.length} karakter · ${secili ? "SEÇİMDEN ÇIKAR ←" : "SEÇMEK İÇİN TIKLA →"}</small>
     </button>`;
   }).join("");
