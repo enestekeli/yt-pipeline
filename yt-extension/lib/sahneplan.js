@@ -53,7 +53,8 @@ function capaPlaniBicimle(ciftler) {
   };
 }
 
-export async function scenePlanUret(srtMetni, aktifPromptlar, gonderFn, aktifCapalar) {
+export async function scenePlanUret(srtMetni, aktifPromptlar, gonderFn, aktifCapalar, secenekler = {}) {
+  const minKlip = Number(secenekler && secenekler.minKlip) > 0 ? Number(secenekler.minKlip) : parsers.SCENE_MIN_KLIP;
   try {
     const gorselSayisi = aktifPromptlar.length;
     const cueler = parsers.srtCuelerAyistir(srtMetni);
@@ -65,8 +66,8 @@ export async function scenePlanUret(srtMetni, aktifPromptlar, gonderFn, aktifCap
     }
     const toplamSn = cueler[cueler.length - 1].end;
     const idealSure = toplamSn / gorselSayisi;
-    if (idealSure < 4.5) {
-      return { plan: null, onarildi: false, hata: `ortalama sahne ${idealSure.toFixed(1)}s (${Math.round(toplamSn)}s ses / ${gorselSayisi} görsel) — 4.5s alt sınırın altında, görsel sayısı fazla` };
+    if (idealSure < minKlip) {
+      return { plan: null, onarildi: false, hata: `ortalama sahne ${idealSure.toFixed(1)}s (${Math.round(toplamSn)}s ses / ${gorselSayisi} görsel) — ${minKlip}s alt sınırın altında, görsel sayısı fazla` };
     }
 
     // ÇAPA YOLU — varsa LLM'e hiç sorulmuyor.
@@ -78,7 +79,7 @@ export async function scenePlanUret(srtMetni, aktifPromptlar, gonderFn, aktifCap
     // promptu YAZAN adıma taşıyor — orada metin zaten önünde duruyor.
     if (Array.isArray(aktifCapalar) && aktifCapalar.length === gorselSayisi) {
       const kontrol = parsers.capaSiralamaKontrol(aktifCapalar, cueler);
-      const capaPlan = parsers.capaPlaniKur(aktifCapalar, cueler, gorselSayisi);
+      const capaPlan = parsers.capaPlaniKur(aktifCapalar, cueler, gorselSayisi, minKlip);
       if (capaPlan) {
         return {
           // LLM yoluyla AYNI biçim: helper scenePlanGecerli() içinde scenePlan.plan'ın dizi
@@ -158,7 +159,7 @@ Rules:
 - Cue indexes are 0..${cueler.length - 1}; no cueEnd may exceed ${cueler.length}
 - Every image must get at least one cue — the array has exactly ${gorselSayisi} pairs
 - Match each image's visual content to the narration that describes it
-- Target: each image on screen at least 4.5s and at most ${maxKlip}s (average is ${idealSure.toFixed(1)}s)
+- Target: each image on screen at least ${minKlip}s and at most ${maxKlip}s (average is ${idealSure.toFixed(1)}s)
 - Prioritise content matching over hitting the duration target exactly
 
 Output ONLY the JSON array, no explanation:
@@ -204,7 +205,7 @@ Apply the rules above and output ONLY the corrected JSON array:`;
         }
         // Süre ihlalleri onarılır: içerik eşleştirmesi korunur, yalnızca sahne sınırları
         // en yakın uygun cue'ya kaydırılır. Yapısal bozuklukta düzeltme turu atılır.
-        const sonuc = parsers.scenePlanDuzelt(arr, cueler, gorselSayisi);
+        const sonuc = parsers.scenePlanDuzelt(arr, cueler, gorselSayisi, minKlip);
         if (sonuc.plan) {
           sonucArr = sonuc.plan;
           onarildi = sonuc.onarildi;

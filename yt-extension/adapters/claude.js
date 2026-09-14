@@ -441,9 +441,9 @@ function anlatimAyikla(s) {
 // Sahne planı mantığı lib/sahneplan.js'e taşındı — sağlayıcıdan bağımsız (Faz 1).
 // Her şey istekte açıkça gönderiliyor, sohbet bağlamı gerekmiyor; bu yüzden Gemini de
 // aynı kodu kullanabiliyor. Buradaki sarmalayıcı yalnızca Claude gönderimini bağlar.
-export async function scenePlanOlustur(srtMetni, aktifPromptlar, aktifCapalar) {
+export async function scenePlanOlustur(srtMetni, aktifPromptlar, aktifCapalar, secenekler = {}) {
   return scenePlanUret(srtMetni, aktifPromptlar,
-    (istek, oturum) => gonder(istek, oturum, { thinkingMode: "off", effort: "low" }), aktifCapalar);
+    (istek, oturum) => gonder(istek, oturum, { thinkingMode: "off", effort: "low" }), aktifCapalar, secenekler);
 }
 
 // Config: ayarlardan claude seçimlerini oku.

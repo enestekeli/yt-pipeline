@@ -319,7 +319,8 @@ export async function montajla(job, runtime) {
       // metinleri. İkisi de aynıysa Claude aynı planı üretir — yeniden sormak 90 saniye
       // ve bir tur bekleme demek. ↺ ile montaj yeniden kurulduğunda bu bedel her seferinde
       // ödeniyordu. Girdi değişirse iz tutmaz ve plan kendiliğinden yenilenir.
-      const scenePlanIzi = artifact.hash({ srt: job.altyazi_srt, promptlar: aktifPromptlar, capalar: aktifCapalar });
+      // minKlip ize girer: alt sınır değişince eski (reddedilmiş/farklı) plan önbellekten gelmesin.
+      const scenePlanIzi = artifact.hash({ srt: job.altyazi_srt, promptlar: aktifPromptlar, capalar: aktifCapalar, ...(renderPlan.sahneMinKlip(job) !== 4.5 ? { minKlip: renderPlan.sahneMinKlip(job) } : {}) });
       const onbellek = job.scene_plan;
       // Önbellekteki plan HELPER SÖZLEŞMESİNE de uymalı, yalnızca izi tutmalı değil.
       // Yaşanan vaka: bir sürüm planı düz [[bas,son]] dizisi olarak yazdı; helper bunu
@@ -341,7 +342,7 @@ export async function montajla(job, runtime) {
         try {
           const sonuc = await Promise.race([
             adimiCalistir("scenePlan", job, null,
-              (s) => providerRuntime.adapterAl(s).scenePlanOlustur(job.altyazi_srt, aktifPromptlar, aktifCapalar),
+              (s) => providerRuntime.adapterAl(s).scenePlanOlustur(job.altyazi_srt, aktifPromptlar, aktifCapalar, { minKlip: renderPlan.sahneMinKlip(job) }),
               (x) => x && x.plan ? JSON.stringify(x.plan.plan) : null,
               PROMPT_IMZASI).then((x) => x.sonuc),
             new Promise((res) => setTimeout(() => res({ plan: null, hata: "90 saniyede tamamlanmadı (zaman aşımı)" }), 90000))

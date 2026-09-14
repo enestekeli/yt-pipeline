@@ -382,8 +382,8 @@ ${String(senaryo || "").slice(0, 24000)}
 
 // Sahne planı sağlayıcıdan bağımsız: her şeyi açıkça gönderiyor, sohbet bağlamı
 // gerektirmiyor. Claude sürümüyle aynı sözleşme — { plan, onarildi, hata }.
-export async function scenePlanOlustur(srtMetni, aktifPromptlar, aktifCapalar) {
-  return scenePlanUret(srtMetni, aktifPromptlar, async (istek) => ({ metin: await gonder(istek), oturum: null }), aktifCapalar);
+export async function scenePlanOlustur(srtMetni, aktifPromptlar, aktifCapalar, secenekler = {}) {
+  return scenePlanUret(srtMetni, aktifPromptlar, async (istek) => ({ metin: await gonder(istek), oturum: null }), aktifCapalar, secenekler);
 }
 
 // Canary: mesaj GÖNDERMEZ. gonder()'in GERÇEKTEN dayandığı şeyi doğrular — sayfadaki

@@ -147,4 +147,30 @@ Fixed text.
     const bg = fs.readFileSync("yt-extension/background.js", "utf8");
     dogru(bg.includes('denetim: d ? (d.karar || "temiz") : "yapilamadi"'));
   });
+
+  // Canlı ilk Shorts: 14 kare / 44.6 sn = 3.2 sn/kare, uzun-form 4.5 sn alt sınırı yüzünden plan hiç
+  // kurulmadı ve kareler cümleye bakılmadan 3.2 sn'lik eşit dilimlere dizildi.
+  await test("Shorts sahne planı 4.5 sn uzun-form alt sınırına takılmaz", async () => {
+    const parsers = await import("../yt-extension/lib/parsers.js");
+    const cueler = Array.from({ length: 17 }, (_, i) => ({ start: i * 3, end: (i + 1) * 3, metin: ["arm", "heart", "cuff", "table", "reading"].map((w) => w + String.fromCharCode(97 + i)).join(" ") }));
+    const N = 14;
+    const bas = Array.from({ length: N }, (_, i) => Math.round((i * 17) / N));
+    const plan = bas.map((b, i) => [b, i === N - 1 ? 17 : bas[i + 1]]);
+    // Eşit cue'lar: her sahne ~2.6-7.8 sn aralığında olmayabilir; onarım dahil sonucu karşılaştır.
+    const uzun = parsers.scenePlanDuzelt(plan, cueler, N);
+    const kisa = parsers.scenePlanDuzelt(plan, cueler, N, 2);
+    dogru(!uzun.plan, "uzun-form alt sınırında 14 kare/44 sn geçmemeli");
+    dogru(!!kisa.plan, "Shorts alt sınırında geçmeli: " + kisa.hata);
+    const { sahneMinKlip } = await import("../yt-extension/lib/render-plan.js");
+    esit(sahneMinKlip({ tur: "shorts" }), 2);
+    esit(sahneMinKlip({ tur: "shorts", channelSnapshot: { format: { shortsSahneMinKlip: 3 } } }), 3);
+    esit(sahneMinKlip({}), 4.5, "uzun video değişmez");
+    const sp = await import("../yt-extension/lib/sahneplan.js");
+    const srt = cueler.map((c, i) => `${i + 1}\n00:00:${String(Math.floor(c.start)).padStart(2, "0")},${String(Math.round((c.start % 1) * 1000)).padStart(3, "0")} --> 00:00:${String(Math.floor(c.end)).padStart(2, "0")},${String(Math.round((c.end % 1) * 1000)).padStart(3, "0")}\n${c.metin}\n`).join("\n");
+    const capalar = bas.map((b) => cueler[b].metin);
+    const r = await sp.scenePlanUret(srt, Array.from({ length: N }, (_, i) => "p" + i), async () => ({ metin: "", oturum: null }), capalar, { minKlip: 2 });
+    dogru(!!r.plan && r.kaynak === "capa", "çapa planı Shorts alt sınırıyla kurulmalı: " + r.hata);
+    const r2 = await sp.scenePlanUret(srt, Array.from({ length: N }, (_, i) => "p" + i), async () => ({ metin: "", oturum: null }), capalar);
+    dogru(!r2.plan && /4\.5s alt sınır/.test(r2.hata), "uzun-form davranışı aynı kalmalı");
+  });
 }

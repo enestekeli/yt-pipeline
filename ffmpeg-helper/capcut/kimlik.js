@@ -64,6 +64,7 @@ const izeGirenAyar = (ayar) => {
     // Shorts alanları yalnız VARSA eklenir: eklenmesi yatay işlerin mevcut izini değiştirmesin
     // (değişirse hazır duran projeler sebepsiz yeniden üretilir).
     ...(a.dikey ? ["dikey"] : []),
+    ...(Number(a.minKlip) > 0 && Number(a.minKlip) !== 4.5 ? ["minKlip", Number(a.minKlip)] : []),
     ...(a.kapanisKarti ? ["kapanis", String(a.kapanisKarti.metin || ""), Number(a.kapanisKarti.sure) || 0] : []),
   ];
 };

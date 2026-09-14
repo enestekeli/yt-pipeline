@@ -568,7 +568,7 @@ function capcutSahneleri(srt, gorselSayisi, sesSn, ayar, scenePlan, bilgi) {
   const gecisHedef = Math.min(2, Math.max(0.1, Number(a.gecisSuresi) || 0.7));
   const gecisAcik = a.gecis !== false && gorselSayisi > 1;
   const plan = (gecisAcik && srt && srt.trim())
-    ? timingPlani(srt, gorselSayisi, sesSn, gecisHedef, scenePlan || null, bilgi)
+    ? timingPlani(srt, gorselSayisi, sesSn, gecisHedef, scenePlan || null, bilgi, a.minKlip)
     : { gecerli: false };
   // CapCut da FFmpeg ile AYNI zamanlayıcıyı kullanıyor, dolayısıyla aynı sessiz düşüş
   // riskini taşıyor: plan reddedilirse sahneler esitSure'ye kayıyor ve görseller
@@ -723,6 +723,8 @@ function ayarlariSinirla(ham) {
   a.fps = sayiSinirla(a.fps, 10, 60, 30);
   // Shorts: dikey tuval işareti ve kapanış kartı. Metin kısa, kontrol karakteri yok; süre 1-5 sn.
   a.dikey = a.dikey === true;
+  // Sahne alt süresi: eklenti planlayıcısıyla aynı değer. Aralık dışı → uzun-form varsayılanı.
+  { const mk = Number(a.minKlip); a.minKlip = Number.isFinite(mk) && mk >= 1.5 && mk <= 6 ? mk : 4.5; }
   if (a.kapanisKarti && typeof a.kapanisKarti === "object") {
     const km = String(a.kapanisKarti.metin || "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 80);
     const ks = Number(a.kapanisKarti.sure);
@@ -944,13 +946,13 @@ function scenePlanSureleri(plan, cues, sesSn) {
 // yazılmıyordu ve operatör yalnızca genel fallback satırını görüyordu.
 // Sebep görünmeyince plan önbellekte kalıyor, her render aynı şekilde düşüyor ve neyin
 // düzeltileceği bilinemiyor. Sebep artık log'a taşınıyor.
-function scenePlanRedSebebi(scenePlan, cues, gorselSayisi, sesSn) {
+function scenePlanRedSebebi(scenePlan, cues, gorselSayisi, sesSn, minKlip = 4.5) {
   try {
     if (!scenePlan || !Array.isArray(scenePlan.plan)) return "plan dizisi yok";
     if (scenePlan.scenePlanVersion !== 1) return `scenePlanVersion=${scenePlan.scenePlanVersion} (beklenen 1)`;
     const plan = scenePlan.plan;
     if (plan.length !== gorselSayisi) return `plan ${plan.length} sahne ama ${gorselSayisi} görsel var`;
-    const MIN_KLIP = 4.5;
+    const MIN_KLIP = minKlip;
     const MAX_KLIP = (sesSn / gorselSayisi) * 2.5;
     for (let i = 0; i < plan.length; i++) {
       const s = plan[i];
@@ -981,8 +983,8 @@ function scenePlanRedSebebi(scenePlan, cues, gorselSayisi, sesSn) {
 }
 
 // Geriye dönük ad: dışarıya boolean sözleşmesiyle açılmıştı.
-function scenePlanGecerli(scenePlan, cues, gorselSayisi, sesSn) {
-  return scenePlanRedSebebi(scenePlan, cues, gorselSayisi, sesSn) === null;
+function scenePlanGecerli(scenePlan, cues, gorselSayisi, sesSn, minKlip = 4.5) {
+  return scenePlanRedSebebi(scenePlan, cues, gorselSayisi, sesSn, minKlip) === null;
 }
 
 // scenePlan geçerliyse SRT cue zamanlarından timing üret.
@@ -1003,7 +1005,7 @@ function srtSceneTiming(scenePlan, cues, sesSn, gecisHedefSn) {
 // Sebep eskiden YALNIZCA helper konsoluna düşüyordu; uzantı planın reddedildiğini hiç
 // öğrenmiyor, iş TAMAM görünüyor ve senkronsuz video sessizce yayına hazır sayılıyordu.
 // Sessiz düşüş, bozuk çıktıdan daha pahalı: kimse aramadığı hatayı bulamaz.
-function timingPlani(srt, gorselSayisi, sesSn, gecisHedefSn, scenePlan, bilgi) {
+function timingPlani(srt, gorselSayisi, sesSn, gecisHedefSn, scenePlan, bilgi, minKlip = 4.5) {
   // Basarili: { gecerli: true, targetOutputSureler: number[], gecisler: number[] }
   // Basarisiz: { gecerli: false }
   try {
@@ -1011,7 +1013,7 @@ function timingPlani(srt, gorselSayisi, sesSn, gecisHedefSn, scenePlan, bilgi) {
     const cueler = srtParse(srt);
     // V2.0 Scene Plan: extension'dan gelen cue mapping geçerliyse direkt kullan.
     if (scenePlan) {
-      const redSebebi = scenePlanRedSebebi(scenePlan, cueler, gorselSayisi, sesSn);
+      const redSebebi = scenePlanRedSebebi(scenePlan, cueler, gorselSayisi, sesSn, minKlip);
       if (redSebebi === null) {
         console.log("[timing] scene plan gecerli — SRT cue mapping kullaniliyor (v" + (scenePlan.scenePlanVersion || 1) + ")");
         if (bilgi) { bilgi.kaynak = TIMING_SOURCE.SEMANTIC_SCENE_PLAN; bilgi.revizyon = TIMING_REV; }
@@ -1023,12 +1025,12 @@ function timingPlani(srt, gorselSayisi, sesSn, gecisHedefSn, scenePlan, bilgi) {
       if (bilgi) { bilgi.scenePlanRedSebebi = redSebebi; bilgi.girdiOzeti = girdiOzeti; }
     }
     const idealSure = sesSn / gorselSayisi;
-    if (idealSure < 4.5 || cueler.length < gorselSayisi) return { gecerli: false };
+    if (idealSure < minKlip || cueler.length < gorselSayisi) return { gecerli: false };
     // SRT coverage: son cue'nun sesi ne kadar kapsamasi gerekiyor?
     // Kelime-oranli idealT, SRT'nin otesine cikamaz; gap > %8 veya > 5s ise fallback.
     const eksikSon = sesSn - cueler[cueler.length - 1].end;
     if (eksikSon > Math.min(10, sesSn * 0.08)) return { gecerli: false };
-    const MIN_KLIP = 4.5;
+    const MIN_KLIP = minKlip;
     const MAX_KLIP = idealSure * 1.7; // tek klibin maksimum suresi
     const PENCERE = idealSure * 0.35;
     const UZAKLIK = 8; // skor/saniye uzaklik cezasi
@@ -1117,7 +1119,7 @@ async function montajYap(isId, meta, geciciCikti) {
   // plan.gecerli = false ise asagidaki esit dagilim fallback'i calisir.
   const timingBilgi = { kaynak: null, revizyon: TIMING_REV, scenePlanRedSebebi: null, girdiOzeti: null };
   const plan = gecisAcik && meta.srt && meta.srt.trim()
-    ? timingPlani(meta.srt, gorselSayisi, sesSn, istenenGecisSn, meta.scenePlan || null, timingBilgi)
+    ? timingPlani(meta.srt, gorselSayisi, sesSn, istenenGecisSn, meta.scenePlan || null, timingBilgi, ayar.minKlip)
     : { gecerli: false };
   // Uzantı bu bilgiyi /tamamla cevabında okuyup işe yazacak (bkz. timingBilgisi map).
   if (!timingBilgi.kaynak) timingBilgi.kaynak = plan.gecerli ? (plan.kaynak || TIMING_SOURCE.SPEECH_AWARE_FALLBACK) : TIMING_SOURCE.EQUAL_DISTRIBUTION;

@@ -22,6 +22,16 @@ export function aktifIndeksler(job) {
 
 // Çıktı ayarı: yardımcının beklediği alanlar + altyazı stili ve kelime zamanları.
 // Motor seçimi burada YOK — plan motora bağlı değil.
+// Sahne başına alt süre (sn). Uzun-form 4.5 (titreme olmasın); Shorts hızlı kesilir, kanal biçiminden
+// (shortsSahneMinKlip) ya da 2. Helper ve eklenti planlayıcısı AYNI değeri kullanır, yoksa biri
+// kurduğu planı öteki reddeder.
+export function sahneMinKlip(job) {
+  if (!job || job.tur !== "shorts") return 4.5;
+  const f = (job.channelSnapshot && job.channelSnapshot.format) || {};
+  const v = Number(f.shortsSahneMinKlip);
+  return Number.isFinite(v) && v >= 1.5 && v <= 6 ? v : 2;
+}
+
 function ciktiAyari(job, ayarlar) {
   const ff = (ayarlar && ayarlar.ffmpeg && ayarlar.ffmpeg.ayar) || {};
   const fmt = Object.assign({}, FORMAT_VARSAYILAN, (ayarlar && ayarlar.format) || {});
@@ -37,6 +47,7 @@ function ciktiAyari(job, ayarlar) {
     genislik: 1080,
     yukseklik: 1920,
     dikey: true,
+    minKlip: sahneMinKlip(job),
     kapanisKarti: {
       metin: String(isFormat.shortsKapanisKarti || "").trim() || "Full video on the channel",
       sure: Number(isFormat.shortsKapanisSure) || 2.5,

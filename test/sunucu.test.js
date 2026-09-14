@@ -331,8 +331,13 @@ export default async function calistir() {
     // parsers.js (eklenti) ve server.js (helper) AYNI kurali ayri ayri yaziyor. Eklenti plani
     // kabul edip helper reddederse plan sessizce V2a'ya duser: video yine uretilir, yalnizca
     // gorseller anlatimla eslesmez. Bugun tam bu sinifa iki hata cikti (plan bicimi, onbellek).
-    const minler = [...kaynak.matchAll(/const MIN_KLIP = ([0-9.]+);/g)].map((m) => Number(m[1]));
+    // Alt sınır artık işe göre parametre (Shorts daha kısa); senkron olması gereken şey
+    // VARSAYILAN değer ve iki tarafın aynı parametreyi kullanması.
+    const minler = [...kaynak.matchAll(/function (?:scenePlanRedSebebi|timingPlani)\([^)]*minKlip = ([0-9.]+)\)/g)].map((m) => Number(m[1]));
     dogru(minler.length >= 2, "helper'da MIN_KLIP tanimlari bulunamadi");
+    dogru(/const MIN_KLIP = minKlip;[\s\S]*const MIN_KLIP = minKlip;/.test(kaynak), "iki helper yolu da parametreyi kullanmalı");
+    dogru(kaynak.includes("timingPlani(meta.srt, gorselSayisi, sesSn, istenenGecisSn, meta.scenePlan || null, timingBilgi, ayar.minKlip)")
+      && kaynak.includes("timingPlani(srt, gorselSayisi, sesSn, gecisHedef, scenePlan || null, bilgi, a.minKlip)"), "FFmpeg ve CapCut yolu ayardaki alt sınırı geçirmeli");
     for (const m of minler) {
       esit(m, SCENE_MIN_KLIP, "helper MIN_KLIP ile parsers.SCENE_MIN_KLIP ayni olmali");
     }
