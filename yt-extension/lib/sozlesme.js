@@ -142,6 +142,7 @@ export const MESAJ_TIPLERI = [
   "saglikKontrol",
   "gecmisiTemizle",
   "yenidenDene",
+  "sesTaskAta",
   "konuSec",
   "konuYenile",
   "baslikSec",
@@ -190,7 +191,8 @@ export const ILERLETEN_MESAJLAR = [
   "gorselPromptEkle",
   "artifactYenile",
   "artifactKurtar",
-  "adimaDon"
+  "adimaDon",
+  "sesTaskAta"
 ];
 
 // jobPatch ile ekranlardan yazılabilen alanlar. Buraya eklenmeyen bir alan sessizce

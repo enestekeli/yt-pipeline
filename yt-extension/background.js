@@ -367,15 +367,14 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         j.ses_belirsiz = false;
         j.op_belirsiz = false;
         delete j.op;
-        // Ses zaman aşımı veya 404 nedeniyle HATA'ya düşmüşse task_id geçersiz — temizle.
+        // Zaman aşımı task'ı GEÇERSİZ KILMAZ: GenAIPro yoğunken ses 30 dk'dan sonra da bitiyor
+        // ve kredi çoktan harcanmış oluyor. Eskiden ↻ task'ı silip yeni seslendirme başlatıyordu —
+        // biten sesi çöpe atıp krediyi ikinci kez yakıyordu. Artık ↻ aynı task'ı beklemeye döner.
+        // Task'ın gerçekten öldüğü (404 / failed) tik() içinde KANITLA temizleniyor.
         if (j.ses_zaman_asimi) {
-          delete j.ses_task_id;
           delete j.ses_bekleme_sonu;
           delete j.ses_zaman_asimi;
-          delete j.altyazi_istendi; delete j.altyazi_son_istek;
-          delete j.altyazi_bekleme_sonu;
-          delete j.kelime_zamanlari;
-          await log.bilgi("SESLENDIRME", "ses_task_id temizlendi — yeni seslendirme başlatılacak", { jobId: j.id });
+          await log.bilgi("SESLENDIRME", "aynı ses görevi yeniden bekleniyor — yeni seslendirme başlatılmadı, kredi harcanmaz", { jobId: j.id });
         }
         await state.kaydet(j);
         await log.bilgi(hedef, "elle yeniden denendi", { jobId: j.id });
@@ -863,6 +862,26 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         ffmpeg.iptalIsaretiniSil(j.id);
         cevapla({ ok: false, hata: String((e && e.message) || e) });
       }
+    } else if (msg.tip === "sesTaskAta") {
+      // Kurtarma: iş eski davranışla task'ı silmişse ya da ses GenAIPro'da elle üretildiyse,
+      // var olan task id'si işe bağlanır. Kredi harcamaz; ses ve altyazı aynı task'tan çekilir.
+      const j = await state.bul(msg.id);
+      if (!j) { cevapla({ ok: false, hata: "iş bulunamadı" }); return; }
+      const taskId = String(msg.taskId || "").trim();
+      if (!/^[A-Za-z0-9_-]{8,128}$/.test(taskId)) { cevapla({ ok: false, hata: "geçersiz task id" }); return; }
+      if (calisiyor.has(j.id) || montajMesgul(j)) { cevapla({ ok: false, hata: "akış şu an meşgul; bitince tekrar dene" }); return; }
+      j.ses_task_id = taskId;
+      delete j.ses_url; delete j.ses_bekleme_sonu; delete j.ses_zaman_asimi;
+      delete j.altyazi_istendi; delete j.altyazi_son_istek; delete j.altyazi_bekleme_sonu;
+      delete j.kelime_zamanlari; delete j.altyazi_srt; delete j.altyazi_url;
+      j.durum = "SESLENDIRME";
+      j.hata = null; j.hata_durum = null;
+      j.deneme = 0; j.buyukDeneme = 0;
+      j.ses_belirsiz = false; j.op_belirsiz = false; delete j.op;
+      await state.kaydet(j);
+      await log.bilgi("SESLENDIRME", `var olan ses görevi işe bağlandı (task ${taskId}) — kredi harcanmaz`, { jobId: j.id });
+      cevapla({ ok: true });
+      ilerlet();
     } else if (msg.tip === "adimaDon") {
       const j = await state.bul(msg.id);
       if (!j) { cevapla({ ok: false, hata: "iş bulunamadı" }); return; }

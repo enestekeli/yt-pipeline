@@ -66,7 +66,7 @@ if (!job.ses_task_id) {
   job.ses_task_id = await ses.baslat(job.anlatim);
   await opBitir(job);
   await state.kaydet(job); // KRİTİK: task_id'yi kaybetme
-  await log.basari("SESLENDIRME", `üretim başladı (task ${String(job.ses_task_id).slice(0, 12)}), ${gereken} karakter`, { jobId: job.id });
+  await log.basari("SESLENDIRME", `üretim başladı (task ${job.ses_task_id}), ${gereken} karakter`, { jobId: job.id });
   return; // sonraki tik sonucu bekleyecek
 }
 
@@ -92,8 +92,8 @@ if (!s.hazir) {
   if (!job.ses_bekleme_sonu) job.ses_bekleme_sonu = Date.now() + SES_AZAMI_BEKLEME_MS;
   if (Date.now() > job.ses_bekleme_sonu) {
     delete job.ses_bekleme_sonu;
-    job.ses_zaman_asimi = true; // yenidenDene'de ses_task_id temizlenir (yeni task başlatılır)
-    throw new Error(`SES_ZAMAN_ASIMI: ses üretimi ${Math.round(SES_AZAMI_BEKLEME_MS / 60000)} dakikada tamamlanmadı — task takılmış olabilir. GenAIPro'da kontrol et; ↻ yeni seslendirme başlatır (kredi harcar).`);
+    job.ses_zaman_asimi = true; // yenidenDene aynı task'ı beklemeye döner (kredi harcanmaz)
+    throw new Error(`SES_ZAMAN_ASIMI: ses üretimi ${Math.round(SES_AZAMI_BEKLEME_MS / 60000)} dakikada tamamlanmadı — task korunuyor. ↻ AYNI görevi beklemeye devam eder (kredi harcamaz).`);
   }
   job.sonrakiKontrol = Date.now() + SES_POLL_ARALIK_MS;
   const kalanDk = Math.max(0, Math.round((job.ses_bekleme_sonu - Date.now()) / 60000));

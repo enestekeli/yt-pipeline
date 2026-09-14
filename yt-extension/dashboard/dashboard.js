@@ -1337,6 +1337,7 @@ function renderStaleBanner(job) {
 function renderJobActions(job) {
   const bitti = BITMIS_DURUMLARI.includes(job.durum);
   $("retryJob").disabled = job.durum !== "HATA";
+  $("sesTaskBagla").disabled = !(job.durum === "SESLENDIRME" || (job.durum === "HATA" && job.hata_durum === "SESLENDIRME"));
   // Render sürerken de açık: buton o durumda "render'ı durdurup altyazıya dön" anlamına gelir.
   const renderSuruyor = MONTAJ_DURUMLARI.includes(job.durum);
   $("remountJob").disabled = false;
@@ -1628,6 +1629,12 @@ $("geminiDuzeltBtn").addEventListener("click", async () => {
   const duzeltAdi = saglayici.saglayiciEtiketi(await saglayici.saglayiciAl("senaryo"));
   if (!confirm("Editörün bulduğu hatalar senaryo sağlayıcısına gönderilecek ve senaryo yeniden yazılacak. Devam?")) return;
   action({ tip: "geminiDuzelt", id: selectedId }, `Düzeltme kuyruğa alındı; ${duzeltAdi} yeniden yazıyor.`);
+});
+$("sesTaskBagla").addEventListener("click", () => {
+  if (!selectedId) return;
+  // Zaman aşımına düşen ya da işten silinmiş ama GenAIPro'da tamamlanmış sesi kurtarır.
+  const taskId = (window.prompt("GenAIPro task id (ses görevinin kimliği):") || "").trim();
+  if (taskId) action({ tip: "sesTaskAta", id: selectedId, taskId }, "Ses görevi işe bağlandı; ses ve altyazı bu görevden çekilecek.");
 });
 $("retryJob").addEventListener("click", () => selectedId && action({ tip: "yenidenDene", id: selectedId }, "İş kaldığı yerden yeniden denenecek."));
 $("remountJob").addEventListener("click", async () => {
