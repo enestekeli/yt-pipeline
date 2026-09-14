@@ -1164,7 +1164,7 @@ kanallarda ölçülen en yaygın otorite kalıbıdır (uzmanlık çerçevesi ta�
 > kuralı VARSAYIM'dır** — doyma riskine karşı tasarım kararıdır, kendi performans
 > verimizle doğrulanmamıştır. CTR verisi birikince `§7.2` üzerinden gözden geçirilir.
 
-## KAYITLAR — 7 yayınlanmış video
+## KAYITLAR — 8 yayınlanmış video
 
 Kaynak: `youtube.com/@Dr.ErnestClyde/videos`, 2026-09-12'de sayıldı. Tarihler YouTube'un
 göreli etiketlerinden çevrildi, **yaklaşıktır**; kesin tarih Studio'dan doğrulanmalı.
@@ -1173,6 +1173,7 @@ En yeniden eskiye:
 
 | # | Tarih (yaklaşık) | Başlık | Kod |
 | --- | --- | --- | --- |
+| V8 | 2026-09-14 | `What Your Doctor Does in the Second Reading That You Skip at Home` | `-` |
 | V7 | 2026-09-12 | `Doctor Warns: This Sleeping Position Can Make Heartburn Worse After 60!` | **`A2`** |
 | V6 | 2026-09-10 | `I Looked at 1000 Tongues Over 20 Years. Here Is What Yours Is Telling You.` | `-` |
 | V5 | 2026-09-08 | `The Eye Number That Predicts Falls Better Than Your Vision Chart Ever Could` | `-` |
@@ -1191,6 +1192,8 @@ Görülen ek varyantlar:
 
 | # | Varyant | Kod |
 | --- | --- | --- |
+| V8 | `Why Your Blood Pressure Gets Taken Twice — And What the Second Number Tells You` | `-` |
+| V8 | `Over 60? Sit Like This Before Your Next Blood Pressure Reading` | `-` |
 | V7 | `Over 60? The Best Side to Sleep On for Nighttime Heartburn — Doctor Explains Why` | `A2` |
 | V6 | `The One Body Part You Check Least. And It Knows the Most.` | `-` |
 | V6 | `Doctor Reveals: Why Your Tongue Looks Different Every Morning After 60` | `A2` |
@@ -1271,19 +1274,31 @@ başlık değiştirilmez.**
 
 ## SONRAKİ VİDEO İÇİN ÜST SINIR KONTROLÜ
 
-`§7.3` iki soru soruyor. Bugünkü cevap:
+`§7.3` iki soru soruyor. Güncel cevap (2026-09-14, `V8` yayınlandıktan sonra):
 
-1. **Önceki video `A2` miydi?** `V7` = `A2` → **EVET.**
-2. **Son dört videonun kaçı `A2`?** `V7 A2` · `V6 A2 varyantı` · `V5 A2 varyantı` · `V4 A1 varyantı` → **üç tane** (2026-09-13 varyant düzeltmesiyle; ilk sayımda bir görünüyordu).
+1. **Önceki video `A2` miydi?** `V8` = `-` → **HAYIR.**
+2. **Son dört videonun kaçı `A2`?** `V8 -` · `V7 A2` · `V6 A2 varyantı` · `V5 A2 varyantı` → **üç tane.**
 
-# Sonuç: sıradaki videoda `A2` KULLANILMAZ.
+# Sonuç: sıradaki videoda (`V9`) `A2` KULLANILMAZ.
 
-İki kontrolün ikisi de kapatıyor. Sıradaki başlık ya otorite çerçevesi taşımaz (`-`,
-kanalın `V4`–`V6`'da kullandığı biçim) ya da `B` (çoğul/üçüncü şahıs) olur — `B`
-kullanılırsa atıf metnin içinde gerçekten geçmeli ve EvidencePack'e bağlı olmalı.
+`V8` kuralı uyguladı: üç varyantın üçü de çerçevesiz. Başlık seçim ekranına ilk gelen üç
+öneriden biri `Doctor Reveals:` (A2) idi; operatör yayından önce değiştirdi.
 
-`A2` sıradaki videodan **sonraki** videoda tekrar açılır (o zaman önceki video `A2`
-olmayacak ve son dört pencerede `V7` kalmayacak).
+**DÜZELTME — eski metin yanlıştı.** Bu bölüm 2026-09-13'te "`A2` sıradaki videodan sonraki
+videoda tekrar açılır, son dört pencerede `V7` kalmayacak" diyordu. Yanlış: `V9` yazılırken
+pencere `V8`–`V5`'tir ve `V7` hâlâ içindedir. Kural 2 ("biri veya fazlası") ile `A2`, pencerede
+hiç `A2` kalmayınca açılır: `V9`–`V11` çerçevesiz kalırsa **en erken `V12`.**
+
+> **KARAR BEKLİYOR.** Kural 2 bu yazımıyla `A2`'yi en fazla **beş videoda bir** (%20) izin
+> veriyor. `§5.1 C`'nin ölçtüğü rakip oranı %25. Kural 1 kural 2'nin içinde kaldığı için
+> fiilen işlevsiz. Niyet "son dörtte en fazla bir" idiyse metin "ikisi veya fazlasıysa"
+> olmalı. Değiştirilirse `yt-extension/lib/baslik-kontrol.js a2Durumu` da değişir.
+
+**Sistemde (2026-09-14):** Bu kontrol artık elle yapılmıyor. Başlık adımı yayın geçmişini
+(kanal sayfası + işlerin A/B/C paketleri) okuyup durumu hesaplıyor, modele üretimden önce
+veriyor ve her öneriyi `A1`/`A2`/kapak kurallarına karşı işaretliyor
+(`yt-extension/lib/baslik-kontrol.js`). Studio'da başlık değiştirilirse işin paketi de
+güncellenmeli; yoksa sistem eski varyantı sayar.
 
 ---
 
@@ -1309,7 +1324,7 @@ Her video yayınlandığında **hemen** doldurulur — retention gibi 28 gün be
 
 ## LEDGER DURUMU
 
-7 kayıt açık (yukarıda). "Son dört video" kontrolü artık çalışıyor.
+8 kayıt açık (yukarıda). "Son dört video" kontrolü artık çalışıyor ve başlık adımında otomatik hesaplanıyor.
 
 Referans korpusun (13 metin) başlıkları bu ledger'a **girmez** — onlar bu kanalın
 yayınladığı videolar değil. Rakip kanalların 57 başlığı da girmez; onlar `§5.1 C`
@@ -1661,6 +1676,51 @@ Nedeni:
 
 ---
 
+# T12 — Two Arms, Different Blood Pressure Numbers
+
+**Source video ID:**
+V8 (2026-09-14)
+
+**Source video title:**
+`What Your Doctor Does in the Second Reading That You Skip at Home`
+
+**Exact promise (metnin kapanışından, birebir):**
+"Next time, the question moves from your first reading to your two arms. Why your left arm and your right arm can give different numbers, and which arm your readings should come from once you know."
+
+**Promised topic:**
+Sol ve sağ koldan ölçülen tansiyonun neden farklı çıkabildiği ve ölçümün hangi koldan yapılması gerektiği.
+
+**Promised mechanism:**
+Kollar arası sistolik fark (inter-arm difference): iki kola giden arter yolunun farkı; farkın küçük ve normal olduğu durum ile büyük ve kalıcı olduğu durumun ayrımı.
+
+**Evidence risk:**
+ORTA. Kılavuzlar ilk ölçümde iki koldan ölçüp yüksek olan kolu kullanmayı önerir; büyük farkın damar hastalığıyla ilişkisi gözlemsel verilere dayanır. Eşik sayıları (ör. kaç mmHg "büyük" sayılır) EvidencePack'te kaynağıyla doğrulanmadan metne girmez. Tanı dili kullanılmaz.
+
+**Date added:**
+2026-09-14
+
+**Status:**
+
+# OPEN
+
+**Mechanism Freshness:**
+HIGH (kanalda kullanılmadı; `MORNING BP SURGE` ile aynı küme ama farklı mekanizma)
+
+**Priority:**
+
+# HIGH
+
+Nedeni:
+
+* vaat çok spesifik ve izleyiciye doğrudan verildi: tutulmazsa güven kaybı,
+* V8 izleyicisi aynı ev ölçümü kararını sürdürür (günlük karar: "hangi koldan ölçeyim"),
+* aynı cihaz ve aynı sahne dünyası: görsel üretimi ucuz.
+
+**Planned follow-up:**
+V9 ya da V10. Kapatma `§16`'ya göre: sorunun kendisi videonun merkezi olmalı.
+
+---
+
 # 9. SPESİFİK TEASER OLUŞTURMAYAN REFERANSLAR
 
 ## R12
@@ -1706,6 +1766,8 @@ Bu sıra:
 birlikte düşünülerek oluşturulmuştur.
 
 ## PRIORITY A — EN TEMİZ DEVAMLAR
+
+### 0. T12 — Two Arms, Different Numbers (V8'in kapanışında verilen en yeni vaat)
 
 ### 1. T11 — Airway Immune Signaling
 

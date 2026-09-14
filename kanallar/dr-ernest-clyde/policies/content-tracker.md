@@ -86,13 +86,16 @@ Kalıp kodları: `A1` tekil uzmanlık unvanı (**YASAK**) · `A2` tekil `Doctor`
 `A2` seçilecekse iki kontrol: önceki video `A2` miydi (evetse kullanılmaz) · son dört
 videonun biri veya fazlası `A2` miydi (evetse kullanılmaz). Bunlar dışında `A2` serbest.
 
-Ledger'da **7 kayıt** var (kanalın yayınlanmış videoları, 2026-09-12 itibarıyla).
-Referans korpus ve rakip kanal başlıkları buraya girmez.
+Ledger'da **8 kayıt** var (kanalın yayınlanmış videoları, 2026-09-14 itibarıyla).
+Referans korpus ve rakip kanal başlıkları buraya girmez. Başlık adımı güncel durumu
+yayın geçmişinden ayrıca hesaplayıp prompta verir; o blok bu satırdan günceldir.
 
-**Bugünkü durum — sıradaki videoda `A2` KULLANILMAZ.** Önceki video (`V7`
-`Doctor Warns: This Sleeping Position…`) `A2`; son dört pencerede varyantlar sayılınca üç `A2` var.
-İki kontrol de kapatıyor. Sıradaki başlık `-` (otorite çerçevesi yok) ya da `B`
-olmalı; `B` kullanılırsa atıf metnin içinde gerçekten geçmeli.
+**Bugünkü durum — sıradaki videoda (`V9`) `A2` KULLANILMAZ.** Önceki video `V8` çerçevesiz
+(`-`), ama son dört pencerede (`V8`–`V5`) üç `A2` var. Sıradaki başlık `-` (otorite
+çerçevesi yok) ya da `B` olmalı; `B` kullanılırsa atıf metnin içinde gerçekten geçmeli.
+
+**Açık vaat — T12:** `V8` kapanışında "sol ve sağ kol neden farklı ölçer, hangi koldan
+ölçmeli" sözü verildi. Konu seçerken önce bu teaser'ın kapatılması düşünülür.
 
 **Geçmiş ihlal:** `V1`–`V3` `Cardiologist Warns:` ile yayınlanmış — `A1`, yani
 `§5.1 A`'ya göre yasak. Üçü art arda. Yeni videolar kurala uyar ve `QC §17.1` bunu
