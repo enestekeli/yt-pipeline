@@ -114,7 +114,7 @@ async function kanalProfiliniTazele() {
     if (!(await kanalIstemci.aktifKanal())) return; // kanal seçilmemiş kurulum
     await kanalIstemci.profilYenile();
   } catch (e) {
-    await log.ekle("kanal profili diskten okunamadı, önbellek kullanılıyor: " + (e && e.message ? e.message : e));
+    await log.uyari("KANAL", "kanal profili diskten okunamadı, önbellek kullanılıyor: " + (e && e.message ? e.message : e));
   }
 }
 

@@ -279,6 +279,25 @@ export default async function calistir() {
     dogru(p.includes("NEVER goes into the style anchor"), "kisitli renk stil capasina girmemeli");
   });
 
+  // log.ekle hiç var olmadı: kanal profili yükleme yolu önbelleği yazıp SONRA bu çağrıda patlıyordu,
+  // operatör "Yüklenemedi: log.ekle is not a function" görüyordu; arşiv/analytics hata yolları da
+  // kendi catch'lerinde yeniden patlıyordu. Statik tarama: çağrılan her log fonksiyonu gerçekten var.
+  await test("log modülünde olmayan fonksiyon çağrılmaz", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const log = await import("../yt-extension/lib/log.js");
+    const dosyalar = [];
+    const gez = (d) => { for (const a of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, a.name); if (a.isDirectory()) gez(p); else if (p.endsWith(".js")) dosyalar.push(p); } };
+    gez("yt-extension");
+    const eksik = [];
+    for (const p of dosyalar) {
+      const kod = fs.readFileSync(p, "utf8");
+      if (!/import \* as log from/.test(kod)) continue;
+      for (const m of kod.matchAll(/\blog\.([A-Za-z_]+)\s*\(/g)) if (typeof log[m[1]] !== "function") eksik.push(p + ": log." + m[1]);
+    }
+    dogru(eksik.length === 0, "olmayan log fonksiyonu: " + eksik.join(", "));
+  });
+
   await test("gorsel promptu son ceyrek icin taban koyar", async () => {
     const fs = await import("node:fs");
     const p = fs.readFileSync("yt-extension/lib/promptlar.js", "utf8");

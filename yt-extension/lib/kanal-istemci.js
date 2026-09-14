@@ -66,7 +66,7 @@ export async function profilYenile(ad) {
   // önbellekte yaşamaya devam eder ve "dosyayı sil = varsayılana dön" sözü tutulmaz.
   await state.ayarPatch({ aktifKanal: kanalAd, kanalOnbellek: undefined });
   await state.ayarPatch({ kanalOnbellek: profil });
-  await log.ekle("kanal profili yüklendi: " + kanalAd + " (" + (j.dizin || "") + ")");
+  await log.basari("KANAL", "kanal profili yüklendi: " + kanalAd + " (" + (j.dizin || "") + ")");
   return profil;
 }
 
@@ -115,7 +115,7 @@ export async function isKaydet(isKlasoru, dosya, icerik, kanal = null) {
     });
     return j.yol || null;
   } catch (e) {
-    await log.ekle("iş arşivine yazılamadı (" + dosya + "): " + (e && e.message ? e.message : e));
+    await log.uyari("KANAL", "iş arşivine yazılamadı (" + dosya + "): " + (e && e.message ? e.message : e));
     return null;
   }
 }
@@ -178,7 +178,7 @@ export async function growthAnalyticsArsivle(kayit, youtubeAnalyticsClient, sece
     await isKaydet(klasor, "07-growth-record.json", JSON.stringify(sonuc.record, null, 2), kayit.channelId || null);
     return sonuc;
   } catch (e) {
-    await log.ekle("Growth analytics arşivine yazılamadı: " + (e && e.message ? e.message : e));
+    await log.uyari("ANALYTICS", "Growth analytics arşivine yazılamadı: " + (e && e.message ? e.message : e));
     return null;
   }
 }
