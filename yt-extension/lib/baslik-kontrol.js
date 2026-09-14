@@ -37,6 +37,7 @@ export function videoKodu(varyantlar) {
   return "-";
 }
 
+const zaman = (t) => (typeof t === "number" ? t : Date.parse(t)) || 0;
 const normalize = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
 // Son yayınlanan videoların varyant listesi, EN YENİDEN ESKİYE.
@@ -58,7 +59,8 @@ export function sonVideolar(yayinlanan, joblar, adet = 4) {
   }
   const taranmamis = isler
     .filter((j) => !eslesen.has(j.id) && j.durum === "TAMAM")
-    .sort((a, b) => Number(b.olusturuldu || 0) - Number(a.olusturuldu || 0))
+    // olusturuldu ISO metin (state.jobEkle); eski kayıtlarda sayı olabilir.
+    .sort((a, b) => zaman(b.olusturuldu) - zaman(a.olusturuldu))
     .map((j) => ({ baslik: paketBasliklari(j)[0], varyantlar: paketBasliklari(j) }));
   return [...taranmamis, ...videolar].slice(0, adet).map((v) => ({ ...v, kod: videoKodu(v.varyantlar) }));
 }
