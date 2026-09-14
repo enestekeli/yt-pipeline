@@ -892,7 +892,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       await state.kaydet(j);
       cevapla({ ok: true, basladi: true });
       try {
-        const ctx = await jobContext.olustur(j);
+        const ctx = await jobContext.olustur({ ...j, channelSnapshot: await state.sonradanIslemSnapshotu(j) });
         const secilen = await saglayici.saglayiciAl("shorts");
         const adapter = secilen === "gemini" ? gemini : claude;
         await log.bilgi("SHORTS", `${adet} Shorts metni ${saglayici.saglayiciEtiketi(secilen)}'den isteniyor`, { jobId: j.id });
@@ -945,7 +945,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       // "indirme_bekliyor" (URL'ler kayıtlı; tekrar basmak yalnız indirir) → "tamam" / "hata".
       const j = await state.bul(msg.id);
       if (!j) { cevapla({ ok: false, hata: "iş bulunamadı" }); return; }
-      const ctx = await jobContext.olustur(j);
+      const ctx = await jobContext.olustur({ ...j, channelSnapshot: await state.sonradanIslemSnapshotu(j) });
       const fmt = ctx.format || {};
       const sablon = String(fmt.kapakGorselSablonu || "").trim();
       if (!sablon) { cevapla({ ok: false, hata: "kanal profilinde kapak görsel şablonu yok (format.kapakGorselSablonu)" }); return; }

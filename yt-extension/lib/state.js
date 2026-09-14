@@ -136,6 +136,17 @@ export function ayniKanal(a, b) {
   return jobKanalId(a) === hedef;
 }
 
+// TAMAMLANMIŞ İŞ ÜZERİNDEKİ SONRADAN İŞLEMLER (Shorts, kapak) için kanal snapshot'ı.
+// Üretim adımları işin pinli snapshot'ını kullanır (yarım iş başladığı ayarla biter). Ama Shorts
+// ve kapak işi BİTTİKTEN sonra çalışır: pinli snapshot o özellikler eklenmeden önce alınmış
+// olabilir ve kanal ayarları (Shorts kapanışı, kapak şablonu) hiç görünmez. İş aynı kanaldaysa
+// güncel profil kullanılır; başka kanaldaysa pinli snapshot korunur (yanlış kanal kuralı sızmasın).
+export async function sonradanIslemSnapshotu(job) {
+  const canli = await jobKanalSnapshot();
+  const ayniKanal = !!canli.channelId && canli.channelId === (job && job.channelId);
+  return ayniKanal && canli.channelSnapshot ? canli.channelSnapshot : (job && job.channelSnapshot) || null;
+}
+
 async function jobKanalSnapshot() {
   const a = await ayarlar();
   const channelId = String(a.aktifKanal || "").trim() || null;
@@ -242,7 +253,8 @@ export async function shortsIsiEkle(ana, taslak, sira) {
   if (!ana || !ana.id) throw new Error("state: ana iş yok");
   const metin = String((taslak && taslak.metin) || "").trim();
   if (!metin) throw new Error("state: Shorts metni boş");
-  const snapshot = duzNesne(ana.channelSnapshot) ? kopyala(ana.channelSnapshot) : {};
+  const kaynak = await sonradanIslemSnapshotu(ana);
+  const snapshot = duzNesne(kaynak) ? kopyala(kaynak) : {};
   const anaFormat = duzNesne(snapshot.format) ? snapshot.format : {};
   snapshot.format = {
     ...anaFormat,

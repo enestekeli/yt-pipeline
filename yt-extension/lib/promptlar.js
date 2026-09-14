@@ -784,7 +784,7 @@ HER SHORTS İÇİN:
 - KAPANIŞ: son cümle tam olarak şu olsun: "{shortsKapanis}"
 - ANLATICI: uzun videodaki anlatıcı kimliği aynen; kendini tanıtma cümlesi YOK (süre dar).
 
-KANIT SINIRI — YENİ İDDİA YOK. Shorts yalnızca uzun videonun metninde ZATEN söylenen iddiaları kullanır. Yeni sayı, yeni çalışma, yeni tavsiye ekleme. Aşağıdaki dört kural bu sınırın parçasıdır; her biri ölçülmüş bir hatadan geldi:
+KANIT SINIRI — YENİ İDDİA YOK. Shorts yalnızca uzun videonun metninde ZATEN söylenen iddiaları kullanır. Yeni sayı, yeni çalışma, yeni tavsiye ekleme. Aşağıdaki beş kural bu sınırın parçasıdır; her biri ölçülmüş bir hatadan geldi:
 
 1. KESİNLİK KELİMELERİ AYNEN KALIR. Uzun metinde bir iddia "can / may / might / often / usually / tends to / sometimes / has been shown to" (ya da {dil} karşılığı) ile kuruluyorsa, Shorts'ta AYNI iddia AYNI yumuşatıcıyla kurulur. Kısaltmak için yumuşatıcıyı atmak iddiayı güçlendirmektir.
    Yanlış: uzun metin "your arteries can tighten" → Shorts "your arteries tighten".
@@ -795,14 +795,18 @@ KANIT SINIRI — YENİ İDDİA YOK. Shorts yalnızca uzun videonun metninde ZATE
 
 3. TAVSİYE UYARISIYLA GELİR. Uzun metin bir tavsiyeyi bir koşul ya da uyarıyla birlikte veriyorsa (ör. "bir desen görürsen bunu doktorla konuş", "şu işaretler varsa beklemeden yardım al"), Shorts o tavsiyeyi verecekse uyarıyı da tek cümleyle verir. Uyarıya yer yoksa o tavsiyeyi Shorts'a koyma, başka bir bölüm seç.
 
-4. METİNDE OLMAYAN NİTELEME YOK. Uzun metnin kullanmadığı yargı kelimeleri eklenmez: sahte, gizli, gerçek, doğru olmayan, tehlikeli, yalan söyleyen ve benzerleri ({dil} karşılıkları: fake, hidden, truth, lie, secret, dangerous…). Ölçüm hatası "sahte" değildir; normal bir sonuç "gerçeği saklamaz".
+4. KANCA DA KANIT SINIRINDADIR. İlk cümle en çok abartılan yerdir. Kancada uzun metinde olmayan mutlak kelime (never, always, every, all, nobody, only — ya da {dil} karşılığı) ve uzun metinde olmayan yeni bir çerçeve kurulmaz. Kanca uzun metindeki bir ANI ya da bir SORUYU sade söyler.
+   Yanlış: "the two numbers never match" (metin yalnızca "farklı çıkabilir" diyor).
+   Yanlış: "the number is not really measuring X" (metin böyle bir çerçeve kurmuyor).
+
+5. METİNDE OLMAYAN NİTELEME YOK. Uzun metnin kullanmadığı yargı kelimeleri eklenmez: sahte, gizli, gerçek, doğru olmayan, tehlikeli, yalan söyleyen ve benzerleri ({dil} karşılıkları: fake, hidden, truth, lie, secret, dangerous…). Ölçüm hatası "sahte" değildir; normal bir sonuç "gerçeği saklamaz".
 
 SESLENDİRMEYE HAZIR METİN: başlık, sahne notu, emoji, madde işareti, köşeli parantez yok. Sayıları metinde nasıl okunacaksa öyle yaz.
 
-BAŞLIK: her Shorts için {dil} kısa başlık, en fazla 60 karakter, metnin kancasıyla uyumlu. Metinde olmayan bir şeyi vaat etmez. Kanıt sınırının 1 ve 4. kuralları başlığa da uygulanır: başlık Shorts metninden kesin ya da dramatik olamaz.
+BAŞLIK: her Shorts için {dil} kısa başlık, en fazla 60 karakter, metnin kancasıyla uyumlu. Metinde olmayan bir şeyi vaat etmez. Kanıt sınırının 1, 4 ve 5. kuralları başlığa da uygulanır: başlık Shorts metninden kesin ya da dramatik olamaz.
 
 SON KONTROL — cevabı yazmadan önce her Shorts için sessizce yap, geçmeyeni yeniden yaz:
-- Shorts'taki her iddia cümlesini uzun metindeki karşılığıyla yan yana koy: yumuşatıcı düşmüş mü, ölçü değişmiş mi?
+- İLK CÜMLEDEN başlayarak Shorts'taki her iddia cümlesini uzun metindeki karşılığıyla yan yana koy: yumuşatıcı düşmüş mü, ölçü değişmiş mi, mutlak kelime ya da yeni çerçeve eklenmiş mi?
 - Birden fazla neden ya da eylem sayılıyor mu?
 - Verilen tavsiyenin uzun metinde bir uyarısı var mı, Shorts'ta da var mı?
 - Başlıkta ya da metinde uzun metnin kullanmadığı bir yargı kelimesi var mı?

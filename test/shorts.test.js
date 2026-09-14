@@ -101,4 +101,19 @@ METIN:
     esit(motor.sonrakiDurum(is("ONAY_BEKLIYOR_PROMPT"), "MEDYA_PLAN"), "MEDYA_PLAN");
     esit(motor.sonrakiDurum(is("SESLENDIRME"), "ACIKLAMA_YAZILIYOR"), "ONAY_BEKLIYOR_VIDEO", "açıklama atlanır, render onayına gider");
   });
+
+  await test("kanca kuralı ve son kontrol ilk cümleden başlar", () => {
+    const p = VARSAYILAN.shorts.metin;
+    dogru(p.includes("KANCA DA KANIT SINIRINDADIR") && p.includes("İLK CÜMLEDEN başlayarak"));
+    dogru(p.includes("KESİNLİK KELİMELERİ AYNEN KALIR") && p.includes("TAVSİYE UYARISIYLA GELİR"));
+  });
+
+  await test("Shorts ve kapak işlemleri aynı kanalda güncel profili okur", () => {
+    const st = fs.readFileSync("yt-extension/lib/state.js", "utf8");
+    const blok = st.slice(st.indexOf("export async function sonradanIslemSnapshotu"), st.indexOf("async function jobKanalSnapshot()"));
+    dogru(blok.includes("canli.channelId === (job && job.channelId)"), "başka kanalın profili sızmaz");
+    dogru(st.includes("const kaynak = await sonradanIslemSnapshotu(ana);"), "alt iş güncel profilden açılır");
+    const bg = fs.readFileSync("yt-extension/background.js", "utf8");
+    esit((bg.match(/jobContext\.olustur\(\{ \.\.\.j, channelSnapshot: await state\.sonradanIslemSnapshotu\(j\) \}\)/g) || []).length, 2, "shortsYaz + kapakUret");
+  });
 }
