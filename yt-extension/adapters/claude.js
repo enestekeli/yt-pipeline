@@ -49,6 +49,12 @@ function konuKapsami(input) {
   const selectedGenerated = listele(obj.selectedGenerated, 40);
   const previouslyProposed = listele(obj.previouslyProposed, 30);
   const usedMechanisms = mekanizmaSatirlari(obj.usedMechanisms);
+  // Açık teaser: izleyiciye bir önceki videoda VERİLMİŞ söz. Konu adımı bunu görmüyordu —
+  // V8 "sol/sağ kol farkı" sözünü verdi, sonraki 15 fikrin hiçbiri onu kapatmadı.
+  const openTeasers = (Array.isArray(obj.openTeasers) ? obj.openTeasers : [])
+    .filter((t) => t && String(t.vaat || "").trim())
+    .slice(0, 5)
+    .map((t) => `${t.id ? "[" + t.id + "] " : ""}${String(t.vaat).trim()}${t.kaynak ? " (promised at the end of: " + t.kaynak + ")" : ""}`);
   const satirlar = (baslik, liste) => liste.length ? `${baslik}:\n${liste.map((b) => "- " + b).join("\n")}` : `${baslik}: (yok)`;
   return {
     hardAvoid: [
@@ -58,6 +64,7 @@ function konuKapsami(input) {
       satirlar("USED HERO MECHANISM + PAYOFF PAIRS — HARD AVOID", usedMechanisms),
     ].join("\n\n"),
     softAvoid: satirlar("PREVIOUSLY PROPOSED BUT NOT SELECTED — SOFT AVOID", previouslyProposed),
+    openTeasers,
     topicCapsule:
 `Use Claude Project / channel files as long-term context. Do not repeat those stable policies back.
 Runtime priority:
@@ -67,7 +74,12 @@ Runtime priority:
 - Keep the same audience; change the angle or mechanism, not the niche.
 - A mechanism pair listed under USED HERO MECHANISM + PAYOFF PAIRS is spent. A new title over a spent pair is a repeat, not a new video.
 - If that list is empty, judge novelty from the titles only and do not claim mechanism history you were not given.
-- Return exactly 15 ideas. Aim for 5 BENZER, 5 FARKLI, 5 VIRAL, but rebalance across categories rather than padding a category with weak ideas.`,
+- Return exactly 15 ideas. Aim for 5 BENZER, 5 FARKLI, 5 VIRAL, but rebalance across categories rather than padding a category with weak ideas.
+${openTeasers.length ? `
+OPEN TEASERS — PROMISES THIS CHANNEL ALREADY MADE TO ITS VIEWERS (newest first):
+${openTeasers.map((t) => "- " + t).join("\n")}
+- The FIRST BENZER idea MUST close the newest open teaser: its central question is exactly that promise, not a loosely related topic. Write YAKIN_KAYNAK as "TEASER" plus the id.
+- An open teaser is NOT a hard-avoid item: the channel has not made that video yet.` : ""}`,
   };
 }
 

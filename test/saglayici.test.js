@@ -574,5 +574,29 @@ export default async function calistir() {
     dogru(kayitlar.length <= 500, "üst sınır uygulanmalı, bulundu: " + kayitlar.length);
     esit(kayitlar[kayitlar.length - 1].adim, "t519", "en yeni kayıt korunmalı");
   });
+
+  grup("konu — açık teaser");
+
+  // V8 izleyiciye "sol/sağ kol farkı" sözü verdi; sonraki 15 fikrin hiçbiri onu kapatmadı çünkü
+  // konu adımı teaser ledger'ını hiç görmüyordu.
+  await test("açık teaser konu kapsülüne girer, ilk BENZER fikir onu kapatır", async () => {
+    const fs = await import("node:fs");
+    const { acikTeaserlar } = await import("../yt-extension/steps/topic-step.js");
+    const format = JSON.parse(fs.readFileSync("kanallar/dr-ernest-clyde/ayarlar.json", "utf8")).format;
+    const acik = acikTeaserlar({ format });
+    dogru(acik.some((t) => t.id === "T12"), "T12 profilde açık");
+    dogru(!acikTeaserlar({ format: { acikTeaserlar: [{ id: "X", vaat: "v", durum: "CLOSED" }] } }).length, "kapanan teaser girmez");
+    for (const dosya of ["yt-extension/adapters/claude.js", "yt-extension/adapters/gemini.js"]) {
+      const kod = fs.readFileSync(dosya, "utf8");
+      dogru(kod.includes("OPEN TEASERS — PROMISES THIS CHANNEL ALREADY MADE") && kod.includes("The FIRST BENZER idea MUST close the newest open teaser"), dosya);
+    }
+    const adim = fs.readFileSync("yt-extension/steps/topic-step.js", "utf8");
+    esit((adim.match(/openTeasers: acikTeaserlar\(ctx\)/g) || []).length, 2, "konu bulma + yenile");
+  });
+
+  await test("fikir açıklaması format değil konu anlatır", async () => {
+    const { VARSAYILAN } = await import("../yt-extension/lib/promptlar.js");
+    dogru(VARSAYILAN.konu.metin.includes("format ya da video türü yazma"));
+  });
 }
 

@@ -55,6 +55,13 @@ function mekanizmaGecmisi(joblar) {
   return kayitlar;
 }
 
+// Açık teaser'lar kanal profilinden (format.acikTeaserlar: [{ id, vaat, kaynak, durum }]).
+// Kaynak doküman kanalmd/Konu ve Teaser Takibi.md §8; kapatılan teaser profilde durum "CLOSED" olur.
+export function acikTeaserlar(ctx) {
+  const liste = ctx && ctx.format && Array.isArray(ctx.format.acikTeaserlar) ? ctx.format.acikTeaserlar : [];
+  return liste.filter((t) => t && String(t.durum || "OPEN").toUpperCase() === "OPEN" && String(t.vaat || "").trim());
+}
+
 // KONU_BULMA. Job nesnesini yerinde değiştirir; state.kaydet() çağıran orkestratörde kalır.
 export async function calistir(job, runtime) {
   stepRuntime.gerekli(runtime, ["saglayiciCoz"]);
@@ -87,6 +94,7 @@ export async function calistir(job, runtime) {
     selectedGenerated,
     previouslyProposed: [],
     usedMechanisms,
+    openTeasers: acikTeaserlar(ctx),
   };
   await log.bilgi("KONU_BULMA", `${saglayiciRuntime.etiket}'den 15 fikir isteniyor (${published.length} yayınlanmış + ${selectedGenerated.length} seçilmiş/üretilmiş hard avoid; 0 önceki öneri soft avoid; ${usedMechanisms.length} mekanizma kaydı)`, { jobId: job.id });
 
@@ -118,6 +126,7 @@ export async function yenile(jobId, runtime) {
     selectedGenerated,
     previouslyProposed: gosterilen,
     usedMechanisms,
+    openTeasers: acikTeaserlar(ctx),
   };
   const konuSaglayici = saglayiciRuntime.saglayici;
   const konuAdapter = saglayiciRuntime.adapter;

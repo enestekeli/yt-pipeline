@@ -414,7 +414,7 @@ Use exactly this structure:
 ###FIKIR###
 KATEGORI: BENZER | FARKLI | VIRAL
 BASLIK: (video title in {dil})
-ACIKLAMA: (videonun ne anlatacağını 1-2 kısa ve net cümleyle TÜRKÇE açıkla)
+ACIKLAMA: (videonun ne anlatacağını 1-2 kısa ve net cümleyle TÜRKÇE açıkla — KONUYU anlat; "chalkboard video", "animasyon", "belgesel" gibi format ya da video türü yazma)
 WRONG_TARGET: (izleyicinin ilk yanlış veya eksik odağı — TÜRKÇE)
 HERO_MECHANISM: (videoyu taşıyan TEK ana açıklayıcı fikir — TÜRKÇE)
 PAYOFF: (izleyicinin video sonunda neyi farklı anlayacağı — TÜRKÇE)
@@ -477,7 +477,7 @@ Metin {dil} olacak.
 Yalnızca şu biçimde yaz, başka hiçbir şey yazma:
 ###FIKIR###
 BASLIK: (video başlığı)
-ACIKLAMA: (tek cümle — ne anlatılacak)
+ACIKLAMA: (tek cümle — ne anlatılacak; format ya da video türü yazma)
 NEDEN: (tek cümle — neden kanala uyuyor)
 KATEGORI: BENZER
 ###BITIS###`
