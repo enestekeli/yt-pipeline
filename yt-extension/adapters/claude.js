@@ -172,7 +172,7 @@ export async function evidenceAcquire(secim, ctx = null, azamiKaynak = 10) {
   const istek = promptlar.doldur(await promptlar.al("evidenceAcquisition", ctx), {
     konuBasi, outputContract, azamiKaynak: String(azamiKaynak),
   });
-  const r = await gonder(istek, null);
+  const r = await gonder(istek, null, { webArama: true });
   try {
     return evidenceAcquisition.adaylariAyikla(r.metin, azamiKaynak);
   } catch (e) {
@@ -180,7 +180,7 @@ export async function evidenceAcquire(secim, ctx = null, azamiKaynak = 10) {
     // metin döndü; aynı istek elle tekrarlanınca arama yapabildi. Düz metinde AYNI sohbette tek
     // bir hatırlatma turu atılır. JSON bozuksa (düz metin değilse) tekrar yok — o başka bir hata.
     if (!/düz metin/.test(String((e && e.message) || e)) || !r.oturum) throw e;
-    const r2 = await gonder("Web search is available in this conversation. Run the searches for the topic above now, then return ONLY the JSON described in the output contract — no prose before or after it.", r.oturum);
+    const r2 = await gonder("Web search is available in this conversation. Run the searches for the topic above now, then return ONLY the JSON described in the output contract — no prose before or after it.", r.oturum, { webArama: true });
     return evidenceAcquisition.adaylariAyikla(r2.metin, azamiKaynak);
   }
 }
@@ -483,7 +483,7 @@ async function gonder(mesaj, oturum, opts = {}) {
     world: "MAIN",
     args: [mesaj, cfg.projectUuid || null, cfg.model || "claude-sonnet-5",
            (oturum && oturum.convId) || null, (oturum && oturum.parentId) || null,
-           opts.thinkingMode || "auto", opts.effort || "medium"],
+           opts.thinkingMode || "auto", opts.effort || "medium", !!opts.webArama],
     func: sayfadaClaudeGonder
   });
   const r = enjekte?.result;
@@ -560,7 +560,7 @@ async function claudeTabHazirla() {
 
 // --- Sayfa bağlamında çalışır (MAIN world). ---
 // convIdIn/parentIdIn verilirse AYNI sohbette devam eder; yoksa yeni sohbet açar.
-function sayfadaClaudeGonder(mesaj, projectUuid, model, convIdIn, parentIdIn, thinkingMode, effort) {
+function sayfadaClaudeGonder(mesaj, projectUuid, model, convIdIn, parentIdIn, thinkingMode, effort, webArama) {
   return (async () => {
     try {
       const ck = document.cookie;
@@ -583,7 +583,10 @@ function sayfadaClaudeGonder(mesaj, projectUuid, model, convIdIn, parentIdIn, th
         model: model,
         effort: effort || "medium",
         thinking_mode: thinkingMode || "auto",
-        tools: [],
+        // Web araması claude.ai'de bu araç girdisiyle açılıyor (2026-09-15, claude.ai web
+        // istemcisinin gerçek completion isteğinden ölçüldü). Liste boş gidince hesapta arama
+        // açık olsa bile modelin araç listesinde web_search olmuyor. Yalnız isteyen çağrıya eklenir.
+        tools: webArama ? [{ type: "web_search_v0", name: "web_search" }] : [],
         turn_message_uuids: { human_message_uuid: uuid(), assistant_message_uuid: asstId },
         attachments: [],
         files: [],

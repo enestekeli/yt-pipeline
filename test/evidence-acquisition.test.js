@@ -566,4 +566,13 @@ export default async function calistir() {
     dogru(mesaj.includes("«Bu oturumda"), "model cevabı operatöre görünür");
     esit(hataSinifla(mesaj), SINIF.GENEL);
   });
+
+  await test("kanıt edinimi Claude isteğine web_search aracını ekler, diğer adımlar eklemez", async () => {
+    const fs = await import("node:fs");
+    const kod = fs.readFileSync("yt-extension/adapters/claude.js", "utf8");
+    dogru(kod.includes('tools: webArama ? [{ type: "web_search_v0", name: "web_search" }] : []'), "ölçülen araç girdisi");
+    const blok = kod.slice(kod.indexOf("export async function evidenceAcquire"), kod.indexOf("export async function researchYap"));
+    esit((blok.match(/\{ webArama: true \}/g) || []).length, 2, "ilk istek + hatırlatma turu");
+    esit((kod.match(/webArama: true/g) || []).length, 2, "başka adım web araması açmaz");
+  });
 }
