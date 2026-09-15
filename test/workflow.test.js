@@ -177,13 +177,16 @@ export default async function calistir() {
     dogru(ters.some((h) => h.includes("workflow adım sırası ters")), "topic → script → research geçersiz olmalı");
   });
 
-  await test("Dr Ernest kanal workflow'u research ve narrative içerir", async () => {
+  // 2026-09-15: araştırma + anlatı adımları kanal kararıyla kapatıldı (kanıt edinimi ve araştırma
+  // JSON'u tekrar döngüsüne girip Claude kotasını tüketiyordu; canlı arama da ayarlar.json'da kapalı).
+  // Kaynak toplama PubMed tabanlı yeniden yazılınca açılacak — o zaman bu test de geri döner.
+  await test("Dr Ernest kanal workflow'u geçerli; araştırma ve anlatı şimdilik kapalı", async () => {
     const fs = await import("node:fs");
     const ham = fs.readFileSync("kanallar/dr-ernest-clyde/workflow.json", "utf8");
     const tanim = JSON.parse(ham);
     esit(workflow.dogrula(tanim).length, 0, "Dr Ernest workflow geçerli olmalı");
-    dogru(tanim.adimlar.includes("research"), "research adımı açık olmalı");
-    dogru(tanim.adimlar.includes("narrative"), "narrative adımı açık olmalı");
+    dogru(!tanim.adimlar.includes("research") && !tanim.adimlar.includes("narrative"), "research/narrative kapalı (kanal kararı)");
+    dogru(tanim.adimlar.includes("script") && tanim.adimlar.includes("quality"), "senaryo ve kalite adımları açık kalmalı");
   });
 
   grup("workflow engine — V1");
