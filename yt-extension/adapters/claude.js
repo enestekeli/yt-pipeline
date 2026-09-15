@@ -173,7 +173,16 @@ export async function evidenceAcquire(secim, ctx = null, azamiKaynak = 10) {
     konuBasi, outputContract, azamiKaynak: String(azamiKaynak),
   });
   const r = await gonder(istek, null);
-  return evidenceAcquisition.adaylariAyikla(r.metin, azamiKaynak);
+  try {
+    return evidenceAcquisition.adaylariAyikla(r.metin, azamiKaynak);
+  } catch (e) {
+    // Canlı vaka: model ilk turda aramayı kullanmadan "bu oturumda arama yapamıyorum" diye düz
+    // metin döndü; aynı istek elle tekrarlanınca arama yapabildi. Düz metinde AYNI sohbette tek
+    // bir hatırlatma turu atılır. JSON bozuksa (düz metin değilse) tekrar yok — o başka bir hata.
+    if (!/düz metin/.test(String((e && e.message) || e)) || !r.oturum) throw e;
+    const r2 = await gonder("Web search is available in this conversation. Run the searches for the topic above now, then return ONLY the JSON described in the output contract — no prose before or after it.", r.oturum);
+    return evidenceAcquisition.adaylariAyikla(r2.metin, azamiKaynak);
+  }
 }
 
 export async function researchYap(secim, ctx = null, evidencePack = null) {
