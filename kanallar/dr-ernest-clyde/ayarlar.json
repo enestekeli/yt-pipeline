@@ -147,7 +147,7 @@
     "notes": [
       "Senior-health claims marked supported must point to channel-local or otherwise fetched/read evidence.",
       "Medication, dosage, disease-treatment and emergency-symptom claims must stay bounded unless evidence is present.",
-      "Live web acquisition is enabled: discovered sources are verified deterministically by the application before they can support a claim."
+      "Live web acquisition is temporarily disabled; script writing should stay within existing channel/project context and explicit evidence already present."
     ],
     "requiredEvidenceRoleForSupportedClaims": "evidence",
     "allowedEvidenceRolesForSupportedClaims": [
@@ -162,8 +162,8 @@
       "emergency",
       "diagnosis"
     ],
-    "autoAcquire": true,
-    "requireLiveWebResearch": true,
+    "autoAcquire": false,
+    "requireLiveWebResearch": false,
     "maxDiscoveredSources": 10
   }
 }
