@@ -126,8 +126,14 @@
     "shortsSahneMinKlip": 2,
     "acikTeaserlar": [
       {
-        "id": "T12",
+        "id": "T13",
         "durum": "OPEN",
+        "kaynak": "V9 — two arms, different blood pressure numbers (2026-09-15)",
+        "vaat": "How to check whether your own blood pressure monitor is accurate, including how to compare it against the reading in your doctor's office and how to find out whether your model has been independently tested."
+      },
+      {
+        "id": "T12",
+        "durum": "URETIMDE",
         "kaynak": "What Your Doctor Does in the Second Reading That You Skip at Home (V8, 2026-09-14)",
         "vaat": "Why your left arm and your right arm can give different blood pressure numbers, and which arm your readings should come from once you know."
       }

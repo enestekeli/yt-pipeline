@@ -1701,7 +1701,10 @@ ORTA. Kılavuzlar ilk ölçümde iki koldan ölçüp yüksek olan kolu kullanmay
 
 **Status:**
 
-# OPEN
+# IN PRODUCTION (V9)
+
+2026-09-15: `V9` bu teaser'ı merkezine alan metinle üretimde. Yayınlanınca `CLOSED` olur
+(`§17` kapatma kaydı). Üretimdeyken konu önerisine yeniden girmez.
 
 **Mechanism Freshness:**
 HIGH (kanalda kullanılmadı; `MORNING BP SURGE` ile aynı küme ama farklı mekanizma)
@@ -1718,6 +1721,51 @@ Nedeni:
 
 **Planned follow-up:**
 V9 ya da V10. Kapatma `§16`'ya göre: sorunun kendisi videonun merkezi olmalı.
+
+---
+
+# T13 — Is Your Home Blood Pressure Monitor Accurate?
+
+**Source video ID:**
+V9 (üretimde, 2026-09-15)
+
+**Source video title:**
+(henüz yayınlanmadı — kol farkı videosu)
+
+**Exact promise (metnin kapanışından, birebir):**
+"In the next video, we look at how to check whether your own blood pressure monitor is accurate, including how to compare it against the reading in your doctor's office and how to find out whether your model has been independently tested."
+
+**Promised topic:**
+Ev tansiyon aletinin doğru ölçüp ölçmediğini kontrol etmek: doktor muayenehanesindeki ölçümle karşılaştırma ve cihaz modelinin bağımsız olarak test edilip edilmediğini öğrenme.
+
+**Promised mechanism:**
+Mekanizmadan çok yöntem: doğrulanmış (validated) cihaz kavramı, muayenehanede aynı anda/art arda karşılaştırma, manşet boyutu ve cihaz eskimesinin payı.
+
+**Evidence risk:**
+ORTA. Bağımsız doğrulama listeleri ve protokolleri (ör. uluslararası doğrulama standartları) kaynağıyla anılmalı; liste adları ve kabul eşikleri EvidencePack'te doğrulanmadan metne girmez. Marka/model önerisi yapılmaz.
+
+**Date added:**
+2026-09-15
+
+**Status:**
+
+# OPEN
+
+**Mechanism Freshness:**
+HIGH (kanalda kullanılmadı)
+
+**Priority:**
+
+# HIGH
+
+Nedeni:
+
+* V8 → V9 ev ölçümü serisinin doğal devamı; izleyici aynı cihazla aynı kararı sürdürüyor,
+* günlük karar net: "bu alete güvenebilir miyim, yenilemeli miyim",
+* vaat adıyla verildi (§14): kontrol yöntemi + bağımsız test.
+
+**Planned follow-up:**
+V10 ya da V11. Kapatma `§16`'ya göre.
 
 ---
 
@@ -1767,7 +1815,9 @@ birlikte düşünülerek oluşturulmuştur.
 
 ## PRIORITY A — EN TEMİZ DEVAMLAR
 
-### 0. T12 — Two Arms, Different Numbers (V8'in kapanışında verilen en yeni vaat)
+### 0. T13 — Is Your Home Blood Pressure Monitor Accurate? (V9'un kapanışında verilen en yeni vaat)
+
+### 0a. T12 — Two Arms, Different Numbers (V9'da üretimde)
 
 ### 1. T11 — Airway Immune Signaling
 

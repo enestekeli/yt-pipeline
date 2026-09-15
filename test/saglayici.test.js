@@ -584,7 +584,8 @@ export default async function calistir() {
     const { acikTeaserlar } = await import("../yt-extension/steps/topic-step.js");
     const format = JSON.parse(fs.readFileSync("kanallar/dr-ernest-clyde/ayarlar.json", "utf8")).format;
     const acik = acikTeaserlar({ format });
-    dogru(acik.some((t) => t.id === "T12"), "T12 profilde açık");
+    dogru(acik.some((t) => t.id === "T13"), "en yeni teaser (T13) profilde açık");
+    dogru(!acik.some((t) => t.id === "T12"), "üretimdeki teaser (T12) konu önerisine yeniden girmez");
     dogru(!acikTeaserlar({ format: { acikTeaserlar: [{ id: "X", vaat: "v", durum: "CLOSED" }] } }).length, "kapanan teaser girmez");
     for (const dosya of ["yt-extension/adapters/claude.js", "yt-extension/adapters/gemini.js"]) {
       const kod = fs.readFileSync(dosya, "utf8");

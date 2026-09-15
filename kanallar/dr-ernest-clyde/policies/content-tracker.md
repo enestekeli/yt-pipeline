@@ -94,8 +94,9 @@ yayın geçmişinden ayrıca hesaplayıp prompta verir; o blok bu satırdan gün
 (`-`), ama son dört pencerede (`V8`–`V5`) üç `A2` var. Sıradaki başlık `-` (otorite
 çerçevesi yok) ya da `B` olmalı; `B` kullanılırsa atıf metnin içinde gerçekten geçmeli.
 
-**Açık vaat — T12:** `V8` kapanışında "sol ve sağ kol neden farklı ölçer, hangi koldan
-ölçmeli" sözü verildi. Konu seçerken önce bu teaser'ın kapatılması düşünülür.
+**Açık vaat — T13:** `V9` kapanışında "ev tansiyon aletinin doğru ölçüp ölçmediği nasıl
+kontrol edilir (muayenehane karşılaştırması + bağımsız test)" sözü veriliyor. Konu seçerken önce
+bu teaser'ın kapatılması düşünülür. `T12` (iki kol farkı) `V9`'da üretimde.
 
 **Geçmiş ihlal:** `V1`–`V3` `Cardiologist Warns:` ile yayınlanmış — `A1`, yani
 `§5.1 A`'ya göre yasak. Üçü art arda. Yeni videolar kurala uyar ve `QC §17.1` bunu
