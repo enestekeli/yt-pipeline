@@ -37,7 +37,9 @@ const DESENLER = [
 ];
 
 export function hataSinifla(mesaj) {
-  const m = String(mesaj || "");
+  // «…» içindeki model alıntısı sınıflamaya girmez: modelin yazdığı "oturum"/"quota" kelimesi
+  // gerçek bir oturum ya da kota hatası değildir.
+  const m = String(mesaj || "").replace(/«[^»]*»/g, "");
   for (const [sinif, desen] of DESENLER) if (desen.test(m)) return sinif;
   return SINIF.GENEL;
 }

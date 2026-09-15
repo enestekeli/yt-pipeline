@@ -17,6 +17,11 @@ const EVIDENCE_LEVELS = ["A", "B", "C", "D", "unrated"];
 
 function guvenliId(prefix, i) { return `${prefix}_${i + 1}`; }
 
+// Model metni hata mesajına «…» içinde girer. İşaretin sebebi: orkestratör hatayı mesaj metnindeki
+// kelimelerle sınıflıyor; modelin "Bu oturumda web araması yapamıyorum" cevabı "oturum" kelimesi
+// yüzünden "giriş düştü, bekle" sayıldı ve iş sessizce oturum beklemeye düştü.
+const modelAlintisi = (t) => "«" + String(t || "").replace(/\s+/g, " ").replace(/[«»]/g, "").slice(0, 200) + "»";
+
 export function jsonAyikla(metinDegeri, ad) {
   const ham = metin(metinDegeri);
   if (!ham) throw new Error(`${ad}: boş cevap`);
@@ -26,9 +31,10 @@ export function jsonAyikla(metinDegeri, ad) {
   if (marker) raw = marker[1].trim();
   const ilk = raw.indexOf("{");
   const son = raw.lastIndexOf("}");
-  if (ilk >= 0 && son > ilk) raw = raw.slice(ilk, son + 1);
+  if (ilk < 0) throw new Error(`${ad}: model JSON yerine düz metin döndürdü — ${modelAlintisi(ham)}`);
+  if (son > ilk) raw = raw.slice(ilk, son + 1);
   try { return JSON.parse(raw); }
-  catch (e) { throw new Error(`${ad}: JSON ayrıştırılamadı — ${String(e && e.message || e)}`); }
+  catch (e) { throw new Error(`${ad}: JSON ayrıştırılamadı — ${modelAlintisi(String(e && e.message || e))}`); }
 }
 
 function kaynakDogrula(x, i = 0) {

@@ -556,4 +556,14 @@ export default async function calistir() {
       sources: [{ id: "yeni_1", title: "Uydurma", url: "https://ex.org/q", verified: true, provenance: "fetched_url" }],
     }, "t", bosPack, {}), /verified olamaz|pack'te yok/i, "model verified kaynak üretememeli");
   });
+
+  await test("düz metin cevap net hata verir ve oturum beklemesine düşmez", async () => {
+    const { adaylariAyikla } = await import("../yt-extension/lib/evidence-acquisition.js");
+    const { hataSinifla, SINIF } = await import("../yt-extension/lib/orkestra.js");
+    let mesaj = "";
+    try { adaylariAyikla("Bu oturumda web araması yapamıyorum, kaynakları şuradan bulabilirsiniz."); } catch (e) { mesaj = e.message; }
+    dogru(/düz metin/.test(mesaj) && /web araması kapalı olabilir/.test(mesaj), mesaj);
+    dogru(mesaj.includes("«Bu oturumda"), "model cevabı operatöre görünür");
+    esit(hataSinifla(mesaj), SINIF.GENEL);
+  });
 }

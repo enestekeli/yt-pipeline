@@ -23,6 +23,10 @@ export default async function calistir() {
   await test("kullanılamaz ses görevi durdurma sınıfına düşer", () => {
     esit(hataSinifla("SES_TASK_GECERSIZ: ses görevi bulunamadı"), SINIF.SES_DURDUR);
     esit(hataSinifla("SES_ZAMAN_ASIMI: ses üretimi tamamlanmadı"), SINIF.SES_DURDUR);
+    // Canlı vaka: modelin düz metin cevabı "Bu oturumda…" diye başladı ve iş oturum beklemeye düştü.
+    esit(hataSinifla("evidenceAcquisition: model JSON yerine düz metin döndürdü — «Bu oturumda web araması yapamıyorum»"), SINIF.GENEL);
+    esit(hataSinifla("evidenceAcquisition: JSON ayrıştırılamadı — «Unexpected token 'B', \"Bu oturumd\"... quota»"), SINIF.GENEL);
+    esit(hataSinifla("oturum: Flow girişi düşmüş"), SINIF.OTURUM, "gerçek oturum hatası aynı kalır");
     esit(hataSinifla("SES_ALTYAZI_YOK: altyazı alınamadı"), SINIF.SES_DURDUR);
   });
 

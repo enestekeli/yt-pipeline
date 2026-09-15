@@ -30,7 +30,14 @@ export function acquisitionPolitikasi(evidencePolicy = {}) {
 
 // Model çıktısı → aday listesi. Bozuk JSON fail-closed: uydurma kaynak üretmektense patla.
 export function adaylariAyikla(ham, azami = 10) {
-  const d = content.jsonAyikla(ham, "evidenceAcquisition");
+  let d;
+  try { d = content.jsonAyikla(ham, "evidenceAcquisition"); }
+  catch (e) {
+    const m = String((e && e.message) || e);
+    // Canlı arama gerektiren adımda düz metin cevabın en olası sebebi aramanın o sohbette
+    // kullanılamaması (hesapta web araması kapalı ya da model aramayı reddetti).
+    throw new Error(/düz metin/.test(m) ? m + " — Claude hesabında web araması kapalı olabilir (claude.ai → Ayarlar → Özellikler → Web araması)" : m);
+  }
   if (!duzNesne(d)) throw new Error("evidenceAcquisition: çıktı nesne değil");
   const liste = Array.isArray(d.discoveredSources) ? d.discoveredSources : null;
   if (!liste) throw new Error("evidenceAcquisition: discoveredSources dizisi yok");
