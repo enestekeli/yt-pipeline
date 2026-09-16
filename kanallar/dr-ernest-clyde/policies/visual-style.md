@@ -50,6 +50,13 @@ karenin tüm stilini bozar.
 Her satırda AYNI cümle kullanılır. Kare kare değişirse kareler farklı videolardan
 gelmiş gibi görünür. Tam stil açıklaması her satıra kopyalanmaz; özet cümle yeter.
 
+## İnsan figürü YOK (2026-09-16)
+
+Karede kişi, yüz, siluet, doktor/hemşire/hasta, el, parmak, kol, ayak, bacak **çizilmez** (tebeşir
+el bile). Görsel üretici tebeşir figür istendiğinde bile gerçekçi el/doktor çiziyordu. Günlük an
+nesne ve mekânla, vücut konusu iç şemayla (kas lifi, sinir yolu, damar, eklem kesiti) anlatılır.
+Kontrol: `format.gorselKurallari.yasakDesenler → insan_figuru`.
+
 ## Anatomi
 
 Basitleştirilmiş ama **doğru.** Stil uğruna anatomi bozulmaz. Hero organ öne çıkar,
@@ -71,8 +78,8 @@ riskin pratik karşılığı.
 
 Harfler `Thumbnail ve Görsel Stil Standardı.md §34–40` ile aynıdır: A hero mekanizma ·
 B yanlış hedef · C mekanizma zinciri · D anatomi · E araştırma (sembol, kanıt değil) ·
-F reveal · G CTA. Eklenenler: H günlük an (tebeşir figür) · I sayı/grafik · J adımlar ·
-K geniş tahta / gerçek el. Aynı harf art arda gelmez; açıklamayı A, C ve D taşır.
+F reveal · G CTA. Eklenenler: H günlük an (yalnız mekân + nesne, kişi yok) · I sayı/grafik · J adımlar ·
+K geniş tahta (el yok). Aynı harf art arda gelmez; açıklamayı A, C ve D taşır.
 
 ## Görsel sıklığı — ÖLÇÜLDÜ (2026-09-13)
 

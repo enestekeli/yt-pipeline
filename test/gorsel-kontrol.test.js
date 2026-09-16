@@ -10,7 +10,7 @@ const ESKI = [
   `Correct sitting posture {hyper-detailed illustration, full figure}. An older adult sits with back fully supported against a chair, both feet flat on the floor, drawn in careful engraving-like hatching. lettering reads "SIT WITH YOUR BACK SUPPORTED AND BOTH FEET FLAT ON THE FLOOR" placed on the right in a vertical column. ${CAPA}`,
   `Narrator introduction {wide establishing shot, figure at chalkboard}. A doctor figure drawn in confident linework stands beside the board gesturing toward the viewer, a stethoscope sketched around the neck in white chalk. lettering reads "I AM DR ERNEST CLYDE AND I HAVE SPENT OVER TWO DECADES" placed on the left in a vertical column. ${CAPA}`,
 ];
-const YENI = `Arm below heart (D) wide side view. A white chalk arm hangs below heart level beside a chair, a dotted light-blue line marks heart height. lettering reads "THE READING CAN CHANGE WHEN YOUR ARM HANGS DOWN" with the word "ARM" in light blue, placed on the right side of the board as short stacked lines. A worn charcoal chalkboard with white and light-blue chalk under flat, even classroom light, shot straight-on in 16:9.`;
+const YENI = `Cuff below heart (D) wide side view. A white chalk blood pressure cuff lies on an empty armchair below a heart outline, a dotted light-blue line marks heart height. lettering reads "THE READING CAN CHANGE WHEN YOUR ARM HANGS DOWN" with the word "ARM" in light blue, placed on the right side of the board as short stacked lines. A worn charcoal chalkboard with white and light-blue chalk under flat, even classroom light, shot straight-on in 16:9.`;
 
 const KANAL = JSON.parse(fs.readFileSync("kanallar/dr-ernest-clyde/ayarlar.json", "utf8")).format;
 
@@ -36,6 +36,17 @@ export default async function calistir() {
   await test("tırnak içindeki ekran metni kuralları tetiklemez", () => {
     const p = YENI.replace("THE READING CAN CHANGE WHEN YOUR ARM HANGS DOWN", "A CHILD'S {CUFF} IS REALISTIC");
     esit(promptKontrol(p, secenekler(KANAL)).length, 0);
+  });
+
+  await test("kişi ve dış vücut parçası yasak; nesne adındaki el/kol serbest", () => {
+    const o = secenekler(KANAL);
+    const kod = (sahne) => promptKontrol(YENI.replace("A white chalk blood pressure cuff lies on an empty armchair below a heart outline", sahne), o).map((s) => s.kod);
+    for (const sahne of ["An older woman grips a jar", "A hand twists a jar lid", "Two feet rest on the floor", "A doctor reads the cuff", "Fingers squeeze a ball"]) {
+      dogru(kod(sahne).includes("insan_figuru"), sahne);
+    }
+    for (const sahne of ["A hand grip exerciser lies on a table", "A hand dynamometer beside a jar", "An empty armchair by the window", "Chalk muscle fibres with a nerve path"]) {
+      dogru(!kod(sahne).includes("insan_figuru"), sahne);
+    }
   });
 
   await test("kısıtlı renk sahne içinde serbest, yalnız stil cümlesinde yasak", () => {
