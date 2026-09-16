@@ -116,6 +116,25 @@ KAPAK1_EN: Cover one
     esit(r.plan[3][1], 12, "son görsel son cue'da bitmeli");
   });
 
+  await test("süreyi tutmayan çapalar planı LLM'e düşürmez — en az kaymayla sığdırılır", async () => {
+    const { capaPlaniKur, scenePlanDogrula } = await import("../yt-extension/lib/parsers.js");
+    // 928 sn, 400 cue (~2.3 sn). 97 kare. Çapalar eşit değil: kancada 2 cue arayla sıkışık
+    // (MIN 4.5 sn altı), ortada bir yerde 12 cue'luk (~28 sn, MAX üstü) boşluk.
+    const C = 400, N = 97, adim = 928 / C;
+    const cueler = Array.from({ length: C }, (_, i) => ({ start: i * adim, end: (i + 1) * adim - 0.1, metin: `kelime${i} ifade${i} cumle${i} burada` }));
+    const hedef = [];
+    let c = 0;
+    for (let k = 0; k < N; k++) { hedef.push(c); c += k < 10 ? 1 : k === 50 ? 12 : 4; }
+    const capalar = hedef.map((i) => `kelime${i} ifade${i} cumle${i}`);
+    const bas = Date.now();
+    const r = capaPlaniKur(capalar, cueler, N);
+    dogru(Date.now() - bas < 2000, "97 kare / 400 cue hızlı çözülmeli");
+    dogru(!!r, "çapa planı kurulmalı: " + capaPlaniKur.sonHata);
+    dogru(scenePlanDogrula(r.plan, cueler, N).gecerli, "plan süre kurallarını tutmalı");
+    const yerinde = r.plan.filter((p, k) => p[0] === hedef[k]).length;
+    dogru(yerinde >= 60, `karelerin çoğu çapasında kalmalı (${yerinde}/${N})`);
+  });
+
   await test("çapa yolu tutmazsa nedeni ayrı ayrı söylenir", async () => {
     const { capaTeshis } = await import("../yt-extension/lib/parsers.js");
     const cueler = Array.from({ length: 10 }, (_, i) => ({ start: i * 6, end: i * 6 + 5.5, metin: `bolum ${i} anlatiliyor burada` }));

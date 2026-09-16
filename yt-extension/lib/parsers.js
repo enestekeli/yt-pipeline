@@ -656,6 +656,51 @@ export function capaSiralamaKontrol(capalar, cueler) {
 // Çapalardan doğrudan plan kurar. Çapası çözülemeyen görsel, komşularının arasına eşit
 // aralıkla serpiştirilir. Dönen plan yine scenePlanDogrula'dan geçirilir; geçmezse null
 // döner ve çağıran LLM yoluna düşer.
+// Sahne başlangıçlarını (cue indeksleri) süre kısıtlarına uyacak şekilde, hedef başlangıç
+// zamanlarından toplam mutlak sapmayı en küçükleyerek seçer. Klip 0 zaman 0'dan başlar; son
+// klip son cue'nun bitişinde biter. Üst sınır onarım katıyla (helper'dan dar) hesaplanır.
+// Uygun çözüm yoksa null.
+export function capaSureyeSigdir(hedefBas, cueler, N, minKlip = SCENE_MIN_KLIP) {
+  const C = Array.isArray(cueler) ? cueler.length : 0;
+  if (!Array.isArray(hedefBas) || hedefBas.length !== N || C < N || N < 1) return null;
+  const S = cueler.map((c) => c.start);
+  const T = cueler[C - 1].end;
+  const MAX = (T / N) * ONARIM_MAX_KAT;
+  const zaman = (k, i) => (k === 0 ? 0 : S[i]);
+  const hedef = hedefBas.map((b, k) => (k === 0 ? 0 : S[Math.min(Math.max(b, 0), C - 1)]));
+  let onceki = new Float64Array(C).fill(Infinity);
+  onceki[0] = 0;
+  const ebeveyn = [new Int32Array(C).fill(-1)];
+  for (let k = 1; k < N; k++) {
+    const simdiki = new Float64Array(C).fill(Infinity);
+    const eb = new Int32Array(C).fill(-1);
+    for (let i = k; i <= C - (N - k); i++) {
+      let enIyi = Infinity, enIyiJ = -1;
+      for (let j = i - 1; j >= k - 1; j--) {
+        const sure = S[i] - zaman(k - 1, j);
+        if (sure > MAX) break;
+        if (sure < minKlip || onceki[j] === Infinity) continue;
+        if (onceki[j] < enIyi) { enIyi = onceki[j]; enIyiJ = j; }
+      }
+      if (enIyiJ >= 0) { simdiki[i] = enIyi + Math.abs(S[i] - hedef[k]); eb[i] = enIyiJ; }
+    }
+    ebeveyn.push(eb);
+    onceki = simdiki;
+  }
+  let son = -1, sonMaliyet = Infinity;
+  for (let i = N - 1; i < C; i++) {
+    const sure = T - zaman(N - 1, i);
+    if (sure < minKlip || sure > MAX || onceki[i] === Infinity) continue;
+    if (onceki[i] < sonMaliyet) { sonMaliyet = onceki[i]; son = i; }
+  }
+  if (son < 0) return null;
+  const bas = new Array(N);
+  bas[N - 1] = son;
+  for (let k = N - 1; k >= 1; k--) bas[k - 1] = ebeveyn[k][bas[k]];
+  if (bas[0] !== 0) return null;
+  return bas.map((b, k) => [b, k === N - 1 ? C : bas[k + 1]]);
+}
+
 // Çapa yolu tutmadığında NEDENİNİ söyler. Montaj kaydı eskiden "çapa yok ya da çözülemedi"
 // diyordu: iki farklı arızayı (çapa hiç kaydedilmemiş / çapa var ama metinde bulunmuyor —
 // ör. görseller üretildikten sonra senaryo değişti) ayırt etmek imkânsızdı.
@@ -723,6 +768,17 @@ export function capaPlaniKur(capalar, cueler, gorselSayisi, minKlip = SCENE_MIN_
   }
   for (let k = 1; k < N; k++) if (bas[k] <= bas[k - 1]) return null;
   if (bas[N - 1] >= cueler.length) return null;
+
+  // ÇAPALAR OLDUĞU GİBİ GEÇERLİYSE dokunma.
+  const hamPlan = bas.map((sBas, k) => [sBas, k === N - 1 ? cueler.length : bas[k + 1]]);
+  if (scenePlanDogrula(hamPlan, cueler, N, minKlip).gecerli) return { plan: hamPlan, onarildi: false, cozulen };
+
+  // EN AZ KAYMAYLA SÜREYE SIĞDIR. Ölçülen vaka: 97 çapanın 97'si bulundu ama birkaç sahne
+  // MIN/MAX süreyi tutmadığı için plan bütünüyle LLM tahminine bırakıldı. Burada süre
+  // kısıtları KATI, çapaya uzaklık ise en küçüklenen maliyet: tutan her sahne yerinde kalır,
+  // yalnızca ihlal zinciri gereken kadar kayar. Uygun çözüm varsa bulunur (dinamik programlama).
+  const dp = capaSureyeSigdir(bas, cueler, N, minKlip);
+  if (dp && scenePlanDogrula(dp, cueler, N, minKlip).gecerli) return { plan: dp, onarildi: true, cozulen };
 
   // YEREL ARALIK ONARIMI — birkaç sıkışık çift yüzünden TÜM çapa planı çöpe gitmesin.
   //
