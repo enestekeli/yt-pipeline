@@ -656,6 +656,25 @@ export function capaSiralamaKontrol(capalar, cueler) {
 // Çapalardan doğrudan plan kurar. Çapası çözülemeyen görsel, komşularının arasına eşit
 // aralıkla serpiştirilir. Dönen plan yine scenePlanDogrula'dan geçirilir; geçmezse null
 // döner ve çağıran LLM yoluna düşer.
+// Çapa yolu tutmadığında NEDENİNİ söyler. Montaj kaydı eskiden "çapa yok ya da çözülemedi"
+// diyordu: iki farklı arızayı (çapa hiç kaydedilmemiş / çapa var ama metinde bulunmuyor —
+// ör. görseller üretildikten sonra senaryo değişti) ayırt etmek imkânsızdı.
+export function capaTeshis(capalar, cueler, gorselSayisi) {
+  const liste = Array.isArray(capalar) ? capalar : [];
+  if (!liste.length) return "çapa kaydı yok (görsel promptlarında ‖ alıntısı hiç saklanmamış)";
+  if (liste.length !== gorselSayisi) return `çapa sayısı (${liste.length}) görsel sayısıyla (${gorselSayisi}) uyuşmuyor`;
+  const dolu = liste.filter((c) => String(c || "").trim()).length;
+  if (dolu < Math.ceil(gorselSayisi * 0.7)) return `çapaların çoğu boş (${dolu}/${gorselSayisi} dolu)`;
+  const dizge = cueDizgesi(Array.isArray(cueler) ? cueler : []);
+  let imlec = 0, cozulen = 0;
+  for (const c of liste) {
+    const r = capaAra(c, dizge, imlec);
+    if (r.cue >= 0) { imlec = r.konum + 1; cozulen++; }
+  }
+  if (cozulen < Math.ceil(gorselSayisi * 0.7)) return `çapalar seslendirmede bulunamadı (${cozulen}/${gorselSayisi}) — görseller başka bir metin sürümünden üretilmiş olabilir`;
+  return `çapalar bulundu (${cozulen}/${gorselSayisi}) ama süre kısıtları planı kurdurmadı`;
+}
+
 export function capaPlaniKur(capalar, cueler, gorselSayisi, minKlip = SCENE_MIN_KLIP) {
   const N = gorselSayisi;
   if (!Array.isArray(cueler) || cueler.length < N || !Number.isInteger(N) || N < 1) return null;

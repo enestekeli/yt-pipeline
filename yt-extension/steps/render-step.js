@@ -371,11 +371,11 @@ export async function montajla(job, runtime) {
             const ek = job.scene_plan_onarildi ? " · süre ihlalleri onarıldı" : "";
             const kaynakEk = job.scene_plan_kaynak === "capa"
               ? ` · ÇAPA ile yerleştirildi (${(sonuc && sonuc.capaCozulen) || 0}/${aktifPromptlar.length} alıntı metinde bulundu, LLM'e sorulmadı)`
-              : " · LLM eşleştirmesi (çapa yok ya da çözülemedi)";
+              : ` · LLM eşleştirmesi — ${(sonuc && sonuc.capaNeden) || "çapa yolu denenmedi"}`;
             await log.basari("FFMPEG_MONTAJ", `scene plan hazır: ${scenePlan.plan.length} sahne${ek}${kaynakEk}`, { jobId: job.id });
           } else {
             delete job.scene_plan;
-            await log.uyari("FFMPEG_MONTAJ", "scene plan yok → speech_aware_fallback timing: " + job.scene_plan_hatasi, { jobId: job.id });
+            await log.uyari("FFMPEG_MONTAJ", "scene plan yok → speech_aware_fallback timing: " + job.scene_plan_hatasi + (sonuc && sonuc.capaNeden ? " · çapa: " + sonuc.capaNeden : ""), { jobId: job.id });
           }
         } catch (e) {
           job.scene_plan_hatasi = String(e?.message || e);

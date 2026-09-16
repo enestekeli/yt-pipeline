@@ -116,6 +116,15 @@ KAPAK1_EN: Cover one
     esit(r.plan[3][1], 12, "son görsel son cue'da bitmeli");
   });
 
+  await test("çapa yolu tutmazsa nedeni ayrı ayrı söylenir", async () => {
+    const { capaTeshis } = await import("../yt-extension/lib/parsers.js");
+    const cueler = Array.from({ length: 10 }, (_, i) => ({ start: i * 6, end: i * 6 + 5.5, metin: `bolum ${i} anlatiliyor burada` }));
+    dogru(capaTeshis([], cueler, 3).startsWith("çapa kaydı yok"), "boş liste");
+    dogru(capaTeshis(["a b c", "d e f"], cueler, 3).startsWith("çapa sayısı"), "sayı uyuşmazlığı");
+    dogru(capaTeshis(["", "", "bolum 1 anlatiliyor"], cueler, 3).startsWith("çapaların çoğu boş"), "boş çapalar");
+    dogru(capaTeshis(["eski metinden bir cumle", "baska eski bir cumle", "ucuncu eski cumle burada"], cueler, 3).startsWith("çapalar seslendirmede bulunamadı"), "metin değişmiş");
+  });
+
   await test("çapa sırası bozuksa RAPORLANIR — sessizce düzeltilmez", async () => {
     const { capaSiralamaKontrol } = await import("../yt-extension/lib/parsers.js");
     const cueler = Array.from({ length: 10 }, (_, i) => ({ start: i * 6, end: i * 6 + 5.5, metin: `bolum ${i} anlatiliyor` }));

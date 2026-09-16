@@ -99,6 +99,7 @@ export async function scenePlanUret(srtMetni, aktifPromptlar, gonderFn, aktifCap
       }
     }
 
+    const capaNeden = parsers.capaTeshis(aktifCapalar, cueler, gorselSayisi);
     const maxKlip = (idealSure * parsers.SCENE_MAX_KAT).toFixed(1);
     const gorselListesi = aktifPromptlar.map((p, i) => `${i}: ${gorselOzeti(p)}`).join("\n");
     const cueListesi = cueler.map((c, i) => `${i}: ${c.start.toFixed(0)}s "${c.metin.slice(0, 30)}"`).join("\n");
@@ -222,11 +223,11 @@ Apply the rules above and output ONLY the corrected JSON array:`;
     if (!sonucArr) {
       const hata = `2 denemede geçerli plan alınamadı — son hata: ${oncekiHata || "bilinmiyor"}`;
       console.warn("[scenePlan]", hata, "| ham:", oncekiHam);
-      return { plan: null, onarildi: false, hata };
+      return { plan: null, onarildi: false, hata, capaNeden };
     }
 
     if (onarildi) console.log("[scenePlan] süre ihlalleri onarıldı — sahne sınırları en yakın uygun cue'ya kaydırıldı");
-    return { plan: capaPlaniBicimle(sonucArr), onarildi, hata: null, kaynak: "llm" };
+    return { plan: capaPlaniBicimle(sonucArr), onarildi, hata: null, kaynak: "llm", capaNeden };
   } catch (e) {
     // Buraya düşmek beklenmedik bir çökme demek; sebebi yutulmasın, çağıran loglayabilsin.
     return { plan: null, onarildi: false, hata: "beklenmedik hata: " + (e?.message || String(e)) };

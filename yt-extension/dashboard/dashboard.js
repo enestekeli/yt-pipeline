@@ -1274,7 +1274,7 @@ function scenePlanContentKart(job) {
   if (!plan && !job.scene_plan_hatasi) return "";
   if (plan) {
     const sahneSayisi = (plan.plan || []).length;
-    return `<article class="content-card"><div class="content-card-head"><h3>Sahne planı</h3><span>${sahneSayisi} sahne · montaj eşleştirme önbelleği</span></div><p class="content-note">${job.scene_plan.onarildi ? "Süre ihlalleri en yakın altyazı zamanına kaydırılarak onarıldı." : "Plan montajda tekrar kullanılacak."}</p></article>`;
+    return `<article class="content-card"><div class="content-card-head"><h3>Sahne planı</h3><span>${sahneSayisi} sahne · montaj eşleştirme önbelleği</span></div><p class="content-note">${job.scene_plan.onarildi ? "Süre ihlalleri en yakın altyazı zamanına kaydırılarak onarıldı." : "Plan montajda tekrar kullanılacak."}</p><div class="content-actions"><button class="quiet-button" data-scene-plan-clear>Planı sil ve montaj onayına dön</button></div></article>`;
   }
   return `<article class="content-card warning"><div class="content-card-head"><h3>Sahne planı kullanılamadı</h3><span>Montaj yine yapılır, eşleşme daha kaba olur.</span></div><p class="content-note">${escapeHtml(job.scene_plan_hatasi)}</p></article>`;
 }
@@ -1601,6 +1601,13 @@ $("contentGrid")?.addEventListener("click", async (ev) => {
 
   if (btn.hasAttribute("data-analytics-fetch")) {
     await action({ tip: "analyticsCek", id: job.id }, "Analytics güncellendi.");
+    return;
+  }
+
+  // Önbellekteki sahne planı: ↺ onu korur. Bu yol planı ve final videoyu siler, iş montaj
+  // onayına döner; bir sonraki montaj planı (çapa ya da LLM) yeniden kurar. Kredi harcamaz.
+  if (btn.hasAttribute("data-scene-plan-clear")) {
+    await action({ tip: "artifactYenile", id: job.id, dan: "mp4" }, "Sahne planı silindi — montajı yeniden onayla.");
     return;
   }
 
