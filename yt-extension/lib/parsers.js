@@ -672,10 +672,11 @@ export function capaTeshis(capalar, cueler, gorselSayisi) {
     if (r.cue >= 0) { imlec = r.konum + 1; cozulen++; }
   }
   if (cozulen < Math.ceil(gorselSayisi * 0.7)) return `çapalar seslendirmede bulunamadı (${cozulen}/${gorselSayisi}) — görseller başka bir metin sürümünden üretilmiş olabilir`;
-  return `çapalar bulundu (${cozulen}/${gorselSayisi}) ama süre kısıtları planı kurdurmadı`;
+  return `çapalar bulundu (${cozulen}/${gorselSayisi}) ama süre kısıtları planı kurdurmadı${capaPlaniKur.sonHata ? " — " + capaPlaniKur.sonHata : ""}`;
 }
 
 export function capaPlaniKur(capalar, cueler, gorselSayisi, minKlip = SCENE_MIN_KLIP) {
+  capaPlaniKur.sonHata = null;
   const N = gorselSayisi;
   if (!Array.isArray(cueler) || cueler.length < N || !Number.isInteger(N) || N < 1) return null;
   if (!Array.isArray(capalar) || capalar.length !== N) return null;
@@ -746,11 +747,12 @@ export function capaPlaniKur(capalar, cueler, gorselSayisi, minKlip = SCENE_MIN_
     bas[k] = j;
   }
   // Son sahne de MIN'i tutmalı; tutmuyorsa yerel onarım yetmiyor demektir.
-  if (bas[N - 1] !== sonBas && bas[N - 1] >= cueler.length) return null;
-  for (let k = 1; k < N; k++) if (bas[k] <= bas[k - 1]) return null;
+  if (bas[N - 1] !== sonBas && bas[N - 1] >= cueler.length) { capaPlaniKur.sonHata = "son sahne alt süreyi tutmuyor"; return null; }
+  for (let k = 1; k < N; k++) if (bas[k] <= bas[k - 1]) { capaPlaniKur.sonHata = `sahne ${k} bir öncekiyle çakışıyor`; return null; }
 
   const plan = bas.map((sBas, k) => [sBas, k === N - 1 ? cueler.length : bas[k + 1]]);
   const d = scenePlanDuzelt(plan, cueler, N, minKlip);
+  if (!d.plan) capaPlaniKur.sonHata = d.hata;
   return d.plan ? { plan: d.plan, onarildi: d.onarildi, cozulen } : null;
 }
 
