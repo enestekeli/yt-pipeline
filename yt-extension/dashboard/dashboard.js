@@ -1271,12 +1271,19 @@ function gorselPromptSatirlariniAyir(metin, mevcutPromptlar = [], mevcutCapalar 
 
 function scenePlanContentKart(job) {
   const plan = job.scene_plan && job.scene_plan.plan;
-  if (!plan && !job.scene_plan_hatasi) return "";
+  // Buton her durumda görünür: önbellekte plan, başarısız plan kaydı ya da yalnızca eski bir
+  // final video olsa da operatör planı silip montajı yeniden kurdurabilmeli.
+  if (!plan && !job.scene_plan_hatasi && !job.final_video && !job.altyazi_srt) return "";
+  const buton = `<div class="content-actions"><button class="quiet-button" data-scene-plan-clear>Planı sil ve montaj onayına dön</button></div>`;
   if (plan) {
     const sahneSayisi = (plan.plan || []).length;
-    return `<article class="content-card"><div class="content-card-head"><h3>Sahne planı</h3><span>${sahneSayisi} sahne · montaj eşleştirme önbelleği</span></div><p class="content-note">${job.scene_plan.onarildi ? "Süre ihlalleri en yakın altyazı zamanına kaydırılarak onarıldı." : "Plan montajda tekrar kullanılacak."}</p><div class="content-actions"><button class="quiet-button" data-scene-plan-clear>Planı sil ve montaj onayına dön</button></div></article>`;
+    const kaynak = job.scene_plan_kaynak === "capa" ? "çapa ile" : "LLM eşleştirmesiyle";
+    return `<article class="content-card"><div class="content-card-head"><h3>Sahne planı</h3><span>${sahneSayisi} sahne · ${kaynak} · montaj eşleştirme önbelleği</span></div><p class="content-note">${job.scene_plan.onarildi ? "Süre ihlalleri en yakın altyazı zamanına kaydırılarak onarıldı." : "Plan montajda tekrar kullanılacak."}</p>${buton}</article>`;
   }
-  return `<article class="content-card warning"><div class="content-card-head"><h3>Sahne planı kullanılamadı</h3><span>Montaj yine yapılır, eşleşme daha kaba olur.</span></div><p class="content-note">${escapeHtml(job.scene_plan_hatasi)}</p></article>`;
+  if (job.scene_plan_hatasi) {
+    return `<article class="content-card warning"><div class="content-card-head"><h3>Sahne planı kullanılamadı</h3><span>Montaj yine yapılır, eşleşme daha kaba olur.</span></div><p class="content-note">${escapeHtml(job.scene_plan_hatasi)}</p>${buton}</article>`;
+  }
+  return `<article class="content-card"><div class="content-card-head"><h3>Sahne planı</h3><span>önbellekte plan yok</span></div><p class="content-note">Bir sonraki montaj planı sıfırdan kurar.</p>${buton}</article>`;
 }
 
 function renderContent(job) {
