@@ -102,9 +102,14 @@ function kategoriNormalize(ham) {
   return "benzer";
 }
 
-function tamSayiDogrula(liste, beklenen, ad) {
-  if (!Array.isArray(liste) || liste.length < beklenen) {
-    throw new Error(`claude: ${ad} cevabı eksik — ${beklenen} blok bekleniyordu, ${liste ? liste.length : 0} blok ayrıştırıldı`);
+// Prompt 15 ister ama "dolgu için zayıf fikir ekleme" de der; model bazen 14 verir.
+// Tam 15'e takılmak bütün cevabı çöpe atıp yeniden istemek demekti (boşa token).
+// Taban altına düşerse ise cevap gerçekten bozuktur (kesilmiş/yanlış biçim) — hata.
+const KONU_TABAN = 12;
+
+function tamSayiDogrula(liste, beklenen, ad, taban = KONU_TABAN) {
+  if (!Array.isArray(liste) || liste.length < taban) {
+    throw new Error(`claude: ${ad} cevabı eksik — ${beklenen} blok istendi (en az ${taban}), ${liste ? liste.length : 0} blok ayrıştırıldı`);
   }
   return liste.slice(0, beklenen);
 }

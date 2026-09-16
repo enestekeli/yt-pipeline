@@ -205,12 +205,14 @@ export default async function calistir() {
     }
   });
 
-  await test("konu bulma iki sağlayıcıda da eksik listeyi kabul etmez", () => {
+  await test("konu bulma iki sağlayıcıda da tabanın altındaki listeyi kabul etmez", () => {
     for (const dosya of ["claude.js", "gemini.js"]) {
       const src = oku("adapters", dosya);
       dogru(src.includes('tamSayiDogrula(oneriler, 15, "konu")'), dosya + ": ilk konu önerisi tam 15 blok istemeli");
       dogru(src.includes('tamSayiDogrula(oneriler, 15, "yenilenen konu")'), dosya + ": yenileme de tam 15 blok istemeli");
       dogru(/(claude|gemini): \$\{ad\} cevabı eksik/.test(src), dosya + ": eksik cevap açık hata vermeli");
+      dogru(src.includes("const KONU_TABAN = 12;") && src.includes("liste.length < taban"),
+        dosya + ": 15'in bir iki eksiği yeniden deneme yaktırmamalı, taban altı hata vermeli");
     }
   });
 
