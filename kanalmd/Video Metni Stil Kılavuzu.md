@@ -1157,7 +1157,7 @@ Kullanılabilir:
 * stay with me
 * I want to be direct with you
 * I want to be clear
-* this is not X, this is Y
+* "This is not [yanlış inanç]. This is [gerçek neden]." (kalıp harfleri X/Y metne asla yazılmaz — V10 ve V11'de olduğu gibi sızdı)
 * almost no one talks about
 * here's where it gets interesting
 

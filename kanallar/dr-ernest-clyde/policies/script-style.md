@@ -76,13 +76,17 @@ biter. Aynı geçiş cümlesi art arda tekrar edilmez.
 
 Kullanılabilir: *quietly · genuinely · here's the thing · here is the critical piece ·
 here is what nobody tells you · stay with me · I want to be direct with you · I want to be
-clear · this is not X, this is Y · almost no one talks about · here's where it gets
+clear · "This is not [yanlış inanç]. This is [gerçek neden]." kalıbı · almost no one talks about · here's where it gets
 interesting*
 
 Üst sınırlar: `quietly` 2–4 · `genuinely` 2–3 · `almost no one talks about` 1–2 ·
 `here's the thing` 1–3 · `this changes everything` yalnız gerçek payoff varsa.
 
 İmza kelimesinin sürekli tekrarı stil değil, yazım tikidir.
+
+**Kalıp harfleri metne yazılmaz.** "This is not X, this is Y" ya da "This is not this, this is that"
+cümlesi olduğu gibi iki üretimde metne sızdı (V10, V11). Kalıp yalnızca gerçek içerikle doldurulmuş
+hâliyle kullanılır; X/Y/this/that yer tutucusu kalan cümle yasaktır.
 
 ## Yasaklı ifadeler
 
