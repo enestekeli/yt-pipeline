@@ -64,7 +64,9 @@ export async function flowUret(job, runtime) {
     await log.bilgi("FLOW_URETIM", `görsel ${idx + 1}-${idx + grup.length} / ${job.gorsel_promptlar.length} üretiliyor`, { jobId: job.id });
     job.flow_son_istek = Date.now();
     await opBasla(job, "FLOW_URETIM");
-    const urller = await flow.uretCoklu(grup, await jobContext.olustur(job));
+    const urller = await flow.uretCoklu(grup, await jobContext.olustur(job), {
+      rpaIslemId: `media:${job.id}:${job.image_generation ?? "ilk"}:${idx}`,
+    });
     if (!urller.length) throw new Error("flow: üretim URL'si dönmedi");
     bekleyen = { idx, urller };
     job.flow_bekleyen = bekleyen;

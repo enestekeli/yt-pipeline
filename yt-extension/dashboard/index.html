@@ -79,6 +79,7 @@
 
         <section class="ops-strip" aria-label="İş kontrolleri">
           <button id="retryJob">Yeniden dene</button>
+          <button id="flowGorselBagla" hidden title="Flow'da zaten üretilmiş en üstteki görseli bu işe bağlar; yeni üretim yapmaz">Flow görselini bağla</button>
           <button id="sesTaskBagla" title="GenAIPro'da üretilmiş sesi task id ile işe bağlar; kredi harcamaz">Ses görevini bağla</button>
           <button id="remountJob">Altyazı seç + render al</button>
           <button id="openAnalytics">Yayın / Analytics</button>
@@ -323,6 +324,7 @@
               <option value="ffmpeg">FFmpeg — otomatik, gözetimsiz biter</option>
               <option value="capcut">CapCut — hızlı, Export'a SEN basarsın</option>
             </select></label>
+            <label title="Bu eklentinin bağlandığı yerel yardımcının portu. Aynı bilgisayarda iki kanal çalışıyorsa her kanalın yardımcısı ayrı portta açılır (ör. 8765 ve 8766).">Yardımcı portu<input id="yardimciPort" type="number" min="1024" max="65535" step="1" placeholder="8765"></label>
           </div>
           <div class="tool-row">
             <button id="gemKesfetBtn">Gem not defterlerini bul</button>

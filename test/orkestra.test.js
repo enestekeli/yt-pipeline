@@ -20,6 +20,11 @@ export default async function calistir() {
     esit(hataSinifla("SES_BELIRSIZ: cevap alınamadı"), SINIF.BELIRSIZ);
   });
 
+  await test("Flow güvenlik engeli otomatik tekrarı durdurur", () => {
+    esit(hataSinifla("flow: FLOW_ENGEL: reCAPTCHA kapalı"), SINIF.ENGEL);
+    esit(hataMetni("flow: FLOW_ENGEL: reCAPTCHA kapalı"), "reCAPTCHA kapalı");
+  });
+
   await test("kullanılamaz ses görevi durdurma sınıfına düşer", () => {
     esit(hataSinifla("SES_TASK_GECERSIZ: ses görevi bulunamadı"), SINIF.SES_DURDUR);
     esit(hataSinifla("SES_ZAMAN_ASIMI: ses üretimi tamamlanmadı"), SINIF.SES_DURDUR);

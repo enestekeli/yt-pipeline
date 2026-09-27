@@ -54,6 +54,15 @@ export default async function calistir() {
     dogru(!promptKontrol(p, secenekler(KANAL)).some((s) => s.kod === "kisitli_renk_capa"));
   });
 
+  await test("çocuk şablon kuralı yalnız profilde açıkça kapatılırsa susar; parantez kapatılamaz", () => {
+    const p = `4. Jairus's house (A) wide shot. A mother holds her young child by the hand in a doorway. ${CAPA}`;
+    dogru(promptKontrol(p, secenekler(KANAL)).some((s) => s.kod === "cocuk"), "Dr. Ernest profili: çocuk yakalanır");
+    const acik = { ...KANAL, gorselKurallari: { ...KANAL.gorselKurallari, kapaliSablonKurallari: ["cocuk", "parantez"] } };
+    const kodlar = promptKontrol(p + " {x}", secenekler(acik)).map((s) => s.kod);
+    dogru(!kodlar.includes("cocuk"), "kapatılan kural susmalı: " + kodlar);
+    dogru(kodlar.includes("parantez"), "parantez listede olsa da kapanmamalı: " + kodlar);
+  });
+
   await test("kanal ayarı yoksa kanal kuralları uygulanmaz", () => {
     const kodlar = promptKontrol(ESKI[0], secenekler({})).map((s) => s.kod);
     dogru(!kodlar.includes("kisitli_renk_capa") && !kodlar.includes("sahne_tipi_yok"), String(kodlar));

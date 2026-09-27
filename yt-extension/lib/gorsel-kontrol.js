@@ -11,10 +11,17 @@
 //   kısıtlı renkler. Fotoğraf kullanan bir kanalda "realistic" yasak değildir; o yüzden burada yok.
 //
 // format.gorselKurallari şeması:
-// { yasakDesenler: [{ kod, desen, mesaj }], uyariDesenler: [{ kod, desen, mesaj }], kisitliRenkler: [..] }
+// { yasakDesenler: [{ kod, desen, mesaj }], uyariDesenler: [{ kod, desen, mesaj }], kisitliRenkler: [..],
+//   kapaliSablonKurallari: ["cocuk"] }
 // Desenler tırnak içindeki ekran metnine uygulanmaz (yazılacak cümle kural değil içeriktir).
+// kapaliSablonKurallari: kanal kendi görsel prompt override'ında şablon kuralını bilinçli olarak
+// değiştirdiyse (ör. anlatının gerektirdiği yerde çocuk figürü) o şablon kuralı bu kanalda çalışmaz.
+// Yalnız aşağıdaki listede adı geçen kodlar kapatılabilir; "parantez" gibi parse güvenliği kapanmaz.
 
 const tirnaksiz = (p) => p.replace(/"[^"]*"/g, "");
+
+// Kanal profilinden kapatılabilen şablon kuralları. Liste bilinçli dar tutuluyor.
+export const KAPATILABILIR_SABLON_KURALLARI = Object.freeze(["cocuk"]);
 
 const SABLON_KURALLARI = [
   { kod: "parantez", seviye: "yasak", mesaj: "şablon parantezi { } [ ] kalmış",
@@ -52,17 +59,21 @@ export function secenekler(format = {}) {
   const desenler = (liste, seviye) => (Array.isArray(liste) ? liste : [])
     .map((x) => ({ kod: String(x.kod || "kanal_kurali"), seviye, mesaj: x.mesaj || x.kod || "kanal kuralı", re: derle(x.desen) }))
     .filter((x) => x.re);
+  const kapali = (Array.isArray(k.kapaliSablonKurallari) ? k.kapaliSablonKurallari : [])
+    .map((x) => String(x)).filter((x) => KAPATILABILIR_SABLON_KURALLARI.includes(x));
   return {
     sahneTipleriAktif: !!format.sahneTipleriAktif,
     ekranMetniAktif: !!format.ekranMetniAktif,
     kisitliRenk: renkler.length ? new RegExp(`\\b(?:${renkler.map(kacis).join("|")})\\b`, "i") : null,
     kanalKurallari: [...desenler(k.yasakDesenler, "yasak"), ...desenler(k.uyariDesenler, "uyari")],
+    kapaliSablonKurallari: kapali,
   };
 }
 
 export function promptKontrol(prompt, o = {}) {
   const p = String(prompt || "");
-  const sonuc = SABLON_KURALLARI.filter((k) => k.test(p, o)).map(({ kod, seviye, mesaj }) => ({ kod, seviye, mesaj }));
+  const kapali = Array.isArray(o.kapaliSablonKurallari) ? o.kapaliSablonKurallari : [];
+  const sonuc = SABLON_KURALLARI.filter((k) => !kapali.includes(k.kod) && k.test(p, o)).map(({ kod, seviye, mesaj }) => ({ kod, seviye, mesaj }));
   for (const k of o.kanalKurallari || []) {
     if (k.re.test(tirnaksiz(p))) sonuc.push({ kod: k.kod, seviye: k.seviye, mesaj: k.mesaj });
   }

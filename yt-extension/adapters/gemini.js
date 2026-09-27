@@ -397,6 +397,32 @@ ${String(senaryo || "").slice(0, 24000)}
   return { promptlar: liste, capalar: parsers.gorselCapalariAyristir(metin), oturum: null };
 }
 
+export async function gorselCapalariYenile(senaryo, mevcutPromptlar, ctx = null) {
+  const promptListesi = (mevcutPromptlar || []).map((p, i) => `${i + 1}. ${String(p || "").trim()}`).join("\n");
+  const adet = (mevcutPromptlar || []).length;
+  const istek =
+`Aşağıdaki video metni ve mevcut görsel promptları için SADECE zamanlama çapalarını yeniden yaz.
+
+Amaç: Her görselin senaryoda nereye ait olduğunu bulmak. Görsel promptlarını değiştirme.
+
+Kurallar:
+- Tam ${adet} satır döndür.
+- Her satır biçimi: "N. senaryodan birebir kısa alıntı"
+- Alıntı video metninde aynen geçsin, 5-12 kelime arası olsun, benzersiz olsun.
+- Alıntılar senaryo sırasına göre ilerlesin; geriye dönme.
+- Açıklama, prompt, markdown, JSON yazma.
+
+###VIDEO_METNI###
+${String(senaryo || "").slice(0, 30000)}
+###BITIS###
+
+###MEVCUT_GORSEL_PROMPTLARI###
+${promptListesi}
+###BITIS###`;
+  const metin = await gonder(istek);
+  return { capalar: parsers.gorselCapaListesiAyristir(metin, adet), oturum: null, ham: metin };
+}
+
 // Sahne planı sağlayıcıdan bağımsız: her şeyi açıkça gönderiyor, sohbet bağlamı
 // gerektirmiyor. Claude sürümüyle aynı sözleşme — { plan, onarildi, hata }.
 export async function scenePlanOlustur(srtMetni, aktifPromptlar, aktifCapalar, secenekler = {}) {

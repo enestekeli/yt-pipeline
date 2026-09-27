@@ -11,6 +11,7 @@ import {
   kelimeZamanlariSrtden,
   mikroSrtToNormalSrt,
   baslikOnerileriAyristir,
+  gorselCapaListesiAyristir,
   scenePlanDogrula,
   scenePlanOnar,
   scenePlanDuzelt,
@@ -93,6 +94,14 @@ KAPAK1_EN: Cover one
     esit(sonuc[2], "", "boş çapa filtrelenmemeli");
     esit(sonuc[3], "", "boş çapanın ikinci kopyası da korunmalı");
     esit(sonuc[4], "son alıntı", "sonraki çapa bir önceki boşluk yüzünden kaymamalı");
+  });
+
+  await test("yalnız çapa listesi promptları değiştirmeden ayrıştırılır", () => {
+    const sade = gorselCapaListesiAyristir("1. ilk doğru alıntı burada\n2. ikinci doğru alıntı burada", 2);
+    esit(sade.join("|"), "ilk doğru alıntı burada|ikinci doğru alıntı burada");
+    const eskiFormat = gorselCapaListesiAyristir("1. prompt metni ‖ gerçek çapa burada\n2. başka prompt ‖ ikinci gerçek çapa", 2);
+    esit(eskiFormat.join("|"), "gerçek çapa burada|ikinci gerçek çapa");
+    patlar(() => gorselCapaListesiAyristir("1. tek alıntı", 2), /eksik/);
   });
 
   await test("çapa cue sınırını aşsa da bulunur, plan LLM'siz kurulur", async () => {
@@ -187,6 +196,24 @@ KAPAK1_EN: Cover one
     esit(b[5], 30, "diğer çözülen komşu da yerinde");
     dogru(b[3] >= 16 && b[3] <= 20, `ilk çözümsüz ~18'e düşmeli, düştüğü ${b[3]}`);
     dogru(b[4] >= 22 && b[4] <= 26, `ikinci çözümsüz ~24'e düşmeli, düştüğü ${b[4]}`);
+  });
+
+  await test("yoğun çapa planı süre kurallarına global onarımla sığdırılır", async () => {
+    const { capaPlaniKur, scenePlanDogrula } = await import("../yt-extension/lib/parsers.js");
+    const N = 30;
+    const cueler = Array.from({ length: 120 }, (_, i) => ({
+      start: i * 2,
+      end: i * 2 + 1.8,
+      metin: `bolum ${i} burada anlatiliyor`
+    }));
+    // İlk 30 çapa metinde art arda geliyor. Ham çapa sınırları 2 saniyelik klipler
+    // doğurur; min 4.5s yüzünden reddedilmemeli, sınırlar global onarımla açılmalı.
+    const capalar = Array.from({ length: N }, (_, i) => `bolum ${i} burada anlatiliyor`);
+    const r = capaPlaniKur(capalar, cueler, N);
+    dogru(!!r, "yoğun çapa planı LLM'e düşmeden kurulmalı");
+    dogru(r.onarildi, "süre onarımı çalışmalı");
+    dogru(scenePlanDogrula(r.plan, cueler, N).gecerli, "onarılmış çapa planı geçerli olmalı");
+    esit(r.cozulen, N, "tüm çapalar çözülmüş olmalı");
   });
 
   await test("çapaların çoğu çözülemezse çapa yolu KULLANILMAZ", async () => {

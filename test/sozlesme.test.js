@@ -160,6 +160,17 @@ export default async function calistir() {
   await test("kare sayisi METINDEN turer, sabit ayardan degil", async () => {
     const { kareSayisiHesapla, kelimeSay, KARE_ALT, KARE_UST } = await import("../yt-extension/lib/format.js");
     const f = { kelimeBasinaKare: 45, gorselAdet: 60 };
+    {
+      // Kanal profili tavani yukseltebilir (format.kareUst); profilde alan yoksa davranis degismez.
+      const { kareUstSiniri, KARE_UST_AZAMI } = await import("../yt-extension/lib/format.js");
+      const g = { kelimeBasinaKare: 22, gorselAdet: 60 };
+      esit(kareUstSiniri(g), KARE_UST, "alan yoksa eski tavan");
+      esit(kareSayisiHesapla(4400, g), KARE_UST, "alan yoksa 180'de kesilir");
+      esit(kareSayisiHesapla(4400, { ...g, kareUst: 220 }), 200, "profil tavani 220 ise 200 kare");
+      esit(kareSayisiHesapla(999999, { ...g, kareUst: 9999 }), KARE_UST_AZAMI, "azami tavan asilmaz");
+      esit(kareUstSiniri({ kareUst: 3 }), KARE_ALT, "tavan tabanin altina inmez");
+      esit(kareUstSiniri({ kareUst: "abc" }), KARE_UST, "gecersiz deger eski tavana duser");
+    }
     // Olculen vaka: kelimeMin 3400->4200 olunca video 28 dk'dan 37 dk'ya cikti ama gorselAdet
     // 60'ta kaldi; kare basina sure 28 sn'den 37 sn'ye firladi, en uzun kare 73 saniye oldu.
     esit(kareSayisiHesapla(4231, f), 94, "37 dakikalik metin daha cok kare almali");
@@ -710,6 +721,17 @@ export default async function calistir() {
       "eski UI prompt yazarsa stale capalar temizlenmeli");
     dogru(BACKGROUND.includes("delete j.scene_plan;"),
       "prompt/capa değişince scene plan önbelleği düşmeli");
+  });
+
+  await test("görsel çapaları promptları sıfırlamadan yenilenebilir", () => {
+    const dashboard = EKRANLAR["dashboard/dashboard.js"];
+    dogru(BACKGROUND.includes('msg.tip === "gorselCapaYenile"'), "background çapa yenileme mesajını işlemeli");
+    const bas = BACKGROUND.indexOf('msg.tip === "gorselCapaYenile"');
+    const son = BACKGROUND.indexOf('} else if (msg.tip === "kredi")', bas);
+    const blok = BACKGROUND.slice(bas, son);
+    dogru(blok.includes("j.gorsel_capalar = yeniCapalar"), "çapa yenileme yalnız gorsel_capalar yazmalı");
+    dogru(!blok.includes("j.gorsel_promptlar = []"), "çapa yenileme promptları sıfırlamamalı");
+    dogru(dashboard.includes("data-visual-anchor-refresh"), "dashboard çapa yenileme düğmesi göstermeli");
   });
 
   await test("aciklama ayristirici kaynakca blogunu bolumlerden ayri tutar", async () => {

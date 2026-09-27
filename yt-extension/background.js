@@ -89,6 +89,21 @@ function alarmKur() {
   chrome.alarms.create("tik", { periodInMinutes: 1 });
 }
 
+function gorselPromptTemeli(promptlar, carpan) {
+  const liste = Array.isArray(promptlar) ? promptlar : [];
+  const c = Math.max(1, Math.round(Number(carpan) || 1));
+  if (c <= 1 || liste.length % c !== 0) return { promptlar: liste, genislet: (capalar) => capalar };
+  const temel = [];
+  for (let i = 0; i < liste.length; i += c) {
+    const ilk = String(liste[i] || "");
+    for (let k = 1; k < c; k++) {
+      if (String(liste[i + k] || "") !== ilk) return { promptlar: liste, genislet: (capalar) => capalar };
+    }
+    temel.push(ilk);
+  }
+  return { promptlar: temel, genislet: (capalar) => visualStep.flowCapalariniCogalt(capalar, c) };
+}
+
 async function panelAc() {
   const url = chrome.runtime.getURL("dashboard/index.html");
   const sekmeler = await chrome.tabs.query({ url });
@@ -355,12 +370,45 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         try { await gorseldb.jobSil(j.id); } catch (e) {}
       }
       cevapla({ ok: true, silinen: silinenler.length });
+    } else if (msg.tip === "flowKurtarmaAdayi") {
+      const j = await state.bul(msg.id);
+      if (!j || j.durum !== "HATA" || !j.flow_belirsiz || j.hata_durum !== "FLOW_URETIM") {
+        cevapla({ ok: false, hata: "bu işte kurtarılacak belirsiz Flow üretimi yok" });
+        return;
+      }
+      try {
+        const aday = await flow.flowRpaKurtarmaAdayi(`media:${j.id}:${j.image_generation ?? "ilk"}:${j.flow_index || 0}`);
+        cevapla({ ok: true, mediaId: aday.mediaId, caption: aday.caption, projectId: aday.projectId, adet: aday.adet || 1 });
+      } catch (e) {
+        cevapla({ ok: false, hata: String(e?.message || e) });
+      }
     } else if (msg.tip === "yenidenDene") {
       // Hataya düşen işi kaldığı adımdan devam ettir. Üretilmiş içerik (senaryo, görseller,
       // ses task'ı) korunur — baştan başlamaz, kredi/emek boşa gitmez.
       const j = await state.bul(msg.id);
       if (j) {
         const hedef = j.hata_durum || "SIRADA";
+        if (j.flow_belirsiz && hedef === "FLOW_URETIM") {
+          if (msg.flowUretilenMediaId && msg.flowUretilenOnayi === true) {
+            try {
+              await flow.flowRpaUretileniBagla(`media:${j.id}:${j.image_generation ?? "ilk"}:${j.flow_index || 0}`,
+                msg.flowUretilenMediaId);
+            } catch (e) {
+              cevapla({ ok: false, hata: String(e?.message || e) });
+              return;
+            }
+          } else if (msg.flowUretimiYokOnayi !== true) {
+            cevapla({ ok: false, hata: "Üretilmiş görseli bağlayın veya Flow'da bu denemeye ait görsel OLMADIĞINI doğrulayın." });
+            return;
+          } else {
+            try {
+              await flow.flowRpaBosSonucuOnayla(`media:${j.id}:${j.image_generation ?? "ilk"}:${j.flow_index || 0}`);
+            } catch (e) {
+              cevapla({ ok: false, hata: String(e?.message || e) });
+              return;
+            }
+          }
+        }
         j.durum = hedef;
         j.deneme = 0;
         j.buyukDeneme = 0;
@@ -591,6 +639,44 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         await log.bilgi("EK_GORSEL_YAZILIYOR", `${adet * visualStep.FLOW_PROMPT_CARPAN} kare (${adet} prompt x${visualStep.FLOW_PROMPT_CARPAN}) kuyruğa alındı`, { jobId: j.id });
         cevapla({ ok: true });
         ilerlet();
+      }
+    } else if (msg.tip === "gorselCapaYenile") {
+      const j = await state.bul(msg.id);
+      const kilitliDurum = !!j && MONTAJ_DURUMLARI.includes(j.durum);
+      if (!j || !j.senaryo) {
+        cevapla({ ok: false, hata: "senaryo hazir olmadan çapa yazılamaz" });
+      } else if (!Array.isArray(j.gorsel_promptlar) || !j.gorsel_promptlar.length) {
+        cevapla({ ok: false, hata: "görsel promptları yok" });
+      } else if (calisiyor.has(j.id) || kilitliDurum) {
+        cevapla({ ok: false, hata: "aktif adim biterken çapa yenilenemez; biraz sonra tekrar dene" });
+      } else {
+        try {
+          const sag = await saglayici.saglayiciAl("gorselPrompt");
+          const ctx = await jobContext.olustur(j);
+          const temel = gorselPromptTemeli(j.gorsel_promptlar, j.flow_prompt_carpan || visualStep.FLOW_PROMPT_CARPAN);
+          await log.bilgi("GORSEL_CAPA", `${temel.promptlar.length} temel prompt için çapa yeniden yazılıyor (${saglayici.saglayiciEtiketi(sag)})`, { jobId: j.id });
+          const r = sag === "gemini"
+            ? await gemini.gorselCapalariYenile(j.senaryo, temel.promptlar, ctx)
+            : await claude.gorselCapalariYenile(j.senaryo, temel.promptlar, ctx);
+          const yeniCapalar = temel.genislet(r.capalar || []);
+          if (yeniCapalar.length !== j.gorsel_promptlar.length) {
+            cevapla({ ok: false, hata: `çapa sayısı prompt sayısıyla eşleşmedi (${yeniCapalar.length}/${j.gorsel_promptlar.length})` });
+            return;
+          }
+          j.gorsel_capalar = yeniCapalar;
+          delete j.scene_plan;
+          delete j.scene_plan_hatasi;
+          delete j.scene_plan_onarildi;
+          delete j.scene_plan_kaynak;
+          montajTuruYenile(j);
+          j.final_video = null;
+          await state.kaydet(j);
+          await log.basari("GORSEL_CAPA", `${j.gorsel_capalar.length} çapa yenilendi; görsel promptları korunuyor`, { jobId: j.id });
+          cevapla({ ok: true, capa: j.gorsel_capalar.length, temel: temel.promptlar.length, saglayici: sag });
+        } catch (e) {
+          await log.hata("GORSEL_CAPA", "çapa yenileme hatası: " + String(e && e.message || e), { jobId: j.id });
+          cevapla({ ok: false, hata: String(e && e.message || e) });
+        }
       }
     } else if (msg.tip === "kredi") {
       try { cevapla({ ok: true, kalan: await ses.kredi() }); }
@@ -995,7 +1081,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         cevapla({ ok: true, basladi: true });
         await log.bilgi("KAPAK", `${kapakPromptlari.length} kapak Flow'a gönderiliyor (üretim ${uretimNo})`, { jobId: j.id });
         try {
-          urller = await flow.uretCoklu(kapakPromptlari, ctx, { referansDosya: fmt.kapakReferansDosya || null });
+          urller = await flow.uretCoklu(kapakPromptlari, ctx, {
+            referansDosya: fmt.kapakReferansDosya || null,
+            rpaIslemId: `kapak:${j.id}:${uretimNo}`,
+          });
         } catch (e) {
           const mesaj = String((e && e.message) || e);
           const g = await state.bul(j.id);
@@ -1274,6 +1363,12 @@ async function tik() {
         if (sesMi) job.ses_belirsiz = true; else job.flow_belirsiz = true;
         job.durum = "HATA";
         await log.hata(oncekiDurum, `${sesMi ? "Seslendirme" : "Flow"} sonucu belirsiz — otomatik tekrar durduruldu: ` + job.hata, { jobId: job.id, sure: Date.now() - t0 });
+      } else if (sinif === orkestra.SINIF.ENGEL) {
+        job.deneme = 0;
+        job.hata = orkestra.hataMetni(mesaj);
+        job.hata_durum = oncekiDurum;
+        job.durum = "HATA";
+        await log.hata(oncekiDurum, "Flow hazırlık/güvenlik engeli — otomatik tekrar durduruldu: " + job.hata, { jobId: job.id, sure: Date.now() - t0 });
       } else if (sinif === orkestra.SINIF.SES_DURDUR) {
         // Task ya sunucuda yok/başarısız, ya da makul sürede bitmedi. Aynı task'ı sorgulamak
         // sonsuza dek aynı sonucu verir; yeni ses üretimi ise KREDİ harcar → karar operatörün.
@@ -1402,12 +1497,21 @@ async function onayKapisi(job) {
 async function blobIndir(url, tur) {
   if (!url) throw new Error(`${tur}: indirme URL'si yok`);
   let sonHata = null;
+  let flowSayfasi = false;
+  try { flowSayfasi = ["flow.google.com", "flow-content.google"].includes(new URL(url).hostname); } catch {}
   for (let deneme = 1; deneme <= 3; deneme++) {
     try {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const blob = await res.blob();
+      let blob;
+      if (flowSayfasi) {
+        blob = await flow.flowGorselIndir(url);
+      } else {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        blob = await res.blob();
+      }
       if (!blob || !blob.size) throw new Error("boş dosya döndü");
+      // Oturum düşmüş bir kaynak HTTP 200 ile giriş sayfası döndürür; o HTML medya diye kaydedilmez.
+      if (/^text\//i.test(blob.type || "")) throw new Error(`medya yerine sayfa döndü (${blob.type})`);
       return blob;
     } catch (e) {
       sonHata = e;

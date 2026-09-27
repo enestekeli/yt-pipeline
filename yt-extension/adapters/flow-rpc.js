@@ -36,7 +36,14 @@ export async function sayfadaFlowRpc(islem, veri) {
         const status = Array.isArray(frame[5]) ? Number(frame[5][0]) : 0;
         if ([3, 7, 8, 16].includes(status)) {
           uretimGonderildi = false;
-          if (status === 7 || status === 16) hata("oturum: Flow RPC erişimi reddedildi (" + status + ")");
+          // Status mesajı gerekçeyi taşır (ör. reCAPTCHA / olağandışı etkinlik); kodu tek başına ayırt etmez.
+          let neden = "";
+          try { neden = JSON.stringify(frame[5].slice(1)).slice(0, 300); } catch { neden = ""; }
+          if (neden === "[]") neden = "";
+          if (/extension_hijack_detected|UNUSUAL_ACTIVITY/i.test(neden)) {
+            hata("FLOW_ENGEL: Flow eklenti kaynaklı reCAPTCHA çağrısını reddetti (" + status + ")");
+          }
+          if (status === 7 || status === 16) hata("oturum: Flow RPC erişimi reddedildi (" + status + ")" + (neden ? ": " + neden : ""));
           if (status === 8) hata("Flow quota: üretim limiti doldu");
           hata("Flow RPC istek biçimi reddedildi (3)");
         }
@@ -74,6 +81,9 @@ export async function sayfadaFlowRpc(islem, veri) {
       });
       if ([400, 401, 403, 429].includes(response.status)) {
         uretimGonderildi = false;
+        if (/extension_hijack_detected|UNUSUAL_ACTIVITY/i.test(response.text)) {
+          hata("FLOW_ENGEL: Flow eklenti kaynaklı reCAPTCHA çağrısını reddetti (HTTP " + response.status + ")");
+        }
         if (response.status === 401 || response.status === 403) hata("oturum: Flow RPC erişimi reddedildi (HTTP " + response.status + ")");
         if (response.status === 429) hata("Flow rate limit: HTTP 429");
         hata("Flow RPC istek biçimi reddedildi (HTTP 400)");

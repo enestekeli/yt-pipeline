@@ -1,19 +1,18 @@
 // Bölüm 4 — Google Flow üzerinden görsel üretimi (Nano Banana 2 / NARWHAL).
 // İki transport yaşar:
-//   · flow.google.com: sayfanın BOQ/batchexecute bağlamı, Labs bearer istemez.
+//   · flow.google.com: sayfanın kendi arayüz kontrolleri üretimi başlatır.
 //   · labs.google: eski REST yolu; bearer arka planda oturum ucundan alınır.
 // Ortak amaç değişmez: kredi harcayan üretim isteği gönderildikten sonra belirsiz sonucu
 // otomatik tekrar etme; operatöre doğru sınıfta hata göster.
 //
-// İŞ BÖLÜMÜ — bu dosyanın en önemli kararı:
-//   · JETON  → arka plan (service worker). Host izniyle doğrudan oturum ucuna gider.
-//   · SAYFA  → yalnızca sayfada YAPILABİLECEK işler: grecaptcha jetonu ve XHR.
+// İŞ BÖLÜMÜ — yeni Flow'da arayüz kendi güvenlik jetonunu ve isteğini yönetir.
+// Eski Labs yolunda bearer arka plandan alınır, grecaptcha ve XHR sayfada çalışır.
 // Eskiden jeton da sayfada aranıyordu ve sistem tamamen durdu: Flow iki alan adına ayrıldı
 // (`labs.google/fx/tools/flow/project/<id>` ve `flow.google.com/project/<id>`), bunlar AYNI
 // uygulama değil. Yeni ön yüz BOQ/Angular; NextAuth'un `api/auth/session` ucu orada HİÇ YOK,
 // her yola 200 + HTML kabuğu dönüyor. Sekme oraya düşünce jeton bulunamıyor, canary de üretim
 // de ilk adımda ölüyordu — üstelik hata "oturum düşmüş" diye yanlış yeri gösteriyordu.
-// Jeton sekmeden ayrılınca sekmenin hangi alan adında olduğu jetonu artık ETKİLEMİYOR.
+// Bu ayrım yalnızca eski Labs transport'u için geçerlidir.
 // Adrese dair ne varsa aşağıdaki sabitlerde toplandı (kod içinde ikinci bir yerde alan adı
 // YAZMASIN); manifest ile ekranların bunlarla tutarlı kaldığını test/ayarlar.test.js denetler.
 
@@ -24,6 +23,7 @@ import * as kanalIstemci from "../lib/kanal-istemci.js";
 // Referansın kimliği için: dosya değişince cache düşsün (bkz. referanslariHazirla).
 import * as artifact from "../lib/artifact.js";
 import { sayfadaFlowRpc } from "./flow-rpc.js";
+import { sayfadaFlowRpa, sayfadaFlowGorselAl, sayfadaFlowMedyaAdresi } from "./flow-rpa.js";
 // Proje adresi/kimligi cozumu ve sekme desenleri - TEK KAYNAK. Iki ayar ekrani, adapter ve
 // testler ayni kurali kullanir; Flow iki alan adina ayrildiginda ayni kurali uc ayri yerde
 // guncellemek zorunda kalmak kirilmanin kendisiydi.
@@ -42,7 +42,7 @@ import { flowProjeCoz, flowUrlCoz, FLOW_SEKME_DESENLERI, LABS_SEKME_DESENI, LABS
 //
 // Oysa eski Labs REST yolunda jetonu üreten uç hâlâ canlı. Service worker, manifest'teki host
 // izniyle ona DOĞRUDAN (çerezlerle, CORS'a takılmadan) istek atabilir. Yeni Flow arayüzünde
-// ise bu bearer yolu kullanılmaz; sayfanın kendi batchexecute bağlamı kullanılır.
+// ise bu bearer yolu kullanılmaz; üretim sayfanın kendi kontrolleriyle başlatılır.
 //
 // Uçlar SIRAYLA denenir; hangisi access_token döndürürse o kullanılır. Her ucun host izni
 // bulunduğunu test/ayarlar.test.js denetler (izin yoksa arka plan fetch'i sessizce düşer).
@@ -72,7 +72,7 @@ export function yetkiHatasi(adim, status, hesap) {
     return "oturum: Flow hesabı YENİ arayüze taşınmış — Labs bağlamı yok ve eski üretim ucu"
       + " jetonu kabul etmiyor (" + status + " · adım: " + adim + " · hesap: " + (hesap || "bilinmiyor") + ")."
       + " Eski Labs REST isteği HER denemede aynı sonucu verecek; otomatik tekrar bunu çözmez."
-      + " Yeni Flow arayüzü batchexecute yoluyla denenmeli.";
+      + " Yeni Flow arayüzü kendi üretim düğmesiyle kullanılmalı.";
   }
   return "oturum: Flow yetki hatası (" + status + ") · adım: " + adim
     + " · jeton hesabı: " + (hesap || "bilinmiyor")
@@ -123,6 +123,58 @@ let labsBaglamiYok = false;
 // davranışını sınamanın başka yolu yok.
 export function _labsBaglamiYokAyarla(deger) { labsBaglamiYok = !!deger; }
 const URETIM_TIMEOUT = 180000; // 6'lı batch için 3 dk; aşılırsa sonuç belirsiz kabul edilir
+// Arkada kalan Flow penceresinin öne gelmesi için tanınan süre (bkz. flowRpaCoklu/pencereyiBekle).
+let pencereBekleme = { sureMs: 10000, aralikMs: 1000 };
+export function _pencereBeklemeAyarla(sureMs, aralikMs) { pencereBekleme = { sureMs, aralikMs }; }
+let rpaSekmeYenileme = { aralik: 9, molaMs: 15000, yuklemeEkMs: 5000 };
+export function _rpaSekmeYenilemeAyarla(aralik, molaMs = 15000, yuklemeEkMs = 5000) {
+  rpaSekmeYenileme = { aralik: Number(aralik) || 0, molaMs: Number(molaMs) || 0, yuklemeEkMs: Number(yuklemeEkMs) || 0 };
+}
+// Arayüzde aynı anda gönderilen prompt sayısı (1 = eski sıralı davranış). Grup büyüklüğü
+// media-step'teki FLOW_GRUP; bu değer onu aşmaz, yalnız grubun kaçının birlikte bekleneceğini seçer.
+let rpaEszamanli = 3;
+// Tıklamadan sonra Flow'un yeni kutucuğu açması için tanınan süre. Aşılırsa istek kaybolmuş
+// sayılmaz: o gönderim eski tek-sonuç beklemesine bırakılır.
+let rpaGonderimTimeout = 20000;
+export function _rpaEszamanliAyarla(adet, gonderimTimeoutMs = 20000) {
+  rpaEszamanli = Math.max(1, Number(adet) || 1);
+  rpaGonderimTimeout = Number(gonderimTimeoutMs) || 20000;
+}
+
+function redHatasi(prompt, neden) {
+  return "flow: FLOW_ENGEL: " + neden
+    + " — reddedilen prompt: «" + prompt.slice(0, 90) + (prompt.length > 90 ? "…" : "")
+    + "»; promptu değiştirip yeniden dene";
+}
+
+const baslikNormal = (s) => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
+// Kutucuk açıklaması promptu gösteriyor mu? Açıklama kısaltılmış (160 karakter) ya da önüne ek
+// almış olabilir; ilk 40 karakterin birbirinde geçmesi yeter. Kısa ve genel açıklamalar sayılmaz.
+function baslikUyar(caption, prompt) {
+  const c = baslikNormal(caption), p = baslikNormal(prompt);
+  if (c.length < 12 || !p) return false;
+  return p.includes(c.slice(0, 40)) || c.includes(p.slice(0, 40));
+}
+
+// Aynı anda gönderilen promptların sonuç kutucuklarını promptlara bağlar. Kutucuklar ızgara
+// sırasında gelir (en yeni en üstte), yani ters gönderim sırasında. Açıklaması BAŞKA bir promptu
+// gösteren kutucuk sıranın bozulduğu demektir: yanlış görsel yanlış sahneye bağlanmasın diye
+// hiçbiri bağlanmaz. Dönüş: prompt sırasında kutucuklar.
+export function flowKareleriEslestir(promptlar, kareler) {
+  const n = promptlar.length;
+  if (!Array.isArray(kareler) || kareler.length !== n) {
+    throw new Error(`FLOW_BELIRSIZ: ${n} gönderim için ${Array.isArray(kareler) ? kareler.length : 0} sonuç kutucuğu okundu`);
+  }
+  const sirali = promptlar.map((_, j) => kareler[n - 1 - j]);
+  sirali.forEach((kare, j) => {
+    const tanidik = promptlar.filter((p) => baslikUyar(kare?.caption, p));
+    if (tanidik.length && !tanidik.includes(promptlar[j])) {
+      throw new Error("FLOW_BELIRSIZ: Flow sonuç kutucuğunun açıklaması beklenen promptla uyuşmuyor («"
+        + String(kare.caption).slice(0, 60) + "»); görseller sahnelere bağlanmadı, projeyi kontrol et");
+    }
+  });
+  return sirali;
+}
 
 async function secim() {
   const a = await state.ayarlar();
@@ -138,22 +190,33 @@ export async function uretTek(prompt, ctx = null) {
   return urller[0];
 }
 
-// ÇOKLU görsel: Flow'un batchGenerateImages endpoint'i zaten requests[] dizisi alıyor.
-// Tek istekte birden fazla prompt göndermek üretimi kat kat hızlandırır (22 istek yerine ~6).
+// KRİTİK: prompt satırının başındaki OPERATÖR NOTLARI Flow'a gitmez. Sahne açıklaması saf
+// İngilizce kalmalı; not olarak eklenen her şeyi üretici görselin İÇİNE yazmaya kalkışıyor.
+// Temizlenenler:
+//   "12." kare numarası (parse artığı) · "[türkçe etiket]" · sondaki "no text" notu
+//   "(C)" sahne tipi harfi — kanal profili sahne tiplerini kullandığında etiketten hemen sonra
+//   duruyor, operatör ve gorsel-kontrol için. Ölçüldü (2026-09-21): karelerin içine tip harfi
+//   yazıldı. Yalnız satır başındaki TEK harfli parantez silinir; sahne içindeki "(NIV)" ya da
+//   "(two panels)" gibi ifadelere dokunulmaz.
+// Etiket ve harf İŞTE BU YÜZDEN promptta kalır: iş arşivinde ve kontrol motorunda lazım.
+export function promptuFlowIcinTemizle(p) {
+  return String(p || "")
+    .replace(/^\s*\d+[.)]\s*/, "")
+    .replace(/^\s*\[[^\]]{1,60}\]\s*/, "")
+    .replace(/^(.{0,80}?)\s*\(\s*[A-Z]\s*\)\s*/, "$1 ")
+    .replace(/[,\s]+no text\.?\s*$/i, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+// ÇOKLU görsel: yeni Flow arayüzü her promptu ayrı gönderir ve tamamlanan URL'leri
+// işlem kimliğiyle saklar; Labs yolu eski toplu isteği kullanır.
 // secenekler.referansDosya: bu çağrıya özel referans. Anahtar VERİLMEZSE video karelerinin kanal stil
 // referansı kullanılır (eski davranış). Verilirse — kapak gibi FARKLI stildeki üretimler — yalnız o
 // dosya kullanılır; boş/null ise referanssız üretilir. Kapak, video karelerinin tebeşir/çizim stil
 // referansıyla üretilirse kapak stili (kanalın ayrı kapak kararı) ezilir.
 export async function uretCoklu(promptlar, ctx = null, secenekler = {}) {
-  // KRİTİK: promptun başındaki Türkçe etiketi ("[flackernde Lampe]") ve sondaki teknik notu ("no text.")
-  // TEMİZLE — Flow'a saf İngilizce sahne açıklaması gitsin, yoksa etiket harflerini görsele yazmaya
-  // kalkışabilir. Etiket promptlar.js şablonunda operatörün İçeriği aç sayfasında sahneyi anlaması için.
-  const promptTemizle = (p) => String(p || "")
-    .replace(/^\s*\d+[.)]\s*/, "")           // baştaki numara "1." (parse artığı)
-    .replace(/^\s*\[[^\]]{1,60}\]\s*/, "")   // baştaki [türkçe etiket]
-    .replace(/[,\s]+no text\.?\s*$/i, "")    // sondaki "no text" ifadesi
-    .trim();
-  promptlar = (promptlar || []).map(promptTemizle).filter(Boolean);
+  promptlar = (promptlar || []).map(promptuFlowIcinTemizle).filter(Boolean);
 
   const cfg = await secim();
   if (!cfg.projectId) throw new Error("flow: proje seçilmedi (dashboard Ayarlar'dan Flow proje URL'si gir)");
@@ -161,29 +224,11 @@ export async function uretCoklu(promptlar, ctx = null, secenekler = {}) {
   // En-boy işin kanal biçiminden (Shorts alt işi "dikey" taşır); çağrı açıkça verirse o kazanır.
   const enBoy = (secenekler && secenekler.enBoy) || (ctx && ctx.format && ctx.format.enBoy) || "yatay";
 
-  // Select transport from the actual loaded page BEFORE requesting a Labs token.
-  // A redirected/new Flow project authenticates its RPC on its own origin.
+  // Yüklenen sayfaya göre transport seçilir; yeni Flow için Labs jetonu istenmez.
   const projeTabId = await flowTabHazirla(cfg.projectUrl, cfg.projectId);
   const projeTab = await chrome.tabs.get(projeTabId);
   if (new URL(projeTab.url).hostname !== LABS_HOST) {
-    const referanslar = await referanslariHazirla(projeTabId, cfg, null, null, ctx, true, secenekler);
-    let r;
-    try {
-      const [enj] = await chrome.scripting.executeScript({
-        target: { tabId: projeTabId }, world: "MAIN", func: sayfadaFlowRpc,
-        args: ["uret", { projectId: cfg.projectId, promptlar, referanslar, timeoutMs: URETIM_TIMEOUT, enBoy }],
-      });
-      r = enj?.result;
-    } catch {
-      throw new Error("flow: FLOW_BELIRSIZ: Flow RPC sırasında sekme bağlantısı kesildi; üretim sonucu bilinmiyor");
-    }
-    if (!r) throw new Error("flow: FLOW_BELIRSIZ: Flow RPC enjeksiyon sonucu boş");
-    if (!r.ok) throw new Error("flow: " + r.hata);
-    let eslesen;
-    try { eslesen = parsers.flowSonuclariniEslestir(promptlar, r.kalemler); }
-    catch (e) { throw new Error("flow: FLOW_BELIRSIZ: " + e.message); }
-    await log.bilgi("FLOW_URETIM", `Flow RPC: ${eslesen.urller.length} görsel · ${r.model} · eşleşme: ${eslesen.eslesme}`);
-    return eslesen.urller;
+    return flowRpaCoklu(projeTabId, cfg, promptlar, ctx, secenekler, enBoy);
   }
 
   // Sekme dengesizliğine (SPA yönlendirmesi, sekmenin kapanması) karşı yeniden deneme YALNIZCA
@@ -275,6 +320,674 @@ export async function uretCoklu(promptlar, ctx = null, secenekler = {}) {
     }
   }
   throw new Error("flow: sekme kararsız (hazırlık iki kez başarısız)");
+}
+
+// Hata ayıklayıcı oturumu boyunca sayfa kendini odakta görür (document.hasFocus() true, gerçek
+// odak olayları). Ölçüldü: odaksız sayfada Input.insertText kutuya hiç düşmüyor; odak taklidi
+// açıkken gizli sekmede de düşüyor. Oturum kapanınca (detach) taklit kendiliğinden biter.
+async function odakTaklidi(hedef) {
+  try { await chrome.debugger.sendCommand(hedef, "Emulation.setFocusEmulationEnabled", { enabled: true }); }
+  catch (e) { await log.uyari("FLOW_URETIM", "odak taklidi açılamadı: " + String(e?.message || e)); }
+}
+
+async function flowRpaCoklu(tabId, cfg, promptlar, ctx, secenekler, enBoy) {
+  secenekler = secenekler || {};
+  const ozel = Object.prototype.hasOwnProperty.call(secenekler, "referansDosya");
+  const manuel = String(cfg.referansMediaId || "").trim();
+  if (!ozel && manuel && !/^(-|yok|none|kapali|kapalı)$/i.test(manuel)) {
+    throw new Error("flow: FLOW_ENGEL: Flow RPA manuel media ID seçemiyor; referans dosyasını projede kullan veya ayardan ID'yi kaldır");
+  }
+  const dosya = ozel ? String(secenekler.referansDosya || "").trim()
+    : manuel ? "" : REFERANS_DOSYA_ADI;
+  // Okuyamamak "referans yok" demek değildir. Eskiden yardımcı sunucu o an cevap vermeyince
+  // referans sessizce düşüyordu: kare stil referansı olmadan üretiliyor ve grubun izi
+  // değişiyordu — sonraki denemede kayıtlı görseller "girdisi değişmiş" diye reddediliyordu.
+  let ref = null;
+  if (dosya) {
+    try { ref = await kanalIstemci.referansOku(dosya, ctx && ctx.channelId); }
+    catch (e) {
+      throw new Error("flow: FLOW_ENGEL: kanal stil referansı okunamadı (" + String(e?.message || e)
+        + "); yerel yardımcı sunucu açık mı? Referanssız üretim başlatılmadı");
+    }
+  }
+  const referansDosya = ref ? String(ref.dosya || dosya).split(/[\\/]/).pop() : "";
+  const islemId = String(secenekler.rpaIslemId || "");
+  if (promptlar.length > 1 && !islemId) {
+    throw new Error("flow: FLOW_ENGEL: çoklu Flow RPA için işlem kimliği eksik");
+  }
+  const anahtar = islemId ? flowRpaAnahtar(islemId) : null;
+  const iz = artifact.hash({ projectId: cfg.projectId, promptlar, enBoy, referansDosya });
+  let kayit = anahtar ? (await chrome.storage.local.get(anahtar))[anahtar] : null;
+  if (kayit && kayit.islemId !== islemId) {
+    throw new Error("flow: FLOW_ENGEL: Flow RPA işlem kimliği kayıtla uyuşmuyor");
+  }
+  if (kayit?.durum === "bekliyor") {
+    throw new Error("flow: FLOW_BELIRSIZ: Flow arayüzü sonucu bilinmiyor; projeyi kontrol etmeden yeniden deneme"
+      + (kayit.iz !== iz ? " (bu sırada prompt, biçim veya referans değişmiş)" : ""));
+  }
+  // Her tamamlanan görselin KENDİ promptunun izi tutulur. Grup izi değişince eskiden iş kalıcı
+  // olarak FLOW_ENGEL'de kilitleniyordu (kaydı temizleyen hiçbir yol yoktu). Şimdi hâlâ aynı
+  // prompta (aynı proje, biçim, referans) ait baştaki görseller korunur; gerisi yeniden üretilir.
+  // İzi bilinmeyen eski kayıt doğrulanamaz: bağlanmaz, yeniden üretilir.
+  const promptIzleri = promptlar.map((prompt) =>
+    artifact.hash({ projectId: cfg.projectId, prompt, enBoy, referansDosya }));
+  if (kayit && kayit.iz !== iz) {
+    const eskiUrller = Array.isArray(kayit.urller) ? kayit.urller : [];
+    const eskiIzler = Array.isArray(kayit.izler) ? kayit.izler : [];
+    let tutan = 0;
+    while (tutan < eskiUrller.length && tutan < promptIzleri.length
+      && eskiIzler[tutan] && eskiIzler[tutan] === promptIzleri[tutan]) tutan++;
+    if (tutan < eskiUrller.length) {
+      await log.uyari("FLOW_URETIM", `Flow grubu değişmiş (prompt, biçim veya referans): kayıtlı `
+        + `${eskiUrller.length} görselden ${tutan} tanesi hâlâ aynı prompta ait; `
+        + `${eskiUrller.length - tutan} görsel bağlanmadı, yeniden üretilecek`);
+    }
+    kayit = { ...kayit, urller: eskiUrller.slice(0, tutan), izler: promptIzleri.slice(0, tutan) };
+  }
+  const urller = Array.isArray(kayit?.urller) ? [...kayit.urller] : [];
+  if (urller.length > promptlar.length) throw new Error("flow: FLOW_ENGEL: Flow RPA kayıt sayısı geçersiz");
+  // adet > 1: idx'ten başlayan o kadar prompt AYNI ANDA Flow'a gönderilmiş ve sonucu bekleniyor.
+  // Kurtarma bu kayda bakarak en üstteki `adet` kutucuğu sırayla bağlar (bkz. flowRpaKurtarmaAdayi).
+  const kaydet = async (durum, idx, onceki = null, adet = 1) => {
+    if (!anahtar) return;
+    kayit = { islemId, iz, izler: promptIzleri.slice(0, urller.length), bekleyenIz: promptIzleri[idx] || null,
+      projectId: cfg.projectId, durum, idx, urller: [...urller], onceki, tarih: Date.now() };
+    if (durum === "bekliyor" && adet > 1) {
+      Object.assign(kayit, { adet, bekleyenIzler: promptIzleri.slice(idx, idx + adet),
+        bekleyenPromptlar: promptlar.slice(idx, idx + adet) });
+    }
+    await chrome.storage.local.set({ [anahtar]: kayit });
+  };
+  const sayfa = async (islem, veri) => {
+    const [enj] = await chrome.scripting.executeScript({
+      target: { tabId }, world: "ISOLATED", func: sayfadaFlowRpa,
+      args: [islem, { projectId: cfg.projectId, ...veri }],
+    });
+    return enj?.result;
+  };
+  const sekmeyiOneAl = async () => {
+    const sekme = await chrome.tabs.get(tabId);
+    if (new URL(sekme.url).hostname !== "flow.google.com"
+      || flowUrlCoz(sekme.url)?.projectId !== cfg.projectId) {
+      throw new Error("seçili Flow projesi artık bu sekmede değil");
+    }
+    await chrome.tabs.update(tabId, { active: true });
+    if (Number.isInteger(sekme.windowId)) await chrome.windows.update(sekme.windowId, { focused: true });
+    if (!(await chrome.tabs.get(tabId))?.active) throw new Error("Flow sekmesi etkinleşmedi");
+  };
+  const taslagiTemizle = async (prompt) => {
+    try { return (await sayfa("temizle", { prompt }))?.ok === true; } catch { return false; }
+  };
+  // Pencereyi öne almayı dener; gelmezse DURMAZ. Windows başka bir uygulama öndeyken Chrome'a
+  // odak vermiyor ve eskiden iş her seferinde "görünür ve odakta değil" diye HATA'ya düşüyordu.
+  // Ölçüldü (2026-09-24, canlı sayfa): yazma ve tıklama gizli sekmede de çalışıyor, yeter ki
+  // sayfa kendini odakta görsün — o da hata ayıklayıcının odak taklidiyle sağlanıyor (odakTaklidi).
+  const pencereyiBekle = async () => {
+    const son = Date.now() + pencereBekleme.sureMs;
+    let tani = "";
+    for (;;) {
+      await sekmeyiOneAl();
+      const durum = await sayfa("pencere", {});
+      if (durum?.ok && durum.hazir !== false) return;
+      tani = durum?.tani || durum?.hata || "sayfa yanıt vermedi";
+      if (Date.now() >= son) break;
+      await new Promise((resolve) => setTimeout(resolve, pencereBekleme.aralikMs));
+    }
+    await log.uyari("FLOW_URETIM", "Flow penceresi öne gelmedi (" + tani + ") — odak taklidiyle devam ediliyor;"
+      + " sonuç gecikirse Chrome'daki Flow penceresini öne getir");
+  };
+  const sekmeyiYenileVeBekle = async () => {
+    await log.bilgi("FLOW_URETIM", `${rpaSekmeYenileme.aralik} başarılı Flow görselinden sonra sekme yenileniyor; sıradaki üretim temiz arayüzle başlayacak`);
+    try {
+      if (!chrome.tabs.reload) throw new Error("chrome.tabs.reload yok");
+      await chrome.tabs.reload(tabId);
+      await tamYuklenmeyiBekle(tabId, rpaSekmeYenileme.yuklemeEkMs);
+      await sekmeyiOneAl();
+      const hazir = await sayfa("saglik", {});
+      if (!hazir?.ok) throw new Error(hazir?.hata || "Flow arayüzü yenileme sonrası hazır değil");
+      if (rpaSekmeYenileme.molaMs > 0) await new Promise((resolve) => setTimeout(resolve, rpaSekmeYenileme.molaMs));
+    } catch (e) {
+      throw new Error("flow: FLOW_ENGEL: Flow sekmesi yenileme sonrası hazır olmadı; üretim başlamadı ("
+        + String(e?.message || e) + ")");
+    }
+  };
+  // Bir promptu Flow'a gönderir: hazırla → yaz → doğrula → tıkla. Kredi harcayan tek adım en
+  // sondaki fare basışı; ondan hemen önce kayıt bekletKaydet ile "bekliyor"a geçer. Basıştan önce
+  // düşen her hata FLOW_ENGEL'dir (kayıt geriAlKaydet ile geri alınır), basış denendiyse
+  // FLOW_BELIRSIZ — o hatanın `tiklama` alanı tıklamadan önceki galeri kaydını taşır.
+  const gonder = async (i, bekletKaydet, geriAlKaydet) => {
+    const veri = { prompt: promptlar[i], referansDosya, enBoy, timeoutMs: URETIM_TIMEOUT };
+    let hazirlik;
+    try {
+      await sekmeyiOneAl();
+      hazirlik = await sayfa("hazirla", veri);
+    } catch (e) {
+      throw new Error("flow: FLOW_ENGEL: Flow proje arayüzü kontrol edilemedi; üretim başlamadı ("
+        + String(e?.message || e) + ")");
+    }
+    if (!hazirlik?.ok) {
+      throw new Error("flow: FLOW_ENGEL: " + (hazirlik?.hata || "Flow proje arayüzü hazır değil; üretim başlamadı"));
+    }
+    let girdiHatasi = null;
+    let debuggerEklendi = false;
+    const hedef = { tabId };
+    try {
+      await sekmeyiOneAl();
+      if (!chrome.debugger?.attach || !chrome.debugger?.sendCommand) {
+        throw new Error("uzantı debugger izniyle yeniden yüklenmemiş");
+      }
+      // Flow'un ProseMirror'u DOM'a yazılan sahte input'u kabul etmiyor.
+      await chrome.debugger.attach(hedef, "1.2");
+      debuggerEklendi = true;
+      await odakTaklidi(hedef);
+      const odak = await sayfa("odakla", {});
+      if (!odak?.ok) throw new Error(odak?.hata || "Flow istem editörü odaklanmadı");
+      await chrome.debugger.sendCommand(hedef, "Input.insertText", { text: promptlar[i] });
+    } catch (e) {
+      girdiHatasi = e;
+    } finally {
+      if (debuggerEklendi) {
+        try { await chrome.debugger.detach(hedef); }
+        catch (e) { girdiHatasi ||= new Error("Flow sekmesinden hata ayıklayıcı ayrılamadı: " + String(e?.message || e)); }
+      }
+    }
+    if (girdiHatasi) {
+      const temizlendi = await taslagiTemizle(promptlar[i]);
+      throw new Error("flow: FLOW_ENGEL: Flow istemine tarayıcı girdisi yazılamadı; üretim başlamadı ("
+        + String(girdiHatasi?.message || girdiHatasi) + ")"
+        + (temizlendi ? "" : " · Flow taslağı kalmış olabilir"));
+    }
+    let dogrulama;
+    try { dogrulama = await sayfa("dogrula", veri); }
+    catch (e) { dogrulama = { ok: false, hata: String(e?.message || e) }; }
+    if (!dogrulama?.ok) {
+      const temizlendi = await taslagiTemizle(promptlar[i]);
+      throw new Error("flow: FLOW_ENGEL: " + (dogrulama?.hata || "Flow istem doğrulaması yanıt vermedi")
+        + (temizlendi ? "" : " · Flow taslağı kalmış olabilir"));
+    }
+    let tiklama = null;
+    let tiklamaHatasi = null;
+    let debuggerBaglandi = false;
+    let kayitDenendi = false;
+    let basmaDenendi = false;
+    try {
+      // Odak taklidi pencere denetiminden ÖNCE açılır. Tersi sırada Chrome arkadayken
+      // hasFocus() hep false dönüyor ve her görselde tam bekleme süresi (10 sn) boşa gidiyordu —
+      // sonra zaten taklitle devam ediliyordu.
+      await chrome.debugger.attach(hedef, "1.2");
+      debuggerBaglandi = true;
+      await odakTaklidi(hedef);
+      await pencereyiBekle();
+      tiklama = await sayfa("tiklaHazirla", veri);
+      if (!tiklama?.ok) throw new Error(tiklama?.hata || "Flow üretim düğmesi hazır değil");
+      if (!Number.isFinite(tiklama.x) || !Number.isFinite(tiklama.y)
+        || !Array.isArray(tiklama.oncekiIds) || !Array.isArray(tiklama.oncekiKareler)) {
+        throw new Error("Flow üretim konumu veya galeri kaydı geçersiz");
+      }
+      if (!(await chrome.tabs.get(tabId))?.active) throw new Error("Flow sekmesi tıklamadan önce etkin değil");
+      kayitDenendi = true;
+      await bekletKaydet(tiklama);
+      if (!(await chrome.tabs.get(tabId))?.active) throw new Error("Flow sekmesi üretim anında etkin değil");
+      // Flow'un kabul ettiği gerçek işaretçi dizisini, doğrulanan aynı noktaya gönder.
+      const konum = { x: tiklama.x, y: tiklama.y };
+      await chrome.debugger.sendCommand(hedef, "Input.dispatchMouseEvent", { ...konum, type: "mouseMoved" });
+      basmaDenendi = true;
+      const fare = { ...konum, button: "left", clickCount: 1 };
+      await chrome.debugger.sendCommand(hedef, "Input.dispatchMouseEvent", { ...fare, type: "mousePressed" });
+      await chrome.debugger.sendCommand(hedef, "Input.dispatchMouseEvent", { ...fare, type: "mouseReleased" });
+    } catch (e) {
+      tiklamaHatasi = e;
+    } finally {
+      if (debuggerBaglandi) {
+        try { await chrome.debugger.detach(hedef); }
+        catch (e) { tiklamaHatasi ||= new Error("Flow sekmesinden hata ayıklayıcı ayrılamadı: " + String(e?.message || e)); }
+      }
+    }
+    if (tiklamaHatasi) {
+      if (basmaDenendi) {
+        const hata = new Error("flow: FLOW_BELIRSIZ: Flow üretim tıklaması doğrulanamadı; projeyi kontrol et ("
+          + String(tiklamaHatasi?.message || tiklamaHatasi) + ")");
+        hata.tiklama = tiklama;
+        throw hata;
+      }
+      const temizlendi = await taslagiTemizle(promptlar[i]);
+      let kayitTemizlendi = true;
+      if (kayitDenendi) {
+        try { await geriAlKaydet(); } catch { kayitTemizlendi = false; }
+      }
+      throw new Error("flow: FLOW_ENGEL: Flow üretim tıklaması hazırlanamadı; üretim başlamadı ("
+        + String(tiklamaHatasi?.message || tiklamaHatasi) + ")"
+        + (temizlendi ? "" : " · Flow taslağı kalmış olabilir")
+        + (kayitTemizlendi ? "" : " · Flow işlem kaydı belirsiz"));
+    }
+    return tiklama;
+  };
+  // Tek gönderimin sonucunu bekler: tıklamadan önceki galeriye göre TEK yeni kutucuk.
+  const tekSonuc = async (i, tiklama) => {
+    const veri = { prompt: promptlar[i], referansDosya, enBoy, timeoutMs: URETIM_TIMEOUT };
+    let r;
+    try {
+      const sonucSonu = Date.now() + URETIM_TIMEOUT;
+      do {
+        await sekmeyiOneAl();
+        const kalanMs = sonucSonu - Date.now();
+        if (kalanMs <= 0) break;
+        r = await sayfa("sonuc", { ...veri, timeoutMs: Math.min(15000, kalanMs), araYoklama: true,
+          oncekiIds: tiklama.oncekiIds, oncekiKareler: tiklama.oncekiKareler });
+      } while (r?.bekliyor && Date.now() < sonucSonu);
+    } catch (e) {
+      throw new Error("flow: FLOW_BELIRSIZ: Flow RPA sırasında sekme bağlantısı kesildi; projeyi kontrol et (" + String(e?.message || e) + ")");
+    }
+    if (!r) throw new Error("flow: FLOW_BELIRSIZ: Flow RPA sonucu boş; projeyi kontrol et");
+    if (r.bekliyor) throw new Error("flow: FLOW_BELIRSIZ: Flow görseli zamanında doğrulanamadı; "
+      + (r.tani || "sayfa yanıtı yok") + "; projeyi kontrol etmeden yeniden deneme");
+    if (!r.ok && /^FLOW_ENGEL:/.test(r.hata || "")) {
+      try { await kaydet("hazir", i); } catch {}
+      throw new Error("flow: " + String(r.hata));
+    }
+    if (!r.ok && /^FLOW_RED:/.test(r.hata || "")) {
+      // Flow promptu reddetti: görsel YOK, sonuç kesin. Bekleyen kayıt kapatılır ki operatör
+      // promptu değiştirince kurtarma ekranına uğramadan yeniden denensin. Aynı prompt aynı
+      // cevabı alır; o yüzden otomatik tekrar yok, hangi promptun reddedildiği söylenir.
+      try { await kaydet("hazir", i); } catch {}
+      throw new Error(redHatasi(promptlar[i], String(r.hata).replace(/^FLOW_RED:\s*/, "")));
+    }
+    if (!r.ok) {
+      throw new Error("flow: FLOW_BELIRSIZ: "
+        + String(r.hata || "Flow arayüzü sonucu doğrulanamadı").replace(/^FLOW_BELIRSIZ:\s*/, ""));
+    }
+    if (!/^https:\/\//.test(r.kalem?.url || "")) {
+      throw new Error("flow: FLOW_BELIRSIZ: Flow RPA görsel URL'si geçersiz; projeyi kontrol et");
+    }
+    // Kimlik adresle saklanır: adres bir gün çalışmazsa görsel projeden yeniden bulunur.
+    urller.push(flowMedyaUrl(r.kalem.url, r.mediaId));
+    try {
+      await kaydet("hazir", i + 1);
+    } catch (e) {
+      throw new Error("flow: FLOW_BELIRSIZ: Flow görseli üretildi ancak işlem kaydı yazılamadı; projeyi kontrol etmeden yeniden deneme (" + String(e?.message || e) + ")");
+    }
+  };
+  const galeri = (t) => ({ ids: t.oncekiIds, kareler: t.oncekiKareler });
+  // EŞZAMANLI GÖNDERİM. Eski Labs yolu bir grubu tek istekte üretiyordu; arayüzde her prompt
+  // ayrı tıklama, ve her birinin bitmesini beklemek grubu üç kat uzatıyordu. Şimdi promptlar art
+  // arda gönderilir, bitmeleri birlikte beklenir.
+  // Eşleştirme sıra kaymasına dayanır: her tıklamadan sonra Flow'un TEK yeni kutucuk açtığı
+  // doğrulanır (gonderimBekle), yani en üstteki `adet` kutucuk ters gönderim sırasındadır.
+  // Kutucuk açıklaması bir promptu gösteriyorsa sıra onunla da denetlenir (flowKareleriEslestir).
+  // Beklenmeyen her durumda eski güvenli yola dönülür: kutucuğu doğrulanamayan gönderim
+  // tekSonuc ile tek başına beklenir, basışı belirsiz olan FLOW_BELIRSIZ olur.
+  const paralelUret = async (bas, son) => {
+    const gonderilen = [];
+    let belirsiz = null;
+    let durdurma = null;
+    for (let i = bas; i < son; i++) {
+      const ilk = gonderilen[0]?.tiklama;
+      const adet = gonderilen.length + 1;
+      let tiklama;
+      try {
+        tiklama = await gonder(i,
+          (t) => kaydet("bekliyor", bas, galeri(ilk || t), adet),
+          () => gonderilen.length ? kaydet("bekliyor", bas, galeri(ilk), gonderilen.length) : kaydet("hazir", bas));
+      } catch (e) {
+        // İlk gönderimdeki her hata eskisi gibi doğrudan iletilir: havada başka istek yok.
+        if (!gonderilen.length) throw e;
+        const msg = String(e?.message || e);
+        if (/FLOW_BELIRSIZ/.test(msg)) belirsiz = { i, tiklama: e.tiklama, hata: e };
+        else durdurma = msg;
+        break;
+      }
+      let gorundu;
+      try {
+        gorundu = await sayfa("gonderimBekle", { oncekiKareler: tiklama.oncekiKareler, timeoutMs: rpaGonderimTimeout });
+      } catch (e) {
+        gorundu = { ok: false, hata: "Flow sekmesine erişilemedi: " + String(e?.message || e) };
+      }
+      if (!gorundu?.ok) {
+        // Tıklama gitti ama kutucuk görülmedi: bu istek eşleştirmeye katılmaz. Kesin hata yoksa
+        // eski tek-sonuç beklemesine bırakılır (o, yerinde değişen kutucuğu da tanıyor).
+        belirsiz = { i, tiklama, hata: gorundu?.bekliyor ? null : new Error("flow: FLOW_BELIRSIZ: "
+          + String(gorundu?.hata || "Flow gönderim doğrulaması yanıt vermedi").replace(/^FLOW_BELIRSIZ:\s*/, "")) };
+        break;
+      }
+      gonderilen.push({ i, tiklama });
+      // Sonraki prompt boş kutuya yazılmalı; bu da kredi harcamaz, başarısızsa gönderim durur.
+      if (!(await taslagiTemizle(promptlar[i]))) {
+        durdurma = "Flow istem kutusu gönderimden sonra temizlenemedi";
+        break;
+      }
+    }
+    if (!gonderilen.length) {
+      if (belirsiz.hata) throw belirsiz.hata;
+      return tekSonuc(belirsiz.i, belirsiz.tiklama);
+    }
+
+    const ilk = gonderilen[0].tiklama;
+    const adet = gonderilen.length;
+    let r;
+    try {
+      const sonucSonu = Date.now() + URETIM_TIMEOUT;
+      do {
+        await sekmeyiOneAl();
+        const kalanMs = sonucSonu - Date.now();
+        if (kalanMs <= 0) break;
+        r = await sayfa("sonucCoklu", { adet, ekBelirsiz: !!belirsiz, oncekiIds: ilk.oncekiIds,
+          oncekiKareler: ilk.oncekiKareler, timeoutMs: Math.min(15000, kalanMs), araYoklama: true });
+      } while (r?.bekliyor && Date.now() < sonucSonu);
+    } catch (e) {
+      throw new Error("flow: FLOW_BELIRSIZ: Flow RPA sırasında sekme bağlantısı kesildi; projeyi kontrol et (" + String(e?.message || e) + ")");
+    }
+    if (!r) throw new Error("flow: FLOW_BELIRSIZ: Flow RPA sonucu boş; projeyi kontrol et");
+    if (r.bekliyor) throw new Error(`flow: FLOW_BELIRSIZ: aynı anda gönderilen ${adet} Flow görseli zamanında doğrulanamadı; `
+      + (r.tani || "sayfa yanıtı yok") + "; projeyi kontrol etmeden yeniden deneme");
+    if (!r.ok) {
+      throw new Error("flow: FLOW_BELIRSIZ: "
+        + String(r.hata || "Flow arayüzü sonucu doğrulanamadı").replace(/^FLOW_(BELIRSIZ|ENGEL):\s*/, ""));
+    }
+    let sirali;
+    try { sirali = flowKareleriEslestir(gonderilen.map((g) => promptlar[g.i]), r.kareler); }
+    catch (e) { throw new Error("flow: " + String(e?.message || e)); }
+
+    // urller sahne sırasına hizalı bir ÖNEK: reddedilen ilk promptta durulur.
+    let red = null;
+    let atilan = 0;
+    for (let j = 0; j < sirali.length; j++) {
+      const kare = sirali[j];
+      if (red) { if (!kare.failed) atilan++; continue; }
+      if (kare.failed) { red = { i: gonderilen[j].i, why: kare.why || "" }; continue; }
+      if (!/^https:\/\//.test(kare.url || "") || !kare.key) {
+        throw new Error("flow: FLOW_BELIRSIZ: Flow RPA görsel URL'si geçersiz; projeyi kontrol et");
+      }
+      urller.push(flowMedyaUrl(kare.url, kare.key));
+    }
+    try {
+      // Belirsiz gönderim kendi tıklama öncesi galerisiyle TEK bekleyen olarak kalır; kurtarma onu
+      // tek kaymayla tanır. Reddedilen prompt varsa sıra orada kesilir, bekleyen açılmaz.
+      if (belirsiz && !red) await kaydet("bekliyor", urller.length, belirsiz.tiklama ? galeri(belirsiz.tiklama) : null);
+      else await kaydet("hazir", urller.length);
+    } catch (e) {
+      throw new Error("flow: FLOW_BELIRSIZ: Flow görselleri üretildi ancak işlem kaydı yazılamadı; projeyi kontrol etmeden yeniden deneme (" + String(e?.message || e) + ")");
+    }
+    if (red) {
+      if (atilan) await log.uyari("FLOW_URETIM", `reddedilen promptun ardından üretilen ${atilan} görsel sıraya bağlanmadı; o sahneler yeniden üretilecek`);
+      const not = belirsiz ? " · ayrıca sonraki bir promptun gönderimi belirsiz, Flow projesini kontrol et" : "";
+      if (/UNUSUAL_ACTIVITY|ola[ğg]an d[ıi]ş[ıi]\s+etkinlik|unusual activit/i.test(red.why)) {
+        throw new Error("flow: FLOW_ENGEL: Flow güvenlik reddi verdi (" + red.why
+          + ") — otomatik üretim durduruldu; Flow sekmesini yenileyip bir süre bekledikten sonra devam et" + not);
+      }
+      throw new Error(redHatasi(promptlar[red.i], "Flow bu görseli üretmedi" + (red.why ? " (" + red.why + ")" : "")) + not);
+    }
+    if (belirsiz) {
+      if (belirsiz.hata || !belirsiz.tiklama) throw belirsiz.hata;
+      return tekSonuc(belirsiz.i, belirsiz.tiklama);
+    }
+    if (durdurma) {
+      await log.uyari("FLOW_URETIM", `eşzamanlı Flow gönderimi ${adet}. görselden sonra durdu (${durdurma}); kalan promptlar sırayla denenecek`);
+    }
+  };
+  while (urller.length < promptlar.length) {
+    const bas = urller.length;
+    const son = Math.min(promptlar.length, bas + Math.max(1, rpaEszamanli));
+    if (son - bas > 1) {
+      await paralelUret(bas, son);
+    } else {
+      const tiklama = await gonder(bas, (t) => kaydet("bekliyor", bas, galeri(t)), () => kaydet("hazir", bas));
+      await tekSonuc(bas, tiklama);
+    }
+    const aralik = rpaSekmeYenileme.aralik;
+    if (aralik > 0 && urller.length < promptlar.length && Math.floor(bas / aralik) < Math.floor(urller.length / aralik)) {
+      await sekmeyiYenileVeBekle();
+    }
+  }
+  await log.bilgi("FLOW_URETIM", `Flow arayüzü: ${urller.length} görsel · Nano Banana 2 · ${enBoy === "dikey" ? "9:16" : "16:9"}`);
+  return urller;
+}
+
+const flowRpaAnahtar = (islemId) => "flowRpa:" + artifact.hash(islemId);
+
+async function flowRpaBekleyenKayit(islemId) {
+  const anahtar = flowRpaAnahtar(islemId);
+  const kayit = (await chrome.storage.local.get(anahtar))[anahtar];
+  if (!kayit || kayit.durum !== "bekliyor" || kayit.islemId !== islemId
+    || !Array.isArray(kayit.urller) || kayit.idx !== kayit.urller.length) {
+    throw new Error("flow: FLOW_ENGEL: kurtarılacak bekleyen Flow işlemi bulunamadı");
+  }
+  return { anahtar, kayit };
+}
+
+// Yalnızca Flow'un en üstteki bitmiş görsel(ler)ini okur; üretim düğmesine dokunmaz. Kayıt
+// aynı anda gönderilmiş `adet` prompt bekliyorsa en üstteki `adet` kutucuk birlikte okunur.
+export async function flowRpaKurtarmaAdayi(islemId) {
+  const anahtar = flowRpaAnahtar(islemId);
+  const mevcut = (await chrome.storage.local.get(anahtar))[anahtar];
+  const cfg = await secim();
+  if (!cfg.projectId || !cfg.projectUrl || new URL(cfg.projectUrl).hostname !== "flow.google.com") {
+    throw new Error("flow: FLOW_ENGEL: kurtarma için kayıtlı Flow projesi geçersiz");
+  }
+  if (mevcut?.projectId && mevcut.projectId !== cfg.projectId) {
+    throw new Error("flow: FLOW_ENGEL: Flow projesi bekleyen işlemden sonra değişti; görsel bağlanmadı");
+  }
+  if (mevcut?.islemId === islemId && mevcut.durum === "hazir" && mevcut.kurtarilanMediaId
+    && mevcut.idx === mevcut.urller?.length) {
+    return { mediaId: mevcut.kurtarilanMediaId, url: mevcut.urller.at(-1),
+      caption: mevcut.kurtarilanCaption || "", projectId: cfg.projectId, adet: mevcut.kurtarilanAdet || 1 };
+  }
+  const { kayit } = await flowRpaBekleyenKayit(islemId);
+  const adet = Math.max(1, Number(kayit.adet) || 1);
+  const tabId = await flowTabHazirla(cfg.projectUrl, cfg.projectId);
+  const [enj] = await chrome.scripting.executeScript({
+    target: { tabId }, world: "ISOLATED", func: sayfadaFlowRpa,
+    args: ["kurtarAday", { projectId: cfg.projectId, adet }],
+  });
+  const sonuc = enj?.result;
+  if (!sonuc?.ok || !sonuc.kalem?.key || !sonuc.kalem?.url) {
+    throw new Error("flow: FLOW_ENGEL: " + (sonuc?.hata || "Flow projesinde kurtarılabilir görsel bulunamadı"));
+  }
+  const ust = adet > 1 ? (Array.isArray(sonuc.ustKareler) ? sonuc.ustKareler : []) : [sonuc.kalem];
+  if (ust.length !== adet || ust.some((kare) => !kare?.key || !kare.url || kare.failed)
+    || new Set(ust.map((kare) => kare.key)).size !== adet) {
+    throw new Error(`flow: FLOW_ENGEL: Flow projesinin en üstünde bu işe ait ${adet} bitmiş görsel yok; hiçbiri bağlanmadı`);
+  }
+  if (ust.some((kare) => kayit.onceki?.ids?.includes(kare.key))) {
+    throw new Error("flow: FLOW_ENGEL: en üstteki görsel üretimden önce de vardı; bu işe bağlanmadı");
+  }
+  if (Array.isArray(kayit.onceki?.kareler)) {
+    const onceki = kayit.onceki.kareler;
+    const simdiki = sonuc.kareAnahtarlari;
+    // Flow ızgarası sanal: DOM'da yalnız ilk kutucuklar var, yeni kutucuk girince sondaki
+    // düşer ve sayı AYNI kalır. `adet` yeni görsel = önceki anahtarların tam `adet` sıra kayması.
+    const liste = Array.isArray(simdiki) ? simdiki : [];
+    // Uzunluk sınırı yok: pencere büyürse sanal ızgara daha çok kutucuk çizer. Fazladan yeni
+    // kutucuk zaten sıra hizasını bozar; en üsttekiler eski mi sorusu yukarıda soruldu.
+    const kaydi = Array.isArray(simdiki)
+      && onceki.every((kare, index) => !kare.key || index + adet >= liste.length || kare.key === liste[index + adet]);
+    const ortusen = onceki.some((kare, index) => kare.key && index + adet < liste.length);
+    const anahtarsizBaslangic = !onceki.some((kare) => kare.key) && liste.length === onceki.length + adet;
+    if (!kaydi || !(ortusen || anahtarsizBaslangic)) {
+      throw new Error(adet > 1
+        ? `flow: FLOW_ENGEL: Flow ızgarası beklenen ${adet} yeni görselle eşleşmiyor`
+        : "flow: FLOW_ENGEL: Flow ızgarası beklenen tek yeni görselle eşleşmiyor");
+    }
+  }
+  let sirali = ust;
+  if (adet > 1) {
+    const promptlar = Array.isArray(kayit.bekleyenPromptlar) && kayit.bekleyenPromptlar.length === adet
+      ? kayit.bekleyenPromptlar : Array(adet).fill("");
+    try { sirali = flowKareleriEslestir(promptlar, ust); }
+    catch (e) { throw new Error("flow: FLOW_ENGEL: " + String(e?.message || e).replace(/^FLOW_BELIRSIZ:\s*/, "")); }
+  }
+  return { mediaId: sonuc.kalem.key, url: sonuc.kalem.url, projectId: cfg.projectId, adet,
+    caption: adet > 1 ? sirali.map((kare) => kare.caption).filter(Boolean).join(" | ") : sonuc.kalem.caption,
+    kalemler: sirali.map((kare) => ({ key: kare.key, url: kare.url })) };
+}
+
+export async function flowRpaUretileniBagla(islemId, mediaId) {
+  const anahtar = flowRpaAnahtar(islemId);
+  const mevcut = (await chrome.storage.local.get(anahtar))[anahtar];
+  if (mevcut?.islemId === islemId && mevcut.durum === "hazir" && mevcut.kurtarilanMediaId === mediaId
+    && mevcut.idx === mevcut.urller?.length) return { mediaId, url: mevcut.urller.at(-1) };
+  const { kayit } = await flowRpaBekleyenKayit(islemId);
+  const aday = await flowRpaKurtarmaAdayi(islemId);
+  if (!mediaId || aday.mediaId !== mediaId) {
+    throw new Error("flow: FLOW_ENGEL: Flow'un en üstteki görseli değişti; hiçbir görsel bağlanmadı");
+  }
+  const taze = (await chrome.storage.local.get(anahtar))[anahtar];
+  if (taze?.durum !== "bekliyor" || taze?.tarih !== kayit.tarih) {
+    throw new Error("flow: FLOW_ENGEL: Flow işlem kaydı değişti; hiçbir görsel bağlanmadı");
+  }
+  const adet = Math.max(1, Number(taze.adet) || 1);
+  const kalemler = Array.isArray(aday.kalemler) ? aday.kalemler : [{ key: mediaId, url: aday.url }];
+  if (kalemler.length !== adet) throw new Error("flow: FLOW_ENGEL: Flow işlem kaydı değişti; hiçbir görsel bağlanmadı");
+  const bekleyenIzler = adet > 1 ? taze.bekleyenIzler : taze.bekleyenIz ? [taze.bekleyenIz] : null;
+  const izler = Array.isArray(taze.izler) && taze.izler.length === taze.urller.length
+    && Array.isArray(bekleyenIzler) && bekleyenIzler.length === adet ? [...taze.izler, ...bekleyenIzler] : undefined;
+  const { adet: _a, bekleyenIzler: _b, bekleyenPromptlar: _c, ...kalan } = taze;
+  await chrome.storage.local.set({ [anahtar]: { ...kalan, durum: "hazir", idx: taze.idx + adet, izler,
+    urller: [...taze.urller, ...kalemler.map((kalem) => flowMedyaUrl(kalem.url, kalem.key))], onceki: null,
+    kurtarilanMediaId: mediaId, kurtarilanCaption: aday.caption, kurtarilanAdet: adet, tarih: Date.now() } });
+  return aday;
+}
+
+// Operatör Flow'da bu denemeye ait görsel OLMADIĞINI doğrularsa yalnız bekleyen
+// prompt(lar)ı yeniden aç; aynı grupta tamamlanmış URL'leri koru.
+export async function flowRpaBosSonucuOnayla(islemId) {
+  const anahtar = flowRpaAnahtar(islemId);
+  const kayit = (await chrome.storage.local.get(anahtar))[anahtar];
+  if (!kayit || kayit.durum !== "bekliyor") return false;
+  if (kayit.islemId !== islemId || !Array.isArray(kayit.urller)
+    || kayit.idx !== kayit.urller.length) {
+    throw new Error("flow: FLOW_ENGEL: bekleyen Flow kaydı tutarsız; otomatik kurtarma yapılamadı");
+  }
+  const { adet: _a, bekleyenIzler: _b, bekleyenPromptlar: _c, ...kalan } = kayit;
+  await chrome.storage.local.set({ [anahtar]: { ...kalan, durum: "hazir", onceki: null, tarih: Date.now() } });
+  return true;
+}
+
+// Izgaranın kendi isteği `=s1600-rw` (hızlı çizilsin diye webp); `=s0-l100` saklanan görselin
+// tamamı, en yüksek kalitede JPEG. Ölçüldü (2026-09-24, canlı sayfa): 236 KB webp'e karşı
+// 622 KB jpeg, aynı görsel. İmzalı flow-content.google adreslerine dokunulmaz.
+export function flowTamBoyutUrl(url) {
+  const metin = String(url || "").split("#")[0];
+  return /^https:\/\/flow\.google\.com\/asb\//.test(metin) ? metin.replace(/=[^=/]*$/, "=s0-l100") : metin;
+}
+
+// Görselin Flow'daki kimliği adresin parçasında (#flowMedia=) taşınır: adres bir gün
+// çalışmazsa (imzalı adresin süresi doldu → 403) görsel kimliğiyle projeden yeniden bulunur.
+// Parça sunucuya gitmez; kaydedilen her yerde (flow_bekleyen, video_urller) adresle yaşar.
+const FLOW_MEDYA_PARCASI = "flowMedia=";
+export function flowMedyaUrl(url, mediaId) {
+  const adres = String(url || "").split("#")[0];
+  return mediaId ? adres + "#" + FLOW_MEDYA_PARCASI + encodeURIComponent(mediaId) : adres;
+}
+export function flowMedyaKimligi(url) {
+  const [adres, parca = ""] = String(url || "").split("#");
+  if (parca.startsWith(FLOW_MEDYA_PARCASI)) {
+    try { return decodeURIComponent(parca.slice(FLOW_MEDYA_PARCASI.length)); } catch { return ""; }
+  }
+  // Eski kayıtlar: imzalı adres ".../image/<kimlik>?Expires=..." biçiminde.
+  try {
+    const u = new URL(adres);
+    if (u.hostname === "flow-content.google") return u.pathname.split("/").filter(Boolean).at(-1) || "";
+  } catch {}
+  return "";
+}
+
+async function flowIndirmeSekmesi() {
+  const acik = (await chrome.tabs.query({ url: FLOW_SEKME_DESENLERI }))
+    .filter((t) => { try { return new URL(t.url).hostname === "flow.google.com"; } catch { return false; } });
+  const tabId = (acik.find((t) => t.status === "complete") || acik[0])?.id;
+  if (Number.isInteger(tabId)) return tabId;
+  const cfg = await secim();
+  return flowTabHazirla(cfg.projectUrl, cfg.projectId);
+}
+
+// Tek adresten görsel: önce Flow sayfasının İÇİNDEN (asb adresi yalnız aynı kaynağa servis
+// ediliyor — ölçüldü: başka siteden istenince reddediyor), sonra arka plandan. Görsel
+// olmayan cevap asla görsel sayılmaz.
+async function flowAdrestenIndir(url, tabIdAl) {
+  const tamBoyut = flowTamBoyutUrl(url);
+  const izgaraAdresi = String(url || "").split("#")[0];
+  const al = async (adres) => {
+    try {
+      const tabId = await tabIdAl();
+      const [enj] = await chrome.scripting.executeScript({
+        target: { tabId }, world: "ISOLATED", func: sayfadaFlowGorselAl, args: [adres],
+      });
+      return enj?.result || { ok: false, hata: "Flow sekmesi yanıt vermedi" };
+    } catch (e) {
+      return { ok: false, hata: "Flow sekmesine erişilemedi: " + String(e?.message || e) };
+    }
+  };
+  let r = await al(tamBoyut);
+  // Izgaranın önizleme adresine yalnız tam boyut KESİN reddedilince inilir; geçici hata
+  // (ağ, 429, 5xx) önizlemeyi kalıcı kare yapmasın — blobIndir tam boyutu yeniden dener.
+  if (!r.ok && tamBoyut !== izgaraAdresi && /^(HTTP (400|403|404|410)\b|görsel değil)/.test(r.hata || "")) {
+    await log.uyari("FLOW_URETIM", "tam boyut görsel alınamadı (" + r.hata + ") — ızgaranın önizlemesi kullanılıyor");
+    r = await al(izgaraAdresi);
+  }
+  if (!r.ok) {
+    try {
+      const cevap = await fetch(tamBoyut);
+      const blob = cevap.ok ? await cevap.blob() : null;
+      if (blob && blob.size && String(blob.type || "").startsWith("image/")) return blob;
+      r = { ok: false, hata: r.hata + " · arka plan: " + (blob ? "görsel değil: " + (blob.type || "türsüz") : "HTTP " + cevap.status) };
+    } catch (e) {
+      r = { ok: false, hata: r.hata + " · arka plan: " + String(e?.message || e) };
+    }
+  }
+  if (!r.ok || !r.veri) throw new Error(r.hata || "boş cevap");
+  const ikili = atob(r.veri);
+  const baytlar = new Uint8Array(ikili.length);
+  for (let i = 0; i < ikili.length; i++) baytlar[i] = ikili.charCodeAt(i);
+  return new Blob([baytlar], { type: r.tip });
+}
+
+// Flow görselini indirir. Kayıtlı adres çalışmazsa görsel kimliğiyle Flow projesinden güncel
+// adresi bulunup oradan indirilir — süresi dolmuş adres işi kalıcı olarak kilitlemesin.
+export async function flowGorselIndir(url) {
+  let tabId = null;
+  const tabIdAl = async () => (tabId ??= await flowIndirmeSekmesi());
+  const hatalar = [];
+  const adres = String(url || "").split("#")[0];
+  let imzali = false;
+  try { imzali = new URL(adres).hostname === "flow-content.google"; } catch {}
+  if (imzali) {
+    // İmzalı adres Flow sayfasına göre başka kaynak: eskisi gibi doğrudan istenir. Süresi
+    // dolduysa (403) aşağıda görsel kimliğiyle projeden yeniden bulunur.
+    try {
+      const cevap = await fetch(adres);
+      const blob = cevap.ok ? await cevap.blob() : null;
+      if (blob && blob.size && String(blob.type || "").startsWith("image/")) return blob;
+      hatalar.push(blob ? "görsel değil: " + (blob.type || "türsüz") : "HTTP " + cevap.status);
+    } catch (e) {
+      hatalar.push(String(e?.message || e));
+    }
+  } else {
+    try { return await flowAdrestenIndir(url, tabIdAl); }
+    catch (e) { hatalar.push(String(e?.message || e)); }
+  }
+  const mediaId = flowMedyaKimligi(url);
+  if (mediaId) {
+    try {
+      // Tarama ancak sekme öndeyken yürür. Ölçüldü (2026-09-24): arka planda kalan sekmede
+      // zamanlayıcılar kısılıyor, sanal ızgara kaydırılınca yeni kutucuk çizmiyor.
+      const tabId = await tabIdAl();
+      try {
+        const sekme = await chrome.tabs.update(tabId, { active: true });
+        if (Number.isInteger(sekme?.windowId)) await chrome.windows.update(sekme.windowId, { focused: true });
+      } catch {}
+      const [enj] = await chrome.scripting.executeScript({
+        target: { tabId }, world: "ISOLATED", func: sayfadaFlowMedyaAdresi, args: [mediaId],
+      });
+      const bulunan = enj?.result;
+      if (!bulunan?.ok || !bulunan.src) throw new Error(bulunan?.hata || "Flow sekmesi yanıt vermedi");
+      const blob = await flowAdrestenIndir(bulunan.src, tabIdAl);
+      await log.bilgi("FLOW_URETIM", "kayıtlı adres çalışmadı; görsel Flow projesinden kimliğiyle yeniden alındı");
+      return blob;
+    } catch (e) {
+      hatalar.push("kimlikle yeniden bulma: " + String(e?.message || e));
+    }
+  }
+  throw new Error("flow görseli indirilemedi: " + hatalar.join(" · "));
 }
 
 // Geriye dönük: tüm promptları sırayla üret (artık orkestratör uretTek kullanıyor).
@@ -399,7 +1112,7 @@ function sayfadaReferansYukle(projectId, base64, mimeType, fileName, bearer) {
 // Canary: KREDİ HARCAMAZ, hiçbir görsel üretmez. Üretimin bağlı olduğu İKİ ayrı şeyi ayrı
 // ayrı doğrular ve hangisinin düştüğünü adıyla söyler:
 //   1) JETON — arka planda oturum ucundan alınabiliyor mu (sekmeden bağımsız)
-//   2) SAYFA — grecaptcha'yı çalıştırabileceğimiz bir Flow sekmesi var mı
+//   2) SAYFA — yeni Flow'da kullanılabilir proje arayüzü var mı
 // İkisini tek cümlede toplayan eski canary, "oturum ucu bulunamadı" derken aslında sekmenin
 // yanlış alan adında olduğunu anlatıyordu; operatör de günlerce yanlış yere baktı.
 export async function saglik() {
@@ -411,12 +1124,12 @@ export async function saglik() {
     const tab = await chrome.tabs.get(tabId);
     if (new URL(tab.url).hostname !== LABS_HOST) {
       const [enj] = await chrome.scripting.executeScript({
-        target: { tabId }, world: "MAIN", func: sayfadaFlowRpc,
+        target: { tabId }, world: "ISOLATED", func: sayfadaFlowRpa,
         args: ["saglik", { projectId: cfg.projectId }],
       });
       const r = enj?.result;
       return r?.ok ? { ok: true, tani: r.tani }
-        : { ok: false, tani: r?.hata || "Flow RPC sağlık yanıtı boş" };
+        : { ok: false, tani: r?.hata || "Flow arayüzü sağlık yanıtı boş" };
     }
 
     const oturum = await oturumBearerAl();

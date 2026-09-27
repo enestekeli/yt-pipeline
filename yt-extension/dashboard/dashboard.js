@@ -1193,6 +1193,7 @@ function gorselPromptContentKart(job) {
     ${liste.length ? `<textarea class="content-textarea mono" data-visual-prompts rows="12" spellcheck="false">${escapeHtml(satirlar)}</textarea>` : `<p class="content-empty">— henüz üretilmedi —</p>`}
     <div class="content-actions">
       <button data-visual-save${liste.length ? "" : " disabled"}>Kaydet</button>
+      <button class="quiet-button" data-visual-anchor-refresh${liste.length ? "" : " disabled"}>Çapaları yenile</button>
       <button class="quiet-button" data-visual-copy${liste.length ? "" : " disabled"}>Tümünü kopyala</button>
     </div>
   </article>`;
@@ -1438,6 +1439,7 @@ function renderStaleBanner(job) {
 function renderJobActions(job) {
   const bitti = BITMIS_DURUMLARI.includes(job.durum);
   $("retryJob").disabled = job.durum !== "HATA";
+  $("flowGorselBagla").hidden = !(job.durum === "HATA" && job.flow_belirsiz && job.hata_durum === "FLOW_URETIM");
   $("sesTaskBagla").disabled = !(job.durum === "SESLENDIRME" || (job.durum === "HATA" && job.hata_durum === "SESLENDIRME"));
   // Render sürerken de açık: buton o durumda "render'ı durdurup altyazıya dön" anlamına gelir.
   const renderSuruyor = MONTAJ_DURUMLARI.includes(job.durum);
@@ -1644,6 +1646,12 @@ $("contentGrid")?.addEventListener("click", async (ev) => {
     return;
   }
 
+  if (btn.hasAttribute("data-visual-anchor-refresh")) {
+    if (!confirm("Mevcut görsel promptları korunup yalnızca zamanlama çapaları yeniden yazılsın mı?")) return;
+    await action({ tip: "gorselCapaYenile", id: job.id }, "Çapalar yenilendi; görsel promptları korunuyor.");
+    return;
+  }
+
   if (btn.hasAttribute("data-visual-copy")) {
     const ta = grid.querySelector("[data-visual-prompts]");
     await metinKopyala(ta?.value || "");
@@ -1772,7 +1780,28 @@ $("kapakUret").addEventListener("click", async () => {
   }
   toast((r && r.hata) || "Kapak üretimi başlatılamadı", true);
 });
-$("retryJob").addEventListener("click", () => selectedId && action({ tip: "yenidenDene", id: selectedId }, "İş kaldığı yerden yeniden denenecek."));
+$("retryJob").addEventListener("click", () => {
+  if (!selectedId) return;
+  const job = jobs.find((j) => j.id === selectedId);
+  const flowBelirsiz = job?.flow_belirsiz && job.hata_durum === "FLOW_URETIM";
+  if (flowBelirsiz && !window.confirm("Flow projesinde bu denemeye ait yeni görsel OLMADIĞINI kontrol ettiniz mi?\n\nDevam etmek bekleyen promptu yeniden gönderir ve Flow kredisi harcayabilir. Görsel oluştuysa İptal'e basın.")) return;
+  action({ tip: "yenidenDene", id: selectedId, ...(flowBelirsiz ? { flowUretimiYokOnayi: true } : {}) },
+    "İş kaldığı yerden yeniden denenecek.");
+});
+$("flowGorselBagla").addEventListener("click", async () => {
+  if (!selectedId) return;
+  const id = selectedId;
+  const r = await chrome.runtime.sendMessage({ tip: "flowKurtarmaAdayi", id })
+    .catch((e) => ({ ok: false, hata: String(e?.message || e) }));
+  if (!r?.ok) { toast(r?.hata || "Flow görseli okunamadı", true); return; }
+  const aciklama = r.caption ? `\nGörsel: ${r.caption}` : "";
+  const hedef = r.adet > 1
+    ? `Flow projesinin en üstündeki ${r.adet} görsel bu işin aynı anda gönderilmiş ${r.adet} sahnesine (alttan üste gönderim sırasıyla) bağlansın mı?`
+    : "Flow projesinin en üstündeki görsel bu işin bekleyen sahnesine bağlansın mı?";
+  if (!window.confirm(`${hedef}\nProje: ${r.projectId}${aciklama}\n\nYeni üretim yapılmaz. Görsellerin doğru sahnelere ait olduğunu kontrol edin.`)) return;
+  await action({ tip: "yenidenDene", id, flowUretilenMediaId: r.mediaId, flowUretilenOnayi: true },
+    "Üretilmiş Flow görseli işe bağlandı; yeniden üretilmiyor.");
+});
 $("remountJob").addEventListener("click", async () => {
   if (!selectedId) return;
   const job = jobs.find((j) => j.id === selectedId);
@@ -1875,6 +1904,7 @@ async function ayarlariYukle() {
   $("ytAnalyticsRefreshToken").value = ya.refreshToken || "";
   const fm = ayarlar.format || {};
   $("montajMotoru").value = ayarlar.montajMotoru === "capcut" ? "capcut" : "ffmpeg";
+  $("yardimciPort").value = (ayarlar.ffmpeg && ayarlar.ffmpeg.port) || 8765;
   $("gorselAdet").value = fm.gorselAdet || "";
   $("kelimeBasinaKare").value = fm.kelimeBasinaKare || FORMAT_VARSAYILAN.kelimeBasinaKare;
   $("gorselOtomatik").checked = Number(fm.kelimeBasinaKare ?? FORMAT_VARSAYILAN.kelimeBasinaKare) > 0;
@@ -1973,6 +2003,10 @@ $("saveSettings").addEventListener("click", async () => {
     // Motor SÜREN işe uygulanmaz: iş üzerinde sabitlenmiş durumda. Değişiklik ancak
     // yeni bir montaj turunda (↺) geçerli olur — montajTuruYenile() motoru düşürüyor.
     montajMotoru: $("montajMotoru").value === "capcut" ? "capcut" : "ffmpeg",
+    // Yardımcı portu: ayarlar.ffmpeg.port her yerde okunuyordu (helper-istemci.taban) ama
+    // arayüzde alanı yoktu; ikinci kanalın yardımcısı 8766'da açılınca eklenti 8765'e takılıyordu.
+    // Geçersiz değer varsayılana düşer, alan boş bırakılırsa da 8765.
+    ffmpeg: { port: (() => { const p = parseInt($("yardimciPort").value, 10); return p >= 1024 && p <= 65535 ? p : 8765; })() },
     gemini: { modelHeader: modelOzel ? $("gemModelHeader").value.trim() : "", gemUrl: $("gemProjeUrl").value.trim() },
     claude: { projectUrl: $("claudeProjeUrl").value.trim(), projectUuid: projeUuidCikar($("claudeProjeUrl").value.trim()), model: $("claudeModel").value.trim() || "claude-sonnet-5" },
     flow: { ...flowProje, referansMediaId: $("flowReferansId").value.trim() },

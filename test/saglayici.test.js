@@ -489,6 +489,20 @@ export default async function calistir() {
     bicimDogrula(llmSonuc, "llm");
   });
 
+  await test("çapa yolu plan kuramazsa LLM hatasında bile kaç çapa çözüldüğü döner", async () => {
+    const { scenePlanUret } = await import("../yt-extension/lib/sahneplan.js");
+    const srt = Array.from({ length: 20 }, (_, i) => {
+      const z = (s) => new Date(s * 1000).toISOString().substr(11, 12).replace(".", ",");
+      return `${i + 1}\n${z(i * 6)} --> ${z(i * 6 + 5)}\nbolum ${i} burada anlatiliyor\n`;
+    }).join("\n");
+    const promptlar = Array.from({ length: 4 }, (_, i) => `[s${i}] ${"gorsel ".repeat(20)}`);
+    const capalar = ["bolum 0 burada anlatiliyor", "hic yok bir", "hic yok iki", "hic yok uc"];
+    const r = await scenePlanUret(srt, promptlar, async () => { throw new Error("claude: HTTP 404"); }, capalar);
+    esit(r.plan, null, "LLM de patlayınca plan null kalmalı");
+    dogru(/\(1\/4\)/.test(r.capaNeden || ""), "çözülen çapa sayısı kaybolmamalı: " + r.capaNeden);
+    dogru(/HTTP 404/.test(r.hata), "asıl LLM hatası korunmalı");
+  });
+
   await test("prompt hedefi yönlendirmeden okunur, statik metadata'dan değil", () => {
     dogru(!/hedef:\s*"(Claude|Gemini)"/.test(oku("lib", "promptlar.js")),
       "prompt şablonlarında statik hedef kalmamalı");

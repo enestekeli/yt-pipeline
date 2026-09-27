@@ -403,6 +403,32 @@ export async function gorselPromptYaz(guncelSenaryo, geminiNotu, oturum, adet, f
   };
 }
 
+export async function gorselCapalariYenile(senaryo, mevcutPromptlar, ctx = null) {
+  const promptListesi = (mevcutPromptlar || []).map((p, i) => `${i + 1}. ${String(p || "").trim()}`).join("\n");
+  const adet = (mevcutPromptlar || []).length;
+  const istek =
+`Aşağıdaki video metni ve mevcut görsel promptları için SADECE zamanlama çapalarını yeniden yaz.
+
+Amaç: Her görselin senaryoda nereye ait olduğunu bulmak. Görsel promptlarını değiştirme.
+
+Kurallar:
+- Tam ${adet} satır döndür.
+- Her satır biçimi: "N. senaryodan birebir kısa alıntı"
+- Alıntı video metninde aynen geçsin, 5-12 kelime arası olsun, benzersiz olsun.
+- Alıntılar senaryo sırasına göre ilerlesin; geriye dönme.
+- Açıklama, prompt, markdown, JSON yazma.
+
+###VIDEO_METNI###
+${String(senaryo || "").slice(0, 30000)}
+###BITIS###
+
+###MEVCUT_GORSEL_PROMPTLARI###
+${promptListesi}
+###BITIS###`;
+  const r = await gonder(istek, null, { thinkingMode: "off", effort: "low", projectContext: false });
+  return { capalar: parsers.gorselCapaListesiAyristir(r.metin, adet), oturum: null, ham: r.metin };
+}
+
 // Storyboard panelinden sonradan sahne eklemek icin mevcut seti bozmadan yeni promptlar uretir.
 export async function ekGorselPromptYaz(senaryo, mevcutPromptlar, adet, oturum) {
   const sayi = Math.min(20, Math.max(1, Math.round(Number(adet) || 10)));
@@ -469,7 +495,10 @@ function anlatimAyikla(s) {
 // aynı kodu kullanabiliyor. Buradaki sarmalayıcı yalnızca Claude gönderimini bağlar.
 export async function scenePlanOlustur(srtMetni, aktifPromptlar, aktifCapalar, secenekler = {}) {
   return scenePlanUret(srtMetni, aktifPromptlar,
-    (istek, oturum) => gonder(istek, oturum, { thinkingMode: "off", effort: "low" }), aktifCapalar, secenekler);
+    // Scene plan isteği bütün girdiyi (SRT + aktif promptlar) açıkça taşır; Claude Project
+    // bağlamına ihtiyaç duymaz. Bayat/yanlış project_uuid burada HTTP 404 üretip çapa
+    // devreye giremediğinde montajı gereksiz yere fallback timing'e düşürüyordu.
+    (istek, oturum) => gonder(istek, oturum, { thinkingMode: "off", effort: "low", projectContext: false }), aktifCapalar, secenekler);
 }
 
 // Config: ayarlardan claude seçimlerini oku.
@@ -483,10 +512,11 @@ async function secim() {
 async function gonder(mesaj, oturum, opts = {}) {
   const cfg = await secim();
   const tabId = await claudeTabHazirla();
+  const projectUuid = opts.projectContext === false ? null : (cfg.projectUuid || null);
   const [enjekte] = await chrome.scripting.executeScript({
     target: { tabId },
     world: "MAIN",
-    args: [mesaj, cfg.projectUuid || null, cfg.model || "claude-sonnet-5",
+    args: [mesaj, projectUuid, cfg.model || "claude-sonnet-5",
            (oturum && oturum.convId) || null, (oturum && oturum.parentId) || null,
            opts.thinkingMode || "auto", opts.effort || "medium", !!opts.webArama],
     func: sayfadaClaudeGonder

@@ -60,13 +60,25 @@ export async function formatOku(ctx = null) {
 // Metnin kelime sayısından kare sayısı. Saf fonksiyon; kanal metinlerinden bağımsızdır.
 export const KARE_ALT = 12;
 export const KARE_UST = 180;
+// Kanal profili tavanı yükseltebilir (format.kareUst). Sınırsız değil: görsel adapterleri
+// devam turlarıyla bile bu kadar satırı tek işte toplayabilmeli.
+export const KARE_UST_AZAMI = 300;
+
+// Etkin tavan: profilde geçerli bir kareUst varsa o (KARE_ALT..KARE_UST_AZAMI), yoksa KARE_UST.
+// Neden profilde: kare temposu kanal kimliği. Deep Made Simple ölçümünde ~22 kelimede bir kare
+// (2026-09-16); 4000+ kelimelik metin 180'de kesiliyordu. Profilinde alan olmayan kanal değişmez.
+export function kareUstSiniri(f) {
+  const v = Math.round(Number(f && f.kareUst));
+  if (!Number.isFinite(v) || v <= 0) return KARE_UST;
+  return Math.min(KARE_UST_AZAMI, Math.max(KARE_ALT, v));
+}
 
 export function kareSayisiHesapla(kelimeSayisi, f) {
   const oran = Number(f && f.kelimeBasinaKare);
   const yedek = Math.max(1, Number((f && f.gorselAdet) || VARSAYILAN.gorselAdet));
   const kelime = Number(kelimeSayisi);
   if (!Number.isFinite(oran) || oran <= 0 || !Number.isFinite(kelime) || kelime < 1) return yedek;
-  return Math.min(KARE_UST, Math.max(KARE_ALT, Math.round(kelime / oran)));
+  return Math.min(kareUstSiniri(f), Math.max(KARE_ALT, Math.round(kelime / oran)));
 }
 
 export function kelimeSay(metin) {

@@ -101,4 +101,11 @@ export default async function calistir() {
     const ham = 'data: {bozuk\ndata: {"completion":"sağlam"}\ndata: [DONE]\n';
     esit(sseMetin(ham).metin, "sağlam");
   });
+
+  await test("scene plan Claude Project UUID göndermeden çalışır", () => {
+    dogru(kaynak.includes('projectContext: false'),
+      "scenePlanOlustur project_uuid göndermemeli; bayat Claude projesi HTTP 404 üretir");
+    dogru(kaynak.includes('opts.projectContext === false ? null'),
+      "gonder() projectContext:false gelince projectUuid'yi null'a çekmeli");
+  });
 }

@@ -61,6 +61,27 @@ export function gorselCapalariAyristir(metin) {
   return gorselSatirlari(metin).map((x) => x.capa);
 }
 
+// Mevcut görsel promptlarını BOZMADAN yalnız zamanlama çapalarını yeniden yazdıran yol için.
+// Modelden beklenen biçim: "1. senaryodan birebir kısa alıntı". Eski görsel formatını
+// döndürürse ("1. prompt ‖ çapa") ayracı tanıyıp yine yalnız çapayı alırız.
+export function gorselCapaListesiAyristir(metin, beklenenAdet) {
+  const satirlar = String(metin || "")
+    .split("\n")
+    .map((s) => s.trim())
+    .filter((s) => /^\d+[.)]/.test(s))
+    .map((s) => s.replace(/^\d+[.)]\s*/, "").trim())
+    .map((s) => {
+      const i = s.indexOf(CAPA_AYRACI);
+      return (i >= 0 ? s.slice(i + CAPA_AYRACI.length) : s).trim();
+    })
+    .filter(Boolean);
+  const beklenen = Number(beklenenAdet || 0);
+  if (beklenen && satirlar.length < beklenen) {
+    throw new Error(`çapa listesi eksik — ${beklenen} bekleniyordu, ${satirlar.length} geldi`);
+  }
+  return beklenen ? satirlar.slice(0, beklenen) : satirlar;
+}
+
 // --- Görsel promptları: kesilen cevaba DEVAM --------------------------------
 //
 // Kare sayısı rakiplerin görsel sıklığına yaklaştıkça (~10 sn/görsel, 140+ kare) tek sohbet
@@ -541,28 +562,58 @@ export function scenePlanOnar(arr, cueler, gorselSayisi, minKlip = SCENE_MIN_KLI
   // N klibin hepsi MIN kadar sürerse toplama sığmalı; MAX ile de toplam doldurulabilmeli.
   if (toplam < N * minKlip || toplam > N * MAX) return null;
 
-  const sinirlar = [0];  // sahne başlangıç cue indeksleri
-  const zamanlar = [0];  // karşılık gelen zamanlar (sahne 0 her zaman t=0'da başlar)
+  const zaman = (idx) => idx === 0 ? 0 : (idx === C ? toplam : cueler[idx].start);
+  const hedef = Array.from({ length: N + 1 }, (_, k) => {
+    if (k === 0) return 0;
+    if (k === N) return C;
+    const p = arr[k];
+    return Array.isArray(p) && Number.isInteger(p[0]) ? Math.max(1, Math.min(C - 1, p[0])) : Math.round((k * C) / N);
+  });
+
+  // Bütün sınırları birlikte seç. Eski greedy onarım yerelde en yakın cue'yu seçiyordu;
+  // 200+ sahneli işlerde erken bir sınır iyi görünürken kalan sahneleri süre aralığına
+  // sığmaz hâle getirebiliyordu. DP, her sınırı çapa/LLM hedef cue'suna yakın tutarken
+  // min/max süre kurallarını global olarak sağlar.
+  const INF = 1e15;
+  let onceki = new Map([[0, { maliyet: 0, prev: -1 }]]);
+  const katmanlar = [onceki];
   for (let k = 1; k < N; k++) {
-    const kalan = N - k; // bu sınırdan sonra yerleştirilecek klip sayısı
-    const minT = Math.max(zamanlar[k - 1] + minKlip, toplam - kalan * MAX);
-    const maxT = Math.min(zamanlar[k - 1] + MAX, toplam - kalan * minKlip);
-    const hedefIdx = arr[k][0]; // Claude'un bu sahne için önerdiği başlangıç cue'su
-    // Aday aralığı: önceki sınırdan sonra başlamalı, kalan kliplere de cue bırakmalı.
-    const enAz = sinirlar[k - 1] + 1;
-    const enCok = C - kalan;
-    let secilen = -1, enIyi = Infinity;
-    for (let j = enAz; j <= enCok; j++) {
-      const t = cueler[j].start;
-      if (t < minT || t > maxT) continue;
-      const uzaklik = Math.abs(j - hedefIdx);
-      if (uzaklik < enIyi) { enIyi = uzaklik; secilen = j; }
+    const simdiki = new Map();
+    const enAz = k;
+    const enCok = C - (N - k);
+    for (const [p, kayit] of onceki.entries()) {
+      for (let j = Math.max(enAz, p + 1); j <= enCok; j++) {
+        const sure = zaman(j) - zaman(p);
+        if (sure < minKlip || sure > MAX) continue;
+        const uzaklik = Math.abs(j - hedef[k]);
+        const zamanUzakligi = Math.abs(zaman(j) - zaman(hedef[k])) / Math.max(1, toplam);
+        const maliyet = kayit.maliyet + uzaklik + zamanUzakligi;
+        const eski = simdiki.get(j);
+        if (!eski || maliyet < eski.maliyet) simdiki.set(j, { maliyet, prev: p });
+      }
     }
-    if (secilen < 0) return null; // uygun cue yok → onarım başarısız, V2a devralır
-    sinirlar.push(secilen);
-    zamanlar.push(cueler[secilen].start);
+    if (!simdiki.size) return null;
+    onceki = simdiki;
+    katmanlar[k] = simdiki;
   }
-  sinirlar.push(C);
+
+  let sonPrev = -1, enIyi = INF;
+  for (const [p, kayit] of onceki.entries()) {
+    const sure = toplam - zaman(p);
+    if (sure < minKlip || sure > MAX) continue;
+    const maliyet = kayit.maliyet + Math.abs(C - hedef[N]);
+    if (maliyet < enIyi) { enIyi = maliyet; sonPrev = p; }
+  }
+  if (sonPrev < 0) return null;
+
+  const sinirlar = new Array(N + 1);
+  sinirlar[0] = 0;
+  sinirlar[N] = C;
+  let cur = sonPrev;
+  for (let k = N - 1; k >= 1; k--) {
+    sinirlar[k] = cur;
+    cur = katmanlar[k].get(cur).prev;
+  }
   return Array.from({ length: N }, (_, i) => [sinirlar[i], sinirlar[i + 1]]);
 }
 
