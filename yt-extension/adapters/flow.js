@@ -209,6 +209,25 @@ export function promptuFlowIcinTemizle(p) {
     .trim();
 }
 
+// Sahne tipi harfi: "Kadın pencerede (A) geniş plan…" → "A". Temizlikten ÖNCE okunur; harf Flow'a gitmez.
+export function sahneHarfi(p) {
+  const m = String(p || "")
+    .replace(/^\s*\d+[.)]\s*/, "")
+    .replace(/^\s*\[[^\]]{1,60}\]\s*/, "")
+    .match(/^.{0,80}?\(\s*([A-Z])\s*\)/);
+  return m ? m[1] : null;
+}
+
+// Kanal profili harf başına ayrı stil referansı verebilir: format.sahneReferanslari = { A: "stil-A.png", … }.
+// Tek referans bütün sahne tiplerine uygulanınca tipler birbirine giriyordu (portre referansı diyagram
+// karelerini portreye çekiyordu). Eşleme yoksa ya da harf listede değilse null → varsayılan stil referansı.
+export function sahneReferansi(p, format) {
+  const harita = format && format.sahneReferanslari;
+  const harf = sahneHarfi(p);
+  if (!harf || !harita || typeof harita !== "object") return null;
+  return String(harita[harf] || "").trim() || null;
+}
+
 // ÇOKLU görsel: yeni Flow arayüzü her promptu ayrı gönderir ve tamamlanan URL'leri
 // işlem kimliğiyle saklar; Labs yolu eski toplu isteği kullanır.
 // secenekler.referansDosya: bu çağrıya özel referans. Anahtar VERİLMEZSE video karelerinin kanal stil
@@ -332,31 +351,35 @@ async function odakTaklidi(hedef) {
 
 async function flowRpaCoklu(tabId, cfg, promptlar, ctx, secenekler, enBoy) {
   secenekler = secenekler || {};
+  const cokluReferans = Array.isArray(secenekler.referansDosyalari) ? secenekler.referansDosyalari : null;
   const ozel = Object.prototype.hasOwnProperty.call(secenekler, "referansDosya");
   const manuel = String(cfg.referansMediaId || "").trim();
   if (!ozel && manuel && !/^(-|yok|none|kapali|kapalı)$/i.test(manuel)) {
     throw new Error("flow: FLOW_ENGEL: Flow RPA manuel media ID seçemiyor; referans dosyasını projede kullan veya ayardan ID'yi kaldır");
   }
-  const dosya = ozel ? String(secenekler.referansDosya || "").trim()
+  const varsayilanDosya = ozel ? String(secenekler.referansDosya || "").trim()
     : manuel ? "" : REFERANS_DOSYA_ADI;
-  // Okuyamamak "referans yok" demek değildir. Eskiden yardımcı sunucu o an cevap vermeyince
-  // referans sessizce düşüyordu: kare stil referansı olmadan üretiliyor ve grubun izi
-  // değişiyordu — sonraki denemede kayıtlı görseller "girdisi değişmiş" diye reddediliyordu.
-  let ref = null;
-  if (dosya) {
-    try { ref = await kanalIstemci.referansOku(dosya, ctx && ctx.channelId); }
-    catch (e) {
+  const istekDosyalari = promptlar.map((_, i) => cokluReferans
+    ? String(cokluReferans[i] || varsayilanDosya).trim()
+    : varsayilanDosya);
+  // Referanslar üretimden önce yüklenir/okunur; her promptun gönderiminde kendi adı seçilir.
+  const dosyaAdlari = await Promise.all([...new Set(istekDosyalari.filter(Boolean))].map(async (dosya) => {
+    try {
+      const ref = await kanalIstemci.referansOku(dosya, ctx && ctx.channelId);
+      return [dosya, ref ? String(ref.dosya || dosya).split(/[\\/]/).pop() : ""];
+    } catch (e) {
       throw new Error("flow: FLOW_ENGEL: kanal stil referansı okunamadı (" + String(e?.message || e)
         + "); yerel yardımcı sunucu açık mı? Referanssız üretim başlatılmadı");
     }
-  }
-  const referansDosya = ref ? String(ref.dosya || dosya).split(/[\\/]/).pop() : "";
+  }));
+  const dosyaAdiByDosya = Object.fromEntries(dosyaAdlari);
+  const referansDosyalari = istekDosyalari.map((dosya) => dosya ? (dosyaAdiByDosya[dosya] || "") : "");
   const islemId = String(secenekler.rpaIslemId || "");
   if (promptlar.length > 1 && !islemId) {
     throw new Error("flow: FLOW_ENGEL: çoklu Flow RPA için işlem kimliği eksik");
   }
   const anahtar = islemId ? flowRpaAnahtar(islemId) : null;
-  const iz = artifact.hash({ projectId: cfg.projectId, promptlar, enBoy, referansDosya });
+  const iz = artifact.hash({ projectId: cfg.projectId, promptlar, enBoy, referansDosyalari });
   let kayit = anahtar ? (await chrome.storage.local.get(anahtar))[anahtar] : null;
   if (kayit && kayit.islemId !== islemId) {
     throw new Error("flow: FLOW_ENGEL: Flow RPA işlem kimliği kayıtla uyuşmuyor");
@@ -369,8 +392,8 @@ async function flowRpaCoklu(tabId, cfg, promptlar, ctx, secenekler, enBoy) {
   // olarak FLOW_ENGEL'de kilitleniyordu (kaydı temizleyen hiçbir yol yoktu). Şimdi hâlâ aynı
   // prompta (aynı proje, biçim, referans) ait baştaki görseller korunur; gerisi yeniden üretilir.
   // İzi bilinmeyen eski kayıt doğrulanamaz: bağlanmaz, yeniden üretilir.
-  const promptIzleri = promptlar.map((prompt) =>
-    artifact.hash({ projectId: cfg.projectId, prompt, enBoy, referansDosya }));
+  const promptIzleri = promptlar.map((prompt, i) =>
+    artifact.hash({ projectId: cfg.projectId, prompt, enBoy, referansDosya: referansDosyalari[i] }));
   if (kayit && kayit.iz !== iz) {
     const eskiUrller = Array.isArray(kayit.urller) ? kayit.urller : [];
     const eskiIzler = Array.isArray(kayit.izler) ? kayit.izler : [];
@@ -456,7 +479,7 @@ async function flowRpaCoklu(tabId, cfg, promptlar, ctx, secenekler, enBoy) {
   // düşen her hata FLOW_ENGEL'dir (kayıt geriAlKaydet ile geri alınır), basış denendiyse
   // FLOW_BELIRSIZ — o hatanın `tiklama` alanı tıklamadan önceki galeri kaydını taşır.
   const gonder = async (i, bekletKaydet, geriAlKaydet) => {
-    const veri = { prompt: promptlar[i], referansDosya, enBoy, timeoutMs: URETIM_TIMEOUT };
+    const veri = { prompt: promptlar[i], referansDosya: referansDosyalari[i], enBoy, timeoutMs: URETIM_TIMEOUT };
     let hazirlik;
     try {
       await sekmeyiOneAl();
@@ -564,7 +587,7 @@ async function flowRpaCoklu(tabId, cfg, promptlar, ctx, secenekler, enBoy) {
   };
   // Tek gönderimin sonucunu bekler: tıklamadan önceki galeriye göre TEK yeni kutucuk.
   const tekSonuc = async (i, tiklama) => {
-    const veri = { prompt: promptlar[i], referansDosya, enBoy, timeoutMs: URETIM_TIMEOUT };
+    const veri = { prompt: promptlar[i], referansDosya: referansDosyalari[i], enBoy, timeoutMs: URETIM_TIMEOUT };
     let r;
     try {
       const sonucSonu = Date.now() + URETIM_TIMEOUT;

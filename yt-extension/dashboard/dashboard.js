@@ -2171,6 +2171,27 @@ $("ffmpegKontrolBtn").addEventListener("click", async () => {
     $("toolStatus").textContent = j.ok && j.ffmpeg ? "FFmpeg helper çalışıyor." : "Helper açık ama FFmpeg bulunamadı.";
   } catch (e) { $("toolStatus").textContent = "FFmpeg helper kapalı."; }
 });
+// Eklenti yerel program başlatamaz; Chrome'un yerel mesajlaşma sunucusu (ffmpeg-helper/native-host)
+// portun başlatıcısını açar. Sunucu kurulu değilse Chrome "host not found" der: kurulum yolu yazılır.
+$("yardimciBaslatBtn").addEventListener("click", async () => {
+  const { ayarlar = {} } = await chrome.storage.local.get("ayarlar");
+  const port = (ayarlar.ffmpeg && ayarlar.ffmpeg.port) || 8765;
+  $("toolStatus").textContent = `Yardımcı başlatılıyor (port ${port})...`;
+  let r;
+  try {
+    r = await chrome.runtime.sendNativeMessage("com.ytpipeline.helper", { istek: "baslat", port });
+  } catch (e) {
+    const m = String((e && e.message) || e);
+    $("toolStatus").textContent = /not found|bulunamad/i.test(m)
+      ? "Başlatıcı kurulu değil: ffmpeg-helper\\native-host\\kur-native-host.bat dosyasını bir kez çalıştır, sonra eklentiyi yeniden yükle."
+      : "Başlatılamadı: " + m;
+    return;
+  }
+  if (!r || !r.ok) { $("toolStatus").textContent = "Başlatılamadı: " + ((r && r.hata) || "cevap yok"); return; }
+  $("toolStatus").textContent = r.zatenAcik
+    ? `Yardımcı zaten açık (port ${port}).`
+    : `Yardımcı açıldı (port ${port}, ${r.bat}). Konsol penceresini kapatma.`;
+});
 $("krediBtn").addEventListener("click", async () => {
   $("toolStatus").textContent = "Kredi sorgulanıyor...";
   const r = await chrome.runtime.sendMessage({ tip: "kredi" });

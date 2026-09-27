@@ -50,7 +50,10 @@ export async function flowUret(job, runtime) {
     return;
   }
 
-  const grup = job.gorsel_promptlar.slice(idx, idx + FLOW_GRUP);
+  // Her kare kendi sahne tipi referansını alır; farklı stiller aynı 3'lü Flow grubunda üretilebilir.
+  const ctx = await jobContext.olustur(job);
+  const son = Math.min(idx + FLOW_GRUP, job.gorsel_promptlar.length);
+  const grup = job.gorsel_promptlar.slice(idx, son);
   let bekleyen = job.flow_bekleyen;
   if (!bekleyen || bekleyen.idx !== idx || !Array.isArray(bekleyen.urller) || !bekleyen.urller.length) {
     // Oran limiti üretim istekleri arasında ölçülür. Bekleme burada uyuyarak değil, tik zincirine bırakılarak yapılır.
@@ -61,11 +64,14 @@ export async function flowUret(job, runtime) {
       return;
     }
 
-    await log.bilgi("FLOW_URETIM", `görsel ${idx + 1}-${idx + grup.length} / ${job.gorsel_promptlar.length} üretiliyor`, { jobId: job.id });
+    const referansDosyalari = grup.map((p) => flow.sahneReferansi(p, ctx.format));
+    await log.bilgi("FLOW_URETIM", `görsel ${idx + 1}-${idx + grup.length} / ${job.gorsel_promptlar.length} üretiliyor`
+      + ` · kare başına stil referansı seçiliyor`, { jobId: job.id });
     job.flow_son_istek = Date.now();
     await opBasla(job, "FLOW_URETIM");
-    const urller = await flow.uretCoklu(grup, await jobContext.olustur(job), {
+    const urller = await flow.uretCoklu(grup, ctx, {
       rpaIslemId: `media:${job.id}:${job.image_generation ?? "ilk"}:${idx}`,
+      referansDosyalari,
     });
     if (!urller.length) throw new Error("flow: üretim URL'si dönmedi");
     bekleyen = { idx, urller };

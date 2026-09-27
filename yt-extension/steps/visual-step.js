@@ -80,7 +80,7 @@ export async function promptlariHazirla(job, runtime) {
       promptAnahtari: "gorsel",
       calistir: (s) => s === "gemini"
         ? gemini.gorselPromptYaz(job.senaryo, job.gemini_notu, kareAdedi, ctx)
-        : claude.gorselPromptYaz(bayatGorsel, job.gemini_notu, job.claudeOturum, kareAdedi, gorselFormatHata, ctx),
+        : claude.gorselPromptYaz(bayatGorsel, job.gemini_notu, job.claudeOturum, kareAdedi, gorselFormatHata, ctx, job.senaryo),
       ciktiCikar: (x) => (x && x.promptlar || []).join(" | "),
     }));
   } catch (e) {

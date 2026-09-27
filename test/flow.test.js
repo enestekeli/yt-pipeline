@@ -1,6 +1,6 @@
 import { test, grup, esit, dogru, patlar, chromeKur } from "./yardimci.js";
 import { flowProjeCoz, flowUrlCoz } from "../yt-extension/lib/flow-url.js";
-import { flowTabHazirla, tamYuklenmeyiBekle, saglik, uretCoklu, flowRpaBosSonucuOnayla, flowRpaKurtarmaAdayi, flowRpaUretileniBagla, OTURUM_UCLARI, yetkiHatasi, _labsBaglamiYokAyarla, promptuFlowIcinTemizle, flowTamBoyutUrl, flowGorselIndir, _pencereBeklemeAyarla, _rpaSekmeYenilemeAyarla, _rpaEszamanliAyarla, flowKareleriEslestir, flowMedyaUrl, flowMedyaKimligi } from "../yt-extension/adapters/flow.js";
+import { flowTabHazirla, tamYuklenmeyiBekle, saglik, uretCoklu, flowRpaBosSonucuOnayla, flowRpaKurtarmaAdayi, flowRpaUretileniBagla, OTURUM_UCLARI, yetkiHatasi, _labsBaglamiYokAyarla, promptuFlowIcinTemizle, sahneHarfi, sahneReferansi, flowTamBoyutUrl, flowGorselIndir, _pencereBeklemeAyarla, _rpaSekmeYenilemeAyarla, _rpaEszamanliAyarla, flowKareleriEslestir, flowMedyaUrl, flowMedyaKimligi } from "../yt-extension/adapters/flow.js";
 import { sayfadaFlowRpc } from "../yt-extension/adapters/flow-rpc.js";
 import { sayfadaFlowRpa, sayfadaFlowGorselAl, sayfadaFlowMedyaAdresi } from "../yt-extension/adapters/flow-rpa.js";
 import { hataSinifla, SINIF } from "../yt-extension/lib/orkestra.js";
@@ -86,6 +86,20 @@ export default async function calistir() {
     const korunan = "Two readings compared (F) two panels. A scroll quoted (NIV) beside a wide shot (two panels).";
     esit(promptuFlowIcinTemizle(korunan), "Two readings compared two panels. A scroll quoted (NIV) beside a wide shot (two panels).");
     esit(promptuFlowIcinTemizle("A lamp on a table, no text."), "A lamp on a table");
+  });
+
+  await test("sahne tipi harfi okunur; profil eşlemesi harfe göre referans seçer", () => {
+    esit(sahneHarfi("12. Peter at the fire (B) tight close-up."), "B");
+    esit(sahneHarfi("3. [yanan lamba] (I) single object centered."), "I");
+    esit(sahneHarfi("A scroll quoted (NIV) beside a lamp."), null);
+    esit(sahneHarfi("A lamp on a table."), null);
+    const format = { sahneReferanslari: { A: "stil-A.png", C: "stil-C.png" } };
+    esit(sahneReferansi("Woman at the window (A) wide shot.", format), "stil-A.png");
+    esit(sahneReferansi("The word (C) three steps.", format), "stil-C.png");
+    // Eşlemede olmayan harf, harfsiz prompt ve eşlemesiz profil → varsayılan stil referansı (null).
+    esit(sahneReferansi("A face (B) close-up.", format), null);
+    esit(sahneReferansi("A lamp on a table.", format), null);
+    esit(sahneReferansi("Woman at the window (A) wide shot.", {}), null);
   });
 
   grup("Flow — proje bağlantısı ve sekme hazırlığı");

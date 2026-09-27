@@ -364,7 +364,22 @@ export async function aciklamaUret(senaryo, geminiNotu, baslik, srt, ctx = null)
   return parsers.aciklamaAyristir(r.metin);
 }
 
-export async function gorselPromptYaz(guncelSenaryo, geminiNotu, oturum, adet, formatHata = false, ctx = null) {
+// Metnin yazıldığı sohbet meşgulse (önceki istek hâlâ üretiyor ya da sohbetin kod ortamı takılı)
+// aynı sohbete tekrar tekrar çarpmak "oturum bekliyor" döngüsüne sokuyordu. Bu durumda tam
+// metin mesaja konup YENİ sohbette üretilir; eski sohbet kendi başına biter, sonucu kullanılmaz.
+const sohbetMesgulMu = (e) => /aynı sohbette hâlâ yanıt üretiyor/.test(String((e && e.message) || e));
+function tamMetinBloku(senaryo) {
+  if (!senaryo || !String(senaryo).trim()) return "";
+  return `Aşağıda videonun metni var. Bundan sonraki görevi bu metne göre yap.
+
+###GUNCEL_METIN###
+${String(senaryo).trim()}
+###BITIS###
+
+`;
+}
+
+export async function gorselPromptYaz(guncelSenaryo, geminiNotu, oturum, adet, formatHata = false, ctx = null, tamSenaryo = null) {
   const f = await formatOku(ctx);
   const kare = Number(adet) > 0 ? Number(adet) : f.gorselAdet;
   const duzeltMesaji =
@@ -372,15 +387,20 @@ export async function gorselPromptYaz(guncelSenaryo, geminiNotu, oturum, adet, f
     `Please rewrite ALL ${kare} visual prompts as a plain numbered list — nothing else, no intro, no commentary. ` +
     `Each line must start with a number followed by a period: "1. [prompt]", "2. [prompt]", etc.`;
   // Retry'da (önceki deneme format hatası verdiyse) tam prompt yerine düzeltme mesajı gönder.
+  const gorevMetni = async () => promptlar.doldur(await promptlar.al("gorsel", ctx), {
+    adet: kare,
+    geminiNotu: geminiNotu ? `\n\nEditör notu (dikkate al): ${geminiNotu}` : ""
+  });
   let r;
-  if (formatHata && oturum) {
-    r = await gonder(duzeltMesaji, oturum);
-  } else {
-    const istek = guncelMetinBloku(guncelSenaryo) + promptlar.doldur(await promptlar.al("gorsel", ctx), {
-      adet: kare,
-      geminiNotu: geminiNotu ? `\n\nEditör notu (dikkate al): ${geminiNotu}` : ""
-    });
-    r = await gonder(istek, oturum);
+  try {
+    r = formatHata && oturum
+      ? await gonder(duzeltMesaji, oturum)
+      : await gonder(guncelMetinBloku(guncelSenaryo) + await gorevMetni(), oturum);
+  } catch (e) {
+    if (!oturum || !tamSenaryo || !sohbetMesgulMu(e)) throw e;
+    r = await gonder(tamMetinBloku(tamSenaryo) + await gorevMetni(), null);
+  }
+  if (!(formatHata && oturum)) {
     // İlk denemede de numaralı liste yoksa hemen aynı sohbette düzelt.
     if (!(r.metin.match(/^\d+[.)]/gm) || []).length) {
       r = await gonder(duzeltMesaji, r.oturum);

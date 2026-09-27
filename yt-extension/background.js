@@ -1589,7 +1589,11 @@ async function adimIlerlet(job) {
       if (!bekleyen) {
         await log.bilgi("GORSEL_DEGISTIRME", `gorsel ${idx + 1} yeniden üretiliyor (Flow kredisi)`, { jobId: job.id });
         await opBasla(job, "GORSEL_DEGISTIRME");
-        const urller = await flow.uretCoklu([job.gorsel_promptlar[idx]], await jobContext.olustur(job));
+        // Tek kare yenilemesi de karenin sahne tipinin referansıyla üretilir (media-step ile aynı kural).
+        const ctxKare = await jobContext.olustur(job);
+        const referansKare = flow.sahneReferansi(job.gorsel_promptlar[idx], ctxKare.format);
+        const urller = await flow.uretCoklu([job.gorsel_promptlar[idx]], ctxKare,
+          referansKare ? { referansDosya: referansKare } : {});
         if (!urller.length) throw new Error("flow: yeni gorsel URL'si donmedi");
         bekleyen = { idx, url: urller[0] };
         job.gorsel_degistir_bekleyen = bekleyen;
