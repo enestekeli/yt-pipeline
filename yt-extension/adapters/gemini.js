@@ -12,6 +12,7 @@ import * as parsers from "../lib/parsers.js";
 import { formatOku } from "../lib/format.js";
 import * as content from "../lib/content-intelligence.js";
 import { scenePlanUret } from "../lib/sahneplan.js";
+import { konuKapsami as konuKapsamiOrtak, fikirAyikla as fikirAyiklaOrtak, tamSayiDogrula as tamSayiDogrulaOrtak } from "../lib/konu-kapsami.js";
 
 const HAZIRLIK_TIMEOUT = 12000;
 
@@ -33,120 +34,10 @@ function temizle(s) {
   return String(s || "").trim().replace(/^["'""«»\-–—*\d.)\s]+/, "").replace(/["'""«»\s]+$/, "").trim();
 }
 
-function kategoriNormalize(ham) {
-  const s = String(ham || "").toUpperCase();
-  if (/VIRAL|VİRAL|FOMO/.test(s)) return "viral";
-  if (/FARKL|DISINDA|DIŞINDA/.test(s)) return "farkli";
-  return "benzer";
-}
-
-// Prompt 15 ister ama "dolgu için zayıf fikir ekleme" de der; model bazen 14 verir.
-// Tam 15'e takılmak bütün cevabı çöpe atıp yeniden istemek demekti (boşa token).
-// Taban altına düşerse ise cevap gerçekten bozuktur (kesilmiş/yanlış biçim) — hata.
-const KONU_TABAN = 12;
-
-function tamSayiDogrula(liste, beklenen, ad, taban = KONU_TABAN) {
-  if (!Array.isArray(liste) || liste.length < taban) {
-    throw new Error(`gemini: ${ad} cevabı eksik — ${beklenen} blok istendi (en az ${taban}), ${liste ? liste.length : 0} blok ayrıştırıldı`);
-  }
-  return liste.slice(0, beklenen);
-}
-
-function listele(liste, limit) {
-  return (liste || []).map((b) => String(b || "").trim()).filter(Boolean).slice(0, limit);
-}
-
-// Mekanizma kayitlarini tek satirlik hard-avoid maddelerine cevirir. Konu promptu
-// "ayni hero mechanism + ayni payoff = yeni DEGIL" kuralini uygulayabilmek icin BASLIK
-// degil MEKANIZMA gormek zorunda; bu liste o veriyi tasir.
-function mekanizmaSatirlari(kayitlar) {
-  if (!Array.isArray(kayitlar)) return [];
-  const out = [];
-  for (const k of kayitlar.slice(0, 40)) {
-    if (!k || typeof k !== "object") continue;
-    const mek = String(k.mekanizma || "").trim();
-    const pay = String(k.payoff || "").trim();
-    if (!mek && !pay) continue;
-    const bas = String(k.baslik || "").trim();
-    const parcalar = [];
-    if (mek) parcalar.push("MECHANISM: " + mek);
-    if (pay) parcalar.push("PAYOFF: " + pay);
-    const wt = String(k.wrongTarget || "").trim();
-    if (wt) parcalar.push("WRONG TARGET: " + wt);
-    out.push((bas ? bas + " -> " : "") + parcalar.join(" | "));
-  }
-  return out;
-}
-
-function konuKapsami(input) {
-  const obj = input && !Array.isArray(input) && typeof input === "object" ? input : { published: input || [] };
-  const published = listele(obj.published, 40);
-  const selectedGenerated = listele(obj.selectedGenerated, 40);
-  const previouslyProposed = listele(obj.previouslyProposed, 30);
-  const usedMechanisms = mekanizmaSatirlari(obj.usedMechanisms);
-  // Açık teaser: izleyiciye bir önceki videoda VERİLMİŞ söz. Konu adımı bunu görmüyordu —
-  // V8 "sol/sağ kol farkı" sözünü verdi, sonraki 15 fikrin hiçbiri onu kapatmadı.
-  const openTeasers = (Array.isArray(obj.openTeasers) ? obj.openTeasers : [])
-    .filter((t) => t && String(t.vaat || "").trim())
-    .slice(0, 5)
-    .map((t) => `${t.id ? "[" + t.id + "] " : ""}${String(t.vaat).trim()}${t.kaynak ? " (promised at the end of: " + t.kaynak + ")" : ""}`);
-  const satirlar = (baslik, liste) => liste.length ? `${baslik}:\n${liste.map((b) => "- " + b).join("\n")}` : `${baslik}: (yok)`;
-  return {
-    hardAvoid: [
-      "REFERENCE/PROJECT CONTENT IS NOT PUBLISHED HISTORY: Project files may contain model/reference videos. Use them for audience, format and style, but do not count them as videos this channel already published.",
-      satirlar("PUBLISHED VIDEOS — HARD AVOID", published),
-      satirlar("SELECTED OR GENERATED TOPICS — HARD AVOID", selectedGenerated),
-      satirlar("USED HERO MECHANISM + PAYOFF PAIRS — HARD AVOID", usedMechanisms),
-    ].join("\n\n"),
-    softAvoid: satirlar("PREVIOUSLY PROPOSED BUT NOT SELECTED — SOFT AVOID", previouslyProposed),
-    openTeasers,
-    topicCapsule:
-`Use the channel/project files as long-term context. Do not repeat those stable policies back.
-Runtime priority:
-- Hard avoid means do not pitch the same title, same promise, same hero mechanism or same payoff.
-- Soft avoid means avoid repeating if possible, but it is not a permanent ban.
-- Different title + same HERO_MECHANISM + same PAYOFF = NOT NOVEL.
-- Keep the same audience; change the angle or mechanism, not the niche.
-- A mechanism pair listed under USED HERO MECHANISM + PAYOFF PAIRS is spent. A new title over a spent pair is a repeat, not a new video.
-- If that list is empty, judge novelty from the titles only and do not claim mechanism history you were not given.
-- Return exactly 15 ideas. Aim for 5 BENZER, 5 FARKLI, 5 VIRAL, but rebalance across categories rather than padding a category with weak ideas.
-${openTeasers.length ? `
-OPEN TEASERS — PROMISES THIS CHANNEL ALREADY MADE TO ITS VIEWERS (newest first):
-${openTeasers.map((t) => "- " + t).join("\n")}
-- The FIRST BENZER idea MUST close the newest open teaser: its central question is exactly that promise, not a loosely related topic. Write YAKIN_KAYNAK as "TEASER" plus the id.
-- An open teaser is NOT a hard-avoid item: the channel has not made that video yet.` : ""}`,
-  };
-}
-
-export function fikirAyikla(metin) {
-  const oneriler = [];
-  const re = /###\s*FIKIR\s*###([\s\S]*?)(?=###\s*(?:BITIS|FIKIR)\s*###|$)/gi;
-  let m;
-  while ((m = re.exec(metin)) && oneriler.length < 24) {
-    const blok = m[1];
-    const al = (et) => {
-      const x = blok.match(new RegExp(et + "\\s*:?\\s*(.+)", "i"));
-      return x ? x[1].trim().replace(/^["'“”*\-\s]+|["'“”*\s]+$/g, "") : "";
-    };
-    const baslik = al("BASLIK");
-    if (baslik) oneriler.push({
-      baslik,
-      aciklama: al("ACIKLAMA"),
-      neden: al("NEDEN"),
-      kategori: kategoriNormalize(al("KATEGORI")),
-      wrongTarget: al("WRONG_TARGET"),
-      heroMechanism: al("HERO_MECHANISM"),
-      payoff: al("PAYOFF") || al("VIEWER_PAYOFF"),
-      viewerPayoff: al("PAYOFF") || al("VIEWER_PAYOFF"),
-      yakinKaynak: al("YAKIN_KAYNAK") || al("CLOSEST_PRIOR"),
-      closestPrior: al("YAKIN_KAYNAK") || al("CLOSEST_PRIOR"),
-      novelty: al("NOVELTY"),
-      kanitUygunlugu: al("KANIT_UYGUNLUGU") || al("EVIDENCE_FEASIBILITY"),
-      gunlukKarar: al("GUNLUK_KARAR") || al("EVERYDAY_DECISION"),
-    });
-  }
-  return oneriler;
-}
+// Konu kapsülü ve ###FIKIR### ayrıştırıcısı iki sağlayıcıda ortak (lib/konu-kapsami.js).
+const konuKapsami = (input) => konuKapsamiOrtak(input, "Use the channel/project files as long-term context.");
+export const fikirAyikla = fikirAyiklaOrtak;
+const tamSayiDogrula = (liste, beklenen, ad) => tamSayiDogrulaOrtak(liste, beklenen, ad, "gemini");
 
 export async function konuOnerileri(topicContext, _oturum = null, ctx = null) {
   const metin = await gonder(promptlar.doldur(await promptlar.al("konu", ctx), konuKapsami(topicContext)));
@@ -163,32 +54,6 @@ export async function konuYenile(oncekiBasliklar, _oturum = null, ctx = null) {
   const metin = await gonder(promptlar.doldur(await promptlar.al("konuYenile", ctx), konuKapsami(oncekiBasliklar)));
   const oneriler = fikirAyikla(metin);
   return { oneriler: tamSayiDogrula(oneriler, 15, "yenilenen konu"), oturum: null, ham: metin };
-}
-
-// SRT cue'larından bölümlendirme için zaman çizelgesi üretir: "MM:SS — söz".
-// Tüm cue'lar gönderilirse istek şişer; bu yüzden ~10 saniyede bir örnekleme yapılır —
-// bölüm sınırı bulmak için bu çözünürlük yeterli, model gerçek zaman damgalarını görür.
-export function zamanCizelgesiKur(srt, azamiSatir = 160) {
-  const cueler = parsers.srtCuelerAyistir(srt);
-  if (!cueler.length) return "";
-  const toplam = cueler[cueler.length - 1].end;
-  const adim = Math.max(10, toplam / azamiSatir);
-  const bicim = (sn) => {
-    const t = Math.max(0, Math.round(sn));
-    const s = String(t % 60).padStart(2, "0");
-    const d = Math.floor(t / 60);
-    if (d < 60) return `${String(d).padStart(2, "0")}:${s}`;
-    return `${Math.floor(d / 60)}:${String(d % 60).padStart(2, "0")}:${s}`;
-  };
-  const satirlar = [];
-  let sonrakiZaman = 0;
-  for (const c of cueler) {
-    if (c.start < sonrakiZaman) continue;
-    const soz = c.metin.replace(/\s+/g, " ").trim().slice(0, 110);
-    if (soz) satirlar.push(`${bicim(c.start)} — ${soz}`);
-    sonrakiZaman = c.start + adim;
-  }
-  return satirlar.join("\n");
 }
 
 // Tek YouTube açıklaması + SRT'den türetilmiş bölümler. Seslendirme bittikten sonra çalışır.
@@ -217,7 +82,8 @@ export async function shortsDenetle(senaryo, taslaklar, ctx = null) {
 }
 
 export async function aciklamaUret(senaryo, geminiNotu, baslik, srt, ctx = null) {
-  const zamanCizelgesi = zamanCizelgesiKur(srt);
+  // Zaman çizelgesi lib/parsers.js'te: iki sağlayıcı aynı örneklemeyi kullanır.
+  const zamanCizelgesi = parsers.zamanCizelgesiKur(srt);
   const istek = promptlar.doldur(await promptlar.al("aciklama", ctx), {
     senaryo: String(senaryo || "").slice(0, 10000),
     geminiNotu: geminiNotu ? `\n\nEditör notu: ${geminiNotu}` : "",
@@ -239,18 +105,20 @@ async function secim() {
 }
 
 // Genel amaçlı: bir mesaj gönder, metin cevabı al.
-export async function gonder(mesaj, lang = "tr") {
+// timeoutMs > 0: istek o sürede iptal edilir (süre bütçeli çağrılar — sahne planı). 0 = sınırsız.
+export async function gonder(mesaj, lang = "tr", timeoutMs = 0) {
   const cfg = await secim();
+  const sinir = Number(timeoutMs) > 0 ? Number(timeoutMs) : 0;
   // Not defteri bağlamı: dev/karmaşık payload yerine DOM üzerinden gönder.
   // (Mimari kuralı: "önce API, mecbur kalırsan DOM" — not defteri bu istisna.)
   if (cfg.gemUrl && cfg.gemUrl.includes("/notebook/")) {
-    return notebookGonderDom(mesaj, cfg.gemUrl);
+    return notebookGonderDom(mesaj, cfg.gemUrl, sinir);
   }
   const tabId = await geminiTabHazirla(cfg.gemUrl);
   const [enjekte] = await chrome.scripting.executeScript({
     target: { tabId },
     world: "MAIN",
-    args: [mesaj, lang, cfg.modelHeader || null],
+    args: [mesaj, lang, cfg.modelHeader || null, sinir],
     func: sayfadaGonder
   });
   const r = enjekte?.result;
@@ -276,7 +144,8 @@ export async function researchYap(secim, ctx = null, evidencePack = null) {
   const evidencePackJson = JSON.stringify(evidencePack || { sources: [], evidence: [] }, null, 2);
   const outputContract = `Return ONLY valid JSON with this ResearchArtifact V2 shape: {"topic":"","summary":"","keyFindings":[""],"claims":[{"id":"claim_1","claim":"","evidenceIds":["evidence_1"],"sourceIds":["source_1"],"confidence":"medium","status":"supported|partially_supported|unsupported|uncertain","tags":[""],"metadata":{"highImpact":false}}],"sources":[],"evidence":[],"uncertainties":[""],"generatedAt":"ISO-8601","metadata":{}}. Use only source/evidence IDs from EVIDENCE_PACK for supported claims. A policy/reference source explains boundaries but does not prove a factual/scientific claim. Do not invent verified sources.`;
   const metin = await gonder(promptlar.doldur(await promptlar.al("research", ctx), { konuBasi, evidencePackJson, outputContract }));
-  return content.researchDogrula(content.jsonAyikla(metin, "research"), baslik, evidencePack, ctx && ctx.evidencePolicy);
+  // Doğrulama ADIMDA (research-step): sağlayıcıdan bağımsız tek yer.
+  return content.jsonAyikla(metin, "research");
 }
 
 export async function narrativeHazirla(secim, research, ctx = null) {
@@ -426,7 +295,8 @@ ${promptListesi}
 // Sahne planı sağlayıcıdan bağımsız: her şeyi açıkça gönderiyor, sohbet bağlamı
 // gerektirmiyor. Claude sürümüyle aynı sözleşme — { plan, onarildi, hata }.
 export async function scenePlanOlustur(srtMetni, aktifPromptlar, aktifCapalar, secenekler = {}) {
-  return scenePlanUret(srtMetni, aktifPromptlar, async (istek) => ({ metin: await gonder(istek), oturum: null }), aktifCapalar, secenekler);
+  return scenePlanUret(srtMetni, aktifPromptlar,
+    async (istek, _oturum, ek) => ({ metin: await gonder(istek, "tr", ek && ek.timeoutMs), oturum: null }), aktifCapalar, secenekler);
 }
 
 // Canary: mesaj GÖNDERMEZ. gonder()'in GERÇEKTEN dayandığı şeyi doğrular — sayfadaki
@@ -526,7 +396,10 @@ async function geminiTabHazirla(gemUrl) {
     // bir gemini.google.com/app sekmesi varsa istek Gem bağlamı OLMADAN koşuyordu: "projedeki
     // başlıkları analiz et" gibi promptlar boşlukta çalışıyor, üstelik sessizce.
     const uygun = mevcut.find((t) => gemKimlik(t.url) === hedefGem);
-    if (uygun) return uygun.id;
+    if (uygun) {
+      await uyuyanSekmeyiUyandir(uygun);
+      return uygun.id;
+    }
     const tasinacak = mevcut.find((t) => !(t.url || "").includes("/notebook/"));
     if (tasinacak) {
       await chrome.tabs.update(tasinacak.id, { url: gemUrl });
@@ -572,6 +445,7 @@ async function notebookTabHazirla(url) {
   const nbTablar = await chrome.tabs.query({ url: "https://gemini.google.com/notebook/*" });
   let tab = nbTablar.find((t) => (t.url || "").includes(id));
   if (tab) {
+    await uyuyanSekmeyiUyandir(tab);
     await new Promise((r) => setTimeout(r, 500));
     return tab.id;
   }
@@ -582,6 +456,15 @@ async function notebookTabHazirla(url) {
   else await chrome.tabs.update(tab.id, { url });
   await tamYuklenmeyiBekle(tab.id, 2500);
   return tab.id;
+}
+
+// Chrome'un bellek tasarrufu arka planda uzun kalan sekmeyi UYUTUR (discarded / "unloaded").
+// Uyuyan sekmeye executeScript "Frame with ID 0 was removed" ile düşüyor ve 3 deneme de aynı
+// ölü sekmeye gidiyordu (ölçüldü 2026-09-29, kalite kontrolü). Önce yeniden yüklenir.
+async function uyuyanSekmeyiUyandir(tab) {
+  if (!tab || !(tab.discarded === true || tab.status === "unloaded")) return;
+  await chrome.tabs.reload(tab.id);
+  await tamYuklenmeyiBekle(tab.id, 2500);
 }
 
 function tamYuklenmeyiBekle(tabId, ekMs = 1800) {
@@ -601,11 +484,11 @@ function tamYuklenmeyiBekle(tabId, ekMs = 1800) {
   });
 }
 
-async function notebookGonderDom(mesaj, url) {
+async function notebookGonderDom(mesaj, url, timeoutMs = 0) {
   const tabId = await notebookTabHazirla(url);
   const [res] = await chrome.scripting.executeScript({
     target: { tabId },
-    args: [mesaj, notebookId(url)],
+    args: [mesaj, notebookId(url), Number(timeoutMs) > 0 ? Number(timeoutMs) : 0],
     func: sayfadaDomGonder // ISOLATED world — DOM erişimi yeterli
   });
   const r = res?.result;
@@ -615,9 +498,11 @@ async function notebookGonderDom(mesaj, url) {
 }
 
 // Sayfa DOM'unda çalışır: kutuya yaz, gönder, yanıtı oku.
-function sayfadaDomGonder(mesaj, notebookId) {
+function sayfadaDomGonder(mesaj, notebookId, timeoutMs) {
   return (async () => {
     const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
+    // Çağıranın süre bütçesi varsa (sahne planı) 120 sn'lik varsayılanı onunla sınırla.
+    const beklemeSiniri = Number(timeoutMs) > 0 ? Math.min(120000, Number(timeoutMs)) : 120000;
     // Güvenlik: gerçekten not defteri sayfasında mıyız? Değilsek normal sohbeti kirletme.
     if (notebookId && !location.href.includes(notebookId)) {
       return { ok: false, hata: "sekme not defterinde değil (url: " + location.href + ")" };
@@ -678,7 +563,7 @@ function sayfadaDomGonder(mesaj, notebookId) {
       // değişmezse bitti sayılır. Eşik 3'ten (2.4 sn) 5'e (4 sn) çıkarıldı — uzun raporlarda
       // Gemini'nin düşünme duraklamaları erken "bitti" sayılabiliyordu.
       const KARARLI_ESIK = 5;
-      const bitis = Date.now() + 120000;
+      const bitis = Date.now() + beklemeSiniri;
       let sonMetin = '', kararli = 0, yeniGorundu = false;
       while (Date.now() < bitis) {
         await bekle(800);
@@ -695,7 +580,7 @@ function sayfadaDomGonder(mesaj, notebookId) {
       // DÜZELT kararı DEVAM'a dönüyordu — sessiz ve yanlış. Yarım cevap artık kabul edilmiyor;
       // Gemini web oturumu üzerinden çalıştığı için tekrar denemek kredi değil yalnızca zaman.
       if (sonMetin) {
-        return { ok: false, hata: `yanıt ${Math.round(120000 / 1000)} sn içinde tamamlanmadı (kısmi: ${sonMetin.length} karakter) — yarım rapor kabul edilmedi` };
+        return { ok: false, hata: `yanıt ${Math.round(beklemeSiniri / 1000)} sn içinde tamamlanmadı (kısmi: ${sonMetin.length} karakter) — yarım rapor kabul edilmedi` };
       }
       return { ok: false, hata: 'yanıt zamanında gelmedi (gönder butonu/yanıt selector değişmiş olabilir)' };
     } catch (e) {
@@ -705,8 +590,12 @@ function sayfadaDomGonder(mesaj, notebookId) {
 }
 
 // --- Sayfa bağlamında çalışır (MAIN world). Dış değişkene erişemez, her şey içeride. ---
-function sayfadaGonder(mesaj, lang, modelHeader) {
+// timeoutMs > 0: istek o sürede iptal edilir (AbortController); 0 = sınırsız.
+function sayfadaGonder(mesaj, lang, modelHeader, timeoutMs) {
   return (async () => {
+    const sinir = Number(timeoutMs) > 0 ? Number(timeoutMs) : 0;
+    const denetleyici = sinir && typeof AbortController === "function" ? new AbortController() : null;
+    const zamanlayici = denetleyici ? setTimeout(() => denetleyici.abort(), sinir) : null;
     try {
       const wgd = window.WIZ_global_data || {};
       const at = wgd.SNlM0e;   // CSRF token
@@ -726,13 +615,22 @@ function sayfadaGonder(mesaj, lang, modelHeader) {
       const headers = { "content-type": "application/x-www-form-urlencoded;charset=UTF-8", "x-same-domain": "1" };
       // Model seçimi: config'te yakalanmış model header'ı varsa ekle (yoksa sekmenin varsayılanı).
       if (modelHeader) headers["x-goog-ext-525001261-jspb"] = modelHeader;
-      const res = await fetch(url, {
-        method: "POST",
-        credentials: "include",
-        headers,
-        body: body.toString()
-      });
-      const ham = await res.text();
+      let res, ham;
+      try {
+        res = await fetch(url, {
+          method: "POST",
+          credentials: "include",
+          headers,
+          body: body.toString(),
+          ...(denetleyici ? { signal: denetleyici.signal } : {})
+        });
+        ham = await res.text();
+      } catch (e) {
+        if (denetleyici && denetleyici.signal.aborted) {
+          return { ok: false, hata: `istek ${Math.round(sinir / 1000)} saniyede tamamlanmadı — iptal edildi (zaman aşımı)` };
+        }
+        throw e;
+      }
       if (res.status === 401 || res.status === 403) return { ok: false, hata: "oturum: Gemini yetki hatası (" + res.status + ")" };
       if (!res.ok) return { ok: false, hata: `HTTP ${res.status}`, ham };
 
@@ -780,6 +678,8 @@ function sayfadaGonder(mesaj, lang, modelHeader) {
       }
     } catch (e) {
       return { ok: false, hata: String(e && e.message || e) };
+    } finally {
+      if (zamanlayici) clearTimeout(zamanlayici);
     }
   })();
 }

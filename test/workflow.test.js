@@ -1,4 +1,4 @@
-﻿import { test, grup, esit, dogru } from "./yardimci.js";
+﻿import { test, grup, esit, dogru, chromeKur } from "./yardimci.js";
 import * as workflow from "../yt-extension/lib/workflow.js";
 import * as workflowEngine from "../yt-extension/lib/workflow-engine.js";
 import * as packageStep from "../yt-extension/steps/package-step.js";
@@ -93,13 +93,11 @@ async function sentetikWorkflowDongusu(job, runtime, limit = 20) {
   throw new Error(`sentetik workflow limit aşıldı: ${ziyaret.join(" → ")}`);
 }
 
+// Gerçek bellek içi depo (yardimci.chromeKur). Eskiden yalnız "chrome yoksa no-op stub"
+// kuruluyordu: ayar yazan testler ancak önceki bir test dosyası gerçek stub bırakmışsa
+// geçiyordu — test sırası değişince KAPALI kalite testi sessizce düşüyordu.
 function chromeStubKur() {
-  globalThis.chrome = globalThis.chrome || {};
-  globalThis.chrome.storage = globalThis.chrome.storage || {};
-  globalThis.chrome.storage.local = globalThis.chrome.storage.local || {
-    get: async () => ({}),
-    set: async () => {},
-  };
+  chromeKur();
 }
 
 export default async function calistir() {
@@ -628,6 +626,19 @@ export default async function calistir() {
       adimiCalistir: async () => ({ sonuc: "###KARAR: DEVAM###\nTemiz." }),
     });
     esit(job.durum, "GEMINI_ONAY_BEKLIYOR", "quality step calisip onay kapisina gecmeli");
+  });
+
+  await test("Kalite kontrolü ayarda KAPALI: sağlayıcıya gidilmez ama metin onay kapısında durur", async () => {
+    chromeStubKur();
+    await chrome.storage.local.set({ ayarlar: { saglayicilar: { kalite: "kapali" } } });
+    const job = { id: "w-quality-off", durum: "GEMINI_KONTROL", senaryo: "metin", artifacts: { senaryo: { rev: 1 } } };
+    let cagrildi = false;
+    await qualityStep.calistir(job, {
+      adimiCalistir: async () => { cagrildi = true; return { sonuc: "" }; },
+    });
+    dogru(!cagrildi, "kapalıyken sağlayıcı çağrılmamalı");
+    esit(job.durum, "GEMINI_ONAY_BEKLIYOR", "operatör metni düzenleyebilsin diye onay kapısında durmalı");
+    esit(job.gemini_karar, "DEVAM");
   });
 
   // --- Artifact Reconcile Regresyon Testleri ---

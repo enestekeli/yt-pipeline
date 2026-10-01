@@ -12,8 +12,14 @@
 // arayüzden düzenlenebildiği için kaçınılmaz olarak kayardı. Hash otomatik: prompt
 // değişince sürüm de değişir, hiç kimse bir şey yapmasa bile.
 
+import { kayitListesi } from "./kayit-listesi.js";
+
 const KEY = "telemetri";
 const LIMIT = 500; // ~yüzlerce üretim; storage'ı şişirmeden anlamlı geçmiş
+
+// Liste bellekte, yalnız yazılır (bkz. lib/kayit-listesi.js). Her üretim kaydı için
+// 500 kaydı okuyup geri yazmak gereksizdi.
+const liste = kayitListesi(KEY, LIMIT);
 
 function hash(deger) {
   const s = deger == null ? "" : String(deger);
@@ -45,17 +51,14 @@ export async function yaz(kayit, cikti) {
       ciktiHash: metin ? hash(metin) : null,
       onizleme: metin ? metin.slice(0, 120) : null,
     };
-    const mevcut = (await chrome.storage.local.get(KEY))[KEY] || [];
-    mevcut.push(satir);
-    await chrome.storage.local.set({ [KEY]: mevcut.slice(-LIMIT) });
+    await liste.ekle(satir);
   } catch (e) {
     // Telemetri ASLA üretimi bozmaz. Yazılamadıysa sessizce geç.
   }
 }
 
 export async function oku() {
-  try { return (await chrome.storage.local.get(KEY))[KEY] || []; }
-  catch (e) { return []; }
+  return liste.oku();
 }
 
 // Bir üretimi ölçüp kaydeden sarmalayıcı. Hata da kaydedilir: "hangi konfigürasyon

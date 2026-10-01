@@ -100,6 +100,13 @@ export default async function calistir() {
     esit(sahneReferansi("A face (B) close-up.", format), null);
     esit(sahneReferansi("A lamp on a table.", format), null);
     esit(sahneReferansi("Woman at the window (A) wide shot.", {}), null);
+    // Liste: aynı prompt hep aynı referansı alır; farklı promptlar listeye dağılır.
+    const liste = { sahneReferanslari: { A: ["a1.jpg", "a2.jpg", "a3.jpg"], B: [] } };
+    const p1 = "Woman at the window (A) wide shot.";
+    esit(sahneReferansi(p1, liste), sahneReferansi(p1, liste), "aynı prompt aynı referans");
+    const secilen = new Set(Array.from({ length: 30 }, (_, i) => sahneReferansi(`Scene ${i} (A) wide shot.`, liste)));
+    esit(secilen.size, 3, "30 farklı A karesi üç referansın hepsine dağılmalı");
+    esit(sahneReferansi("A face (B) close-up.", liste), null, "boş liste varsayılana düşer");
   });
 
   grup("Flow — proje bağlantısı ve sekme hazırlığı");
@@ -318,9 +325,14 @@ export default async function calistir() {
     let cagrilar = 0;
     const sira = [];
     const odaklamalar = [];
+    let sekmeSuruklemeKilitli = true;
     const tabGuncelle = api.tabs.update;
     api.tabs.update = async (tabId, deger) => {
       odaklamalar.push(["tab", tabId, deger]);
+      if (sekmeSuruklemeKilitli) {
+        sekmeSuruklemeKilitli = false;
+        throw new Error("Tabs cannot be edited right now (user may be dragging a tab).");
+      }
       return tabGuncelle(tabId, deger);
     };
     api.windows.update = async (windowId, deger) => {
@@ -361,7 +373,7 @@ export default async function calistir() {
     esit(await uretCoklu(["green cup"]), ["https://flow.google.com/asb/test"]);
     esit(cagrilar, 1);
     esit(odaklamalar, [
-      ["tab", 5, { active: true }], ["window", 2, { focused: true }],
+      ["tab", 5, { active: true }], // Chrome'ın geçici sürükleme kilidi
       ["tab", 5, { active: true }], ["window", 2, { focused: true }],
       ["tab", 5, { active: true }], ["window", 2, { focused: true }],
       ["tab", 5, { active: true }], ["window", 2, { focused: true }],
@@ -1754,6 +1766,9 @@ export default async function calistir() {
       dogru(!iki.ok && /^FLOW_BELIRSIZ:.*birden fazla/.test(iki.hata), iki.hata);
 
       const coklu = { ...temel, adet: 3, araYoklama: true, timeoutMs: 30 };
+      izgara = ["n3", null, null, "a", "b", "c"];
+      const kismi = await sayfadaFlowRpa("sonucCoklu", { ...coklu, kismi: true });
+      dogru(kismi.ok, "kısmi sonuçta boş kimlikli bekleyen kutucuklar yinelenen görsel sayılmamalı");
       izgara = ["n3", null, "n1", "a", "b", "c"];
       const yarim = await sayfadaFlowRpa("sonucCoklu", coklu);
       dogru(!yarim.ok && yarim.bekliyor && /2\/3 sonuç hazır/.test(yarim.tani), yarim.tani);

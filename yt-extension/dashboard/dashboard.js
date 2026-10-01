@@ -401,6 +401,7 @@ function renderSenaryo(job) {
 // Kapak görselleri (Flow). Blob URL'leri ayrı tutulur: storyboard yeniden çizilince iptal edilmesin.
 let kapakUrls = [];
 let kapakCizim = 0;
+let kapakSonImza = "";
 async function renderKapaklar(job) {
   const panel = $("kapakPanel");
   if (!panel) return;
@@ -416,10 +417,14 @@ async function renderKapaklar(job) {
   }[ku.durum] || "Her A/B/C paketi için bir kapak üretilir (Flow kredisi harcar).";
   $("kapakDurum").textContent = durumMetni;
   $("kapakUret").textContent = ku.durum === "indirme_bekliyor" ? "Kapakları indir" : ku.durum === "tamam" ? "Yeni kapak seti üret" : "Kapakları Flow'da üret";
+  // Kapak kayıtları yalnız üretim durumu değişince yeniden okunur (storyboard ile aynı gerekçe).
+  const imza = JSON.stringify([job.id, ku]);
+  if (imza === kapakSonImza && kapakUrls.length) return;
   const cizim = ++kapakCizim;
   let kayitlar = [];
   try { kayitlar = await gorseldb.kapaklar(job.id); } catch (e) { console.warn(e); }
   if (cizim !== kapakCizim) return;
+  kapakSonImza = imza;
   kapakUrls.forEach(URL.revokeObjectURL);
   kapakUrls = kayitlar.map((k) => URL.createObjectURL(k.blob));
   $("kapakGrid").innerHTML = kayitlar.slice().reverse().map((k, ri) => {
@@ -551,11 +556,30 @@ function renderBaslikler(job) {
   baslikOnayDurumu();
 }
 
+// Storyboard'u belirleyen alanların imzası. Depodaki HER değişim (log satırı, montaj
+// ilerlemesi, tik kaydı) paneli yeniden çiziyor ve her çizim IndexedDB'den bütün kareleri
+// çekip yeniden blob URL üretiyordu — 140 karelik işte Flow üretimi boyunca saniyede birkaç
+// kez. İmza aynıysa kareler yerinde kalır; yalnız kare üretimi/değişimi yeniden çizdirir.
+function storyboardImzasi(job) {
+  const stale = Object.entries((job.artifacts && job.artifacts.images) || {})
+    .filter(([, v]) => v && v.stale).map(([k]) => k).join(",");
+  return JSON.stringify([
+    job.id, job.image_generation ?? null, job.flow_index || 0, job.durum,
+    (job.gorsel_promptlar || []).length, (job.gorsel_promptlar || []).join("\u0001").length,
+    job.gorsel_haric || [], job.gorsel_revizyonlar || {},
+    (job.video_urller || []).filter(Boolean).length, stale,
+  ]);
+}
+let storyboardSonImza = "";
+
 async function renderStoryboard(job, token) {
-  objectUrls.forEach(URL.revokeObjectURL); objectUrls = [];
+  const imza = storyboardImzasi(job);
+  if (imza === storyboardSonImza && objectUrls.length) return;
   let records = [];
   try { records = await gorseldb.jobGorselleri(job.id, job.image_generation ?? null); } catch (e) { console.warn(e); }
   if (token !== renderToken) return;
+  storyboardSonImza = imza;
+  objectUrls.forEach(URL.revokeObjectURL); objectUrls = [];
   const images = new Map(records.filter((r) => r.tur !== "ses").map((r) => [Number(r.idx), r]));
   const prompts = job.gorsel_promptlar || [];
   const count = Math.max(prompts.length, images.size);
@@ -565,6 +589,7 @@ async function renderStoryboard(job, token) {
   $("usedCount").textContent = Math.max(0, images.size - [...excluded].filter((i) => images.has(i)).length);
 
   if (!count) {
+    storyboardSonImza = ""; // boş panel imza tutmasın: ilk kare gelince çizilsin
     $("storyboard").innerHTML = `<div class="frame-card"><div class="frame-media"><div class="frame-placeholder">PROMPTLAR BEKLENİYOR</div></div><div class="frame-body"><span class="frame-no">STORYBOARD</span><p class="frame-prompt">Görseller üretildikçe burada gerçek zamanlı görünecek.</p></div></div>`;
     return;
   }
@@ -1834,11 +1859,16 @@ $("clearLogs").addEventListener("click", loglariTemizle);
 $("emptyClearLogs").addEventListener("click", loglariTemizle);
 $("addScenes").addEventListener("click", async () => {
   if (!selectedId) return;
-  if (!confirm("Storyboard'a senaryoyla uyumlu 10 yeni sahne promptu eklensin mi? Flow x2 aktif olduğu için 20 görsel üretilecek.")) return;
+  // Kare sayısı işin PİNLİ çarpanından: x2 kapalı işte "20 görsel" yazmak yalan oluyordu.
+  const job = jobs.find((j) => j.id === selectedId);
+  const carpan = Math.max(1, Number(job && job.flow_prompt_carpan) || 1);
+  const adet = 10;
+  const kare = adet * carpan;
+  if (!confirm(`Storyboard'a senaryoyla uyumlu ${adet} yeni sahne promptu eklensin mi? ${carpan > 1 ? `Flow x${carpan} aktif olduğu için ${kare} görsel üretilecek.` : `${kare} görsel üretilecek.`}`)) return;
   $("addScenes").disabled = true;
-  const result = await action({ tip: "gorselPromptEkle", id: selectedId, adet: 10 }, "20 yeni görsel üretim kuyruğuna eklendi.");
+  const result = await action({ tip: "gorselPromptEkle", id: selectedId, adet }, `${kare} yeni görsel üretim kuyruğuna eklendi.`);
   $("addScenes").disabled = false;
-  if (result) toast(`${result.eklenen || 20} yeni görsel sırayla Flow'da üretilecek.`);
+  if (result) toast(`${result.eklenen || kare} yeni görsel sırayla Flow'da üretilecek.`);
 });
 
 // --- AI yönlendirme (Faz 1) --------------------------------------------------
@@ -2198,7 +2228,15 @@ $("krediBtn").addEventListener("click", async () => {
   $("toolStatus").textContent = r && r.ok ? Number(r.kalan).toLocaleString("tr-TR") + " kredi kaldı." : "Kredi sorgusu hata verdi.";
 });
 
-chrome.storage.onChanged.addListener((changes, area) => { if (area === "local" && (changes.jobs || changes.montajDurum || changes.loglar)) load(); });
+// Depo değişimleri KÜMELENİR. Tik 250 ms'de bir zincirleniyor ve her log satırı, her iş
+// kaydı ayrı bir olay; her birinde tam çizim yapmak paneli üretim boyunca kasıyordu.
+// Son olaydan 200 ms sonra tek çizim; arada gelenler o çizime katılır.
+let yuklemeZamanlayici = null;
+function yuklemeyiPlanla() {
+  clearTimeout(yuklemeZamanlayici);
+  yuklemeZamanlayici = setTimeout(() => { yuklemeZamanlayici = null; load(); }, 200);
+}
+chrome.storage.onChanged.addListener((changes, area) => { if (area === "local" && (changes.jobs || changes.montajDurum || changes.loglar)) yuklemeyiPlanla(); });
 window.addEventListener("beforeunload", () => objectUrls.forEach(URL.revokeObjectURL));
 ayarlariYukle();
 load();

@@ -98,13 +98,17 @@ export async function calistir(job, runtime) {
     });
   }
 
+  // Doğrulama ÖLÇÜLEN çağrının içinde: "summary boş", "evidence policy ihlali" gibi
+  // doğrulama hataları telemetriye hata olarak düşmeli (hangi konfigürasyon patlıyor sorusu).
+  // Adapterlar ham JSON döndürür; tek doğrulama burada.
   const { sonuc } = await rt.saglayiciCalistir(saglayiciRuntime, job, {
     promptAnahtari: "research",
-    calistir: (_s, _ctx, sr) => sr.adapter.researchYap(konu, sr.context, evidencePack),
+    calistir: async (_s, _ctx, sr) => content.researchDogrula(
+      await sr.adapter.researchYap(konu, sr.context, evidencePack), konuBaslik, evidencePack, ctx.evidencePolicy),
     ciktiCikar: (x) => x ? JSON.stringify(x) : "",
     promptImzasi: "research-artifact-v2",
   });
-  job.research = content.researchDogrula(sonuc, konuBaslik, evidencePack, ctx.evidencePolicy);
+  job.research = sonuc;
   artifact.uretildi(job, "research", {
     topicHash: artifact.hash(konu),
     channelConfigHash: job.channelConfigHash || null,

@@ -9,6 +9,7 @@ import { scenePlanUret } from "../lib/sahneplan.js";
 import { formatOku } from "../lib/format.js";
 import * as content from "../lib/content-intelligence.js";
 import * as evidenceAcquisition from "../lib/evidence-acquisition.js";
+import { konuKapsami as konuKapsamiOrtak, fikirAyikla as fikirAyiklaOrtak, tamSayiDogrula as tamSayiDogrulaOrtak } from "../lib/konu-kapsami.js";
 
 const HAZIRLIK_TIMEOUT = 12000;
 
@@ -17,71 +18,10 @@ const HAZIRLIK_TIMEOUT = 12000;
 // ama claude.js kendi kopyasını korumuştu).
 export { formatOku };
 
-function listele(liste, limit) {
-  return (liste || []).map((b) => String(b || "").trim()).filter(Boolean).slice(0, limit);
-}
-
-// Mekanizma kayitlarini tek satirlik hard-avoid maddelerine cevirir. Konu promptu
-// "ayni hero mechanism + ayni payoff = yeni DEGIL" kuralini uygulayabilmek icin BASLIK
-// degil MEKANIZMA gormek zorunda; bu liste o veriyi tasir.
-function mekanizmaSatirlari(kayitlar) {
-  if (!Array.isArray(kayitlar)) return [];
-  const out = [];
-  for (const k of kayitlar.slice(0, 40)) {
-    if (!k || typeof k !== "object") continue;
-    const mek = String(k.mekanizma || "").trim();
-    const pay = String(k.payoff || "").trim();
-    if (!mek && !pay) continue;
-    const bas = String(k.baslik || "").trim();
-    const parcalar = [];
-    if (mek) parcalar.push("MECHANISM: " + mek);
-    if (pay) parcalar.push("PAYOFF: " + pay);
-    const wt = String(k.wrongTarget || "").trim();
-    if (wt) parcalar.push("WRONG TARGET: " + wt);
-    out.push((bas ? bas + " -> " : "") + parcalar.join(" | "));
-  }
-  return out;
-}
-
-function konuKapsami(input) {
-  const obj = input && !Array.isArray(input) && typeof input === "object" ? input : { published: input || [] };
-  const published = listele(obj.published, 40);
-  const selectedGenerated = listele(obj.selectedGenerated, 40);
-  const previouslyProposed = listele(obj.previouslyProposed, 30);
-  const usedMechanisms = mekanizmaSatirlari(obj.usedMechanisms);
-  // Açık teaser: izleyiciye bir önceki videoda VERİLMİŞ söz. Konu adımı bunu görmüyordu —
-  // V8 "sol/sağ kol farkı" sözünü verdi, sonraki 15 fikrin hiçbiri onu kapatmadı.
-  const openTeasers = (Array.isArray(obj.openTeasers) ? obj.openTeasers : [])
-    .filter((t) => t && String(t.vaat || "").trim())
-    .slice(0, 5)
-    .map((t) => `${t.id ? "[" + t.id + "] " : ""}${String(t.vaat).trim()}${t.kaynak ? " (promised at the end of: " + t.kaynak + ")" : ""}`);
-  const satirlar = (baslik, liste) => liste.length ? `${baslik}:\n${liste.map((b) => "- " + b).join("\n")}` : `${baslik}: (yok)`;
-  return {
-    hardAvoid: [
-      "REFERENCE/PROJECT CONTENT IS NOT PUBLISHED HISTORY: Project files may contain model/reference videos. Use them for audience, format and style, but do not count them as videos this channel already published.",
-      satirlar("PUBLISHED VIDEOS — HARD AVOID", published),
-      satirlar("SELECTED OR GENERATED TOPICS — HARD AVOID", selectedGenerated),
-      satirlar("USED HERO MECHANISM + PAYOFF PAIRS — HARD AVOID", usedMechanisms),
-    ].join("\n\n"),
-    softAvoid: satirlar("PREVIOUSLY PROPOSED BUT NOT SELECTED — SOFT AVOID", previouslyProposed),
-    openTeasers,
-    topicCapsule:
-`Use Claude Project / channel files as long-term context. Do not repeat those stable policies back.
-Runtime priority:
-- Hard avoid means do not pitch the same title, same promise, same hero mechanism or same payoff.
-- Soft avoid means avoid repeating if possible, but it is not a permanent ban.
-- Different title + same HERO_MECHANISM + same PAYOFF = NOT NOVEL.
-- Keep the same audience; change the angle or mechanism, not the niche.
-- A mechanism pair listed under USED HERO MECHANISM + PAYOFF PAIRS is spent. A new title over a spent pair is a repeat, not a new video.
-- If that list is empty, judge novelty from the titles only and do not claim mechanism history you were not given.
-- Return exactly 15 ideas. Aim for 5 BENZER, 5 FARKLI, 5 VIRAL, but rebalance across categories rather than padding a category with weak ideas.
-${openTeasers.length ? `
-OPEN TEASERS — PROMISES THIS CHANNEL ALREADY MADE TO ITS VIEWERS (newest first):
-${openTeasers.map((t) => "- " + t).join("\n")}
-- The FIRST BENZER idea MUST close the newest open teaser: its central question is exactly that promise, not a loosely related topic. Write YAKIN_KAYNAK as "TEASER" plus the id.
-- An open teaser is NOT a hard-avoid item: the channel has not made that video yet.` : ""}`,
-  };
-}
+// Konu kapsülü ve ###FIKIR### ayrıştırıcısı iki sağlayıcıda ortak (lib/konu-kapsami.js).
+const konuKapsami = (input) => konuKapsamiOrtak(input, "Use Claude Project / channel files as long-term context.");
+export const fikirAyikla = fikirAyiklaOrtak;
+const tamSayiDogrula = (liste, beklenen, ad) => tamSayiDogrulaOrtak(liste, beklenen, ad, "claude");
 
 // Konu bulma: kanal/proje bağlamını kullanır, ama runtime prompt yalnız iş özelindeki
 // hard/soft avoid listelerini ve kısa novelty kapsülünü taşır.
@@ -90,56 +30,6 @@ export async function konuOnerileri(topicContext, oturum, ctx = null) {
   const r = await gonder(istek, oturum);
   const oneriler = fikirAyikla(r.metin);
   return { oneriler: tamSayiDogrula(oneriler, 15, "konu"), oturum: r.oturum, ham: r.metin };
-}
-
-// Kategori etiketini normalize et. Model "VIRAL", "Viral (FOMO)", "3 - VIRAL" gibi varyantlar
-// yazabiliyor; arayüz gruplaması sabit üç anahtardan birine ihtiyaç duyar. Tanınmayan değer
-// "benzer" sayılır — fikir kaybolmaktansa yanlış grupta görünsün.
-function kategoriNormalize(ham) {
-  const s = String(ham || "").toUpperCase();
-  if (/VIRAL|VİRAL|FOMO/.test(s)) return "viral";
-  if (/FARKL|DISINDA|DIŞINDA/.test(s)) return "farkli";
-  return "benzer";
-}
-
-// Prompt 15 ister ama "dolgu için zayıf fikir ekleme" de der; model bazen 14 verir.
-// Tam 15'e takılmak bütün cevabı çöpe atıp yeniden istemek demekti (boşa token).
-// Taban altına düşerse ise cevap gerçekten bozuktur (kesilmiş/yanlış biçim) — hata.
-const KONU_TABAN = 12;
-
-function tamSayiDogrula(liste, beklenen, ad, taban = KONU_TABAN) {
-  if (!Array.isArray(liste) || liste.length < taban) {
-    throw new Error(`claude: ${ad} cevabı eksik — ${beklenen} blok istendi (en az ${taban}), ${liste ? liste.length : 0} blok ayrıştırıldı`);
-  }
-  return liste.slice(0, beklenen);
-}
-
-// ###FIKIR### bloklarından fikir listesi çıkar.
-export function fikirAyikla(metin) {
-  const oneriler = [];
-  const re = /###\s*FIKIR\s*###([\s\S]*?)(?=###\s*(?:BITIS|FIKIR)\s*###|$)/gi;
-  let m;
-  while ((m = re.exec(metin)) && oneriler.length < 24) {
-    const blok = m[1];
-    const al = (et) => { const x = blok.match(new RegExp(et + "\\s*:?\\s*(.+)", "i")); return x ? x[1].trim().replace(/^["'“”*\-\s]+|["'“”*\s]+$/g, "") : ""; };
-    const baslik = al("BASLIK");
-    if (baslik) oneriler.push({
-      baslik,
-      aciklama: al("ACIKLAMA"),
-      neden: al("NEDEN"),
-      kategori: kategoriNormalize(al("KATEGORI")),
-      wrongTarget: al("WRONG_TARGET"),
-      heroMechanism: al("HERO_MECHANISM"),
-      payoff: al("PAYOFF") || al("VIEWER_PAYOFF"),
-      viewerPayoff: al("PAYOFF") || al("VIEWER_PAYOFF"),
-      yakinKaynak: al("YAKIN_KAYNAK") || al("CLOSEST_PRIOR"),
-      closestPrior: al("YAKIN_KAYNAK") || al("CLOSEST_PRIOR"),
-      novelty: al("NOVELTY"),
-      kanitUygunlugu: al("KANIT_UYGUNLUGU") || al("EVIDENCE_FEASIBILITY"),
-      gunlukKarar: al("GUNLUK_KARAR") || al("EVERYDAY_DECISION"),
-    });
-  }
-  return oneriler;
 }
 
 // TEST işi için tek fikir. Normal konu promptu projeyi baştan sona analiz ettirip 15 fikir
@@ -198,7 +88,9 @@ export async function researchYap(secim, ctx = null, evidencePack = null) {
   const outputContract = `Return ONLY valid JSON with this ResearchArtifact V2 shape: {"topic":"","summary":"","keyFindings":[""],"claims":[{"id":"claim_1","claim":"","evidenceIds":["evidence_1"],"sourceIds":["source_1"],"confidence":"medium","status":"supported|partially_supported|unsupported|uncertain","tags":[""],"metadata":{"highImpact":false}}],"sources":[],"evidence":[],"uncertainties":[""],"generatedAt":"ISO-8601","metadata":{}}. Use only source/evidence IDs from EVIDENCE_PACK for supported claims. A policy/reference source explains boundaries but does not prove a factual/scientific claim. Do not invent verified sources.`;
   const istek = promptlar.doldur(await promptlar.al("research", ctx), { konuBasi, evidencePackJson, outputContract });
   const r = await gonder(istek, null);
-  return content.researchDogrula(content.jsonAyikla(r.metin, "research"), baslik, evidencePack, ctx && ctx.evidencePolicy);
+  // Doğrulama ADIMDA (research-step): sağlayıcıdan bağımsız tek yer. Burada da doğrulamak
+  // aynı artifact'ı iki kez süzüyordu.
+  return content.jsonAyikla(r.metin, "research");
 }
 
 export async function narrativeHazirla(secim, research, ctx = null) {
@@ -450,10 +342,13 @@ ${promptListesi}
 }
 
 // Storyboard panelinden sonradan sahne eklemek icin mevcut seti bozmadan yeni promptlar uretir.
-export async function ekGorselPromptYaz(senaryo, mevcutPromptlar, adet, oturum) {
+// carpan: işin Flow çoğaltma çarpanı. Kuyruk [p1,p1,p2,p2,…] biçimindeyse her carpan'ıncı
+// eleman benzersiz sahnedir; sabit "her 2. eleman" varsayımı x2 kapalı işte sahnelerin
+// yarısını modelden gizliyordu.
+export async function ekGorselPromptYaz(senaryo, mevcutPromptlar, adet, oturum, carpan = 2) {
   const sayi = Math.min(20, Math.max(1, Math.round(Number(adet) || 10)));
-  // x2'lenmiş [p1,p1,p2,p2,...] yerine unique sahne listesini göster (her 2. eleman)
-  const benzersiz = (mevcutPromptlar || []).filter((_, i) => i % 2 === 0);
+  const adim = Math.max(1, Math.round(Number(carpan) || 1));
+  const benzersiz = (mevcutPromptlar || []).filter((_, i) => i % adim === 0);
   const mevcut = benzersiz.slice(-20).map((p, i) => `${i + 1}. ${p}`).join("\n");
   const istek =
     `Yukaridaki video senaryosu icin storyboard'un SONUNA eklenecek tam ${sayi} yeni gorsel promptu yaz. ` +
@@ -478,31 +373,6 @@ function temizle(s) {
     .trim();
 }
 
-// Seslendirilecek TEMİZ anlatım metni. Claude metni iki işaret arasına yazar;
-// biz sadece arayı alırız — önsöz/başlık ne olursa olsun dışarıda kalır, atılır.
-export async function anlatimYaz(oturum) {
-  const istek =
-    "Yukarıdaki senaryonun seslendirilecek anlatım metnini üret. Sahne etiketleri, başlıklar, " +
-    "köşeli parantezler ve yönergeler OLMASIN; akıcı, doğal, düz konuşma metni olsun. " +
-    "Metni AYNEN aşağıdaki iki işaretin arasına yaz; işaretlerin dışına HİÇBİR şey (giriş, açıklama) yazma:\n" +
-    "###ANLATIM_BASLA###\n(sadece seslendirilecek metin)\n###ANLATIM_BITIS###";
-  const r = await gonder(istek, oturum);
-  return { metin: anlatimAyikla(r.metin), oturum: r.oturum };
-}
-
-function anlatimAyikla(s) {
-  const t = String(s || "");
-  const m = t.match(/###\s*ANLATIM_BASLA\s*###([\s\S]*?)###\s*ANLATIM_BITIS\s*###/i);
-  let icerik = m ? m[1] : t; // işaret yoksa tüm metne düş
-  return icerik
-    .trim()
-    .replace(/^["'“”«\*#\s]+/, "")
-    .replace(/["'“”»\*\s]+$/, "")
-    .split("\n").filter((l) => !/^\s*[\[(].*[\])]\s*$/.test(l)).join("\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
-}
-
 // Scene Planner V2.0 — görsel promptları + SRT cue'larını Claude'a verir,
 // her görsel için hangi cue aralığında gösterileceğini planlatır.
 // aktifPromptlar: gorsel_haric sonrası kalan aktif promptlar (one per image, no x2).
@@ -518,7 +388,7 @@ export async function scenePlanOlustur(srtMetni, aktifPromptlar, aktifCapalar, s
     // Scene plan isteği bütün girdiyi (SRT + aktif promptlar) açıkça taşır; Claude Project
     // bağlamına ihtiyaç duymaz. Bayat/yanlış project_uuid burada HTTP 404 üretip çapa
     // devreye giremediğinde montajı gereksiz yere fallback timing'e düşürüyordu.
-    (istek, oturum) => gonder(istek, oturum, { thinkingMode: "off", effort: "low", projectContext: false }), aktifCapalar, secenekler);
+    (istek, oturum, ek) => gonder(istek, oturum, { thinkingMode: "off", effort: "low", projectContext: false, timeoutMs: ek && ek.timeoutMs }), aktifCapalar, secenekler);
 }
 
 // Config: ayarlardan claude seçimlerini oku.
@@ -538,7 +408,8 @@ async function gonder(mesaj, oturum, opts = {}) {
     world: "MAIN",
     args: [mesaj, projectUuid, cfg.model || "claude-sonnet-5",
            (oturum && oturum.convId) || null, (oturum && oturum.parentId) || null,
-           opts.thinkingMode || "auto", opts.effort || "medium", !!opts.webArama],
+           opts.thinkingMode || "auto", opts.effort || "medium", !!opts.webArama,
+           Number(opts.timeoutMs) > 0 ? Number(opts.timeoutMs) : 0],
     func: sayfadaClaudeGonder
   });
   const r = enjekte?.result;
@@ -615,8 +486,13 @@ async function claudeTabHazirla() {
 
 // --- Sayfa bağlamında çalışır (MAIN world). ---
 // convIdIn/parentIdIn verilirse AYNI sohbette devam eder; yoksa yeni sohbet açar.
-function sayfadaClaudeGonder(mesaj, projectUuid, model, convIdIn, parentIdIn, thinkingMode, effort, webArama) {
+// timeoutMs > 0: istek o sürede iptal edilir (AbortController). Sahne planı gibi süre
+// bütçeli çağrılar için; 0 = sınırsız (senaryo yazımı dakikalar sürebilir).
+function sayfadaClaudeGonder(mesaj, projectUuid, model, convIdIn, parentIdIn, thinkingMode, effort, webArama, timeoutMs) {
   return (async () => {
+    const sinir = Number(timeoutMs) > 0 ? Number(timeoutMs) : 0;
+    const denetleyici = sinir && typeof AbortController === "function" ? new AbortController() : null;
+    const zamanlayici = denetleyici ? setTimeout(() => denetleyici.abort(), sinir) : null;
     try {
       const ck = document.cookie;
       const cookieOku = (ad) => {
@@ -669,8 +545,16 @@ function sayfadaClaudeGonder(mesaj, projectUuid, model, convIdIn, parentIdIn, th
       };
       if (dev) headers["anthropic-device-id"] = dev;
 
-      const res = await fetch(url, { method: "POST", credentials: "include", headers, body: JSON.stringify(body) });
-      const ham = await res.text();
+      let res, ham;
+      try {
+        res = await fetch(url, { method: "POST", credentials: "include", headers, body: JSON.stringify(body), ...(denetleyici ? { signal: denetleyici.signal } : {}) });
+        ham = await res.text();
+      } catch (e) {
+        if (denetleyici && denetleyici.signal.aborted) {
+          return { ok: false, hata: `istek ${Math.round(sinir / 1000)} saniyede tamamlanmadı — iptal edildi (zaman aşımı)` };
+        }
+        throw e;
+      }
       if (res.status === 401 || res.status === 403) return { ok: false, hata: "oturum: Claude yetki hatası (" + res.status + ")" };
       if (!res.ok) return { ok: false, hata: `HTTP ${res.status}`, ham };
 
@@ -724,6 +608,8 @@ function sayfadaClaudeGonder(mesaj, projectUuid, model, convIdIn, parentIdIn, th
       }
     } catch (e) {
       return { ok: false, hata: String((e && e.message) || e) };
+    } finally {
+      if (zamanlayici) clearTimeout(zamanlayici);
     }
   })();
 }

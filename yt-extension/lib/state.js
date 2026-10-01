@@ -307,10 +307,16 @@ export async function shortsIsiEkle(ana, taslak, sira) {
 // Sırada işlenecek job. Önce gerçekten ilerleyebilecek ilk iş seçilir; böylece onay bekleyen
 // bir iş arkasındaki tüm kuyruğu kilitlemez. Hiçbiri ilerleyemiyorsa (hepsi operatör bekliyor)
 // bitmemiş ilk iş döner — dashboard'ın "aktif iş" görünümü boşalmasın.
-export async function aktifJob() {
-  const acik = (await tumJoblar()).filter((j) => !BITMIS.includes(j.durum));
+export function aktifJobSec(liste) {
+  const acik = (liste || []).filter((j) => !BITMIS.includes(j.durum));
   if (!acik.length) return null;
   return acik.find((j) => !atilBekliyor(j)) || acik[0];
+}
+
+// Saf seçim aktifJobSec'te: tik() listeyi zaten okumuş oluyor ve aynı diziyi ikinci kez
+// depodan okuyup her işi yeniden klonlamak her tikte boşa işti.
+export async function aktifJob() {
+  return aktifJobSec(await tumJoblar());
 }
 
 export async function bul(id) {
@@ -430,6 +436,22 @@ export async function ayarPatch(yama) {
   return kilitli(async () => {
     const mevcut = (await chrome.storage.local.get("ayarlar")).ayarlar || {};
     const sonuc = birlestir(mevcut, yama);
+    await chrome.storage.local.set({ ayarlar: sonuc });
+    return sonuc;
+  });
+}
+
+// Oku → değiştir → yaz, TEK kilitli adımda. ayarPatch BİRLEŞTİRİR; bir alanı olduğu gibi
+// DEĞİŞTİRMEK (kanal önbelleği: diskte silinen alt alan önbellekte yaşamasın) için eskiden
+// önce `alan: undefined` sonra `alan: yeni` diye iki ayrı yama atılıyordu. İki yazım
+// arasında okuyan taraf (tik, dashboard) alanı boş görüyordu.
+// fn mevcut ayarların KOPYASINI alır ve yazılacak nesneyi döndürür.
+export async function ayarDegistir(fn) {
+  if (typeof fn !== "function") throw new Error("state: ayarDegistir bir işlev bekler");
+  return kilitli(async () => {
+    const mevcut = (await chrome.storage.local.get("ayarlar")).ayarlar || {};
+    const sonuc = fn(kopyala(mevcut));
+    if (!duzNesne(sonuc)) throw new Error("state: ayarDegistir düz nesne döndürmeli");
     await chrome.storage.local.set({ ayarlar: sonuc });
     return sonuc;
   });

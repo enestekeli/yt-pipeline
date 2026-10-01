@@ -24,6 +24,9 @@ import { MONTAJ_MOTORLARI, VARSAYILAN_MONTAJ_MOTORU } from "../lib/sozlesme.js";
 // Örnekler: highlight rengi, gap davranışı, xfade parametresi, font size vb.
 export const FFMPEG_FILTRE_REV = 18; // 18: mikro-SRT + active_word/phrase render ayrımı, font/margin değişiklikleri
 
+// Sahne planı için LLM'e tanınan toplam süre (çapa yolu tutunca hiç kullanılmaz).
+const SAHNE_PLANI_ZAMAN_ASIMI_MS = 90000;
+
 // Montaj motorunu işe SABİTLE. Ayar sonradan değişse bile süren iş motor değiştirmemeli:
 // medya yardımcıya motorun kendi kimliğiyle yüklendi, proje/çıktı ona göre üretiliyor.
 // Motor ancak montaj yeniden kurulduğunda (↺ / montaj_revizyon artınca) yeniden seçilir.
@@ -231,8 +234,8 @@ export async function montajla(job, runtime) {
     // görselleri çöpe atıp baştan başlamak oluyordu. URL duruyorsa burada indirip onarıyoruz;
     // indirme de olmazsa hata zaten aynı yerden çıkar, sessiz bir bozulma eklenmiş olmaz.
     try {
-      const kayitlar = await gorseldb.jobGorselleri(job.id, job.image_generation ?? null);
-      const sesVar = (kayitlar || []).some((x) => x && x.tur === "ses");
+      // Tek anahtar: bütün görsel kayıtlarını çekmek yalnız "ses var mı" sorusu için fazlaydı.
+      const sesVar = await gorseldb.sesMevcutMu(job.id);
       if (!sesVar && job.test_modu && job.anlatim) {
         // Test işinde yeniden üretmek bedava ve indirmeden güvenli: ses gövdede geliyor.
         const f2 = await claude.formatOku(await jobContext.olustur(job));
@@ -340,13 +343,14 @@ export async function montajla(job, runtime) {
         await log.bilgi("FFMPEG_MONTAJ", `scene plan önbellekten alındı: ${scenePlan.plan.length} sahne (LLM'e sorulmadı)`, { jobId: job.id });
       } else {
         try {
-          const sonuc = await Promise.race([
-            adimiCalistir("scenePlan", job, null,
-              (s) => providerRuntime.adapterAl(s).scenePlanOlustur(job.altyazi_srt, aktifPromptlar, aktifCapalar, { minKlip: renderPlan.sahneMinKlip(job) }),
-              (x) => x && x.plan ? JSON.stringify(x.plan.plan) : null,
-              PROMPT_IMZASI).then((x) => x.sonuc),
-            new Promise((res) => setTimeout(() => res({ plan: null, hata: "90 saniyede tamamlanmadı (zaman aşımı)" }), 90000))
-          ]);
+          // Zaman aşımı planlayıcının İÇİNDE (lib/sahneplan.js): süre dolunca deneme döngüsü
+          // durur ve adapter sayfadaki isteği iptal eder. Eskiden buradaki Promise.race yalnız
+          // sonucu yok sayıyor, kaybeden istek arka planda ikinci bir sohbet turu daha yakıyordu.
+          const sonuc = await adimiCalistir("scenePlan", job, null,
+            (s) => providerRuntime.adapterAl(s).scenePlanOlustur(job.altyazi_srt, aktifPromptlar, aktifCapalar,
+              { minKlip: renderPlan.sahneMinKlip(job), zamanAsimiMs: SAHNE_PLANI_ZAMAN_ASIMI_MS }),
+            (x) => x && x.plan ? JSON.stringify(x.plan.plan) : null,
+            PROMPT_IMZASI).then((x) => x.sonuc);
           scenePlan = (sonuc && sonuc.plan) || null;
           // Sebep job'a yazılır: iş sayfasında görünsün. Eskiden yalnızca service worker
           // konsoluna düşüyordu ve pratikte hiç okunmuyordu.

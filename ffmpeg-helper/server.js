@@ -1095,9 +1095,11 @@ function timingPlani(srt, gorselSayisi, sesSn, gecisHedefSn, scenePlan, bilgi, m
 async function montajYap(isId, meta, geciciCikti) {
   const workdir = isKlasoru(isId);
   const ayar = meta.ayar || {};
-  const W = Number(ayar.genislik) || 1280;
-  const H = Number(ayar.yukseklik) || 720;
-  const F = Number(ayar.fps) || 60;
+  // ayarlariSinirla bunları her zaman doldurur; yedekler onun varsayılanlarıyla aynı
+  // tutuluyor ki iki yerde iki farklı "varsayılan" yaşamasın.
+  const W = Number(ayar.genislik) || 1920;
+  const H = Number(ayar.yukseklik) || 1080;
+  const F = Number(ayar.fps) || 30;
   const zoomHedef = ayar.zoom === false ? 1.0 : (Number(ayar.zoomHedef) || 1.4);
   const sesP = sesYolu(isId);
   const sesSn = await sesSuresiOlc(sesP);

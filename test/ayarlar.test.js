@@ -631,6 +631,31 @@ export default async function calistir() {
     esit(son.promptlar.senaryo, null, "override düşürülmeli");
     esit(son.promptlar.baslik, "diğer", "diğer şablonlar korunmalı");
   });
+
+  await test("ayarDegistir bir alanı TEK yazımda değiştirir; diskten silinen alt alan önbellekte kalmaz", async () => {
+    // profilYenile eskiden "önce kanalOnbellek: undefined, sonra kanalOnbellek: profil" diye
+    // iki yama atıyordu; arada okuyan taraf kanal profilini boş görüyordu.
+    chromeKur({ ayarlar: { aktifKanal: "eski", ffmpeg: { port: 8766 }, kanalOnbellek: { format: { dil: "Almanca" }, promptlar: { senaryo: "eski override" } } } });
+    const state = await import("../yt-extension/lib/state.js?a3");
+    const yazimlar = [];
+    const eskiSet = chrome.storage.local.set;
+    chrome.storage.local.set = async (o) => { yazimlar.push(JSON.parse(JSON.stringify(o.ayarlar))); return eskiSet(o); };
+    await Promise.all([
+      state.ayarDegistir((a) => ({ ...a, aktifKanal: "yeni", kanalOnbellek: { format: { dil: "İngilizce" } } })),
+      state.ayarPatch({ genaipro: { voiceId: "v1" } }),
+    ]);
+    chrome.storage.local.set = eskiSet;
+    const son = await state.hamAyarlar();
+    esit(son.kanalOnbellek, { format: { dil: "İngilizce" } }, "önbellek OLDUĞU GİBİ değişmeli (eski prompt override'ı birleşmemeli)");
+    esit(son.aktifKanal, "yeni");
+    esit(son.ffmpeg.port, 8766, "dokunulmayan makine ayarı korunmalı");
+    esit(son.genaipro.voiceId, "v1", "eşzamanlı yama kaybolmamalı");
+    // İki işlem → tam iki yazım; değiştirme yazımı yeni önbelleği ve aktif kanalı birlikte taşır.
+    // (Eski iki adımlı yama üç yazım üretirdi; ilk yazımda ESKİ önbellek dururdu.)
+    esit(yazimlar.length, 2, "her işlem tek yazım olmalı");
+    const degistirme = yazimlar.find((y) => y.aktifKanal === "yeni");
+    esit(degistirme && degistirme.kanalOnbellek, { format: { dil: "İngilizce" } }, "değiştirme yazımı yeni önbelleği taşımalı");
+  });
   grup("kanal profili — disk önbelleğinin ayarlara uygulanması");
 
   test("profil yoksa yerel ayarlar aynen döner", () => {

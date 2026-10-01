@@ -9,6 +9,7 @@ import * as providerRuntime from "../lib/provider-runtime.js";
 import * as stepRuntime from "../lib/step-runtime.js";
 import * as gemini from "../adapters/gemini.js";
 import * as content from "../lib/content-intelligence.js";
+import * as saglayici from "../lib/saglayici.js";
 
 const adapterAl = providerRuntime.adapterAl;
 
@@ -31,6 +32,18 @@ export function isaretSayilari(rapor) {
 // GEMINI_KONTROL. Tarihsel ad böyle kalsa da sağlayıcı artık seçilebilir: Gemini kendi
 // adapter yolunu, Claude ve diğerleri ortak kaliteKontrol sözleşmesini kullanır.
 export async function calistir(job, runtime) {
+  // Kalite kontrolü ayarlardan KAPALI ise hiçbir sağlayıcıya gidilmez AMA onay kapısı yine açılır:
+  // metin yazıldıktan sonra operatörün metni düzeltip kaydedebileceği tek durak bu kapı. Kapıyı da
+  // atlamak işi doğrudan başlık üretimine sokuyordu (ölçüldü 2026-10-01: "metin geldi, direk
+  // başlığa geçti").
+  if (await saglayici.saglayiciAl("kalite") === saglayici.KAPALI) {
+    job.gemini_notu = "[OK] Kalite kontrolü ayarlarda kapalı. Metni gözden geçir, gerekirse düzenleyip kaydet, sonra onayla.";
+    job.gemini_karar = "DEVAM";
+    await log.bilgi("GEMINI_KONTROL", "kalite kontrolü ayarlarda kapalı — sağlayıcıya gidilmedi, metin onayı bekleniyor", { jobId: job.id });
+    job.durum = "GEMINI_ONAY_BEKLIYOR";
+    job.onayIstendi = false;
+    return;
+  }
   const { adimiCalistir } = stepRuntime.gerekli(runtime, ["adimiCalistir"]);
 
   // DENETÇİ NEYE KARŞI DENETLEYECEĞİNİ GÖRMELİ.

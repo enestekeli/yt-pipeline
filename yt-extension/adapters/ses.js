@@ -139,17 +139,6 @@ export async function kelimeSubtitleTestYeniTask() {
   return apiKeyTemizle(r, c.apiKey);
 }
 
-// Geriye dönük tek adımlı kullanım (artık orkestratör baslat+bekle kullanıyor).
-export async function uret(metin) {
-  const taskId = await baslat(metin);
-  for (let i = 0; i < 60; i++) {
-    const s = await bekle(taskId);
-    if (s.hazir) return s;
-    await new Promise((r) => setTimeout(r, 3000));
-  }
-  throw new Error("genaipro: zaman aşımı");
-}
-
 function clamp(v, min, max, def) {
   const n = Number(v);
   if (!Number.isFinite(n)) return def;

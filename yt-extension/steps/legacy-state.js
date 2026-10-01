@@ -85,6 +85,8 @@ export function durumAdimi(durum) {
 
 // Bir runtime durumunu adım kaydı üzerinden yürüt. Eşleşme yoksa false döner ve
 // orkestratör kendi dallarına (ve tanınmayan durum için default'una) devam eder.
+// Üretimde çağıran lib/workflow-engine.js (kanal workflow'una bakan sürüm); bu ham
+// sürüm sözleşme testinin tuttuğu "bilinmeyen durum false döner" kuralını taşır.
 export async function durumuIlerlet(job, runtime) {
   const esleme = durumEslemesi(job && job.durum);
   if (!esleme) return false;

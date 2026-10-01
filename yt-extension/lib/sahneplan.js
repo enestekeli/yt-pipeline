@@ -5,10 +5,22 @@
 // sohbet bağlamı gerekmiyor. Faz 1'de aynı adımı Gemini'ye de verebilmek için buraya
 // taşındı; sağlayıcı yalnızca `gonderFn` olarak geliyor.
 //
-// gonderFn(istek, sonuncuOturum) → { metin, oturum }
+// gonderFn(istek, sonuncuOturum, { timeoutMs }) → { metin, oturum }
 //   Claude sohbeti sürdürebilsin diye oturum taşınır; Gemini null döndürür, sorun olmaz.
+//   timeoutMs: bu çağrıya kalan süre — adapter sayfadaki isteği o sürede iptal eder.
 
 import * as parsers from "./parsers.js";
+
+// Zaman aşımı BURADA, tek sahibi var. Eskiden çağıran (render-step) bütün planlayıcıyı
+// Promise.race ile 90 saniyeye bağlıyordu; süre dolunca kaybeden taraf arka planda
+// ikinci bir deneme bile yapabiliyor, telemetri ve sohbet turu boşa gidiyordu. Şimdi her
+// deneme kalan süreyle sınırlı, süre dolunca döngü durur ve adapter isteği iptal eder.
+function zamanSinirli(soz, ms) {
+  if (!(ms > 0)) return soz;
+  let zamanlayici = null;
+  const saat = new Promise((res) => { zamanlayici = setTimeout(() => res({ zamanAsimi: true }), ms); });
+  return Promise.race([soz, saat]).finally(() => clearTimeout(zamanlayici));
+}
 
 // Prompt kimliği: bu şablon Prompt Merkezi'nde DEĞİL, burada hardcoded. Telemetri
 // "hangi prompt sürümü" diyebilsin diye kural metninin kendisi imza olarak dışa açılır —
@@ -55,6 +67,10 @@ function capaPlaniBicimle(ciftler) {
 
 export async function scenePlanUret(srtMetni, aktifPromptlar, gonderFn, aktifCapalar, secenekler = {}) {
   const minKlip = Number(secenekler && secenekler.minKlip) > 0 ? Number(secenekler.minKlip) : parsers.SCENE_MIN_KLIP;
+  const zamanAsimiMs = Number(secenekler && secenekler.zamanAsimiMs) > 0 ? Number(secenekler.zamanAsimiMs) : 0;
+  const sonTarih = zamanAsimiMs ? Date.now() + zamanAsimiMs : 0;
+  const kalanMs = () => (zamanAsimiMs ? Math.max(0, sonTarih - Date.now()) : 0);
+  const zamanAsimiHatasi = () => `${Math.round(zamanAsimiMs / 1000)} saniyede tamamlanmadı (zaman aşımı)`;
   try {
     const gorselSayisi = aktifPromptlar.length;
     const cueler = parsers.srtCuelerAyistir(srtMetni);
@@ -173,6 +189,15 @@ Output ONLY the JSON array, no explanation:
     let oncekiHata = null;
 
     for (let deneme = 0; deneme < 2 && !sonucArr; deneme++) {
+      // Süre dolduysa ikinci deneme açılmaz: kaybeden istek arka planda sürüp sonucu çöpe
+      // giden bir sohbet turu yakmasın. Düzeltme turu için de en az 1 sn kalmalı — yoksa
+      // açılır açılmaz iptal edilecek bir istek yollanır.
+      // Bir deneme CEVAP verip reddedildiyse asıl sebep o kalır; zaman aşımı yalnız cevap
+      // hiç gelmediyse sebeptir — operatör "LLM sustu" ile "LLM yanlış plan verdi"yi ayırt edebilsin.
+      if (zamanAsimiMs && (kalanMs() <= 0 || (deneme > 0 && kalanMs() < 1000))) {
+        oncekiHata = oncekiHata ? `${oncekiHata} (düzeltme turu için süre kalmadı)` : zamanAsimiHatasi();
+        break;
+      }
       try {
         // Düzeltme turunda GÖREVİN TAMAMI yeniden gönderilir. Claude'da oturum taşındığı
         // için ilk istek sohbette duruyor, ama Gemini'de sohbet zinciri YOK: yalnızca
@@ -189,7 +214,8 @@ Previous output: ${oncekiHam}
 
 Apply the rules above and output ONLY the corrected JSON array:`;
 
-        const r = await gonderFn(istek, oturum);
+        const r = await zamanSinirli(gonderFn(istek, oturum, zamanAsimiMs ? { timeoutMs: kalanMs() } : {}), kalanMs());
+        if (r && r.zamanAsimi) { oncekiHata = zamanAsimiHatasi(); break; }
         oturum = (r && r.oturum) || null; // Claude aynı sohbette devam eder; Gemini'de null
 
         const m = String((r && r.metin) || "").match(/\[\s*\[[\s\S]*?\]\s*\]/);

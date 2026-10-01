@@ -438,7 +438,6 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       if (j && j.konu_onerileri && j.konu_onerileri[msg.indeks]) {
         j.secilen_konu = j.konu_onerileri[msg.indeks];
         await state.onerileriEkle([j.secilen_konu.baslik || j.secilen_konu], state.jobKanalId(j));
-        if (j.durum === "ONAY_BEKLIYOR_KONU") j.durum = "ONAY_BEKLIYOR_KONU"; // aynı; tik ilerletir
         await state.kaydet(j);
         await log.basari("ONAY_BEKLIYOR_KONU", "operatör seçti: " + String(j.secilen_konu.baslik || "").slice(0, 90), { jobId: j.id });
         cevapla({ ok: true, secilen: j.secilen_konu });
@@ -632,11 +631,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         cevapla({ ok: false, hata: "akis su anda mesgul; aktif adim bitince tekrar dene" });
       } else {
         const adet = Math.min(20, Math.max(1, Math.round(Number(msg.adet) || 10)));
+        const carpan = visualStep.promptCarpani(j);
         j.ek_gorsel_adet = adet;
         j.durum = "EK_GORSEL_YAZILIYOR";
         j.hata = null;
         await state.kaydet(j);
-        await log.bilgi("EK_GORSEL_YAZILIYOR", `${adet * visualStep.FLOW_PROMPT_CARPAN} kare (${adet} prompt x${visualStep.FLOW_PROMPT_CARPAN}) kuyruğa alındı`, { jobId: j.id });
+        await log.bilgi("EK_GORSEL_YAZILIYOR", `${adet * carpan} kare (${adet} prompt x${carpan}) kuyruğa alındı`, { jobId: j.id });
         cevapla({ ok: true });
         ilerlet();
       }
@@ -653,7 +653,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         try {
           const sag = await saglayici.saglayiciAl("gorselPrompt");
           const ctx = await jobContext.olustur(j);
-          const temel = gorselPromptTemeli(j.gorsel_promptlar, j.flow_prompt_carpan || visualStep.FLOW_PROMPT_CARPAN);
+          const temel = gorselPromptTemeli(j.gorsel_promptlar, visualStep.promptCarpani(j));
           await log.bilgi("GORSEL_CAPA", `${temel.promptlar.length} temel prompt için çapa yeniden yazılıyor (${saglayici.saglayiciEtiketi(sag)})`, { jobId: j.id });
           const r = sag === "gemini"
             ? await gemini.gorselCapalariYenile(j.senaryo, temel.promptlar, ctx)
@@ -1302,7 +1302,8 @@ async function tik() {
     const tumu = await state.tumJoblar();
     await bildirim.rozetGuncelle(tumu);
     await bildirim.izleriBudama(tumu.map((j) => j.id));
-    const job = await state.aktifJob();
+    // Aynı liste: aktifJob() depoyu ikinci kez okuyup her işi yeniden klonluyordu.
+    const job = state.aktifJobSec(tumu);
     if (!job) {
       await analyticsTara(tumu);
       return;
@@ -1624,10 +1625,14 @@ async function adimIlerlet(job) {
       // Claude çağrısı (dakikalar) mesaj handler'ından alındı — worker ölümüne dayanıklı.
       const adet = Math.min(20, Math.max(1, Math.round(Number(job.ek_gorsel_adet) || 10)));
       const oncekiAdet = (job.gorsel_promptlar || []).length;
+      // Çarpan İŞİN pinli değeri. Sabit x2 kullanmak, x2 kapalı işte eklenen sahneleri
+      // ikişer kez kuyruğa sokuyor ve flow_prompt_carpan'ı 2'ye çekip çapa yenilemenin
+      // "ikişerli kuyruk" varsayımını bütün iş için bozuyordu.
+      const carpan = visualStep.promptCarpani(job);
       await log.bilgi("EK_GORSEL_YAZILIYOR", `Claude'dan ${adet} ek sahne isteniyor`, { jobId: job.id });
-      const r = await claude.ekGorselPromptYaz(job.senaryo, job.gorsel_promptlar, adet, job.claudeOturum);
-      const eklenecekPromptlar = visualStep.flowPromptlariniCogalt(r.promptlar);
-      const eklenecekCapalar = visualStep.flowCapalariniCogalt(r.capalar || [], visualStep.FLOW_PROMPT_CARPAN);
+      const r = await claude.ekGorselPromptYaz(job.senaryo, job.gorsel_promptlar, adet, job.claudeOturum, carpan);
+      const eklenecekPromptlar = visualStep.flowPromptlariniCogalt(r.promptlar, carpan);
+      const eklenecekCapalar = visualStep.flowCapalariniCogalt(r.capalar || [], carpan);
       job.gorsel_promptlar = (job.gorsel_promptlar || []).concat(eklenecekPromptlar);
       if (eklenecekCapalar.length === eklenecekPromptlar.length) {
         const mevcutCapalar = Array.isArray(job.gorsel_capalar) && job.gorsel_capalar.length === oncekiAdet
@@ -1638,7 +1643,7 @@ async function adimIlerlet(job) {
         job.gorsel_capalar = [];
       }
       job.flow_x2 = true;
-      job.flow_prompt_carpan = visualStep.FLOW_PROMPT_CARPAN;
+      job.flow_prompt_carpan = carpan;
       job.claudeOturum = r.oturum;
       job.flow_index = Math.min(Number(job.flow_index || 0), oncekiAdet);
       job.flow_bekleyen = null;
@@ -1651,7 +1656,7 @@ async function adimIlerlet(job) {
       job.final_video = null;
       delete job.ek_gorsel_adet;
       job.durum = "FLOW_URETIM";
-      await log.basari("EK_GORSEL_YAZILIYOR", `${eklenecekPromptlar.length} yeni görsel kuyruğa eklendi (${r.promptlar.length} prompt x${visualStep.FLOW_PROMPT_CARPAN})`, { jobId: job.id });
+      await log.basari("EK_GORSEL_YAZILIYOR", `${eklenecekPromptlar.length} yeni görsel kuyruğa eklendi (${r.promptlar.length} prompt x${carpan})`, { jobId: job.id });
       break;
     }
 

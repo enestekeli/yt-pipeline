@@ -74,6 +74,21 @@ export async function kapakEkle(jobId, sira, blob, meta = {}) {
   } finally { db.close(); }
 }
 
+// Ses kaydı var mı? Tek anahtar okur. Montaj adımı bunu öğrenmek için işin BÜTÜN
+// görsel kayıtlarını (jobGorselleri) çekiyordu; 140 karelik işte her montaj turunda
+// gereksiz bir tam tarama demekti.
+export async function sesMevcutMu(jobId) {
+  const db = await ac();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE, "readonly");
+      const req = tx.objectStore(STORE).getKey(sesId(jobId));
+      req.onsuccess = () => resolve(req.result != null);
+      req.onerror = () => reject(req.error);
+    });
+  } finally { db.close(); }
+}
+
 export async function kapaklar(jobId) {
   const db = await ac();
   try {
@@ -148,11 +163,16 @@ export function montajMedyaSeti(kayitlar, beklenenAdet, kaynak = "montaj", haric
 }
 
 // Tamamlanan regen'den sonra eski generation blob'larını temizle.
-// Çağırılmadan güvenli — eski generasyonlar sessizce IndexedDB'de kalır.
+// media-step, yeni neslin SON karesi de depoya yazılınca çağırır: o andan sonra eski
+// nesle dönen hiçbir yol yok (montaj yalnız aktif nesli okur, her geri sarma nesli
+// artırır). Eskiden hiç çağrılmıyordu ve her "görselleri yeniden üret" ~140 MB'lik bir
+// nesli sonsuza dek IndexedDB'de bırakıyordu.
+// Ses ve kapak kayıtlarına dokunmaz. Dönen: { adet, bayt } — silinenlerin sayısı/boyutu.
 // jobSil(jobId) zaten tüm generasyonları siler ("Biteni temizle").
 export async function eskiGenerasyonlariSil(jobId, currentGen) {
-  if (currentGen == null || currentGen <= 0) return;
+  if (currentGen == null || currentGen <= 0) return { adet: 0, bayt: 0 };
   const db = await ac();
+  let adet = 0, bayt = 0;
   try {
     await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE, "readwrite");
@@ -162,7 +182,11 @@ export async function eskiGenerasyonlariSil(jobId, currentGen) {
         if (c) {
           const r = c.value;
           const rgen = r.gen == null ? 0 : Number(r.gen); // null = legacy ilk üretim = gen 0
-          if (r && r.tur !== "ses" && r.tur !== "kapak" && rgen < currentGen) c.delete();
+          if (r && r.tur !== "ses" && r.tur !== "kapak" && rgen < currentGen) {
+            c.delete();
+            adet++;
+            bayt += Number(r.boyut) || 0;
+          }
           c.continue();
         }
       };
@@ -170,6 +194,7 @@ export async function eskiGenerasyonlariSil(jobId, currentGen) {
       tx.onerror = () => reject(tx.error);
     });
   } finally { db.close(); }
+  return { adet, bayt };
 }
 
 // Bir job'ın tüm kayıtlarını sil — tüm generasyonlar + ses ("Biteni temizle").

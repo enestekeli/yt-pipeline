@@ -37,7 +37,7 @@ export async function flowUret(job, runtime) {
   const { state, opBasla, opBitir, blobIndir } = stepRuntime.gerekli(runtime, ["state", "opBasla", "opBitir", "blobIndir"]);
 
   if (visualStep.flowX2Uygula(job)) {
-    await log.bilgi("FLOW_URETIM", `x${visualStep.FLOW_PROMPT_CARPAN} aktif: görsel kuyruğu ${job.gorsel_promptlar.length} kareye çıkarıldı`, { jobId: job.id });
+    await log.bilgi("FLOW_URETIM", `x${job.flow_prompt_carpan} aktif: görsel kuyruğu ${job.gorsel_promptlar.length} kareye çıkarıldı`, { jobId: job.id });
   }
 
   // Her tik'te bir Flow grubu üret. Üretilen imzalı URL'ler indirmeden ÖNCE kaydedilir.
@@ -45,6 +45,7 @@ export async function flowUret(job, runtime) {
   job.video_urller = job.video_urller || [];
   const idx = job.flow_index || 0;
   if (idx >= job.gorsel_promptlar.length) {
+    await eskiNesilleriTemizle(job);
     job.onayIstendi = false;
     job.durum = "ONAY_BEKLIYOR_GORSEL";
     return;
@@ -106,6 +107,25 @@ export async function flowUret(job, runtime) {
   job.flow_index = idx + urller.length;
   delete job.flow_bekleyen;
   await log.basari("FLOW_URETIM", `${urller.length} görsel indirildi (toplam ${job.flow_index}/${job.gorsel_promptlar.length})`, { jobId: job.id });
+}
+
+// Yeni nesil TAMAMLANINCA eski nesillerin kareleri silinir. Bu noktaya kadar kredi
+// harcanmış kareler korunur (yarım nesil olsa eskiye bakmak isteyen birine şans tanır);
+// bu noktadan sonra eski nesle dönen hiçbir yol yok: montaj yalnız aktif nesli okur,
+// her geri sarma ve "yeniden üret" nesli artırır. Silinmezse her yeniden üretim ~140 MB
+// çöp bırakıyor ve kota dolunca IndexedDB yazmaları sessizce patlıyordu.
+// Hata üretimi durdurmaz: temizlik olmazsa iş yine onay kapısına geçer, sebep kayda düşer.
+async function eskiNesilleriTemizle(job) {
+  const gen = Number(job.image_generation);
+  if (!Number.isInteger(gen) || gen <= 0) return;
+  try {
+    const r = await gorseldb.eskiGenerasyonlariSil(job.id, gen);
+    if (r && r.adet) {
+      await log.bilgi("FLOW_URETIM", `nesil ${gen} tamamlandı → önceki nesillerin ${r.adet} karesi silindi (~${Math.round(r.bayt / 1048576)} MB); eskiye dönüş yolu yoktu`, { jobId: job.id });
+    }
+  } catch (e) {
+    await log.uyari("FLOW_URETIM", "eski görsel nesilleri temizlenemedi (üretim etkilenmez): " + String((e && e.message) || e), { jobId: job.id });
+  }
 }
 
 export async function gorselleriOnayla(job, runtime) {

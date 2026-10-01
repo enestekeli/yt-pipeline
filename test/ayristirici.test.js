@@ -163,6 +163,20 @@ KAPAK1_EN: Cover one
     esit(r.bozuk[0], 2, "bozuk olan 2. indeksteki kare");
   });
 
+  await test("senaryoda tekrar eden cümle geriye atıf SAYILMAZ, gerçek geriye atıf yine yakalanır", async () => {
+    const { capaSiralamaKontrol } = await import("../yt-extension/lib/parsers.js");
+    // Ölçülen vaka: "y ella ató el cordón" ayet alıntısında (cue 2) ve vurgu olarak (cue 5) geçiyor.
+    const metinler = ["es de noche en jerico", "y ella ato el cordon de grana", "lee eso despacio los despidio",
+      "se fueron", "entonces lo repite", "y ella ato el cordon de grana", "no espero a ver el ejercito", "cayeron los muros"];
+    const cueler = metinler.map((metin, i) => ({ start: i * 6, end: i * 6 + 5.5, metin }));
+    const r = capaSiralamaKontrol(["es de noche en jerico", "lee eso despacio los despidio", "y ella ato el cordon de grana", "no espero a ver el ejercito"], cueler);
+    esit(r.bozuk.length, 0, "ikinci geçişe oturan tekrar cümlesi uyarı vermemeli");
+    // Aynı cümle ileride HİÇ geçmiyorsa gerçekten geriye gitmiştir.
+    const r2 = capaSiralamaKontrol(["es de noche en jerico", "no espero a ver el ejercito", "lee eso despacio los despidio"], cueler);
+    esit(r2.bozuk.length, 1, "ileride geçmeyen alıntı yine bildirilmeli");
+    esit(r2.bozuk[0], 2);
+  });
+
   await test("uzun-formda tekrar eden kalıp kareyi geriye bağlamaz (ileri-arama)", async () => {
     const { capaPlaniKur } = await import("../yt-extension/lib/parsers.js");
     // 24 dakikalık metinde "ikinci bulgu nabız gücüdür" gibi kalıplar defalarca geçiyor.
@@ -458,6 +472,23 @@ BASLIK_DE: Gecerli baslik
     const o = baslikOnerileriAyristir(metin);
     esit(o.length, 1, "basliksiz blok atlanmali");
     esit(o[0].baslikDe, "Gecerli baslik");
+  });
+
+  await test("başlığın kendi tırnağı ve baştaki sayı korunur, yalnız sargı atılır", () => {
+    const tek = (baslik, kapak = "KAPAK") => baslikOnerileriAyristir(`###ONERI_1###
+KAYNAK: PROJE
+BASLIK_KANAL: ${baslik}
+KAPAK1_KANAL: ${kapak}
+###BITIS###`)[0];
+    esit(tek('"Fe" No Es "Creer" — La Palabra Hebrea que lo Cambia Todo').baslikDe, '"Fe" No Es "Creer" — La Palabra Hebrea que lo Cambia Todo');
+    esit(tek('"Tu Esperanza No Será Cortada": Por Qué la Biblia Habla de una Cuerda').baslikDe, '"Tu Esperanza No Será Cortada": Por Qué la Biblia Habla de una Cuerda');
+    esit(tek('Lo Que Significa "Los Que Esperan a Jehová"').baslikDe, 'Lo Que Significa "Los Que Esperan a Jehová"');
+    esit(tek("40 Años en el Desierto. ¿Por Qué?").baslikDe, "40 Años en el Desierto. ¿Por Qué?");
+    esit(tek("Baslik", "13 CARTAS DE PABLO").kapaklar[0].de, "13 CARTAS DE PABLO");
+    esit(tek('"Why Did Aaron\'s Rod Grow ALMONDS?"').baslikDe, "Why Did Aaron's Rod Grow ALMONDS?", "saran tırnak atılmalı");
+    esit(tek("“Why a ROOSTER?”").baslikDe, "Why a ROOSTER?", "tipografik sargı atılmalı");
+    esit(tek("1. Numarali baslik").baslikDe, "Numarali baslik", "liste numarası atılmalı");
+    esit(tek("- Madde imli baslik").baslikDe, "Madde imli baslik");
   });
 
   await test("biçim tutmazsa düz satırlardan kurtarma yapılır", () => {

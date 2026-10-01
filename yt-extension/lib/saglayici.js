@@ -10,6 +10,9 @@ import * as state from "./state.js";
 
 export const SAGLAYICILAR = ["claude", "gemini"];
 
+// Sağlayıcı değil, "bu adım çalışmasın" seçimi. Yalnız atlanabilen adımların listesinde yer alır.
+export const KAPALI = "kapali";
+
 // Değiştirilebilir adımlar. `varsayilan` mevcut davranışı birebir korur — ayar yoksa
 // sistem bugünkü gibi çalışır.
 export const ADIMLAR = {
@@ -17,7 +20,9 @@ export const ADIMLAR = {
   research:  { ad: "Araştırma",        varsayilan: "claude", saglayicilar: ["claude", "gemini"] },
   narrative: { ad: "Anlatı planı",      varsayilan: "claude", saglayicilar: ["claude", "gemini"] },
   senaryo:   { ad: "Senaryo yazımı",   varsayilan: "claude", saglayicilar: ["claude", "gemini"] },
-  kalite:    { ad: "Kalite kontrolü",  varsayilan: "gemini", saglayicilar: ["gemini", "claude"] },
+  // "kapali": adım sağlayıcıya gitmeden geçer (quality-step). Ayar canlı okunduğu için workflow'u
+  // quality'yi pinlemiş eski işler de takılmadan geçer (operatör kararı 2026-09-29).
+  kalite:    { ad: "Kalite kontrolü",  varsayilan: "gemini", saglayicilar: ["gemini", "claude", KAPALI] },
   baslik:    { ad: "Başlık üretimi",   varsayilan: "claude", saglayicilar: ["claude", "gemini"] },
   scenePlan: { ad: "Sahne planı",      varsayilan: "claude", saglayicilar: ["claude", "gemini"] },
   gorselPrompt: { ad: "Görsel promptları", varsayilan: "claude", saglayicilar: ["claude", "gemini"] },
@@ -62,6 +67,7 @@ export async function promptHedefi(promptAnahtari) {
 export function saglayiciEtiketi(saglayiciAdi) {
   if (saglayiciAdi === "claude") return "Claude";
   if (saglayiciAdi === "gemini") return "Gemini";
+  if (saglayiciAdi === KAPALI) return "Kapalı";
   return String(saglayiciAdi || "");
 }
 

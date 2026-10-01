@@ -210,10 +210,14 @@ export default async function calistir() {
       const src = oku("adapters", dosya);
       dogru(src.includes('tamSayiDogrula(oneriler, 15, "konu")'), dosya + ": ilk konu önerisi tam 15 blok istemeli");
       dogru(src.includes('tamSayiDogrula(oneriler, 15, "yenilenen konu")'), dosya + ": yenileme de tam 15 blok istemeli");
-      dogru(/(claude|gemini): \$\{ad\} cevabı eksik/.test(src), dosya + ": eksik cevap açık hata vermeli");
-      dogru(src.includes("const KONU_TABAN = 12;") && src.includes("liste.length < taban"),
-        dosya + ": 15'in bir iki eksiği yeniden deneme yaktırmamalı, taban altı hata vermeli");
+      dogru(src.includes(`tamSayiDogrulaOrtak(liste, beklenen, ad, "${dosya.replace(".js", "")}")`),
+        dosya + ": eksik cevap sağlayıcı adıyla açık hata vermeli");
     }
+    // Doğrulayıcı iki sağlayıcıda ortak: lib/konu-kapsami.js
+    const ortak = oku("lib", "konu-kapsami.js");
+    dogru(/\$\{onek\}: \$\{ad\} cevabı eksik/.test(ortak), "ortak doğrulayıcı eksik cevapta açık hata vermeli");
+    dogru(ortak.includes("export const KONU_TABAN = 12;") && ortak.includes("liste.length < taban"),
+      "15'in bir iki eksiği yeniden deneme yaktırmamalı, taban altı hata vermeli");
   });
 
   await test("konu fikir parserı BITIS olmayan ardışık blokları tüketmeden ayırır", async () => {
@@ -259,37 +263,36 @@ export default async function calistir() {
       dogru(prompt.includes(alan), "konu promptu " + alan + " alanını istemeli");
     }
     dogru(/different title \+ same HERO_MECHANISM \+ same PAYOFF = NOT NOVEL/i.test(prompt), "konu promptu ana novelty kuralını taşımalı");
+    // Ayrıştırıcı iki sağlayıcıda ortak: lib/konu-kapsami.js
+    const src = oku("lib", "konu-kapsami.js");
+    for (const alan of ["KATEGORI", "BASLIK", "ACIKLAMA", "WRONG_TARGET", "HERO_MECHANISM", "PAYOFF", "YAKIN_KAYNAK", "NEDEN", "NOVELTY"]) {
+      dogru(src.includes(`al("${alan}")`), "ortak ayrıştırıcı " + alan + " alanını parse etmeli");
+    }
+    dogru(src.includes('al("PAYOFF") || al("VIEWER_PAYOFF")'), "eski VIEWER_PAYOFF çıktısı kabul edilmeli");
+    dogru(src.includes('al("YAKIN_KAYNAK") || al("CLOSEST_PRIOR")'), "eski CLOSEST_PRIOR çıktısı kabul edilmeli");
     for (const dosya of ["claude.js", "gemini.js"]) {
-      const src = oku("adapters", dosya);
-      for (const alan of ["KATEGORI", "BASLIK", "ACIKLAMA", "WRONG_TARGET", "HERO_MECHANISM", "PAYOFF", "YAKIN_KAYNAK", "NEDEN", "NOVELTY"]) {
-        dogru(src.includes(`al("${alan}")`), dosya + " " + alan + " alanını parse etmeli");
-      }
-      dogru(src.includes('al("PAYOFF") || al("VIEWER_PAYOFF")'), dosya + " eski VIEWER_PAYOFF çıktısını kabul etmeli");
-      dogru(src.includes('al("YAKIN_KAYNAK") || al("CLOSEST_PRIOR")'), dosya + " eski CLOSEST_PRIOR çıktısını kabul etmeli");
+      dogru(oku("adapters", dosya).includes("export const fikirAyikla = fikirAyiklaOrtak"), dosya + " ortak ayrıştırıcıyı dışa açmalı");
     }
   });
 
   await test("konu üretimi hard ve soft avoid listelerini ayırır", () => {
     const topic = oku("steps", "topic-step.js");
-    const claude = oku("adapters", "claude.js");
-    const gemini = oku("adapters", "gemini.js");
+    const kapsul = oku("lib", "konu-kapsami.js");
     dogru(topic.includes("selectedGenerated") && topic.includes("previouslyProposed"), "topic-step hard/soft context alanlarını taşımalı");
     dogru(topic.includes("selectedGenerated = [...new Set(uretilenler.concat(oncekiOneriler)"), "published dışındaki seçilmiş/üretilmiş geçmiş hard avoid olmalı");
     dogru(topic.includes("previouslyProposed: gosterilen"), "yalnız ekranda gösterilip seçilmeyen fikirler soft avoid olmalı");
-    for (const src of [claude, gemini]) {
-      dogru(src.includes("PUBLISHED VIDEOS — HARD AVOID"), "published hard avoid olarak etiketlenmeli");
-      dogru(src.includes("SELECTED OR GENERATED TOPICS — HARD AVOID"), "seçilmiş/üretilmiş başlıklar hard avoid olmalı");
-      dogru(src.includes("PREVIOUSLY PROPOSED BUT NOT SELECTED — SOFT AVOID"), "seçilmeyen öneriler soft avoid olmalı");
-    }
+    dogru(kapsul.includes("PUBLISHED VIDEOS — HARD AVOID"), "published hard avoid olarak etiketlenmeli");
+    dogru(kapsul.includes("SELECTED OR GENERATED TOPICS — HARD AVOID"), "seçilmiş/üretilmiş başlıklar hard avoid olmalı");
+    dogru(kapsul.includes("PREVIOUSLY PROPOSED BUT NOT SELECTED — SOFT AVOID"), "seçilmeyen öneriler soft avoid olmalı");
   });
 
   await test("konu promptu uzun history ve policy metinlerini tekrar basmaz", () => {
-    for (const dosya of ["claude.js", "gemini.js"]) {
-      const src = oku("adapters", dosya);
-      dogru(src.includes("listele(obj.published, 40)"), dosya + " published history kompakt tutulmalı");
-      dogru(src.includes("listele(obj.selectedGenerated, 40)"), dosya + " seçilmiş/üretilmiş history kompakt tutulmalı");
-      dogru(src.includes("listele(obj.previouslyProposed, 30)"), dosya + " soft öneri history kompakt tutulmalı");
-      dogru(!src.includes("slice(-300)"), dosya + " yüzlerce başlığı prompta taşımamalı");
+    {
+      const src = oku("lib", "konu-kapsami.js");
+      dogru(src.includes("listele(obj.published, 40)"), "published history kompakt tutulmalı");
+      dogru(src.includes("listele(obj.selectedGenerated, 40)"), "seçilmiş/üretilmiş history kompakt tutulmalı");
+      dogru(src.includes("listele(obj.previouslyProposed, 30)"), "soft öneri history kompakt tutulmalı");
+      dogru(!src.includes("slice(-300)"), "yüzlerce başlığı prompta taşımamalı");
     }
     const prompt = oku("lib", "promptlar.js");
     const konuBas = prompt.indexOf("  konu: {");
@@ -301,8 +304,7 @@ export default async function calistir() {
 
   await test("konu promptu 5/5/5 dağılımını ve reference ayrımını korur", () => {
     const prompt = oku("lib", "promptlar.js");
-    const claude = oku("adapters", "claude.js");
-    const gemini = oku("adapters", "gemini.js");
+    const kapsul = oku("lib", "konu-kapsami.js");
     dogru(prompt.includes("KATEGORI 1 — BENZER (5") && prompt.includes("KATEGORI 2 — FARKLI (5") && prompt.includes("KATEGORI 3 — VIRAL (5"), "5/5/5 dağılımı promptta açık olmalı");
     // 5/5/5 HEDEF, kota degil. Eski sozlesme "her kategoride TAM OLARAK 5" diyordu; bu
     // promptun kendi "Do not output filler merely to reach 15" ve "Reject weak ideas
@@ -317,8 +319,7 @@ export default async function calistir() {
     dogru(prompt.includes("Reference material is NOT the same thing as published channel history")
       && prompt.includes("Never present a reference video as if the channel published it"),
       "reference içerikler yayınlanmış video sayılmamalı");
-    dogru(claude.includes("REFERENCE/PROJECT CONTENT IS NOT PUBLISHED HISTORY"), "Claude runtime hard-rule reference ayrımını taşımalı");
-    dogru(gemini.includes("REFERENCE/PROJECT CONTENT IS NOT PUBLISHED HISTORY"), "Gemini runtime hard-rule reference ayrımını taşımalı");
+    dogru(kapsul.includes("REFERENCE/PROJECT CONTENT IS NOT PUBLISHED HISTORY"), "runtime hard-rule reference ayrımını taşımalı (iki sağlayıcı da ortak kapsülü kullanır)");
   });
 
   await test("mekanizma geçmişi konu promptuna VERİ olarak taşınır", async () => {
@@ -333,14 +334,18 @@ export default async function calistir() {
     esit((topic.match(/usedMechanisms,/g) || []).length, 2,
       "ilk üretim ve ↻ yenileme aynı geçmişi almalı");
 
+    // Kapsül TEK yerde (lib/konu-kapsami.js); iki adapter de oradan alır. Kopya tutulduğu
+    // dönemde bir kural birine eklenip diğerine unutulabiliyordu.
+    const ortak = oku("lib", "konu-kapsami.js");
+    dogru(/export function mekanizmaSatirlari\(/.test(ortak), "ortak modül mekanizma satırlarını üretmeli");
+    dogru(ortak.includes("USED HERO MECHANISM + PAYOFF PAIRS — HARD AVOID"), "mekanizma çiftleri hard avoid bloğunda olmalı");
+    dogru(ortak.includes("kayitlar.slice(0, 40)"), "mekanizma listesi kompakt kalmalı");
+    dogru(ortak.includes("If that list is empty, judge novelty from the titles only"),
+      "liste boşken uydurma mekanizma geçmişi iddia edilmemeli");
     for (const dosya of ["claude.js", "gemini.js"]) {
       const src = oku("adapters", dosya);
-      dogru(/function mekanizmaSatirlari\(/.test(src), dosya + " mekanizma satırlarını üretmeli");
-      dogru(src.includes("USED HERO MECHANISM + PAYOFF PAIRS — HARD AVOID"),
-        dosya + " mekanizma çiftlerini hard avoid bloğuna koymalı");
-      dogru(src.includes("kayitlar.slice(0, 40)"), dosya + " mekanizma listesi de kompakt kalmalı");
-      dogru(src.includes("If that list is empty, judge novelty from the titles only"),
-        dosya + " liste boşken uydurma mekanizma geçmişi iddia edilmemeli");
+      dogru(src.includes('from "../lib/konu-kapsami.js"'), dosya + " kapsülü ortak modülden almalı");
+      dogru(!/function mekanizmaSatirlari\(/.test(src), dosya + " kendi kopyasını tutmamalı");
     }
   });
 
@@ -503,6 +508,54 @@ export default async function calistir() {
     dogru(/HTTP 404/.test(r.hata), "asıl LLM hatası korunmalı");
   });
 
+  await test("sahne planı zaman aşımı planlayıcının içinde: süre dolunca ikinci deneme açılmaz, adapter kalan süreyi alır", async () => {
+    const { scenePlanUret } = await import("../yt-extension/lib/sahneplan.js");
+    const srt = Array.from({ length: 12 }, (_, i) => {
+      const z = (s) => new Date(s * 1000).toISOString().substr(11, 12).replace(".", ",");
+      return `${i + 1}\n${z(i * 6)} --> ${z(i * 6 + 5)}\nbolum ${i} burada anlatiliyor\n`;
+    }).join("\n");
+    const promptlar = Array.from({ length: 2 }, (_, i) => `[s${i}] ${"gorsel ".repeat(20)}`);
+    const cagrilar = [];
+    const t0 = Date.now();
+    const r = await scenePlanUret(srt, promptlar, (_istek, _oturum, ek) => {
+      cagrilar.push(ek);
+      return new Promise(() => {}); // hiç cevap gelmiyor
+    }, null, { zamanAsimiMs: 120 });
+    dogru(Date.now() - t0 < 2000, "süre dolunca beklemeden dönmeli");
+    esit(r.plan, null);
+    dogru(/zaman aşımı/.test(r.hata), "sebep zaman aşımı olmalı: " + r.hata);
+    esit(cagrilar.length, 1, "süre dolduktan sonra ikinci deneme açılmamalı");
+    dogru(cagrilar[0] && Number(cagrilar[0].timeoutMs) > 0 && cagrilar[0].timeoutMs <= 120, "adapter kalan süreyi almalı (isteği kendisi iptal etsin)");
+    // Zaman aşımı verilmezse eski davranış: sınırsız, üçüncü argüman boş.
+    const hizli = await scenePlanUret(srt, promptlar, async (_i, _o, ek) => { cagrilar.push(ek); return { metin: "[[0,6],[6,12]]", oturum: null }; }, null);
+    esit(hizli.kaynak, "llm");
+    esit(cagrilar[1], {}, "bütçesiz çağrıda timeoutMs gönderilmemeli");
+  });
+
+  await test("render adımı sahne planı bütçesini planlayıcıya verir; kendi Promise.race'i kalmadı", () => {
+    const render = oku("steps", "render-step.js");
+    dogru(!render.includes("Promise.race(["), "kaybeden isteği arkada bırakan yarış kalmamalı");
+    dogru(render.includes("zamanAsimiMs: SAHNE_PLANI_ZAMAN_ASIMI_MS"), "bütçe planlayıcıya seçenek olarak gitmeli");
+    for (const dosya of ["claude.js", "gemini.js"]) {
+      const src = oku("adapters", dosya);
+      dogru(/scenePlanUret\([\s\S]*?ek && ek\.timeoutMs/.test(src), dosya + ": sahne planı çağrısı kalan süreyi gonder'e taşımalı");
+      dogru(src.includes("new AbortController()") && src.includes("signal: denetleyici.signal"), dosya + ": süre dolunca sayfadaki istek gerçekten iptal edilmeli");
+    }
+  });
+
+  await test("research artifact'ı TEK yerde doğrulanır: adımda, adapterda değil", () => {
+    for (const dosya of ["claude.js", "gemini.js"]) {
+      const src = oku("adapters", dosya);
+      const bas = src.indexOf("export async function researchYap");
+      const blok = src.slice(bas, src.indexOf("\n}", bas));
+      dogru(bas > 0 && !blok.includes("researchDogrula"), dosya + ": researchYap doğrulamayı tekrar etmemeli");
+      dogru(blok.includes('jsonAyikla(') && blok.includes('"research"'), dosya + ": researchYap ham JSON'u ayrıştırıp döndürmeli");
+    }
+    const adim = oku("steps", "research-step.js");
+    dogru(adim.includes("calistir: async (_s, _ctx, sr) => content.researchDogrula(") && adim.includes("job.research = sonuc;"),
+      "doğrulama research-step'te, ÖLÇÜLEN çağrının içinde olmalı (hatası telemetriye düşsün)");
+  });
+
   await test("prompt hedefi yönlendirmeden okunur, statik metadata'dan değil", () => {
     dogru(!/hedef:\s*"(Claude|Gemini)"/.test(oku("lib", "promptlar.js")),
       "prompt şablonlarında statik hedef kalmamalı");
@@ -603,10 +656,8 @@ export default async function calistir() {
     dogru(acik.some((t) => t.id === "T13"), "en yeni teaser (T13) profilde açık");
     dogru(!acik.some((t) => t.id === "T12"), "üretimdeki teaser (T12) konu önerisine yeniden girmez");
     dogru(!acikTeaserlar({ format: { acikTeaserlar: [{ id: "X", vaat: "v", durum: "CLOSED" }] } }).length, "kapanan teaser girmez");
-    for (const dosya of ["yt-extension/adapters/claude.js", "yt-extension/adapters/gemini.js"]) {
-      const kod = fs.readFileSync(dosya, "utf8");
-      dogru(kod.includes("OPEN TEASERS — PROMISES THIS CHANNEL ALREADY MADE") && kod.includes("The FIRST BENZER idea MUST close the newest open teaser"), dosya);
-    }
+    const kod = fs.readFileSync("yt-extension/lib/konu-kapsami.js", "utf8");
+    dogru(kod.includes("OPEN TEASERS — PROMISES THIS CHANNEL ALREADY MADE") && kod.includes("The FIRST BENZER idea MUST close the newest open teaser"), "ortak konu kapsülü açık teaser bloğunu taşımalı");
     const adim = fs.readFileSync("yt-extension/steps/topic-step.js", "utf8");
     esit((adim.match(/openTeasers: acikTeaserlar\(ctx\)/g) || []).length, 2, "konu bulma + yenile");
   });

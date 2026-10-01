@@ -205,8 +205,11 @@ export async function sayfadaFlowRpa(islem, veri) {
           const yeniler = simdiki.slice(kayma - adet, kayma);
           if (yeniler.length !== adet) hata("FLOW_BELIRSIZ: Flow yeni sonuç kutucuklarını kaldırdı; projeyi kontrol et");
           const hazir = (kare) => kare.url && kare.key && !oncekiKumesi.has(kare.key);
-          if (yeniler.every((kare) => kare.failed || hazir(kare))) {
-            const anahtarlar = yeniler.filter((kare) => !kare.failed).map((kare) => kare.key);
+          if (yeniler.every((kare) => kare.failed || hazir(kare))
+            || (veri.kismi && yeniler.some((kare) => kare.failed || hazir(kare)))) {
+            // Kısmi sonuç yoklamasında henüz üretilmeyen kutucukların key'i boştur;
+            // boş değerleri yinelenen medya kimliği olarak değerlendirme.
+            const anahtarlar = yeniler.filter((kare) => !kare.failed && kare.key).map((kare) => kare.key);
             if (new Set(anahtarlar).size !== anahtarlar.length) hata("FLOW_BELIRSIZ: Flow iki sonuç kutucuğunda aynı görseli gösteriyor");
             return { ok: true, kareler: yeniler };
           }

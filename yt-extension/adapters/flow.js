@@ -130,8 +130,7 @@ let rpaSekmeYenileme = { aralik: 9, molaMs: 15000, yuklemeEkMs: 5000 };
 export function _rpaSekmeYenilemeAyarla(aralik, molaMs = 15000, yuklemeEkMs = 5000) {
   rpaSekmeYenileme = { aralik: Number(aralik) || 0, molaMs: Number(molaMs) || 0, yuklemeEkMs: Number(yuklemeEkMs) || 0 };
 }
-// Arayüzde aynı anda gönderilen prompt sayısı (1 = eski sıralı davranış). Grup büyüklüğü
-// media-step'teki FLOW_GRUP; bu değer onu aşmaz, yalnız grubun kaçının birlikte bekleneceğini seçer.
+// Flow'a aynı anda gönderilen prompt sayısı. Grup sonuçları kutucuk başına yakalanır.
 let rpaEszamanli = 3;
 // Tıklamadan sonra Flow'un yeni kutucuğu açması için tanınan süre. Aşılırsa istek kaybolmuş
 // sayılmaz: o gönderim eski tek-sonuç beklemesine bırakılır.
@@ -184,12 +183,6 @@ async function secim() {
   return { ...cfg, ...flowProjeCoz(cfg.projectUrl, cfg.projectId) };
 }
 
-// TEK görsel üretir (geriye dönük uyumluluk için; orkestratör artık uretCoklu kullanıyor).
-export async function uretTek(prompt, ctx = null) {
-  const urller = await uretCoklu([prompt], ctx);
-  return urller[0];
-}
-
 // KRİTİK: prompt satırının başındaki OPERATÖR NOTLARI Flow'a gitmez. Sahne açıklaması saf
 // İngilizce kalmalı; not olarak eklenen her şeyi üretici görselin İÇİNE yazmaya kalkışıyor.
 // Temizlenenler:
@@ -221,11 +214,23 @@ export function sahneHarfi(p) {
 // Kanal profili harf başına ayrı stil referansı verebilir: format.sahneReferanslari = { A: "stil-A.png", … }.
 // Tek referans bütün sahne tiplerine uygulanınca tipler birbirine giriyordu (portre referansı diyagram
 // karelerini portreye çekiyordu). Eşleme yoksa ya da harf listede değilse null → varsayılan stil referansı.
+//
+// Harf başına LİSTE de verilebilir: { A: ["stil-A1.jpg", "stil-A2.jpg", "stil-A3.jpg"] }. Tek referans
+// her B karesini aynı "pencereden bakan adam" kompozisyonuna çekiyordu. Seçim promptun özetinden
+// türetilir, rastgele değil: aynı kare yeniden üretildiğinde aynı referansı alır, stil kaymaz.
 export function sahneReferansi(p, format) {
   const harita = format && format.sahneReferanslari;
   const harf = sahneHarfi(p);
   if (!harf || !harita || typeof harita !== "object") return null;
-  return String(harita[harf] || "").trim() || null;
+  const deger = harita[harf];
+  if (Array.isArray(deger)) {
+    const liste = deger.map((x) => String(x || "").trim()).filter(Boolean);
+    if (!liste.length) return null;
+    let h = 0;
+    for (const ch of String(p || "")) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+    return liste[h % liste.length];
+  }
+  return String(deger || "").trim() || null;
 }
 
 // ÇOKLU görsel: yeni Flow arayüzü her promptu ayrı gönderir ve tamamlanan URL'leri
@@ -434,7 +439,21 @@ async function flowRpaCoklu(tabId, cfg, promptlar, ctx, secenekler, enBoy) {
       || flowUrlCoz(sekme.url)?.projectId !== cfg.projectId) {
       throw new Error("seçili Flow projesi artık bu sekmede değil");
     }
-    await chrome.tabs.update(tabId, { active: true });
+    let etkinlestirmeHatasi = null;
+    for (let deneme = 0; deneme < 20; deneme++) {
+      try {
+        await chrome.tabs.update(tabId, { active: true });
+        etkinlestirmeHatasi = null;
+        break;
+      } catch (e) {
+        etkinlestirmeHatasi = e;
+        if (!/Tabs cannot be edited right now|user may be dragging a tab/i.test(String(e?.message || e))
+          || deneme === 19) throw e;
+        if (deneme === 0) await log.uyari("FLOW_URETIM", "Flow sekmesi tarayıcı tarafından geçici kilitlendi; sekme etkinleştirme yeniden denenecek");
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+    }
+    if (etkinlestirmeHatasi) throw etkinlestirmeHatasi;
     if (Number.isInteger(sekme.windowId)) await chrome.windows.update(sekme.windowId, { focused: true });
     if (!(await chrome.tabs.get(tabId))?.active) throw new Error("Flow sekmesi etkinleşmedi");
   };
@@ -586,13 +605,12 @@ async function flowRpaCoklu(tabId, cfg, promptlar, ctx, secenekler, enBoy) {
     return tiklama;
   };
   // Tek gönderimin sonucunu bekler: tıklamadan önceki galeriye göre TEK yeni kutucuk.
-  const tekSonuc = async (i, tiklama) => {
+  const tekSonuc = async (i, tiklama, kaydiYaz = true) => {
     const veri = { prompt: promptlar[i], referansDosya: referansDosyalari[i], enBoy, timeoutMs: URETIM_TIMEOUT };
     let r;
     try {
       const sonucSonu = Date.now() + URETIM_TIMEOUT;
       do {
-        await sekmeyiOneAl();
         const kalanMs = sonucSonu - Date.now();
         if (kalanMs <= 0) break;
         r = await sayfa("sonuc", { ...veri, timeoutMs: Math.min(15000, kalanMs), araYoklama: true,
@@ -623,17 +641,43 @@ async function flowRpaCoklu(tabId, cfg, promptlar, ctx, secenekler, enBoy) {
       throw new Error("flow: FLOW_BELIRSIZ: Flow RPA görsel URL'si geçersiz; projeyi kontrol et");
     }
     // Kimlik adresle saklanır: adres bir gün çalışmazsa görsel projeden yeniden bulunur.
-    urller.push(flowMedyaUrl(r.kalem.url, r.mediaId));
-    try {
-      await kaydet("hazir", i + 1);
-    } catch (e) {
-      throw new Error("flow: FLOW_BELIRSIZ: Flow görseli üretildi ancak işlem kaydı yazılamadı; projeyi kontrol etmeden yeniden deneme (" + String(e?.message || e) + ")");
+    const url = flowMedyaUrl(r.kalem.url, r.mediaId);
+    if (kaydiYaz) {
+      urller.push(url);
+      try {
+        await kaydet("hazir", i + 1);
+      } catch (e) {
+        throw new Error("flow: FLOW_BELIRSIZ: Flow görseli üretildi ancak işlem kaydı yazılamadı; projeyi kontrol etmeden yeniden deneme (" + String(e?.message || e) + ")");
+      }
+    }
+    return url;
+  };
+  const tekTekUret = async (i, kaydiYaz = true) => {
+    let olağandisiSayisi = 0;
+    for (;;) {
+      try {
+        const tiklama = await gonder(i,
+          (t) => kaydet("bekliyor", i, galeri(t)),
+          () => kaydet("hazir", i));
+        return await tekSonuc(i, tiklama, kaydiYaz);
+      } catch (e) {
+        const hata = String(e?.message || e);
+        if (!/UNUSUAL_ACTIVITY|ola[ğg]an d[ıi]ş[ıi]\s+etkinlik|unusual activit/i.test(hata)) throw e;
+        olağandisiSayisi++;
+        if (olağandisiSayisi === 1) {
+          await log.uyari("FLOW_URETIM", `Flow olağandışı etkinlik reddi verdi; ${i + 1}. görsel için 30 saniye beklenip yeniden denenecek`);
+          await new Promise((resolve) => setTimeout(resolve, 30_000));
+        } else if (olağandisiSayisi === 2) {
+          await log.uyari("FLOW_URETIM", `Flow ${i + 1}. görseli yeniden reddetti; sayfa yenilenip bir kez daha denenecek`);
+          await sekmeyiYenileVeBekle();
+        } else {
+          throw e;
+        }
+      }
     }
   };
   const galeri = (t) => ({ ids: t.oncekiIds, kareler: t.oncekiKareler });
-  // EŞZAMANLI GÖNDERİM. Eski Labs yolu bir grubu tek istekte üretiyordu; arayüzde her prompt
-  // ayrı tıklama, ve her birinin bitmesini beklemek grubu üç kat uzatıyordu. Şimdi promptlar art
-  // arda gönderilir, bitmeleri birlikte beklenir.
+  // EŞZAMANLI GÖNDERİM. Üç prompt gönderilir; Flow'da hazır olan her sonuç ayrı yakalanır.
   // Eşleştirme sıra kaymasına dayanır: her tıklamadan sonra Flow'un TEK yeni kutucuk açtığı
   // doğrulanır (gonderimBekle), yani en üstteki `adet` kutucuk ters gönderim sırasındadır.
   // Kutucuk açıklaması bir promptu gösteriyorsa sıra onunla da denetlenir (flowKareleriEslestir).
@@ -686,58 +730,66 @@ async function flowRpaCoklu(tabId, cfg, promptlar, ctx, secenekler, enBoy) {
 
     const ilk = gonderilen[0].tiklama;
     const adet = gonderilen.length;
-    let r;
-    try {
-      const sonucSonu = Date.now() + URETIM_TIMEOUT;
-      do {
-        await sekmeyiOneAl();
-        const kalanMs = sonucSonu - Date.now();
-        if (kalanMs <= 0) break;
-        r = await sayfa("sonucCoklu", { adet, ekBelirsiz: !!belirsiz, oncekiIds: ilk.oncekiIds,
-          oncekiKareler: ilk.oncekiKareler, timeoutMs: Math.min(15000, kalanMs), araYoklama: true });
-      } while (r?.bekliyor && Date.now() < sonucSonu);
-    } catch (e) {
-      throw new Error("flow: FLOW_BELIRSIZ: Flow RPA sırasında sekme bağlantısı kesildi; projeyi kontrol et (" + String(e?.message || e) + ")");
-    }
-    if (!r) throw new Error("flow: FLOW_BELIRSIZ: Flow RPA sonucu boş; projeyi kontrol et");
-    if (r.bekliyor) throw new Error(`flow: FLOW_BELIRSIZ: aynı anda gönderilen ${adet} Flow görseli zamanında doğrulanamadı; `
-      + (r.tani || "sayfa yanıtı yok") + "; projeyi kontrol etmeden yeniden deneme");
-    if (!r.ok) {
-      throw new Error("flow: FLOW_BELIRSIZ: "
-        + String(r.hata || "Flow arayüzü sonucu doğrulanamadı").replace(/^FLOW_(BELIRSIZ|ENGEL):\s*/, ""));
-    }
-    let sirali;
-    try { sirali = flowKareleriEslestir(gonderilen.map((g) => promptlar[g.i]), r.kareler); }
-    catch (e) { throw new Error("flow: " + String(e?.message || e)); }
-
-    // urller sahne sırasına hizalı bir ÖNEK: reddedilen ilk promptta durulur.
-    let red = null;
-    let atilan = 0;
-    for (let j = 0; j < sirali.length; j++) {
-      const kare = sirali[j];
-      if (red) { if (!kare.failed) atilan++; continue; }
-      if (kare.failed) { red = { i: gonderilen[j].i, why: kare.why || "" }; continue; }
-      if (!/^https:\/\//.test(kare.url || "") || !kare.key) {
-        throw new Error("flow: FLOW_BELIRSIZ: Flow RPA görsel URL'si geçersiz; projeyi kontrol et");
+    const alinan = new Map();
+    const tamamlanan = new Set();
+    const reddedilenler = [];
+    const sonucSonu = Date.now() + URETIM_TIMEOUT;
+    while (tamamlanan.size < adet && Date.now() < sonucSonu) {
+      let r;
+      try {
+        r = await sayfa("sonucCoklu", { adet, ekBelirsiz: !!belirsiz, kismi: true,
+          oncekiIds: ilk.oncekiIds, oncekiKareler: ilk.oncekiKareler,
+          timeoutMs: Math.min(15000, sonucSonu - Date.now()), araYoklama: true });
+      } catch (e) {
+        throw new Error("flow: FLOW_BELIRSIZ: Flow RPA sırasında sekme bağlantısı kesildi; projeyi kontrol et (" + String(e?.message || e) + ")");
       }
-      urller.push(flowMedyaUrl(kare.url, kare.key));
+      if (!r) throw new Error("flow: FLOW_BELIRSIZ: Flow RPA sonucu boş; projeyi kontrol et");
+      if (r.bekliyor) continue;
+      if (!r.ok) throw new Error("flow: FLOW_BELIRSIZ: "
+        + String(r.hata || "Flow arayüzü sonucu doğrulanamadı").replace(/^FLOW_(BELIRSIZ|ENGEL):\s*/, ""));
+      let sirali;
+      try { sirali = flowKareleriEslestir(gonderilen.map((g) => promptlar[g.i]), r.kareler); }
+      catch (e) { throw new Error("flow: " + String(e?.message || e)); }
+      for (let j = 0; j < sirali.length; j++) {
+        const kare = sirali[j], g = gonderilen[j];
+        if (tamamlanan.has(g.i)) continue;
+        if (kare.failed) {
+          reddedilenler.push({ i: g.i, why: kare.why || "" });
+          tamamlanan.add(g.i);
+        } else if (kare.url && kare.key) {
+          alinan.set(g.i, flowMedyaUrl(kare.url, kare.key));
+          tamamlanan.add(g.i);
+          await log.bilgi("FLOW_URETIM", `${g.i + 1}. görsel Flow'dan alındı; gruptaki diğer görseller beklenmiyor`);
+        }
+      }
+    }
+    if (tamamlanan.size < adet) {
+      throw new Error(`flow: FLOW_BELIRSIZ: aynı anda gönderilen ${adet} Flow görselinden ${tamamlanan.size} sonucu doğrulanabildi; projeyi kontrol etmeden yeniden deneme`);
+    }
+    for (const red of reddedilenler) {
+      if (/UNUSUAL_ACTIVITY|ola[ğg]an d[ıi]ş[ıi]\s+etkinlik|unusual activit/i.test(red.why)) {
+        alinan.set(red.i, await tekTekUret(red.i, false));
+      }
+    }
+    const red = reddedilenler.find((x) => !/UNUSUAL_ACTIVITY|ola[ğg]an d[ıi]ş[ıi]\s+etkinlik|unusual activit/i.test(x.why));
+    if (red) {
+      for (const g of gonderilen) if (g.i < red.i && alinan.has(g.i)) urller.push(alinan.get(g.i));
+      await kaydet("hazir", urller.length);
+      throw new Error(redHatasi(promptlar[red.i], "Flow bu görseli üretmedi" + (red.why ? " (" + red.why + ")" : "")));
+    }
+    for (const g of gonderilen) {
+      if (alinan.has(g.i)) urller.push(alinan.get(g.i));
+      else if (!(belirsiz && g.i === belirsiz.i)) {
+        throw new Error("flow: FLOW_BELIRSIZ: Flow sonucu URL olarak doğrulanamadı; projeyi kontrol et");
+      }
     }
     try {
       // Belirsiz gönderim kendi tıklama öncesi galerisiyle TEK bekleyen olarak kalır; kurtarma onu
       // tek kaymayla tanır. Reddedilen prompt varsa sıra orada kesilir, bekleyen açılmaz.
-      if (belirsiz && !red) await kaydet("bekliyor", urller.length, belirsiz.tiklama ? galeri(belirsiz.tiklama) : null);
+      if (belirsiz) await kaydet("bekliyor", urller.length, belirsiz.tiklama ? galeri(belirsiz.tiklama) : null);
       else await kaydet("hazir", urller.length);
     } catch (e) {
       throw new Error("flow: FLOW_BELIRSIZ: Flow görselleri üretildi ancak işlem kaydı yazılamadı; projeyi kontrol etmeden yeniden deneme (" + String(e?.message || e) + ")");
-    }
-    if (red) {
-      if (atilan) await log.uyari("FLOW_URETIM", `reddedilen promptun ardından üretilen ${atilan} görsel sıraya bağlanmadı; o sahneler yeniden üretilecek`);
-      const not = belirsiz ? " · ayrıca sonraki bir promptun gönderimi belirsiz, Flow projesini kontrol et" : "";
-      if (/UNUSUAL_ACTIVITY|ola[ğg]an d[ıi]ş[ıi]\s+etkinlik|unusual activit/i.test(red.why)) {
-        throw new Error("flow: FLOW_ENGEL: Flow güvenlik reddi verdi (" + red.why
-          + ") — otomatik üretim durduruldu; Flow sekmesini yenileyip bir süre bekledikten sonra devam et" + not);
-      }
-      throw new Error(redHatasi(promptlar[red.i], "Flow bu görseli üretmedi" + (red.why ? " (" + red.why + ")" : "")) + not);
     }
     if (belirsiz) {
       if (belirsiz.hata || !belirsiz.tiklama) throw belirsiz.hata;
@@ -753,8 +805,7 @@ async function flowRpaCoklu(tabId, cfg, promptlar, ctx, secenekler, enBoy) {
     if (son - bas > 1) {
       await paralelUret(bas, son);
     } else {
-      const tiklama = await gonder(bas, (t) => kaydet("bekliyor", bas, galeri(t)), () => kaydet("hazir", bas));
-      await tekSonuc(bas, tiklama);
+      await tekTekUret(bas);
     }
     const aralik = rpaSekmeYenileme.aralik;
     if (aralik > 0 && urller.length < promptlar.length && Math.floor(bas / aralik) < Math.floor(urller.length / aralik)) {
@@ -1011,13 +1062,6 @@ export async function flowGorselIndir(url) {
     }
   }
   throw new Error("flow görseli indirilemedi: " + hatalar.join(" · "));
-}
-
-// Geriye dönük: tüm promptları sırayla üret (artık orkestratör uretTek kullanıyor).
-export async function uret(gorselPromptlar, ctx = null) {
-  const urller = [];
-  for (const p of gorselPromptlar) urller.push(await uretTek(p, ctx));
-  return urller;
 }
 
 // Referans media ID'lerini çöz. Öncelik: (1) manuel girilen ID(ler), (2) aktif kanalın

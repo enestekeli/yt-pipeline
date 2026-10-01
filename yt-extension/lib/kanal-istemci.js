@@ -64,8 +64,8 @@ export async function profilYenile(ad) {
   const profil = j.ayarlar && typeof j.ayarlar === "object" ? j.ayarlar : {};
   // Önbellek TAM DEĞİŞİM: birleştirme yapılırsa diskten SİLİNEN bir prompt override'ı
   // önbellekte yaşamaya devam eder ve "dosyayı sil = varsayılana dön" sözü tutulmaz.
-  await state.ayarPatch({ aktifKanal: kanalAd, kanalOnbellek: undefined });
-  await state.ayarPatch({ kanalOnbellek: profil });
+  // Tek kilitli yazım: "önce sil, sonra yaz" iki yamayken arada okuyan profili boş görüyordu.
+  await state.ayarDegistir((a) => ({ ...a, aktifKanal: kanalAd, kanalOnbellek: profil }));
   await log.basari("KANAL", "kanal profili yüklendi: " + kanalAd + " (" + (j.dizin || "") + ")");
   return profil;
 }
@@ -81,8 +81,10 @@ export async function profilKaydet(ad, ayarlar) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ayarlar: ayarlar || {} })
   });
-  await state.ayarPatch({ kanalOnbellek: undefined });
-  await state.ayarPatch({ kanalOnbellek: ayarlar || {} });
+  // Önbellek DİSKTEN tazelenir, istek gövdesinden değil: dashboard yalnız format/promptlar/
+  // videoQuality/youtube gönderiyor; workflow.json, policies/ ve evidence/ diskte duruyor.
+  // Gövdeyle değiştirmek bunları bir sonraki yüklemeye kadar önbellekten düşürüyordu.
+  await profilYenile(kanalAd);
   return j.dizin || "";
 }
 

@@ -1,19 +1,19 @@
 // Olay günlüğü — sistemin baştan sona ne yaptığını izlemek için.
 // Her kayıt: zaman, seviye, aşama, mesaj, süre. Son 400 kayıt storage'da tutulur.
+//
+// Liste worker belleğinde tutulur ve yalnız yazılır (bkz. lib/kayit-listesi.js): eskiden
+// her satır 400 kaydı okuyup geri yazıyordu. Dashboard'ın "kaydı temizle"si sürüm
+// anahtarıyla ayırt edilir, önbellek depoyu izler.
+
+import { kayitListesi } from "./kayit-listesi.js";
 
 const KEY = "loglar";
 const LIMIT = 400;
 
-// Aynı anda birden fazla yazma çakışmasın (storage read-modify-write yarışı)
-let kuyruk = Promise.resolve();
+const liste = kayitListesi(KEY, LIMIT);
 
 function ekle(kayit) {
-  kuyruk = kuyruk.then(async () => {
-    const loglar = (await chrome.storage.local.get(KEY))[KEY] || [];
-    loglar.push(kayit);
-    await chrome.storage.local.set({ [KEY]: loglar.slice(-LIMIT) });
-  }).catch(() => {});
-  return kuyruk;
+  return liste.ekle(kayit);
 }
 
 // Geriye dönük: log.yaz(tur, jobId, mesaj)
@@ -46,9 +46,11 @@ export async function adim(asama, mesaj, fn) {
 }
 
 export async function oku() {
-  return (await chrome.storage.local.get(KEY))[KEY] || [];
+  return liste.oku();
 }
 
 export async function temizle() {
-  await chrome.storage.local.set({ [KEY]: [] });
+  await liste.temizle();
 }
+
+export const _sifirla = liste._sifirla;

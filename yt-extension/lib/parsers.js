@@ -408,8 +408,20 @@ export function aciklamaAyristir(metin) {
 
 export const BASLIK_HEDEF = 20;
 
+// Model bazen değeri tırnağa sarar ya da madde imi / "1." numarasıyla yazar; yalnız bu SARGI atılır.
+// Başlığın kendi tırnağı ("Fe" No Es "Creer", …Cortada": Por Qué) ve baştaki sayı (40 Años, 13 Cartas)
+// başlığın parçasıdır. Eski temizlik ikisini de siliyordu: 'Fe" No Es "Creer"' ve 'Años. ¿Por Qué?'.
+const BASLIK_SARGILARI = [['"', '"'], ["“", "”"], ["«", "»"], ["'", "'"]];
 function baslikTemizle(s) {
-  return String(s || "").trim().replace(/^["'""«»\-–—*\d.)\s]+/, "").replace(/["'""«»\s]+$/, "").trim();
+  let t = String(s || "").trim().replace(/^(?:[-–—*•]+\s*|\d{1,2}[.)]\s+)/, "").trim();
+  for (const [ac, kapa] of BASLIK_SARGILARI) {
+    if (t.length < 2 || !t.startsWith(ac) || !t.endsWith(kapa)) continue;
+    const ic = t.slice(ac.length, -kapa.length);
+    // İçeride aynı tırnak varsa dıştakiler sargı değil, başlığın kendi tırnaklarıdır.
+    if (!ic.includes(ac) && !ic.includes(kapa)) t = ic.trim();
+    break;
+  }
+  return t;
 }
 
 // ###ONERI_N### bloklarından başlık önerileri çıkarır.
@@ -692,14 +704,36 @@ export function capayiCueyeEsle(capa, cueler) {
 // Çapa sırası senaryo sırasıyla uyuşuyor mu? Uyuşmuyorsa görsel promptları YANLIŞ SIRADA
 // yazılmış demektir; bunu sessizce düzeltmek yerine çağırana bildiriyoruz (onay ekranında
 // uyarı çıkabilsin — 30 promptu gözle taramak operatörün işi olmamalı).
+//
+// TEKRAR EDEN CÜMLE geriye atıf DEĞİLDİR. Senaryo bir cümleyi bilerek yineleyebilir (ölçüldü:
+// "y ella ató el cordón de grana" ayet alıntısında ve hemen ardından vurgu olarak). Kısıtsız
+// arama ilk geçişi bulup kareyi "geriye gitmiş" sayıyordu; oysa yerleştirme (ileri-arama) onu
+// doğru yere, ikinci geçişe koymuştu. Alıntının TAM HALİ önceki karenin ilerisinde de geçiyorsa
+// sıra bozuk sayılmaz. Tam hal şartı bilerek: kısaltılmış 3 kelimelik parça ("de la ventana")
+// ileride kolayca tesadüfen bulunur ve gerçek bir geriye atfı gizlerdi.
 export function capaSiralamaKontrol(capalar, cueler) {
   const indeksler = (capalar || []).map((c) => capayiCueyeEsle(c, cueler));
+  const dizge = cueDizgesi(Array.isArray(cueler) ? cueler : []);
   const bozuk = [];
   let enson = -1;
+  let ensonKonum = 0;
   for (let i = 0; i < indeksler.length; i++) {
     if (indeksler[i] < 0) continue;
-    if (indeksler[i] < enson) bozuk.push(i);
-    else enson = indeksler[i];
+    if (indeksler[i] >= enson) {
+      enson = indeksler[i];
+      const tam = capaNormal(capalar[i]);
+      const p = tam ? dizge.metin.indexOf(tam, ensonKonum) : -1;
+      if (p >= 0) ensonKonum = p;
+      continue;
+    }
+    const tam = capaNormal(capalar[i]);
+    const ileride = tam ? dizge.metin.indexOf(tam, ensonKonum) : -1;
+    if (ileride >= 0) {
+      enson = dizge.sahip[ileride];
+      ensonKonum = ileride;
+      continue;
+    }
+    bozuk.push(i);
   }
   return { indeksler, bozuk, cozulen: indeksler.filter((x) => x >= 0).length };
 }

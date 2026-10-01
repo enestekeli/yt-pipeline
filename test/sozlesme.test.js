@@ -335,7 +335,8 @@ export default async function calistir() {
     const render = fs.readFileSync("yt-extension/steps/render-step.js", "utf8");
     const i = render.indexOf("export async function montajla");
     const blok = render.slice(i, i + 3000);
-    dogru(blok.includes('x.tur === "ses"'), "depoda ses var mi diye bakilmali");
+    // Tek anahtar okunur; bütün görsel kayıtlarını çekmek yalnız bu soru için fazlaydı.
+    dogru(blok.includes("gorseldb.sesMevcutMu(job.id)"), "depoda ses var mi diye bakilmali");
     // Test isinde yeniden URETMEK bedava ve indirmeden guvenli; yayin isinde URL'den indirilir.
     dogru(blok.includes("ffmpeg.yerelSes(job.anlatim, sesAdi2)"), "test isinde yeniden uretilmeli");
     dogru(blok.includes("gorseldb.sesEkle(job.id, b)"), "yayin isinde URLden indirilip yazilmali");
@@ -430,6 +431,24 @@ export default async function calistir() {
     dogru(step.includes("visualStep.flowX2Uygula(job)"), "Flow kuyruğu x2 guard'ı media stepte çalışmalı");
     dogru(step.includes('await opBasla(job, "FLOW_URETIM")'), "Flow üretimi kredi koruma izini korumalı");
     dogru(step.includes("await state.kaydet(job)"), "Flow bekleyen URL'ler indirmeden önce kalıcılaşmalı");
+  });
+
+  await test("yeni görsel nesli tamamlanınca eski nesiller silinir; yarım nesilde ve ilk üretimde dokunulmaz", async () => {
+    // eskiGenerasyonlariSil hiçbir yerden çağrılmıyordu: her "görselleri yeniden üret"
+    // ~140 MB'lik eski nesli IndexedDB'de bırakıyordu. Silme ancak yeni neslin SON karesi de
+    // depodayken güvenli — montaj yalnız aktif nesli okur, her geri sarma nesli artırır.
+    const fs = await import("node:fs");
+    const step = fs.readFileSync("yt-extension/steps/media-step.js", "utf8");
+    const bas = step.indexOf("if (idx >= job.gorsel_promptlar.length) {");
+    const tamamlanma = step.slice(bas, step.indexOf("}", bas));
+    dogru(tamamlanma.includes("await eskiNesilleriTemizle(job)"), "temizlik tamamlanma dalında, onay kapısına geçmeden önce");
+    const fn = step.slice(step.indexOf("async function eskiNesilleriTemizle"));
+    dogru(fn.includes("if (!Number.isInteger(gen) || gen <= 0) return;"), "ilk üretimde (nesil 0/null) silinecek bir şey yok");
+    dogru(fn.includes("gorseldb.eskiGenerasyonlariSil(job.id, gen)"), "yalnız aktif neslin altındakiler silinmeli");
+    dogru(/catch \(e\) \{[\s\S]*log\.uyari/.test(fn), "temizlik hatası üretimi durdurmamalı");
+    const db = fs.readFileSync("yt-extension/lib/gorseldb.js", "utf8");
+    dogru(db.includes('r.tur !== "ses" && r.tur !== "kapak" && rgen < currentGen'), "ses ve kapak kayıtlarına dokunulmamalı");
+    dogru(db.includes("return { adet, bayt };"), "silinen sayı/boyut kayda düşsün diye döndürülmeli");
   });
 
   await test("description step açıklama üretimini background dışına taşır", async () => {
