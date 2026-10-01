@@ -128,24 +128,55 @@ export async function isKaydet(isKlasoru, dosya, icerik, kanal = null) {
 // düşüyor. Alan listesi bilerek dar: her job alanı (durum, deneme, guncellendi...) her
 // tikte değişiyor ve hepsini yazmak klasörü gürültüye boğardı. Arşivin sorusu
 // "ne girdi ne çıktı", "makine ne yaptı" değil.
+const json = (v) => JSON.stringify(v, null, 2);
+const metin = (v) => String(v || "");
+const satirlar = (v) => (Array.isArray(v) ? v.map((x, i) => `${i + 1}. ${String(x || "").trim()}`).join("\n") : metin(v));
+// Fikir listesi okunur metin: Claude projesine/insan gözüne JSON'dan daha kullanışlı.
+const fikirler = (v) => (Array.isArray(v) ? v : []).map((f, i) => [
+  `${i + 1}. [${String(f.kategori || "").toUpperCase()}] ${f.baslik || ""}`,
+  f.aciklama ? `   açıklama: ${f.aciklama}` : "",
+  f.heroMechanism ? `   mekanizma: ${f.heroMechanism}` : "",
+  f.payoff ? `   kazanım: ${f.payoff}` : "",
+  f.wrongTarget ? `   yanlış hedef: ${f.wrongTarget}` : "",
+  f.yakinKaynak ? `   yakın kaynak: ${f.yakinKaynak}` : "",
+  f.novelty ? `   yenilik: ${f.novelty}` : "",
+  f.kanitUygunlugu ? `   kanıt uygunluğu: ${f.kanitUygunlugu}` : "",
+  f.gunlukKarar ? `   günlük karar: ${f.gunlukKarar}` : "",
+  f.neden ? `   neden: ${f.neden}` : "",
+].filter(Boolean).join("\n")).join("\n\n");
 const ARSIV = {
-  konu: { dosya: "01-konu.txt", bicim: (v) => String(v || "") },
-  evidencePack: { dosya: "02a-evidence-pack.json", bicim: (v) => JSON.stringify(v, null, 2) },
-  research: { dosya: "02b-research.json", bicim: (v) => JSON.stringify(v, null, 2) },
-  narrative: { dosya: "02c-narrative.json", bicim: (v) => JSON.stringify(v, null, 2) },
-  senaryo: { dosya: "02-senaryo.txt", bicim: (v) => String(v || "") },
-  baslik_onerileri: { dosya: "03-baslik-onerileri.json", bicim: (v) => JSON.stringify(v, null, 2) },
-  baslik_paketleri: { dosya: "03-secilen-basliklar.json", bicim: (v) => JSON.stringify(v, null, 2) },
-  gorsel_promptlar: { dosya: "04-gorsel-promptlar.txt", bicim: (v) => (Array.isArray(v) ? v.join("\n") : String(v || "")) },
-  aciklama: { dosya: "05-aciklama.txt", bicim: (v) => String(v || "") },
-  final_video: { dosya: "06-final-video.txt", bicim: (v) => String(v || "") }
+  konu: { dosya: "01-konu.txt", bicim: metin },
+  // Operatörün gördüğü 15 fikir ve seçtiği fikrin mekanizma/kazanım bilgisi: sonraki
+  // konu turunda "bunlar zaten önerildi/seçildi" diyebilmek için dosyada dursun.
+  konu_onerileri: { dosya: "01a-konu-onerileri.txt", bicim: fikirler },
+  secilen_konu: { dosya: "01b-secilen-konu.json", bicim: json },
+  evidencePack: { dosya: "02a-evidence-pack.json", bicim: json },
+  research: { dosya: "02b-research.json", bicim: json },
+  narrative: { dosya: "02c-narrative.json", bicim: json },
+  senaryo: { dosya: "02-senaryo.txt", bicim: metin },
+  gemini_notu: { dosya: "02d-kalite-raporu.txt", bicim: metin },
+  baslik_onerileri: { dosya: "03-baslik-onerileri.json", bicim: json },
+  baslik_paketleri: { dosya: "03-secilen-basliklar.json", bicim: json },
+  gorsel_promptlar: { dosya: "04-gorsel-promptlar.txt", bicim: satirlar },
+  gorsel_capalar: { dosya: "04-gorsel-capalar.txt", bicim: satirlar },
+  altyazi_srt: { dosya: "05-altyazi.srt", bicim: metin },
+  aciklama: { dosya: "05-aciklama.txt", bicim: metin },
+  kaynakca: { dosya: "05-kaynakca.txt", bicim: metin },
+  bolumler: { dosya: "05-bolumler.txt", bicim: metin },
+  final_video: { dosya: "06-final-video.txt", bicim: metin },
+  shorts_taslaklari: { dosya: "08-shorts-taslaklari.json", bicim: json },
 };
 
 // state.degisimGozle(arsivle) ile bağlanır. Bağlantı background.js'te kurulur çünkü
 // state.js bu modülü import EDEMEZ (helper-istemci üzerinden döngü oluşurdu).
 export async function arsivle(kayit, degisenler) {
   if (!kayit || !Array.isArray(degisenler)) return;
-  const yazilacak = degisenler.filter((a) => ARSIV[a] && kayit[a] != null && kayit[a] !== "");
+  const bosMu = (v) => v == null || v === "" || (Array.isArray(v) && !v.length);
+  // Klasör yeni sabitlendiyse (konu belirlendi) o ana kadar birikmiş her şey yeni klasöre
+  // TOPLUCA yazılır: fikir listesi konu seçiminden ÖNCE üretildiği için aksi halde geçici
+  // bir klasörde kalırdı.
+  const tamDokum = degisenler.includes("arsiv_klasor");
+  const yazilacak = (tamDokum ? Object.keys(ARSIV) : degisenler).filter((a) => ARSIV[a] && !bosMu(kayit[a]));
   const growthAlanlari = ["final_video", "durum", "youtube_video_id", "published_at"];
   const growthYaz = kayit.durum === "TAMAM"
     && kayit.final_video
@@ -185,9 +216,18 @@ export async function growthAnalyticsArsivle(kayit, youtubeAnalyticsClient, sece
   }
 }
 
-// İş klasörü adı: tarih + başlık. Tarih önde çünkü klasör listesi kronolojik sıralanmalı —
+// İş klasörü adı: tarih + KONU. Tarih önde çünkü klasör listesi kronolojik sıralanmalı —
 // operatör "geçen hafta ne ürettim" diye bakarken sıralama işin yarısını yapıyor.
+// Konu, başlıktan ÖNCE geliyor: eskiden başlık seçilince (konu → başlık) klasör adı
+// değişiyor ve aynı iş iki klasöre bölünüyordu (01-konu/02-senaryo bir yerde, başlıklar ve
+// sonrası öbür yerde). Konu, ilk arşiv yazımından itibaren sabit.
+// Ad işe SABİTLENİR (job.arsiv_klasor): orkestratör konu belirlenince bir kez yazar, sonra
+// başlık değişse de klasör aynı kalır. Sabitlenmemiş (eski/bitmiş) işler için geçmişteki
+// formül (başlık > konu) korunur ki tamamlanmış işlerin mevcut klasörleri bölünmesin.
+const KLASOR_ADI = /^[a-z0-9][a-z0-9._-]{0,64}$/;
 export function isKlasorAdi(job) {
+  const sabit = String((job && job.arsiv_klasor) || "");
+  if (KLASOR_ADI.test(sabit) && !sabit.includes("..")) return sabit;
   const t = new Date(job && job.olusturuldu ? job.olusturuldu : Date.now());
   const gun = [t.getFullYear(), String(t.getMonth() + 1).padStart(2, "0"), String(t.getDate()).padStart(2, "0")].join("-");
   const ham = String((job && (job.baslik || job.konu)) || "is");

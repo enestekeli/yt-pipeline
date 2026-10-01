@@ -172,6 +172,19 @@ export default async function kanalTestleri() {
     esit(kanal.liste(kok).join(","), "kanal-a,kanal-b");
   });
 
+  test("iş klasörü adı işe sabitlenir; başlık seçilince değişmez, bitmiş eski işlerde eski formül kalır", async () => {
+    const { isKlasorAdi } = await import("../yt-extension/lib/kanal-istemci.js");
+    const job = { olusturuldu: "2026-10-02T09:00:00Z", konu: "Neden Böbrekler Tuzu Hatırlar?" };
+    const ad = isKlasorAdi(job);
+    esit(ad, "2026-10-02_neden-bobrekler-tuzu-hatirlar", "konu belirlenince ad konudan türer");
+    job.arsiv_klasor = ad;
+    job.baslik = "Tuz ve Böbrek: Gizli Bağlantı";
+    esit(isKlasorAdi(job), ad, "sabitlenmiş ad başlıkla değişmemeli");
+    esit(isKlasorAdi({ olusturuldu: "2026-10-02T09:00:00Z", konu: "eski konu", baslik: "Eski Başlık" }),
+      "2026-10-02_eski-baslik", "sabitlenmemiş eski iş eski formülü (başlık) kullanmalı — mevcut klasörü bölünmesin");
+    esit(isKlasorAdi({ olusturuldu: "2026-10-02T09:00:00Z", arsiv_klasor: "../kacis" }), "2026-10-02_is", "bozuk sabit ad yok sayılmalı");
+  });
+
   test("iş arşivi kanalın altına yazılır ve göreli yol döner", () => {
     const kok = gecici();
     const yol = kanal.isYaz(kok, "kanal-a", "2026-09-08_bir-video", "02-senaryo.txt", "metin");

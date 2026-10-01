@@ -1323,6 +1323,9 @@ async function tik() {
       // CapCut yolunda bu tek yakalama noktası: export beklenirken hiçbir şey patlamadığı
       // için catch'e hiç düşülmüyor.
       if (await iptalTuket(job, t0)) return;
+      // Arşiv klasörü konu belli olur olmaz BİR KEZ sabitlenir; başlık seçilince ad
+      // değişip işin dosyaları iki klasöre bölünmesin (bkz. kanal-istemci.isKlasorAdi).
+      if (!job.arsiv_klasor && String(job.konu || "").trim()) job.arsiv_klasor = kanalIstemci.isKlasorAdi(job);
       await adimIlerlet(job);
       job.deneme = 0;
       job.buyukDeneme = 0; // adım ilerledi → soğuma sayacı sıfırlanır
