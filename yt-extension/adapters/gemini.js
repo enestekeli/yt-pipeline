@@ -12,6 +12,7 @@ import * as parsers from "../lib/parsers.js";
 import { formatOku } from "../lib/format.js";
 import * as content from "../lib/content-intelligence.js";
 import { scenePlanUret } from "../lib/sahneplan.js";
+import { uzunSayfaIstegi, istekAnahtari } from "../lib/sayfa-istek.js";
 import { konuKapsami as konuKapsamiOrtak, fikirAyikla as fikirAyiklaOrtak, tamSayiDogrula as tamSayiDogrulaOrtak } from "../lib/konu-kapsami.js";
 
 const HAZIRLIK_TIMEOUT = 12000;
@@ -115,13 +116,13 @@ export async function gonder(mesaj, lang = "tr", timeoutMs = 0) {
     return notebookGonderDom(mesaj, cfg.gemUrl, sinir);
   }
   const tabId = await geminiTabHazirla(cfg.gemUrl);
-  const [enjekte] = await chrome.scripting.executeScript({
-    target: { tabId },
-    world: "MAIN",
+  // Cevap kısa yoklamalarla alınır (bkz. lib/sayfa-istek.js): tek çağrı 5 dk'yı geçince
+  // işçi ölüyor, adım baştan başlayıp isteği ikinci kez gönderiyordu.
+  const r = await uzunSayfaIstegi({
+    tabId, world: "MAIN", func: sayfadaGonder,
     args: [mesaj, lang, cfg.modelHeader || null, sinir],
-    func: sayfadaGonder
+    anahtar: istekAnahtari(["gemini", mesaj, lang, cfg.modelHeader || null, cfg.gemUrl || null]),
   });
-  const r = enjekte?.result;
   if (!r) throw new Error("gemini: enjeksiyon sonucu boş");
   if (!r.ok) {
     const ipucu = r.ham ? ` | ham(ilk 300): ${r.ham.slice(0, 300)}` : "";
@@ -591,8 +592,15 @@ function sayfadaDomGonder(mesaj, notebookId, timeoutMs) {
 
 // --- Sayfa bağlamında çalışır (MAIN world). Dış değişkene erişemez, her şey içeride. ---
 // timeoutMs > 0: istek o sürede iptal edilir (AbortController); 0 = sınırsız.
-function sayfadaGonder(mesaj, lang, modelHeader, timeoutMs) {
-  return (async () => {
+// kayitAnahtari: bkz. claude.js sayfadaClaudeGonder — istek sayfada kaydedilir, sonuç
+// lib/sayfa-istek.js ile yoklanır; aynı anahtarla süren kayıt varsa yeni istek atılmaz.
+export function sayfadaGonder(mesaj, lang, modelHeader, timeoutMs, kayitAnahtari) {
+  const kayitlar = kayitAnahtari ? (window.__ytpIstekler = window.__ytpIstekler || {}) : null;
+  if (kayitlar) {
+    for (const [k, v] of Object.entries(kayitlar)) if (v.durum === "bitti" && Date.now() - v.bitti > 30 * 60 * 1000) delete kayitlar[k];
+    if (kayitlar[kayitAnahtari]) return { basladi: true, mevcut: true };
+  }
+  const is = (async () => {
     const sinir = Number(timeoutMs) > 0 ? Number(timeoutMs) : 0;
     const denetleyici = sinir && typeof AbortController === "function" ? new AbortController() : null;
     const zamanlayici = denetleyici ? setTimeout(() => denetleyici.abort(), sinir) : null;
@@ -682,4 +690,10 @@ function sayfadaGonder(mesaj, lang, modelHeader, timeoutMs) {
       if (zamanlayici) clearTimeout(zamanlayici);
     }
   })();
+  if (!kayitlar) return is;
+  const kayit = { durum: "suruyor", basladi: Date.now(), bitti: 0, sonuc: null };
+  kayitlar[kayitAnahtari] = kayit;
+  const bitir = (s) => { kayit.durum = "bitti"; kayit.bitti = Date.now(); kayit.sonuc = s; };
+  is.then(bitir, (e) => bitir({ ok: false, hata: String((e && e.message) || e) }));
+  return { basladi: true };
 }

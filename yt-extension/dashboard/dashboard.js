@@ -253,7 +253,13 @@ function renderPipeline(job) {
   $("pipeline").innerHTML = STEPS.map((step, i) => {
     const done = i < active || job.durum === "TAMAM";
     const aktif = i === active && job.durum !== "TAMAM";
-    const secenekler = done ? (ADIM_REWIND[step.key] || []) : [];
+    // Prompt onayında görsel adımı henüz "bitmiş" sayılmıyor ama promptlar bozuk gelmiş
+    // olabilir (ölçüldü 2026-10-02: 272 karelik İspanyolca işte biçim, stil ve çapa yoktu).
+    // Onay beklerken yalnızca "Promptları yenile" sunulur; Flow'a ileri sarma sunulmaz.
+    const secenekler = done ? (ADIM_REWIND[step.key] || [])
+      : (aktif && job.durum === "ONAY_BEKLIYOR_PROMPT" && step.key === "gorsel")
+        ? (ADIM_REWIND.gorsel || []).filter((r) => r.hedef === "GORSEL_PROMPT")
+        : [];
     const rewindHtml = secenekler.map((r) => {
       const paid = (REWIND_MALIYET_UI[r.hedef] || "yok") !== "yok";
       return `<button class="pipe-rewind${paid ? " paid" : ""}" data-rewind="${escapeHtml(r.hedef)}">${escapeHtml(r.etiket)}</button>`;

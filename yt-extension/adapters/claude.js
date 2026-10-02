@@ -9,6 +9,7 @@ import { scenePlanUret } from "../lib/sahneplan.js";
 import { formatOku } from "../lib/format.js";
 import * as content from "../lib/content-intelligence.js";
 import * as evidenceAcquisition from "../lib/evidence-acquisition.js";
+import { uzunSayfaIstegi, istekAnahtari } from "../lib/sayfa-istek.js";
 import { konuKapsami as konuKapsamiOrtak, fikirAyikla as fikirAyiklaOrtak, tamSayiDogrula as tamSayiDogrulaOrtak } from "../lib/konu-kapsami.js";
 
 const HAZIRLIK_TIMEOUT = 12000;
@@ -274,28 +275,27 @@ ${String(senaryo).trim()}
 export async function gorselPromptYaz(guncelSenaryo, geminiNotu, oturum, adet, formatHata = false, ctx = null, tamSenaryo = null) {
   const f = await formatOku(ctx);
   const kare = Number(adet) > 0 ? Number(adet) : f.gorselAdet;
-  const duzeltMesaji =
-    `Your previous visual prompt response was not formatted as a numbered list. ` +
-    `Please rewrite ALL ${kare} visual prompts as a plain numbered list — nothing else, no intro, no commentary. ` +
-    `Each line must start with a number followed by a period: "1. [prompt]", "2. [prompt]", etc.`;
-  // Retry'da (önceki deneme format hatası verdiyse) tam prompt yerine düzeltme mesajı gönder.
   const gorevMetni = async () => promptlar.doldur(await promptlar.al("gorsel", ctx), {
     adet: kare,
     geminiNotu: geminiNotu ? `\n\nEditör notu (dikkate al): ${geminiNotu}` : ""
   });
+  // Biçim tutmazsa kısa bir "düzelt" mesajı değil, GÖREVİN KENDİSİ yeniden gönderilir.
+  // Eski düzeltme mesajı yalnızca "plain numbered list (1. [prompt])" diyordu; model bunu
+  // harfiyen uygulayıp sahne harfini, çekim açısını, stil cümlesini ve ‖ çapasını attı:
+  // 272 karelik İspanyolca işte her satır tek kısa cümle, çapa dosyası bomboş geldi
+  // (ölçüldü 2026-10-02).
+  const tamGorev = async () => guncelMetinBloku(guncelSenaryo) + await gorevMetni();
   let r;
   try {
-    r = formatHata && oturum
-      ? await gonder(duzeltMesaji, oturum)
-      : await gonder(guncelMetinBloku(guncelSenaryo) + await gorevMetni(), oturum);
+    r = await gonder(await tamGorev(), oturum);
   } catch (e) {
     if (!oturum || !tamSenaryo || !sohbetMesgulMu(e)) throw e;
     r = await gonder(tamMetinBloku(tamSenaryo) + await gorevMetni(), null);
   }
-  if (!(formatHata && oturum)) {
-    // İlk denemede de numaralı liste yoksa hemen aynı sohbette düzelt.
+  {
+    // Numaralı liste yoksa aynı görevi bir kez daha gönder.
     if (!(r.metin.match(/^\d+[.)]/gm) || []).length) {
-      r = await gonder(duzeltMesaji, r.oturum);
+      r = await gonder(await tamGorev(), r.oturum);
     }
   }
   // DEVAM: uzun listede cevap sondan kesilebiliyor; aynı sohbette eksik numaralardan devam et.
@@ -403,16 +403,16 @@ async function gonder(mesaj, oturum, opts = {}) {
   const cfg = await secim();
   const tabId = await claudeTabHazirla();
   const projectUuid = opts.projectContext === false ? null : (cfg.projectUuid || null);
-  const [enjekte] = await chrome.scripting.executeScript({
-    target: { tabId },
-    world: "MAIN",
-    args: [mesaj, projectUuid, cfg.model || "claude-sonnet-5",
-           (oturum && oturum.convId) || null, (oturum && oturum.parentId) || null,
-           opts.thinkingMode || "auto", opts.effort || "medium", !!opts.webArama,
-           Number(opts.timeoutMs) > 0 ? Number(opts.timeoutMs) : 0],
-    func: sayfadaClaudeGonder
+  const girdiler = [mesaj, projectUuid, cfg.model || "claude-sonnet-5",
+    (oturum && oturum.convId) || null, (oturum && oturum.parentId) || null,
+    opts.thinkingMode || "auto", opts.effort || "medium", !!opts.webArama];
+  // Cevap kısa yoklamalarla alınır (bkz. lib/sayfa-istek.js): uzun cevapta tek çağrı 5 dk'yı
+  // geçip işçiyi öldürüyor, adım baştan başlayıp isteği ikinci kez gönderiyordu.
+  const r = await uzunSayfaIstegi({
+    tabId, world: "MAIN", func: sayfadaClaudeGonder,
+    args: [...girdiler, Number(opts.timeoutMs) > 0 ? Number(opts.timeoutMs) : 0],
+    anahtar: istekAnahtari(["claude", ...girdiler]),
   });
-  const r = enjekte?.result;
   if (!r) throw new Error("claude: enjeksiyon sonucu boş");
   if (!r.ok) {
     const ipucu = r.ham ? ` | ham(ilk 300): ${r.ham.slice(0, 300)}` : "";
@@ -488,8 +488,17 @@ async function claudeTabHazirla() {
 // convIdIn/parentIdIn verilirse AYNI sohbette devam eder; yoksa yeni sohbet açar.
 // timeoutMs > 0: istek o sürede iptal edilir (AbortController). Sahne planı gibi süre
 // bütçeli çağrılar için; 0 = sınırsız (senaryo yazımı dakikalar sürebilir).
-function sayfadaClaudeGonder(mesaj, projectUuid, model, convIdIn, parentIdIn, thinkingMode, effort, webArama, timeoutMs) {
-  return (async () => {
+// kayitAnahtari verilirse istek sayfa belleğine kaydedilir ve hemen { basladi: true } döner;
+// sonuç lib/sayfa-istek.js sayfadaIstekDurumu ile yoklanır. Aynı anahtarla süren/okunmamış
+// bir kayıt varsa YENİ İSTEK ATILMAZ (işçi ölüp adım yeniden başladığında ikinci istek gitmesin).
+export function sayfadaClaudeGonder(mesaj, projectUuid, model, convIdIn, parentIdIn, thinkingMode, effort, webArama, timeoutMs, kayitAnahtari) {
+  const kayitlar = kayitAnahtari ? (window.__ytpIstekler = window.__ytpIstekler || {}) : null;
+  if (kayitlar) {
+    // Kimsenin okumadığı eski kayıtlar (işçi bir daha dönmedi) bellekte birikmesin.
+    for (const [k, v] of Object.entries(kayitlar)) if (v.durum === "bitti" && Date.now() - v.bitti > 30 * 60 * 1000) delete kayitlar[k];
+    if (kayitlar[kayitAnahtari]) return { basladi: true, mevcut: true };
+  }
+  const is = (async () => {
     const sinir = Number(timeoutMs) > 0 ? Number(timeoutMs) : 0;
     const denetleyici = sinir && typeof AbortController === "function" ? new AbortController() : null;
     const zamanlayici = denetleyici ? setTimeout(() => denetleyici.abort(), sinir) : null;
@@ -612,4 +621,10 @@ function sayfadaClaudeGonder(mesaj, projectUuid, model, convIdIn, parentIdIn, th
       if (zamanlayici) clearTimeout(zamanlayici);
     }
   })();
+  if (!kayitlar) return is;
+  const kayit = { durum: "suruyor", basladi: Date.now(), bitti: 0, sonuc: null };
+  kayitlar[kayitAnahtari] = kayit;
+  const bitir = (s) => { kayit.durum = "bitti"; kayit.bitti = Date.now(); kayit.sonuc = s; };
+  is.then(bitir, (e) => bitir({ ok: false, hata: String((e && e.message) || e) }));
+  return { basladi: true };
 }
