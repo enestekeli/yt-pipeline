@@ -1,0 +1,167 @@
+// Claude Code köprüsü (uzantı tarafı).
+//
+// Claude Code bir MCP sunucusu (ffmpeg-helper/mcp/sunucu.js) başlatır; o sunucu uzantıya
+// doğrudan ulaşamaz, komutu yerel yardımcının kuyruğuna bırakır. Uzantı kuyruğu buradan
+// yoklar, komutu dashboard düğmelerinin kullandığı AYNI mesaj işleyicisinden geçirir ve
+// sonucu geri yazar. Böylece Claude'un yapabildiği her şey operatörün yapabildiğiyle aynı
+// kurallardan (durum kapıları, kredi korumaları, meşguliyet) geçer — ayrı bir yol yok.
+//
+// Uyanıklık: MV3 service worker boşta ~30 sn'de uyur. Claude son 15 dk içinde köprüyü
+// kullandıysa (yardımcı `claudeAktif` der) yoklama 1,5 sn'de bir sürer ve her turdaki
+// chrome.storage okuması worker'ı uyanık tutar. Claude yokken döngü durur; dakikalık alarm
+// köprüyü yeniden yoklar — en kötü gecikme ~1 dk.
+
+// Claude'un gönderebileceği mesajlar. Bilerek DIŞARIDA kalanlar: iş/geçmiş silme, ayar ve
+// kanal profili yazma, konu geçmişini sıfırlama, test/probe mesajları — bunlar operatörün.
+export const MCP_IZINLI_MESAJLAR = Object.freeze([
+  "konuEkle", "tik", "konuSec", "konuYenile", "baslikSec", "onayVer", "geminiOnayla", "geminiDuzelt",
+  "mcpDuzenle", "gorselDegistir", "gorselKullanimi", "gorselPromptEkle", "gorselCapaYenile",
+  "yenidenDene", "adimaDon", "renderIptal", "artifactYenile", "artifactKurtar", "saglikKontrol", "kredi",
+  "flowKurtarmaAdayi", "kapakUret", "shortsYaz",
+]);
+
+// Köprünün kendi cevapladığı okuma komutları (mesaj işleyicisine gitmez).
+export const MCP_OKUMA_MESAJLARI = Object.freeze(["mcpIsler", "mcpIs", "mcpLoglar"]);
+
+// İş şu an Claude'dan (ya da operatörden) ne bekliyor. null = akış kendi ilerliyor.
+export function kararNoktasi(job) {
+  if (!job) return null;
+  switch (job.durum) {
+    case "ONAY_BEKLIYOR_KONU": return "konu_sec";
+    case "ONAY_BEKLIYOR_BASLIK": return "baslik_sec";
+    case "GEMINI_ONAY_BEKLIYOR": return "kalite_karari";
+    case "ONAY_BEKLIYOR_PROMPT": return "prompt_onayi";
+    case "ONAY_BEKLIYOR_GORSEL": return "gorsel_onayi";
+    case "ONAY_BEKLIYOR_VIDEO": return "video_onayi";
+    case "HATA": return "hata";
+    case "TAMAM": return "tamam";
+    case "IPTAL": return "iptal";
+    case "FFMPEG_MONTAJ":
+      // CapCut yolunda Export'a bir İNSAN basmalı; Claude bunu yapamaz.
+      return job.render_motoru === "capcut" && job.render_asama === "export_bekliyor" ? "capcut_export" : null;
+    default: return null;
+  }
+}
+
+const kisalt = (s, n) => { const t = String(s ?? ""); return t.length > n ? t.slice(0, n) + "…" : t; };
+
+export function isOzeti(job) {
+  const promptlar = Array.isArray(job.gorsel_promptlar) ? job.gorsel_promptlar.length : 0;
+  return {
+    id: job.id,
+    baslik: job.baslik || (job.secilen_konu && job.secilen_konu.baslik) || job.konu || null,
+    durum: job.durum,
+    karar: kararNoktasi(job),
+    hata: job.hata || null,
+    hata_durum: job.durum === "HATA" ? job.hata_durum || null : undefined,
+    test: job.test_modu ? true : undefined,
+    gorsel: promptlar ? `${Math.min(Number(job.flow_index) || 0, promptlar)}/${promptlar}` : undefined,
+    render: job.render_motoru ? `${job.render_motoru}${job.render_asama ? ":" + job.render_asama : ""}` : undefined,
+    final_video: job.final_video || undefined,
+    guncellendi: job.guncellendi || null,
+  };
+}
+
+// Karar vermek için gereken içerik. Senaryo ve promptlar tam gelir: Claude onları okuyup
+// düzeltebilsin diye. Numaralar 1'den başlar (duzenle'deki numaralarla aynı).
+export function isDetayi(job) {
+  const d = { ...isOzeti(job) };
+  if (job.durum === "ONAY_BEKLIYOR_KONU" && Array.isArray(job.konu_onerileri)) {
+    d.konu_onerileri = job.konu_onerileri.map((k, i) => (typeof k === "string" ? { sira: i + 1, baslik: k } : {
+      sira: i + 1, baslik: k.baslik, aciklama: k.aciklama, kategori: k.kategori,
+      mekanizma: k.heroMechanism, kazanim: k.viewerPayoff, yanlis_hedef: k.wrongTarget,
+      yakin_referans: k.closestPrior, yenilik: k.novelty, kanit: k.kanitUygunlugu, gunluk_karar: k.gunlukKarar,
+    }));
+  }
+  if (job.secilen_konu) d.secilen_konu = typeof job.secilen_konu === "string" ? job.secilen_konu : { baslik: job.secilen_konu.baslik, aciklama: job.secilen_konu.aciklama };
+  if (job.durum === "ONAY_BEKLIYOR_BASLIK" && Array.isArray(job.baslik_onerileri)) {
+    d.baslik_onerileri = job.baslik_onerileri.map((b, i) => (typeof b === "string" ? { sira: i + 1, baslik: b } : {
+      sira: i + 1, baslik: b.baslikDe, baslik_en: b.baslikEn, kaynak: b.kaynak,
+      kapaklar: (b.kapaklar || []).map((k) => k.de + (k.en ? ` (${k.en})` : "")),
+      kontrol: b.kontrol ? { kalip: b.kontrol.kalip, uyarilar: (b.kontrol.uyarilar || []).map((u) => `${u.seviye}: ${u.mesaj}`) } : undefined,
+    }));
+  }
+  if (Array.isArray(job.baslik_paketleri) && job.baslik_paketleri.length) {
+    d.baslik_paketleri = job.baslik_paketleri.map((p) => ({ baslik: p.baslik, kapak1: p.kapakYazisi, kapak2: p.kapakYazisi2 }));
+  }
+  if (job.senaryo) { d.senaryo = job.senaryo; d.senaryo_kelime = String(job.senaryo).trim().split(/\s+/).length; }
+  if (job.gemini_notu) { d.kalite_raporu = job.gemini_notu; d.kalite_karari = job.gemini_karar || null; }
+  if (Array.isArray(job.gorsel_promptlar) && job.gorsel_promptlar.length) {
+    d.gorsel_promptlar = job.gorsel_promptlar.map((p, i) => `${i + 1}. ${p}`);
+    d.gorsel_carpan = Number(job.flow_prompt_carpan) || 1;
+  }
+  if (job.gorsel_kontrol) {
+    const k = job.gorsel_kontrol;
+    d.gorsel_kontrol = { sorunlu: k.sorunlu, toplam: k.toplam, engel: !!k.engel,
+      ozet: Object.values(k.ozet || {}).map((x) => `${x.seviye}: ${x.mesaj} (${x.adet})`),
+      kareler: (k.kareler || []).slice(0, 30) };
+  }
+  if (Array.isArray(job.gorsel_haric) && job.gorsel_haric.length) d.render_disi_kareler = job.gorsel_haric.map((i) => Number(i) + 1);
+  if (job.aciklama) d.aciklama = job.aciklama;
+  if (job.altyazi_stili) d.altyazi_stili = job.altyazi_stili;
+  if (job.video_health) d.video_health = job.video_health;
+  if (job.flow_belirsiz) d.flow_belirsiz = true;
+  return d;
+}
+
+export function logSatirlari(loglar, { jobId = null, adet = 40 } = {}) {
+  const n = Math.max(1, Math.min(200, Number(adet) || 40));
+  return (loglar || [])
+    .filter((k) => !jobId || !k.jobId || k.jobId === jobId)
+    .slice(-n)
+    .map((k) => {
+      const d = new Date(k.zaman || 0);
+      const saat = isNaN(d) ? "" : d.toISOString().slice(11, 19);
+      return `${saat} ${k.seviye || "bilgi"} [${k.asama || ""}] ${kisalt(k.mesaj, 400)}`;
+    });
+}
+
+// Tek komut. `isle` mesaj işleyicisidir (background mesajIsle'nin Promise sarmalı).
+export async function komutCalistir(mesaj, { isle, tumJoblar, loglar, duraklatildi = async () => false }) {
+  const tip = mesaj && mesaj.tip;
+  if (tip === "mcpIsler") {
+    return { ok: true, isler: (await tumJoblar()).map(isOzeti), duraklatildi: await duraklatildi() };
+  }
+  if (tip === "mcpIs") {
+    const j = (await tumJoblar()).find((x) => x.id === mesaj.id);
+    // Fren çekiliyken (Chrome yeniden açıldı) akış ilerlemez: bekleyen taraf bunu bilmeli.
+    return j ? { ok: true, is: isDetayi(j), duraklatildi: await duraklatildi() } : { ok: false, hata: "iş bulunamadı: " + mesaj.id };
+  }
+  if (tip === "mcpLoglar") {
+    return { ok: true, satirlar: logSatirlari(await loglar(), { jobId: mesaj.id, adet: mesaj.adet }) };
+  }
+  if (!MCP_IZINLI_MESAJLAR.includes(tip)) {
+    return { ok: false, hata: `Claude köprüsünden izinli olmayan komut: ${tip}` };
+  }
+  return isle(mesaj);
+}
+
+// Yoklama döngüsü. Bağımlılıklar dışarıdan: test edilebilsin, background'a gömülmesin.
+//   al()            → { komutlar: [{id, mesaj}], claudeAktif }
+//   bildir(id, c)   → sonucu yardımcıya yazar
+//   calistir(mesaj) → komutCalistir sarmalı
+export function kopruKur({ al, bildir, calistir, aralikMs = 1500, zamanla = setTimeout }) {
+  let calisiyor = false;
+  let zamanlayici = null;
+  async function yokla() {
+    if (calisiyor) return;
+    calisiyor = true;
+    let devam = false;
+    try {
+      const r = await al();
+      for (const k of (r && r.komutlar) || []) {
+        let cevap;
+        try { cevap = await calistir(k.mesaj); }
+        catch (e) { cevap = { ok: false, hata: String((e && e.message) || e) }; }
+        try { await bildir(k.id, cevap); } catch (e) { /* yardımcı düştü; Claude zaman aşımı görür */ }
+      }
+      devam = !!(r && r.claudeAktif);
+    } catch (e) {
+      devam = false; // yardımcı kapalı ya da köprü yok: alarm yeniden dener
+    } finally {
+      calisiyor = false;
+    }
+    if (devam && !zamanlayici) zamanlayici = zamanla(() => { zamanlayici = null; yokla(); }, aralikMs);
+  }
+  return { yokla };
+}

@@ -137,6 +137,7 @@ export function atilBekliyor(job) {
 // gönderirse background "bilinmeyen mesaj tipi" der ve kullanıcı sebebini göremez.
 export const MESAJ_TIPLERI = [
   "konuEkle",
+  "mcpDuzenle", // yalnız Claude köprüsü (lib/mcp-kopru.js): duzenle.json biçimiyle anında düzenleme
   "tik",
   "geminiKesfet",
   "saglikKontrol",

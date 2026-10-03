@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "yt-pipeline": {
+      "command": "node",
+      "args": ["ffmpeg-helper/mcp/sunucu.js"]
+    }
+  }
+}

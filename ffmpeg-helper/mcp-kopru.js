@@ -1,0 +1,169 @@
+// Claude Code köprüsü (yardımcı tarafı): MCP sunucusu ile uzantı arasındaki komut kuyruğu.
+//
+//   Claude Code ⇄ mcp/sunucu.js ──POST /mcp/claude/komut──▶ [kuyruk] ◀──POST /mcp/uzanti/komutlar── uzantı
+//                                ◀─────── cevap ──────────  [kuyruk] ◀──POST /mcp/uzanti/sonuc──────
+//
+// İki ayrı anahtar: uzantı mevcut oturum anahtarıyla (TOKEN) gelir; MCP sunucusu Chrome
+// dışında bir süreç olduğu için o anahtarı alamaz, ona ayrı bir anahtar dosyaya yazılır
+// (<repo>/.mcp/helper-<port>.json, .gitignore'da). Dosyayı okuyabilen yerel süreç zaten
+// kullanıcının kendisi; /session'ın Origin'siz isteğe verdiği anahtarla aynı tehdit modeli.
+//
+// Kuyruk RAM'de: yardımcı kapanınca bekleyen komutlar düşer, MCP tarafı zaman aşımı görür.
+// Komut uzantıya BİR KEZ teslim edilir, tekrar gönderilmez: "yeni iş aç" gibi bir komutun iki
+// kez çalışması, hiç çalışmamasından kötü. Sonucu gelmeyen teslim edilmiş komut "kayıp"
+// sayılır; Claude durumu iş detayından kontrol eder.
+
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+
+const CLAUDE_AKTIF_MS = 15 * 60 * 1000; // bu süre içinde Claude geldiyse uzantı sık yoklar
+const KAYIP_MS = 10 * 60 * 1000;        // teslim edilip sonucu gelmeyen komut
+const SAKLAMA_MS = 60 * 60 * 1000;      // biten komut kaydı
+const MAKS_BEKLEME_MS = 120 * 1000;
+
+function kopruOlustur({ simdi = () => Date.now() } = {}) {
+  const komutlar = new Map(); // id → { id, mesaj, durum: bekliyor|alindi|bitti, cevap, olusma, alinma }
+  const bekleyenler = new Map(); // id → Set<resolve>
+  let sonClaude = 0;
+  let sonUzanti = 0;
+  let uzantiKanal = "";
+
+  function temizle() {
+    const t = simdi();
+    for (const [id, k] of komutlar) {
+      if (k.durum === "alindi" && t - k.alinma > KAYIP_MS) {
+        bitir(id, { ok: false, kayip: true, hata: "uzantı komutu aldı ama sonuç bildirmedi (worker yeniden başlamış olabilir) — işin durumunu kontrol et, körlemesine tekrarlama" });
+      }
+      if (k.durum === "bitti" && t - k.bitis > SAKLAMA_MS) komutlar.delete(id);
+      if (k.durum === "bekliyor" && t - k.olusma > SAKLAMA_MS) komutlar.delete(id);
+    }
+  }
+
+  function bitir(id, cevap) {
+    const k = komutlar.get(id);
+    if (!k || k.durum === "bitti") return false;
+    k.durum = "bitti"; k.cevap = cevap; k.bitis = simdi();
+    for (const coz of bekleyenler.get(id) || []) coz();
+    bekleyenler.delete(id);
+    return true;
+  }
+
+  function sonucBekle(id, ms) {
+    const k = komutlar.get(id);
+    if (!k || k.durum === "bitti" || ms <= 0) return Promise.resolve();
+    return new Promise((coz) => {
+      const set = bekleyenler.get(id) || new Set();
+      bekleyenler.set(id, set);
+      const zaman = setTimeout(() => { set.delete(coz); coz(); }, Math.min(ms, MAKS_BEKLEME_MS));
+      set.add(() => { clearTimeout(zaman); coz(); });
+    });
+  }
+
+  function sonucGorunumu(id) {
+    const k = komutlar.get(id);
+    if (!k) return { ok: false, hata: "komut bulunamadı (yardımcı yeniden başlamış olabilir)" };
+    if (k.durum === "bitti") return { ok: true, id, bitti: true, cevap: k.cevap };
+    return { ok: true, id, bitti: false, teslim: k.durum === "alindi",
+      not: k.durum === "bekliyor"
+        ? "uzantı komutu henüz almadı — Chrome açık mı? Worker uyuyorsa en geç ~1 dk içinde alır"
+        : "uzantı komutu aldı, işliyor" };
+  }
+
+  return {
+    // --- MCP sunucusu (Claude) ---
+    async komutEkle(mesaj, bekleMs) {
+      sonClaude = simdi();
+      temizle();
+      if (!mesaj || typeof mesaj !== "object" || typeof mesaj.tip !== "string") {
+        return { ok: false, hata: "mesaj.tip gerekli" };
+      }
+      const id = crypto.randomBytes(8).toString("hex");
+      komutlar.set(id, { id, mesaj, durum: "bekliyor", olusma: simdi() });
+      await sonucBekle(id, Number(bekleMs) || 0);
+      return sonucGorunumu(id);
+    },
+    async sonuc(id, bekleMs) {
+      sonClaude = simdi();
+      temizle();
+      await sonucBekle(id, Number(bekleMs) || 0);
+      return sonucGorunumu(id);
+    },
+    durum() {
+      sonClaude = simdi();
+      return { ok: true, kanal: uzantiKanal || null, uzanti_son_gorulme_sn: sonUzanti ? Math.round((simdi() - sonUzanti) / 1000) : null,
+        bekleyen: [...komutlar.values()].filter((k) => k.durum !== "bitti").length };
+    },
+    // --- Uzantı ---
+    komutlariVer(kanal) {
+      sonUzanti = simdi();
+      if (typeof kanal === "string") uzantiKanal = kanal;
+      temizle();
+      const verilecek = [...komutlar.values()].filter((k) => k.durum === "bekliyor");
+      for (const k of verilecek) { k.durum = "alindi"; k.alinma = simdi(); }
+      return { ok: true, komutlar: verilecek.map((k) => ({ id: k.id, mesaj: k.mesaj })),
+        claudeAktif: simdi() - sonClaude < CLAUDE_AKTIF_MS };
+    },
+    sonucYaz(id, cevap) {
+      sonUzanti = simdi();
+      return { ok: true, kabul: bitir(String(id || ""), cevap && typeof cevap === "object" ? cevap : { ok: false, hata: "boş cevap" }) };
+    },
+  };
+}
+
+// MCP sunucusunun bu yardımcıyı bulacağı anahtar dosyası.
+function anahtarDosyasiYaz(repoKok, port, anahtar) {
+  const dizin = path.join(repoKok, ".mcp");
+  fs.mkdirSync(dizin, { recursive: true });
+  const dosya = path.join(dizin, `helper-${port}.json`);
+  fs.writeFileSync(dosya, JSON.stringify({ port, anahtar, pid: process.pid, baslangic: new Date().toISOString() }, null, 2), { mode: 0o600 });
+  return dosya;
+}
+
+function anahtarGecerli(req, anahtar) {
+  const gelen = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
+  if (gelen.length !== anahtar.length) return false;
+  try { return crypto.timingSafeEqual(Buffer.from(gelen), Buffer.from(anahtar)); } catch (e) { return false; }
+}
+
+// /mcp/* uçları. İşlendiyse true döner. `uzantiYetkili` uzantının oturum anahtarını denetler.
+async function rota(req, res, url, { kopru, mcpAnahtar, uzantiYetkili, jsonOku, cevap }) {
+  if (!url.startsWith("/mcp/")) return false;
+  const sorgu = new URL(req.url, "http://x").searchParams;
+
+  if (url.startsWith("/mcp/uzanti/")) {
+    if (!uzantiYetkili(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return true; }
+    if (req.method === "POST" && url === "/mcp/uzanti/komutlar") {
+      const veri = await jsonOku(req).catch(() => ({}));
+      cevap(res, 200, kopru.komutlariVer(veri && veri.kanal));
+      return true;
+    }
+    if (req.method === "POST" && url === "/mcp/uzanti/sonuc") {
+      const veri = await jsonOku(req);
+      cevap(res, 200, kopru.sonucYaz(veri.id, veri.cevap));
+      return true;
+    }
+  }
+
+  if (url.startsWith("/mcp/claude/")) {
+    // Tarayıcıdan gelen istek (Origin başlığı olan) reddedilir: bu uçlar yalnız yerel MCP süreci için.
+    if (req.headers.origin) { cevap(res, 403, { ok: false, hata: "tarayıcıdan erişilemez" }); return true; }
+    if (!anahtarGecerli(req, mcpAnahtar)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return true; }
+    if (req.method === "GET" && url === "/mcp/claude/durum") { cevap(res, 200, kopru.durum()); return true; }
+    if (req.method === "POST" && url === "/mcp/claude/komut") {
+      const veri = await jsonOku(req);
+      cevap(res, 200, await kopru.komutEkle(veri.mesaj, veri.bekleMs));
+      return true;
+    }
+    const m = url.match(/^\/mcp\/claude\/sonuc\/([a-f0-9]{16})$/);
+    if (req.method === "GET" && m) {
+      cevap(res, 200, await kopru.sonuc(m[1], Number(sorgu.get("bekle")) || 0));
+      return true;
+    }
+  }
+
+  cevap(res, 404, { ok: false, hata: "bilinmeyen köprü ucu" });
+  return true;
+}
+
+module.exports = { kopruOlustur, anahtarDosyasiYaz, anahtarGecerli, rota, CLAUDE_AKTIF_MS, KAYIP_MS };

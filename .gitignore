@@ -53,3 +53,6 @@ kanallar/*
 # Stil referans gorseli baska bir kanalin videosundan alinmis bir kare: diskte durur
 # (flow.js onu burada arar), repoya girmez. e182d04 ile ayni ilke.
 kanallar/dr-ernest-clyde/referans/
+
+# Claude Code koprusu: yardimcinin calisirken yazdigi gecici MCP anahtarlari (ffmpeg-helper/mcp-kopru.js).
+.mcp/

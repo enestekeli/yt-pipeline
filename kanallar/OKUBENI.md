@@ -98,3 +98,22 @@ dosyaları (04-gorsel-promptlar.txt vb.) kendiliğinden güncellenir.
   operatörün onayıyla olur. Düzenleme kendiliğinden kredi harcamaz.
 - Akış o an montaj yapıyorsa dosya diskte bekler ve akış boşalınca uygulanır.
 - İzinli alanlar: `yt-extension/lib/sozlesme.js` → `JOB_PATCH_ALANLARI`.
+
+## Claude Code ile tam otomatik video (MCP köprüsü)
+
+Repo kökündeki `.mcp.json`, Claude Code'a `yt-pipeline` MCP sunucusunu tanıtır
+(`ffmpeg-helper/mcp/sunucu.js`). Claude Code'a "yeni video oluştur" demek yeterli: iş açar,
+konuyu ve 3 başlığı kendisi seçer, kalite raporuna karar verir, görsel promptlarını kontrol edip
+gerekirse düzeltir, onay kapılarını (Flow ve ses kredisi dahil) geçer, hatada yeniden dener.
+
+Gerekenler:
+- Kanalın yardımcısı açık (`start.bat`). Yardımcı açılınca `.mcp/helper-<port>.json` anahtarını
+  yazar; MCP sunucusu yardımcıyı bununla bulur. İki kanal açıksa Claude hangisi olduğunu sorar ya da
+  `kanal` parametresiyle seçer.
+- Chrome'da uzantı açık. Dashboard açık olmak zorunda değil; uzantı uyuyorsa komut ~1 dk içinde ulaşır.
+- Montaj motoru **FFmpeg**. CapCut'ta Export'a bir insanın basması gerekir; Claude orada durup haber verir.
+- Bilgisayar uyumamalı ve Claude Code oturumu açık kalmalı (video saatler sürebilir).
+
+Claude'un yapamadıkları (operatörde kalır): iş/geçmiş silme, ayar ve kanal profili yazma, konu
+geçmişini sıfırlama. Claude'un yaptığı her şey dashboard düğmeleriyle aynı kurallardan geçer ve akış
+kaydına düşer.

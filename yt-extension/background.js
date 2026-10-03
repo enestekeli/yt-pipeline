@@ -33,6 +33,8 @@ import * as visualStep from "./steps/visual-step.js";
 import * as stepRuntime from "./lib/step-runtime.js";
 import * as jobContext from "./lib/job-context.js";
 import * as diskDuzenleme from "./lib/disk-duzenleme.js";
+import * as mcpKopru from "./lib/mcp-kopru.js";
+import { cfg as helperCfg, api as helperApi } from "./adapters/helper-istemci.js";
 
 const MAX_DENEME = 3;   // aynı adımda hızlı deneme sayısı
 const MAX_BUYUK = 6;    // soğuma süreli tur sayısı (her tur MAX_DENEME hızlı deneme + ~1 dk bekleme)
@@ -140,6 +142,7 @@ chrome.action.onClicked.addListener(() => panelAc().catch(() => {}));
 
 chrome.alarms.onAlarm.addListener(async (a) => {
   if (a.name !== "tik") return;
+  mcpKoprusu.yokla();
   if (await yasam.duraklatildiMi()) return;
   tik();
 });
@@ -321,8 +324,9 @@ async function ilerlet() {
   return tik();
 }
 
-// Popup'tan gelen komutlar
-chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+// Popup/dashboard'dan ve Claude köprüsünden (lib/mcp-kopru.js) gelen komutlar. Tek işleyici:
+// Claude'un yapabildiği her şey operatörün düğmeleriyle aynı kurallardan geçer.
+function mesajIsle(msg, sendResponse) {
   // `return true` ile kanal açık tutuluyor; buradaki async gövde bir yerde patlarsa sendResponse
   // hiç çağrılmaz ve çağıran taraf (dashboard/iş ekranı) sonsuza kadar bekler. Üst seviye catch
   // her koşulda bir cevap döndürmeyi garanti eder.
@@ -756,6 +760,18 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       await state.kaydet(j);
       await log.bilgi(j.durum, "iş ekranından düzenlendi: " + r.yazilan.join(", "), { jobId: j.id });
       cevapla({ ok: true, yazilan: r.yazilan });
+    } else if (msg.tip === "mcpDuzenle") {
+      const j = await state.bul(msg.id);
+      if (!j) { cevapla({ ok: false, hata: "iş bulunamadı" }); return; }
+      const cozum = diskDuzenleme.duzenlemeyiCoz(msg.icerik, j);
+      if (!cozum.ok) { cevapla({ ok: false, hata: cozum.hata }); return; }
+      const r = jobDuzenlemesiUygula(j, cozum.degisiklikler);
+      if (!r.ok) { cevapla({ ok: false, mesgul: !!r.mesgul, hata: r.hata || "akış bu iş üzerinde çalışıyor; birazdan tekrar dene" }); return; }
+      await state.kaydet(j);
+      const ozet = cozum.ozet.join(" · ") + (cozum.not ? ` — not: ${cozum.not}` : "");
+      const bayat = (r.degisenPromptlar || []).length;
+      await log.basari(j.durum, "Claude düzenledi: " + ozet + (bayat ? ` · ${bayat} görsel bayat işaretlendi` : ""), { jobId: j.id });
+      cevapla({ ok: true, ozet, bayat_gorsel: bayat });
     } else if (msg.tip === "artifactYenile") {
       // Kullanıcı "Buradan yeniden üret" dedi: iş ilgili duruma geri atılır,
       // stale flag'ler temizlenir. Kredi harcayan adımlar yine onay kapısından geçer.
@@ -1081,8 +1097,37 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     console.error("[YT Pipeline] mesaj işlenemedi:", msg && msg.tip, e);
     cevapla({ ok: false, hata: String((e && e.message) || e) });
   });
+}
+
+chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+  mesajIsle(msg, sendResponse);
   return true;
 });
+
+// --- Claude Code köprüsü -------------------------------------------------------------------
+// Komutlar yerel yardımcının kuyruğundan alınır, mesajIsle'den geçer, sonuç geri yazılır.
+const mcpKoprusu = mcpKopru.kopruKur({
+  al: async () => {
+    const c = await helperCfg();
+    const kanal = await kanalIstemci.aktifKanal().catch(() => "");
+    return helperApi(c, "/mcp/uzanti/komutlar", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kanal }),
+    }, 10000, "köprü");
+  },
+  bildir: async (id, cevap) => {
+    const c = await helperCfg();
+    await helperApi(c, "/mcp/uzanti/sonuc", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, cevap }),
+    }, 10000, "köprü");
+  },
+  calistir: (mesaj) => mcpKopru.komutCalistir(mesaj, {
+    isle: (m) => new Promise((coz) => mesajIsle(m, coz)),
+    tumJoblar: () => state.tumJoblar(),
+    loglar: () => log.oku(),
+    duraklatildi: () => yasam.duraklatildiMi(),
+  }),
+});
+mcpKoprusu.yokla();
 
 // Akış bu iş üzerinde ŞU AN çalışıyor mu? Geri sarma/yeniden kurma aksiyonları bunu
 // sormalı: süren bir tik varken job'u değiştirmek, tik'in elindeki eski nesnenin sonunda

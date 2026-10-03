@@ -9,6 +9,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { spawn } = require("child_process");
 const kanal = require("./kanal.js");
+const mcpKopruModul = require("./mcp-kopru.js");
 
 // Kanal profillerinin kökü REPO KÖKÜ, çıktı klasörü değil. Sebep görünürlük: operatör
 // projeyi açtığında kanal klasörünü orada görmeli (bkz. kanallar/OKUBENI.md). İçeriği
@@ -19,6 +20,9 @@ const PORT = parseInt(process.env.PORT || "8765", 10);
 const FFMPEG = process.env.FFMPEG || "ffmpeg";
 const FFPROBE = process.env.FFPROBE || "ffprobe";
 const TOKEN = crypto.randomBytes(32).toString("hex");
+// Claude Code köprüsü (bkz. mcp-kopru.js): MCP sunucusunun anahtarı uzantınınkinden ayrı.
+const MCP_ANAHTAR = crypto.randomBytes(32).toString("hex");
+const mcpKopru = mcpKopruModul.kopruOlustur();
 const EXTENSION_ORIGIN = /^chrome-extension:\/\/[a-p]{32}$/;
 const ENV_EXTENSION_ID = String(process.env.EXTENSION_ID || "").trim();
 let bagliOrigin = /^[a-p]{32}$/.test(ENV_EXTENSION_ID) ? "chrome-extension://" + ENV_EXTENSION_ID : null;
@@ -2104,6 +2108,11 @@ const sunucu = http.createServer(async (req, res) => {
       return;
     }
 
+    if (await mcpKopruModul.rota(req, res, url, {
+      kopru: mcpKopru, mcpAnahtar: MCP_ANAHTAR, jsonOku, cevap,
+      uzantiYetkili: (q) => !(q.headers.origin && !origin) && tokenGecerli(q),
+    })) return;
+
     cevap(res, 404, { ok: false, hata: "bilinmeyen uç" });
   } catch (e) {
     console.error("[hata]", e.message);
@@ -2124,6 +2133,10 @@ if (require.main === module) {
     console.log("Güvenlik: " + (bagliOrigin || "ilk chrome-extension origin'ine kilitlenecek") + " + geçici Bearer token");
     console.log("Çıktı klasörü: " + CIKTI_DIR);
     console.log(surum ? ("FFmpeg: " + surum) : "⚠️ FFmpeg BULUNAMADI — winget install Gyan.FFmpeg");
+    try {
+      const dosya = mcpKopruModul.anahtarDosyasiYaz(REPO_KOK, PORT, MCP_ANAHTAR);
+      console.log("Claude Code köprüsü hazır → " + dosya);
+    } catch (e) { console.log("⚠️ Claude Code köprü anahtarı yazılamadı: " + e.message); }
   });
 
   setInterval(eskiYuklemeleriTemizle, 60 * 60 * 1000).unref();
