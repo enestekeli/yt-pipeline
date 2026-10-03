@@ -2047,6 +2047,22 @@ const sunucu = http.createServer(async (req, res) => {
       return;
     }
 
+    // Claude Code'un iş klasörlerine bıraktığı düzenleme dosyaları (bkz. kanal.js).
+    m = url.match(/^\/kanal\/([a-z0-9][a-z0-9._-]{0,64})\/duzenlemeler$/);
+    if (req.method === "GET" && m) {
+      if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
+      cevap(res, 200, { ok: true, duzenlemeler: kanal.duzenlemeleriListele(REPO_KOK, m[1]) });
+      return;
+    }
+    m = url.match(/^\/kanal\/([a-z0-9][a-z0-9._-]{0,64})\/duzenleme-sonuc$/);
+    if (req.method === "POST" && m) {
+      if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
+      const veri = await jsonOku(req);
+      const ad = kanal.duzenlemeSonucuYaz(REPO_KOK, m[1], veri.is, veri.durum, veri.mesaj, veri.mtimeMs);
+      cevap(res, 200, { ok: true, ad });
+      return;
+    }
+
     // Aktif kanalın stil referansı. Görsel kanal varlığı extension içine gömülmez; kanal
     // değişince promptlar ve referans görsel aynı klasörden gelir.
     m = url.match(/^\/kanal\/([a-z0-9][a-z0-9._-]{0,64})\/referans\/([a-zA-Z0-9][a-zA-Z0-9._-]{0,80})$/);

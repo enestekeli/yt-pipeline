@@ -270,6 +270,57 @@ function isYaz(repoKok, kanal, is, dosya, icerik) {
   return path.relative(repoKok, yol).split(path.sep).join("/");
 }
 
+// --- Diskten düzenleme (Claude Code → uzantı) ---
+//
+// İşin asıl verisi uzantının deposunda; arşiv klasörü yalnız kopyasıydı ve yazım tek
+// yönlüydü: Claude Code dosyayı düzeltse bile uzantı görmüyordu. Şimdi iş klasörüne
+// `duzenle.json` bırakılır, uzantı bunu buradan okuyup dashboard düzenlemesinin AYNI
+// kurallarıyla uygular ve sonucu bildirir. Biçim: kanallar/OKUBENI.md "Claude ile düzenleme".
+const DUZENLE = "duzenle.json";
+const DUZENLE_AZAMI = 2 * 1024 * 1024;
+
+function duzenlemeleriListele(repoKok, kanal) {
+  const d = islerDizin(repoKok, kanal);
+  if (!fs.existsSync(d)) return [];
+  const out = [];
+  for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+    if (!e.isDirectory() || !AD.test(e.name)) continue;
+    const yol = path.join(d, e.name, DUZENLE);
+    let st;
+    try { st = fs.statSync(yol); } catch (x) { continue; }
+    if (!st.isFile()) continue;
+    // mtime sonuç bildiriminde geri gelir: arada dosya yeniden yazıldıysa yeni hâli
+    // uygulanmadan arşivlenmesin.
+    const kayit = { is: e.name, mtimeMs: st.mtimeMs };
+    if (st.size > DUZENLE_AZAMI) kayit.hata = "duzenle.json çok büyük (en çok 2 MB)";
+    else {
+      try { kayit.icerik = JSON.parse(fs.readFileSync(yol, "utf8").replace(/^﻿/, "")); }
+      catch (x) { kayit.hata = "duzenle.json geçerli JSON değil: " + x.message; }
+    }
+    out.push(kayit);
+  }
+  return out;
+}
+
+// Uygulanan ya da reddedilen dosya zaman damgalı adla saklanır; yanında sonuç notu durur.
+// Dönen: yeni ad | null (dosya arada değişmiş ya da yok — bir sonraki yoklamada işlenir).
+function duzenlemeSonucuYaz(repoKok, kanal, is, durum, mesaj, mtimeMs) {
+  const isAd = adDogrula(is, "iş");
+  if (!["uygulandi", "reddedildi"].includes(durum)) throw new Error("düzenleme durumu geçersiz: " + durum);
+  const klasor = path.join(islerDizin(repoKok, kanal), isAd);
+  const yol = path.join(klasor, DUZENLE);
+  let st;
+  try { st = fs.statSync(yol); } catch (x) { return null; }
+  if (mtimeMs != null && Math.abs(st.mtimeMs - Number(mtimeMs)) > 1) return null;
+  const t = new Date();
+  const damga = [t.getFullYear(), String(t.getMonth() + 1).padStart(2, "0"), String(t.getDate()).padStart(2, "0")].join("")
+    + "-" + [t.getHours(), t.getMinutes(), t.getSeconds()].map((n) => String(n).padStart(2, "0")).join("");
+  const ad = `duzenle.${durum}-${damga}`;
+  fs.renameSync(yol, path.join(klasor, ad + ".json"));
+  dosyaYaz(path.join(klasor, ad + ".sonuc.txt"), String(mesaj == null ? "" : mesaj) + "\n");
+  return ad + ".json";
+}
+
 function referansOku(repoKok, ad, dosya = "stil-referansi.png") {
   const dosyaAd = String(dosya || "");
   if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,80}$/.test(dosyaAd) || dosyaAd.includes("..")) {
@@ -296,4 +347,4 @@ function referansOku(repoKok, ad, dosya = "stil-referansi.png") {
   };
 }
 
-module.exports = { slug, liste, oku, yaz, isYaz, referansOku, kok, kanalDizin, referansDizin, evidenceDizin, policiesDizin, adDogrula };
+module.exports = { slug, liste, oku, yaz, isYaz, referansOku, duzenlemeleriListele, duzenlemeSonucuYaz, kok, kanalDizin, referansDizin, evidenceDizin, policiesDizin, adDogrula };

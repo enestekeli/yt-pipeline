@@ -32,6 +32,7 @@ import * as topicStep from "./steps/topic-step.js";
 import * as visualStep from "./steps/visual-step.js";
 import * as stepRuntime from "./lib/step-runtime.js";
 import * as jobContext from "./lib/job-context.js";
+import * as diskDuzenleme from "./lib/disk-duzenleme.js";
 
 const MAX_DENEME = 3;   // aynı adımda hızlı deneme sayısı
 const MAX_BUYUK = 6;    // soğuma süreli tur sayısı (her tur MAX_DENEME hızlı deneme + ~1 dk bekleme)
@@ -743,105 +744,15 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     } else if (msg.tip === "jobPatch") {
       // İş düzenleme ekranı yalnızca DEĞİŞEN alanları gönderir. Burada state.kaydet() üzerinden
       // yazıyoruz ki arka planın bu arada güncellediği alanlar (durum, flow_index, ses_task_id...)
-      // ekranın elindeki bayat kopyayla ezilmesin.
+      // ekranın elindeki bayat kopyayla ezilmesin. Kurallar jobDuzenlemesiUygula() içinde:
+      // diskten gelen (Claude Code) düzenlemeler de AYNI kurallardan geçer.
       const j = await state.bul(msg.id);
       if (!j) { cevapla({ ok: false, hata: "iş bulunamadı" }); return; }
-      const degisiklikler = msg.degisiklikler || {};
-
-      // gorsel_promptlar özel: görsel blob'ları IndexedDB'de jobId+INDEKS ile saklanıyor ve
-      // flow_index kaçıncı promptun üretildiğini sayıyor. Üretim başladıktan sonra listeden
-      // eleman silmek/eklemek tüm indeksleri kaydırır: üretilmiş görseller yanlış sahnelere
-      // bağlanır, kredi harcanmış kareler çöpe gider. Diğer storyboard mesajları bu korumayı
-      // yapıyordu, jobPatch atlıyordu.
-      if (Object.prototype.hasOwnProperty.call(degisiklikler, "gorsel_promptlar")) {
-        const yeni = degisiklikler.gorsel_promptlar;
-        if (!Array.isArray(yeni)) { cevapla({ ok: false, hata: "gorsel_promptlar dizi olmalı" }); return; }
-        if (calisiyor.has(j.id) || MONTAJ_DURUMLARI.includes(j.durum)) {
-          cevapla({ ok: false, hata: "akış şu anda meşgul; aktif adım bitince tekrar dene" }); return;
-        }
-        const uretilen = Number(j.flow_index || 0);
-        const mevcut = (j.gorsel_promptlar || []).length;
-        if (uretilen > 0 && yeni.length !== mevcut) {
-          cevapla({ ok: false, hata: `üretim başladıktan sonra sahne sayısı değiştirilemez (${mevcut} sahne, ${uretilen} üretildi). Metin düzeltmesi serbest; sahne eklemek için storyboard'daki "20 görsel ekle" düğmesini kullan.` });
-          return;
-        }
-        if (!Object.prototype.hasOwnProperty.call(degisiklikler, "gorsel_capalar")) {
-          degisiklikler.gorsel_capalar = [];
-        }
-      }
-      if (Object.prototype.hasOwnProperty.call(degisiklikler, "gorsel_capalar")) {
-        const yeniCapalar = degisiklikler.gorsel_capalar;
-        if (!Array.isArray(yeniCapalar)) { cevapla({ ok: false, hata: "gorsel_capalar dizi olmalı" }); return; }
-        const hedefAdet = Object.prototype.hasOwnProperty.call(degisiklikler, "gorsel_promptlar")
-          ? degisiklikler.gorsel_promptlar.length
-          : (j.gorsel_promptlar || []).length;
-        if (yeniCapalar.length && yeniCapalar.length !== hedefAdet) {
-          cevapla({ ok: false, hata: `gorsel_capalar sayısı prompt sayısıyla aynı olmalı (${hedefAdet})` }); return;
-        }
-      }
-
-      // Görsel promptlar için: hangi index'lerin metni değişti (index-level invalidation).
-      const eskiPromptlar = Array.isArray(j.gorsel_promptlar) ? j.gorsel_promptlar.slice() : [];
-      // Karşılaştırma için eski değerleri sakla (false-invalidation önleme).
-      const eskiDegerler = {};
-
-      const yazilan = [];
-      for (const alan of JOB_PATCH_ALANLARI) {
-        if (Object.prototype.hasOwnProperty.call(degisiklikler, alan)) {
-          eskiDegerler[alan] = j[alan];
-          j[alan] = degisiklikler[alan];
-          yazilan.push(alan);
-        }
-      }
-      if (!yazilan.length) { cevapla({ ok: false, hata: "güncellenebilir alan yok" }); return; }
-
-      // Senaryo rev'ini güncelle (hash değişmişse rev artar).
-      if (yazilan.includes("senaryo")) artifact.senaryoRevGuncelle(j);
-
-      // gemini_notu elle düzenlendi — artifact rev/hash izle.
-      if (yazilan.includes("gemini_notu")) artifact.duzenlendi(j, "gemini", j.gemini_notu);
-
-      // Hangi prompt index'leri değişti?
-      const degisen_prompt_indeksler = [];
-      if (yazilan.includes("gorsel_promptlar")) {
-        const yeni = j.gorsel_promptlar || [];
-        for (let pi = 0; pi < yeni.length; pi++) {
-          if (pi >= eskiPromptlar.length || eskiPromptlar[pi] !== yeni[pi]) degisen_prompt_indeksler.push(pi);
-        }
-        if (!Array.isArray(j.gorsel_capalar) || j.gorsel_capalar.length !== yeni.length) {
-          j.gorsel_capalar = [];
-        }
-      }
-
-      // Sadece gerçekten değişen alanları invalidate et — "Kaydet" spam'ini önler.
-      // gorsel_promptlar index-level yoldan işlenir; BFS'e sokulmaz.
-      const gercektenDegisen = yazilan.filter((alan) => {
-        if (alan === "gorsel_promptlar") return false; // index path handles it
-        const eski = eskiDegerler[alan];
-        const yeni = j[alan];
-        if (typeof eski !== typeof yeni) return true;
-        if (typeof eski === "string") return eski !== yeni;
-        return JSON.stringify(eski) !== JSON.stringify(yeni);
-      });
-
-      // Downstream artifact'ları stale işaretle — BFS ile transitif (silme!).
-      artifact.invalidate(j, gercektenDegisen, degisen_prompt_indeksler);
-
-      const capalarDegisti = yazilan.includes("gorsel_capalar")
-        && JSON.stringify(eskiDegerler.gorsel_capalar || []) !== JSON.stringify(j.gorsel_capalar || []);
-      const gorselZamanlamaDegisti = degisen_prompt_indeksler.length > 0 || capalarDegisti;
-      if (gorselZamanlamaDegisti) {
-        delete j.scene_plan;
-        delete j.scene_plan_hatasi;
-        delete j.scene_plan_onarildi;
-        delete j.scene_plan_kaynak;
-        montajTuruYenile(j);
-        j.final_video = null;
-      }
-
+      const r = jobDuzenlemesiUygula(j, msg.degisiklikler || {});
+      if (!r.ok) { cevapla({ ok: false, hata: r.hata }); return; }
       await state.kaydet(j);
-      await log.bilgi(j.durum, "iş ekranından düzenlendi: " + yazilan.join(", "), { jobId: j.id });
-      cevapla({ ok: true, yazilan });
+      await log.bilgi(j.durum, "iş ekranından düzenlendi: " + r.yazilan.join(", "), { jobId: j.id });
+      cevapla({ ok: true, yazilan: r.yazilan });
     } else if (msg.tip === "artifactYenile") {
       // Kullanıcı "Buradan yeniden üret" dedi: iş ilgili duruma geri atılır,
       // stale flag'ler temizlenir. Kredi harcayan adımlar yine onay kapısından geçer.
@@ -1180,6 +1091,150 @@ function montajMesgul(job) {
   return MONTAJ_DURUMLARI.includes(job.durum) && job.render_asama !== "export_bekliyor";
 }
 
+// İŞ DÜZENLEME KURALLARI — dashboard (jobPatch mesajı) ve diskten düzenleme (Claude Code'un
+// iş klasörüne bıraktığı duzenle.json) AYNI fonksiyondan geçer. İşi yerinde değiştirir,
+// KAYDETMEZ. Dönen: { ok:true, yazilan, degisenPromptlar } | { ok:false, hata, mesgul? }.
+// mesgul: kural ihlali değil, akış o an meşgul — diskten gelen düzenleme sonra yeniden denenir.
+function jobDuzenlemesiUygula(j, degisiklikler) {
+  // gorsel_promptlar özel: görsel blob'ları IndexedDB'de jobId+INDEKS ile saklanıyor ve
+  // flow_index kaçıncı promptun üretildiğini sayıyor. Üretim başladıktan sonra listeden
+  // eleman silmek/eklemek tüm indeksleri kaydırır: üretilmiş görseller yanlış sahnelere
+  // bağlanır, kredi harcanmış kareler çöpe gider.
+  if (Object.prototype.hasOwnProperty.call(degisiklikler, "gorsel_promptlar")) {
+    const yeni = degisiklikler.gorsel_promptlar;
+    if (!Array.isArray(yeni)) return { ok: false, hata: "gorsel_promptlar dizi olmalı" };
+    if (calisiyor.has(j.id) || MONTAJ_DURUMLARI.includes(j.durum)) {
+      return { ok: false, mesgul: true, hata: "akış şu anda meşgul; aktif adım bitince tekrar dene" };
+    }
+    const uretilen = Number(j.flow_index || 0);
+    const mevcut = (j.gorsel_promptlar || []).length;
+    if (uretilen > 0 && yeni.length !== mevcut) {
+      return { ok: false, hata: `üretim başladıktan sonra sahne sayısı değiştirilemez (${mevcut} sahne, ${uretilen} üretildi). Metin düzeltmesi serbest; sahne eklemek için storyboard'daki sahne ekle düğmesini kullan.` };
+    }
+    if (!Object.prototype.hasOwnProperty.call(degisiklikler, "gorsel_capalar")) {
+      degisiklikler.gorsel_capalar = [];
+    }
+  }
+  if (Object.prototype.hasOwnProperty.call(degisiklikler, "gorsel_capalar")) {
+    const yeniCapalar = degisiklikler.gorsel_capalar;
+    if (!Array.isArray(yeniCapalar)) return { ok: false, hata: "gorsel_capalar dizi olmalı" };
+    const hedefAdet = Object.prototype.hasOwnProperty.call(degisiklikler, "gorsel_promptlar")
+      ? degisiklikler.gorsel_promptlar.length
+      : (j.gorsel_promptlar || []).length;
+    if (yeniCapalar.length && yeniCapalar.length !== hedefAdet) {
+      return { ok: false, hata: `gorsel_capalar sayısı prompt sayısıyla aynı olmalı (${hedefAdet})` };
+    }
+  }
+
+  // Görsel promptlar için: hangi index'lerin metni değişti (index-level invalidation).
+  const eskiPromptlar = Array.isArray(j.gorsel_promptlar) ? j.gorsel_promptlar.slice() : [];
+  // Karşılaştırma için eski değerleri sakla (false-invalidation önleme).
+  const eskiDegerler = {};
+
+  const yazilan = [];
+  for (const alan of JOB_PATCH_ALANLARI) {
+    if (Object.prototype.hasOwnProperty.call(degisiklikler, alan)) {
+      eskiDegerler[alan] = j[alan];
+      j[alan] = degisiklikler[alan];
+      yazilan.push(alan);
+    }
+  }
+  if (!yazilan.length) return { ok: false, hata: "güncellenebilir alan yok" };
+
+  // Senaryo rev'ini güncelle (hash değişmişse rev artar).
+  if (yazilan.includes("senaryo")) artifact.senaryoRevGuncelle(j);
+
+  // gemini_notu elle düzenlendi — artifact rev/hash izle.
+  if (yazilan.includes("gemini_notu")) artifact.duzenlendi(j, "gemini", j.gemini_notu);
+
+  // Hangi prompt index'leri değişti?
+  const degisen_prompt_indeksler = [];
+  if (yazilan.includes("gorsel_promptlar")) {
+    const yeni = j.gorsel_promptlar || [];
+    for (let pi = 0; pi < yeni.length; pi++) {
+      if (pi >= eskiPromptlar.length || eskiPromptlar[pi] !== yeni[pi]) degisen_prompt_indeksler.push(pi);
+    }
+    if (!Array.isArray(j.gorsel_capalar) || j.gorsel_capalar.length !== yeni.length) {
+      j.gorsel_capalar = [];
+    }
+  }
+
+  // Sadece gerçekten değişen alanları invalidate et — "Kaydet" spam'ini önler.
+  // gorsel_promptlar index-level yoldan işlenir; BFS'e sokulmaz.
+  const gercektenDegisen = yazilan.filter((alan) => {
+    if (alan === "gorsel_promptlar") return false; // index path handles it
+    const eski = eskiDegerler[alan];
+    const yeni = j[alan];
+    if (typeof eski !== typeof yeni) return true;
+    if (typeof eski === "string") return eski !== yeni;
+    return JSON.stringify(eski) !== JSON.stringify(yeni);
+  });
+
+  // Downstream artifact'ları stale işaretle — BFS ile transitif (silme!).
+  artifact.invalidate(j, gercektenDegisen, degisen_prompt_indeksler);
+
+  const capalarDegisti = yazilan.includes("gorsel_capalar")
+    && JSON.stringify(eskiDegerler.gorsel_capalar || []) !== JSON.stringify(j.gorsel_capalar || []);
+  const gorselZamanlamaDegisti = degisen_prompt_indeksler.length > 0 || capalarDegisti;
+  if (gorselZamanlamaDegisti) {
+    delete j.scene_plan;
+    delete j.scene_plan_hatasi;
+    delete j.scene_plan_onarildi;
+    delete j.scene_plan_kaynak;
+    montajTuruYenile(j);
+    j.final_video = null;
+  }
+  return { ok: true, yazilan, degisenPromptlar: degisen_prompt_indeksler };
+}
+
+// --- Diskten düzenleme (Claude Code) ---------------------------------------
+// Claude Code iş klasörüne (kanallar/<kanal>/isler/<iş>/) duzenle.json bırakır; burada
+// okunup çözülür (lib/disk-duzenleme.js) ve dashboard düzenlemesiyle AYNI kurallardan
+// geçirilir. Sonuç dosyanın yanına yazılır, akış kaydına düşer. Biçim: kanallar/OKUBENI.md.
+// Yardımcıya her tikte gitmemek için yoklama aralıklı; helper kapalıysa sessizce geçer.
+const DISK_DUZENLEME_ARALIK_MS = 10000;
+let sonDiskDuzenlemeKontrol = 0;
+
+async function diskDuzenlemeleriniUygula(tumu) {
+  if (Date.now() - sonDiskDuzenlemeKontrol < DISK_DUZENLEME_ARALIK_MS) return;
+  sonDiskDuzenlemeKontrol = Date.now();
+  const kanallar = [...new Set((tumu || []).map((j) => state.jobKanalId(j)).filter(Boolean))];
+  for (const kanal of kanallar) {
+    let bekleyenler;
+    try { bekleyenler = await kanalIstemci.duzenlemeleriAl(kanal); }
+    catch (e) { return; } // helper kapalı: düzenleme dosyası diskte bekler
+    for (const d of bekleyenler) {
+      const j = (tumu || []).find((x) => state.jobKanalId(x) === kanal && kanalIstemci.isKlasorAdi(x) === d.is);
+      const bildir = (durum, mesaj) => kanalIstemci.duzenlemeSonucu(kanal, d.is, durum, mesaj, d.mtimeMs).catch(() => {});
+      if (!j) { await bildir("reddedildi", "bu klasöre ait iş uzantıda bulunamadı (iş silinmiş olabilir)"); continue; }
+      if (d.hata) {
+        await bildir("reddedildi", d.hata);
+        await log.uyari(j.durum, "Claude düzenlemesi reddedildi: " + d.hata, { jobId: j.id });
+        continue;
+      }
+      const cozum = diskDuzenleme.duzenlemeyiCoz(d.icerik, j);
+      if (!cozum.ok) {
+        await bildir("reddedildi", cozum.hata);
+        await log.uyari(j.durum, "Claude düzenlemesi reddedildi: " + cozum.hata, { jobId: j.id });
+        continue;
+      }
+      const r = jobDuzenlemesiUygula(j, cozum.degisiklikler);
+      if (!r.ok && r.mesgul) continue; // dosya diskte kalır, akış boşalınca uygulanır
+      if (!r.ok) {
+        await bildir("reddedildi", r.hata);
+        await log.uyari(j.durum, "Claude düzenlemesi reddedildi: " + r.hata, { jobId: j.id });
+        continue;
+      }
+      await state.kaydet(j);
+      const ozet = cozum.ozet.join(" · ") + (cozum.not ? ` — not: ${cozum.not}` : "");
+      const bayat = r.degisenPromptlar && r.degisenPromptlar.length
+        ? ` · ${r.degisenPromptlar.length} görsel bayat işaretlendi (yenileme senin onayınla, storyboard'dan)` : "";
+      await bildir("uygulandi", ozet + bayat);
+      await log.basari(j.durum, "Claude düzenledi (disk): " + ozet + bayat, { jobId: j.id });
+    }
+  }
+}
+
 // tikKilidi: tik() kendi kendini yeniden çağırmasın. RAM-only; worker ölünce sıfırlanır.
 let tikKilidi = false;
 // Bekleyen zincir handle'ı. Aynı anda EN FAZLA BİR tane olmalı: tik hem alarmdan hem
@@ -1302,6 +1357,10 @@ async function tik() {
     const tumu = await state.tumJoblar();
     await bildirim.rozetGuncelle(tumu);
     await bildirim.izleriBudama(tumu.map((j) => j.id));
+    // Claude Code'un iş klasörlerine bıraktığı düzenlemeler. Adım çalışmadan ÖNCE: bu noktada
+    // hiçbir adım işi elinde tutmuyor, düzenleme süren bir adımın kaydıyla ezilemez.
+    try { await diskDuzenlemeleriniUygula(tumu); }
+    catch (e) { await log.uyari("DUZENLEME", "diskten düzenleme okunamadı: " + String((e && e.message) || e)); }
     // Aynı liste: aktifJob() depoyu ikinci kez okuyup her işi yeniden klonluyordu.
     const job = state.aktifJobSec(tumu);
     if (!job) {

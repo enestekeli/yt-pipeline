@@ -100,6 +100,24 @@ export async function referansOku(dosya = "stil-referansi.png", kanal = null) {
   return j && j.var ? j : null;
 }
 
+// --- Diskten düzenleme (Claude Code → uzantı) ---
+// İş klasörlerinde bekleyen duzenle.json dosyaları. Hata YUKARI fırlar (helper kapalı):
+// çağıran sessizce geçer, dosya diskte bekler.
+export async function duzenlemeleriAl(kanal) {
+  const c = await cfg();
+  const j = await istek(c, "/kanal/" + encodeURIComponent(kanal) + "/duzenlemeler", { method: "GET" });
+  return Array.isArray(j.duzenlemeler) ? j.duzenlemeler : [];
+}
+
+export async function duzenlemeSonucu(kanal, is, durum, mesaj, mtimeMs) {
+  const c = await cfg();
+  return istek(c, "/kanal/" + encodeURIComponent(kanal) + "/duzenleme-sonuc", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ is, durum, mesaj: String(mesaj || "").slice(0, 4000), mtimeMs }),
+  });
+}
+
 // --- İş arşivi ---
 //
 // "Hangi kanaldan ne girdi ne çıktı" sorusunun cevabı. ASLA yukarı hata fırlatmaz:
