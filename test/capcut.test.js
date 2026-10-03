@@ -99,6 +99,65 @@ export default async function calistir() {
     esit(adapter.capcutIsAnahtari(ornekJob), adapter.capcutIsAnahtari({ ...ornekJob }), "aynı iş aynı anahtar");
   });
 
+  grup("capcut — Türkçe proje adı");
+
+  await test("çeviri cevabı tek satıra indirilir: önek, tırnak ve açıklama atılır", async () => {
+    const parsers = await import(pathToFileURL(path.join(KOK, "yt-extension", "lib", "parsers.js")).href);
+    esit(parsers.tekSatirBaslik('"Böbrekler Tuzu Neden Hatırlar?"'), "Böbrekler Tuzu Neden Hatırlar?");
+    esit(parsers.tekSatirBaslik("İşte çeviri:\n\nTürkçe: «Umut Bir Duygu Değil»\nAçıklama: ..."), "Umut Bir Duygu Değil");
+    esit(parsers.tekSatirBaslik(""), "");
+    dogru(parsers.baslikCeviriIstegi("Why Your Kidneys").includes("Why Your Kidneys"), "istek başlığı taşımalı");
+  });
+
+  await test("proje adı Türkçe başlıktan; bir kez çevrilir, başlık değişince yeniden, hata akışı durdurmaz", async () => {
+    const e = await eklenti();
+    await e.sifirla({ ayarlar: { ffmpeg: { port: 8765 } } });
+    const render = await import(pathToFileURL(path.join(KOK, "yt-extension", "steps", "render-step.js")).href);
+    let cagri = 0, dil = "İspanyolca", patlat = false;
+    const runtime = { saglayiciCoz: async () => ({
+      context: { format: { dil } },
+      adapter: { basligiTurkceyeCevir: async (b) => { cagri++; if (patlat) throw new Error("oturum düştü"); return "TR: " + b; } },
+    }) };
+    const job = { id: "j-ad", baslik: "La Esperanza No Es Un Sentimiento" };
+    esit(await render.projeAdiBasligi(job, runtime), "TR: La Esperanza No Es Un Sentimiento");
+    esit(await render.projeAdiBasligi(job, runtime), "TR: La Esperanza No Es Un Sentimiento");
+    esit(cagri, 1, "aynı başlık ikinci kez çevrilmemeli");
+    job.baslik = "Misericordia No Es Lástima";
+    esit(await render.projeAdiBasligi(job, runtime), "TR: Misericordia No Es Lástima");
+    esit(cagri, 2, "başlık değişince yeniden çevrilmeli");
+    patlat = true;
+    const j2 = { id: "j-hata", baslik: "Why Kidneys Remember Salt" };
+    esit(await render.projeAdiBasligi(j2, runtime), "Why Kidneys Remember Salt", "çeviri patlarsa özgün başlık");
+    esit(j2.baslik_tr, undefined, "başarısız çeviri işe yazılmamalı");
+    patlat = false; dil = "Türkçe";
+    const j3 = { id: "j-tr", baslik: "Tuz ve Böbrek" };
+    const once = cagri;
+    esit(await render.projeAdiBasligi(j3, runtime), "Tuz ve Böbrek");
+    esit(cagri, once, "kanal zaten Türkçeyse sağlayıcıya gidilmemeli");
+    esit(await render.projeAdiBasligi({ id: "j-bos", baslik: "" }, runtime), "", "başlıksız işte çeviri yok");
+  });
+
+  await test("projeKur proje adını verilen Türkçe başlıktan kurar", async () => {
+    const e = await eklenti();
+    await e.sifirla({ ayarlar: { ffmpeg: { port: 8765 } } });
+    const gorseldb = await import(pathToFileURL(path.join(KOK, "yt-extension", "lib", "gorseldb.js")).href);
+    const job = { id: "job_capcut_tr", baslik: "English Title", montaj_revizyon: 0, image_generation: 0, gorsel_promptlar: ["a"], gorsel_haric: [], ses_task_id: "t1", artifacts: {} };
+    await gorseldb.ekle(job.id, 0, 0, new Blob([new Uint8Array([1])], { type: "image/jpeg" }));
+    await gorseldb.sesEkle(job.id, new Blob([new Uint8Array([9])], { type: "audio/mpeg" }));
+    let gidenBaslik = null;
+    e.ag.yolla(/\/session$/, { ok: true, token: "tk" });
+    e.ag.yolla(/\/health$/, { ok: true, ffmpeg: true });
+    e.ag.yolla(/\/capcut\/hazirla$/, (_u, s) => {
+      gidenBaslik = JSON.parse(s.body).baslik;
+      return { ok: true, isId: "c".repeat(32), projeAdi: "x", gorseller: [true], ses: true, devam: true, projeHazir: true };
+    });
+    const capcut = await import(pathToFileURL(path.join(KOK, "yt-extension", "adapters", "capcut.js")).href);
+    await capcut.projeKur(job, { ayar: {}, gorselSayisi: 1, srt: "1\n00:00:00,000 --> 00:00:03,000\nbir\n" }, "Türkçe Başlık");
+    esit(gidenBaslik, "Türkçe Başlık");
+    await capcut.projeKur(job, { ayar: {}, gorselSayisi: 1, srt: "1\n00:00:00,000 --> 00:00:03,000\nbir\n" });
+    esit(gidenBaslik, "English Title", "Türkçe verilmezse işin başlığı");
+  });
+
   grup("capcut — adaptör: hazır projeye dokunmama");
 
   // Gerçek adaptör, sahte yardımcı üzerinden koşturuluyor (chrome/fetch/IndexedDB stub'ları

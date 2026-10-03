@@ -293,8 +293,11 @@ export async function gorselPromptYaz(guncelSenaryo, geminiNotu, oturum, adet, f
     r = await gonder(tamMetinBloku(tamSenaryo) + await gorevMetni(), null);
   }
   {
-    // Numaralı liste yoksa aynı görevi bir kez daha gönder.
-    if (!(r.metin.match(/^\d+[.)]/gm) || []).length) {
+    // Numaralı liste yoksa YA DA satırların çoğunda ‖ çapası yoksa (model biçimi atıp kısa
+    // satır yazmış) aynı görevi bir kez daha gönder.
+    const satirlar = (r.metin.match(/^\d+[.)].*$/gm) || []);
+    const capali = satirlar.filter((s) => s.includes("‖")).length;
+    if (!satirlar.length || capali < satirlar.length / 2) {
       r = await gonder(await tamGorev(), r.oturum);
     }
   }
@@ -313,6 +316,12 @@ export async function gorselPromptYaz(guncelSenaryo, geminiNotu, oturum, adet, f
     capalar: parsers.gorselCapalariAyristir(r.metin),
     oturum: r.oturum,
   };
+}
+
+// CapCut proje adı için başlığın Türkçesi. Proje bağlamı gerekmez; kısa ve ucuz istek.
+export async function basligiTurkceyeCevir(baslik) {
+  const r = await gonder(parsers.baslikCeviriIstegi(baslik), null, { thinkingMode: "off", effort: "low", projectContext: false, timeoutMs: 60000 });
+  return parsers.tekSatirBaslik(r.metin);
 }
 
 export async function gorselCapalariYenile(senaryo, mevcutPromptlar, ctx = null) {

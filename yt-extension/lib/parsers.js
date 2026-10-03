@@ -406,6 +406,25 @@ export function aciklamaAyristir(metin) {
   return { aciklama, kaynakca, bolumler };
 }
 
+// --- Başlık çevirisi (CapCut proje adı) ------------------------------------
+// İstek ortak, adapterlar yalnız gönderir. Model "İşte çeviri:" ya da tırnaklı cevap
+// verebiliyor; ilk anlamlı satır alınır, sargı tırnakları ve önek atılır.
+export function baslikCeviriIstegi(baslik) {
+  return "Aşağıdaki YouTube video başlığını Türkçeye çevir. Yalnızca çeviriyi TEK satır yaz; " +
+    "tırnak, açıklama, seçenek ya da ek yazma.\n\n" + String(baslik || "").trim();
+}
+
+export function tekSatirBaslik(metin) {
+  const satir = String(metin || "").split(/\r?\n/).map((s) => s.trim())
+    // "İ" büyük harfi JS'in /i bayrağıyla "i"ye eşleşmiyor: karşılaştırma Türkçe küçük harfle.
+    .find((s) => s && !/^(işte|türkçe(si)?|çeviri)[^:]*:$/.test(s.toLocaleLowerCase("tr"))) || "";
+  return satir
+    .replace(/^(Türkçe(si)?|TÜRKÇE(Sİ)?|türkçe(si)?|Çeviri|ÇEVİRİ|çeviri)\s*:\s*/, "")
+    .replace(/^["'“”«»*]+|["'“”«»*]+$/g, "")
+    .trim()
+    .slice(0, 150);
+}
+
 export const BASLIK_HEDEF = 20;
 
 // Model bazen değeri tırnağa sarar ya da madde imi / "1." numarasıyla yazar; yalnız bu SARGI atılır.

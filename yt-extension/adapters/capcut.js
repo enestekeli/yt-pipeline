@@ -65,7 +65,9 @@ export function medyaIzi(job) {
 // çağıran taraf yalnızca RESUME senaryosunda undefined görürdü — yani en zor fark edilen
 // yolda. Sahne/altyazı sayısı ve süre zaten çağıranın elindeki planda:
 //   plan.sahneler.length · plan.altyazilar.length · plan.ses.sure
-export async function projeKur(job, plan) {
+// projeBasligi: proje/klasör adının türeyeceği metin (render-step Türkçesini verir);
+// verilmezse işin başlığı kullanılır.
+export async function projeKur(job, plan, projeBasligi = null) {
   const c = await cfg();
   const s = await saglik();
   if (!s || !s.ok) throw new Error("oturum: yardımcı çalışmıyor — ffmpeg-helper/start.bat dosyasını çalıştır");
@@ -88,7 +90,7 @@ export async function projeKur(job, plan) {
       gorselSayisi: plan.gorselSayisi,
       // Proje/export dosya adı bundan türetiliyor. İZE GİRMİYOR: başlık değişince projenin
       // geçersizleşmesi ve operatörün düzenlediği draft'ın çöpe gitmesi anlamsız olurdu.
-      baslik: job.baslik || "",
+      baslik: projeBasligi || job.baslik || "",
       srt: plan.srt,
       ayar: plan.ayar,
       ...(plan.scenePlan ? { scenePlan: plan.scenePlan } : {}),

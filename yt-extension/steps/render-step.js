@@ -85,6 +85,30 @@ export function timingReviewKarari(job, timingKaynak, scenePlanRedSebebi) {
   return { review: true, sebep, policy };
 }
 
+// CapCut proje adı TÜRKÇE başlıktan türer: operatör CapCut'ta projeleri Türkçe adla
+// bulsun. Çeviri bir kez yapılır ve kaynağıyla birlikte işe yazılır; başlık sonradan
+// değişirse (başlık adımı yeniden çalıştı) yeniden çevrilir. Kanal zaten Türkçeyse
+// sağlayıcıya gidilmez. Çeviri başarısız olursa özgün başlık kullanılır — ad yüzünden
+// montaj durmamalı.
+export async function projeAdiBasligi(job, runtime) {
+  const baslik = String(job.baslik || "").trim();
+  if (!baslik) return "";
+  const kayit = job.baslik_tr;
+  if (kayit && kayit.kaynak === baslik && kayit.metin) return kayit.metin;
+  try {
+    const sr = await runtime.saglayiciCoz("baslik", job);
+    const dil = String((sr.context && sr.context.format && sr.context.format.dil) || "").toLocaleLowerCase("tr");
+    const tr = dil.startsWith("türk") ? baslik : await sr.adapter.basligiTurkceyeCevir(baslik);
+    if (!tr) throw new Error("çeviri boş döndü");
+    job.baslik_tr = { kaynak: baslik, metin: tr };
+    if (tr !== baslik) await log.bilgi("FFMPEG_MONTAJ", `CapCut proje adı Türkçe başlıktan: "${tr}"`, { jobId: job.id });
+    return tr;
+  } catch (e) {
+    await log.uyari("FFMPEG_MONTAJ", "başlık Türkçeye çevrilemedi, CapCut projesi özgün başlıkla adlandırılıyor: " + String((e && e.message) || e), { jobId: job.id });
+    return baslik;
+  }
+}
+
 // CapCut motoru adımı. FFmpeg'den TEMELDEN farklı bitiyor: proje kuruluyor, sonra iş
 // operatörün Export'una bakıyor. Tik her uyandığında buradan geçip export'u yokluyor.
 //
@@ -107,7 +131,8 @@ async function capcutAdimi(job, scenePlan, runtime) {
   // düzenlemeleri ve mevcut export korunur).
   if (job.render_asama !== "export_bekliyor" || !job.capcut_is_id) {
     await asamaYaz(job, "medya_yukleniyor", state);
-    const r = await capcut.projeKur(job, await planiKur());
+    const projeBasligi = await projeAdiBasligi(job, runtime);
+    const r = await capcut.projeKur(job, await planiKur(), projeBasligi);
     if (r.uyumsuz && job.tur === "shorts") {
       // FFmpeg dikey tuvali ve kapanış kartını bilmiyor: Shorts için sessiz yatay yedek yok.
       throw new Error("capcut: Shorts CapCut gerektiriyor ama sürüm uyumsuz — " + r.uyumsuz.mesaj);

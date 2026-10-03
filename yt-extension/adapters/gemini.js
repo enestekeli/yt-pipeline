@@ -267,6 +267,11 @@ ${String(senaryo || "").slice(0, 24000)}
   return { promptlar: liste, capalar: parsers.gorselCapalariAyristir(metin), oturum: null };
 }
 
+// CapCut proje adı için başlığın Türkçesi (bkz. claude.js basligiTurkceyeCevir).
+export async function basligiTurkceyeCevir(baslik) {
+  return parsers.tekSatirBaslik(await gonder(parsers.baslikCeviriIstegi(baslik), "tr", 60000));
+}
+
 export async function gorselCapalariYenile(senaryo, mevcutPromptlar, ctx = null) {
   const promptListesi = (mevcutPromptlar || []).map((p, i) => `${i + 1}. ${String(p || "").trim()}`).join("\n");
   const adet = (mevcutPromptlar || []).length;
