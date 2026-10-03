@@ -272,3 +272,29 @@ export function adimaDon(job, hedef, artifact) {
   job.durum = hedef;
   return politika.maliyet;
 }
+
+// Operatör düğmelerinin hangi durumda anlamlı olduğu. Ekran düğmeyi bunlarla gösterir/kapatır,
+// background aynı kuralla isteği reddeder — yanlış zamanda basılan düğme akışı atlatmasın.
+
+// Görseller BİTTİKTEN sonra gelen hata durumları. Flow üretimi sırasındaki hata bilerek yok:
+// ek sahne flow_bekleyen'i sıfırlıyor ve belirsiz (kredisi harcanmış olabilecek) promptun
+// koruması atlanırdı — o iş "Yeniden dene"/"Flow görselini bağla" ile çözülür.
+const GORSEL_SONRASI_HATALAR = ["ONAY_BEKLIYOR_GORSEL", "SESLENDIRME", "ACIKLAMA_YAZILIYOR", "ONAY_BEKLIYOR_VIDEO", "FFMPEG_MONTAJ"];
+
+// "10 sahne ekle": iş FLOW_URETIM'e geçer. Başlık ya da prompt onayı beklenirken basılırsa o
+// kapıları atlayıp onaysız Flow kredisi harcıyordu; yalnız görseller üretildikten sonra açık.
+export function ekSahneEklenebilir(job) {
+  if (!job || !(job.gorsel_promptlar || []).length) return false;
+  if (["ONAY_BEKLIYOR_GORSEL", "ONAY_BEKLIYOR_VIDEO", "TAMAM"].includes(job.durum)) return true;
+  return job.durum === "HATA" && !job.flow_belirsiz && GORSEL_SONRASI_HATALAR.includes(job.hata_durum);
+}
+
+// "Altyazı seç + render al": montaj onayına döner. Ses/altyazı yokken basılırsa iş başlık ya da
+// konu aşamasından doğrudan montaj onayına atlıyordu.
+// Eski turdan kalan altyazı yetmez: senaryoya geri dönülmüş işte altyazı durabilir, o yüzden
+// durum da ses sonrasında olmalı.
+export function altyaziyaDonulebilir(job) {
+  if (!job || !String(job.altyazi_srt || "").trim()) return false;
+  if (["ONAY_BEKLIYOR_VIDEO", "TAMAM", "FFMPEG_MONTAJ"].includes(job.durum)) return true;
+  return job.durum === "HATA" && ["SESLENDIRME", "ACIKLAMA_YAZILIYOR", "ONAY_BEKLIYOR_VIDEO", "FFMPEG_MONTAJ"].includes(job.hata_durum);
+}

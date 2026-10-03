@@ -1040,7 +1040,10 @@ Video aciklamasi.
     const actionsBas = "function renderJobActions";
     const actionsSon = "async function action";
     const actions = dashboard.slice(dashboard.indexOf(actionsBas), dashboard.indexOf(actionsSon));
-    dogru(/\$\("remountJob"\)\.disabled = false/.test(actions), "altyazı tuşu her durumda tıklanabilir olmalı");
+    // Render sürerken açık (kesmek için); ses/altyazı yokken kapalı — yoksa iş başlık/konu
+    // aşamasından doğrudan montaj onayına atlıyordu.
+    dogru(/\$\("remountJob"\)\.disabled = !\(renderSuruyor \|\| altyaziyaDonulebilir\(job\)\)/.test(actions),
+      "altyazı tuşu render sürerken ve altyazı hazırken açık, öncesinde kapalı olmalı");
     dogru(actions.includes("MONTAJ_DURUMLARI"), "render sürerken tuş etiketi 'durdur'a dönmeli");
   });
 

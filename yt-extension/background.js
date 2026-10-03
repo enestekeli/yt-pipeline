@@ -24,7 +24,7 @@ import * as artifact from "./lib/artifact.js";
 import * as gorselKontrol from "./lib/gorsel-kontrol.js";
 import * as promptlar from "./lib/promptlar.js";
 import * as parsers from "./lib/parsers.js";
-import { adimaDon, montajTuruYenile } from "./lib/rewind.js";
+import { adimaDon, montajTuruYenile, ekSahneEklenebilir, altyaziyaDonulebilir } from "./lib/rewind.js";
 import * as workflowEngine from "./lib/workflow-engine.js";
 // Doğrudan kalan iki import: bunlar adım YÜRÜTMESİ değil, mesaj kanalından çağrılan
 // yardımcılar (↻ farklı fikirler, storyboard x2 çoğaltma, ek görsel promptları).
@@ -630,6 +630,9 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         cevapla({ ok: false, hata: "senaryo hazir olmadan yeni sahne eklenemez" });
       } else if (calisiyor.has(j.id) || kilitliDurum || j.durum === "EK_GORSEL_YAZILIYOR") {
         cevapla({ ok: false, hata: "akis su anda mesgul; aktif adim bitince tekrar dene" });
+      } else if (!ekSahneEklenebilir(j)) {
+        // Başlık/prompt onayı beklenirken eklemek o kapıları atlayıp onaysız Flow kredisi harcardı.
+        cevapla({ ok: false, hata: "yeni sahne ancak görseller üretildikten sonra eklenebilir" });
       } else {
         const adet = Math.min(20, Math.max(1, Math.round(Number(msg.adet) || 10)));
         const carpan = visualStep.promptCarpani(j);
@@ -1050,6 +1053,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
       if (!hedef) { cevapla({ ok: false, hata: "adimaDon: hedef gerekli" }); return; }
       if (montajMesgul(j)) {
         cevapla({ ok: false, hata: "akış şu an meşgul; bitince tekrar dene" });
+        return;
+      }
+      if (hedef === "ONAY_BEKLIYOR_VIDEO" && !altyaziyaDonulebilir(j)) {
+        cevapla({ ok: false, hata: "ses ve altyazı hazır olmadan montaj onayına dönülemez" });
         return;
       }
       try {

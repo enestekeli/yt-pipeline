@@ -1,13 +1,13 @@
 import * as gorseldb from "../lib/gorseldb.js";
 import { flowProjeCoz } from "../lib/flow-url.js";
 import * as promptlar from "../lib/promptlar.js";
-import { BASLIK_SECIM_ADEDI, BITMIS_DURUMLARI, MONTAJ_DURUMLARI, ARTIFACT_YENILE_DURUM, ALTYAZI_PRESETLERI, ALTYAZI_ANIMASYONLARI, ALTYAZI_MODLARI, MEDYA_MODLARI, JOB_PATCH_ALANLARI } from "../lib/sozlesme.js";
-import { REWIND_POLITIKASI } from "../lib/rewind.js";
+import { BASLIK_SECIM_ADEDI, MONTAJ_DURUMLARI, ARTIFACT_YENILE_DURUM, ALTYAZI_PRESETLERI, ALTYAZI_ANIMASYONLARI, ALTYAZI_MODLARI, MEDYA_MODLARI, JOB_PATCH_ALANLARI } from "../lib/sozlesme.js";
+import { REWIND_POLITIKASI, ekSahneEklenebilir, altyaziyaDonulebilir } from "../lib/rewind.js";
 import { staleDurumu } from "../lib/artifact.js";
 import * as saglayici from "../lib/saglayici.js";
 // Format varsayılanları TEK KAYNAKTAN. Ekran kendi kopyasını tuttuğu sürece kanal dili
 // değiştiğinde burası eskide kalıyordu (bkz. lib/format.js).
-import { VARSAYILAN as FORMAT_VARSAYILAN } from "../lib/format.js";
+import { VARSAYILAN as FORMAT_VARSAYILAN, kareSayisiHesapla } from "../lib/format.js";
 
 const STEPS = [
   { key: "konu", label: "Konu", states: ["SIRADA", "KONU_BULMA", "ONAY_BEKLIYOR_KONU"] },
@@ -103,7 +103,8 @@ function toast(message, error = false) {
   clearTimeout(toastTimer);
   $("toast").textContent = message;
   $("toast").className = "toast show" + (error ? " error" : "");
-  toastTimer = setTimeout(() => $("toast").className = "toast", 3200);
+  // Hata mesajları uzun ve önemli: 3 sn'de kaybolunca okunamıyordu.
+  toastTimer = setTimeout(() => $("toast").className = "toast", error ? 7000 : 3200);
 }
 
 const iki = (n) => String(n).padStart(2, "0");
@@ -121,12 +122,15 @@ function projeUuidCikar(url) {
   return (s.match(new RegExp("project/(" + uuid.source + ")", "i")) || [])[1] || (s.match(uuid) || [])[0] || "";
 }
 
+let formatKareUst = null;
 function formatOzetGuncelle() {
   const kelime = Number($("kelimeMin").value) || 3400;
   const sabit = Number($("gorselAdet").value) || FORMAT_VARSAYILAN.gorselAdet;
   const oran = Number($("kelimeBasinaKare")?.value) || FORMAT_VARSAYILAN.kelimeBasinaKare;
   const otomatik = $("gorselOtomatik")?.checked === true;
-  const gorsel = otomatik ? Math.min(120, Math.max(12, Math.round(kelime / Math.max(1, oran)))) : sabit;
+  // Akışın kullandığı formülün AYNISI (lib/format.js): eskiden burada 120 tavanı vardı, akış ise
+  // 180'e (ya da profildeki kareUst'e) kadar gidiyordu — 4421 kelimede ekran 120, akış 201 dedi.
+  const gorsel = otomatik ? kareSayisiHesapla(kelime, { kelimeBasinaKare: oran, gorselAdet: sabit, kareUst: formatKareUst }) : sabit;
   const dakika = kelime / 140;
   const sahneSn = Math.round((dakika * 60) / Math.max(1, gorsel));
   $("formatOzet").textContent = `≈ ${Math.round(dakika)} dk video · ${otomatik ? "sistem" : "sabit"} ${gorsel} görsel · her görsel ~${sahneSn} sn ekranda · ~${Math.round(kelime * 5.9 / 1000)}k TTS kredi`;
@@ -725,7 +729,7 @@ async function renderDetails(job, montajDurum) {
     $("approvalTitle").textContent = promptOnayi ? "Görsel promptlarını kontrol et" : gorselOnayi ? "Flow görsellerini kontrol et" : timingReview ? "Timing review gerekli" : "Storyboard montaja hazır";
     const kontrol = promptOnayi && job.gorsel_kontrol;
     $("approvalText").textContent = promptOnayi
-      ? "Onay verdiğinde Flow her prompt için x2 görsel üretmeye başlayacak."
+      ? `Onay verdiğinde Flow ${(job.gorsel_promptlar || []).length} görseli üretmeye başlayacak${Number(job.flow_prompt_carpan) > 1 ? ` (her sahne x${Number(job.flow_prompt_carpan)} varyant)` : ""}.`
         + (kontrol ? (kontrol.sorunlu
           ? ` Kontrol: ${kontrol.sorunlu}/${kontrol.toplam} karede sorun — ` + Object.values(kontrol.ozet).map((k) => `${k.seviye === "yasak" ? "⛔" : "⚠"} ${k.mesaj}: ${k.adet}`).join(" · ")
             + ` (ör. kare ${kontrol.kareler.slice(0, 8).map((k) => k.kare).join(", ")})`
@@ -758,10 +762,13 @@ async function renderDetails(job, montajDurum) {
   }
 
   // Altyazı preset paneli: onay gate'inden bağımsız — remount mümkün her durumda göster
-  const remountEligible = ["ONAY_BEKLIYOR_VIDEO", "HATA", "TAMAM"].includes(job.durum);
+  // Ses/altyazı yokken (ör. konu aşamasında HATA) panel anlamsız; montaj onayı dışında da seçim
+  // kaydedilmiyor, yalnız bir sonraki montaj onayında gönderiliyor — bunu açıkça söyle.
+  const remountEligible = job.durum === "ONAY_BEKLIYOR_VIDEO" || altyaziyaDonulebilir(job);
   const presetDiv = $("altyaziPresetler");
   if (presetDiv) {
     presetDiv.classList.toggle("aktif", remountEligible);
+    $("altyaziNot").hidden = !remountEligible || job.durum === "ONAY_BEKLIYOR_VIDEO";
     if (remountEligible) renderPresetKartlari(job);
   }
 }
@@ -1403,7 +1410,7 @@ async function load() {
 }
 
 const STALE_ETIKET = {
-  gemini: "Gemini kontrolü", baslik: "Başlık/Paket", gorselPromptlar: "Görsel promptlar",
+  gemini: "Kalite kontrolü", baslik: "Başlık/Paket", gorselPromptlar: "Görsel promptlar",
   ses: "Ses", altyazi: "Altyazı", images: "Görseller", mp4: "Video"
 };
 const STALE_SIRASI = ["gemini", "baslik", "gorselPromptlar", "images", "ses", "altyazi", "mp4"];
@@ -1431,7 +1438,7 @@ function renderStaleBanner(job) {
   const btn = $("staleYenileBtn");
   if (btn) {
     if (ilk) {
-      btn.textContent = `${STALE_ETIKET[ilk]}'den yeniden üret`;
+      btn.textContent = `Yeniden üret: ${STALE_ETIKET[ilk]}`;
       btn.onclick = () => action({ tip: "artifactYenile", id: job.id, dan: ilk }, `${STALE_ETIKET[ilk]} yeniden başlatıldı.`);
     } else if (gorselStale) {
       // Stale images ve mp4 var ama upstream regen yok — storyboard'a yönlendir.
@@ -1449,7 +1456,7 @@ function renderStaleBanner(job) {
       onarBtn.hidden = false;
       onarBtn.onclick = async () => {
         onarBtn.disabled = true;
-        onarBtn.textContent = "Onariliyor...";
+        onarBtn.textContent = "Onarılıyor…";
         const r = await action({ tip: "artifactKurtar", id: job.id }, null);
         onarBtn.disabled = false;
         if (r && r.ok) {
@@ -1468,15 +1475,20 @@ function renderStaleBanner(job) {
 }
 
 function renderJobActions(job) {
-  const bitti = BITMIS_DURUMLARI.includes(job.durum);
   $("retryJob").disabled = job.durum !== "HATA";
   $("flowGorselBagla").hidden = !(job.durum === "HATA" && job.flow_belirsiz && job.hata_durum === "FLOW_URETIM");
   $("sesTaskBagla").disabled = !(job.durum === "SESLENDIRME" || (job.durum === "HATA" && job.hata_durum === "SESLENDIRME"));
   // Render sürerken de açık: buton o durumda "render'ı durdurup altyazıya dön" anlamına gelir.
   const renderSuruyor = MONTAJ_DURUMLARI.includes(job.durum);
-  $("remountJob").disabled = false;
+  // Ses/altyazı yokken basılırsa iş başlık/konu aşamasından doğrudan montaj onayına atlıyordu.
+  $("remountJob").disabled = !(renderSuruyor || altyaziyaDonulebilir(job));
+  $("remountJob").title = $("remountJob").disabled ? "Ses ve altyazı üretildikten sonra açılır" : "";
   $("remountJob").textContent = renderSuruyor ? "Render'ı durdur + altyazı seç" : "Altyazı seç + render al";
-  $("cancelJob").disabled = bitti;
+  // Silme her durumda açık: HATA'daki iş eskiden ne buradan ne "Biteni temizle"den silinebiliyordu.
+  $("cancelJob").disabled = false;
+  // "10 sahne ekle" iş FLOW_URETIM'e geçirir; başlık/prompt onayı beklenirken basılırsa o
+  // kapıları atlayıp onaysız kredi harcıyordu. Yalnız görseller üretildikten sonra görünür.
+  $("addScenes").hidden = !ekSahneEklenebilir(job);
 }
 
 async function action(message, success) {
@@ -1568,7 +1580,8 @@ $("openAnalytics")?.addEventListener("click", () => {
   if (!job) return;
   contentOpen = true;
   renderContent(job);
-  contentScroll();
+  const kart = document.querySelector('[data-content-card="publish"]');
+  if (kart) kart.scrollIntoView({ behavior: "smooth", block: "center" }); else contentScroll();
 });
 $("openContent").addEventListener("click", () => {
   const job = jobs.find((j) => j.id === selectedId);
@@ -1776,16 +1789,23 @@ $("geminiRaporToggle").addEventListener("click", () => {
   gate.classList.toggle("rapor-acik", geminiRaporAcik);
   $("geminiRaporToggle").textContent = geminiRaporAcik ? "Kapat ↑" : "Raporu gör ↓";
 });
-$("geminiOnaylaBtn").addEventListener("click", async () => {
+$("geminiOnaylaBtn").addEventListener("click", async (e) => {
   if (!selectedId) return;
-  const kaliteAdi = saglayici.saglayiciEtiketi(await saglayici.saglayiciAl("kalite"));
-  action({ tip: "geminiOnayla", id: selectedId }, `${kaliteAdi} raporu onaylandı; devam ediyor.`);
+  const btn = e.currentTarget;
+  btn.disabled = true;
+  try {
+    const kaliteAdi = saglayici.saglayiciEtiketi(await saglayici.saglayiciAl("kalite"));
+    await action({ tip: "geminiOnayla", id: selectedId }, `${kaliteAdi} raporu onaylandı; devam ediyor.`);
+  } finally { btn.disabled = false; }
 });
 $("geminiDuzeltBtn").addEventListener("click", async () => {
   if (!selectedId) return;
   const duzeltAdi = saglayici.saglayiciEtiketi(await saglayici.saglayiciAl("senaryo"));
   if (!confirm("Editörün bulduğu hatalar senaryo sağlayıcısına gönderilecek ve senaryo yeniden yazılacak. Devam?")) return;
-  action({ tip: "geminiDuzelt", id: selectedId }, `Düzeltme kuyruğa alındı; ${duzeltAdi} yeniden yazıyor.`);
+  const btn = $("geminiDuzeltBtn");
+  btn.disabled = true;
+  try { await action({ tip: "geminiDuzelt", id: selectedId }, `Düzeltme kuyruğa alındı; ${duzeltAdi} yeniden yazıyor.`); }
+  finally { btn.disabled = false; }
 });
 $("sesTaskBagla").addEventListener("click", () => {
   if (!selectedId) return;
@@ -1851,10 +1871,20 @@ $("remountJob").addEventListener("click", async () => {
   await action({ tip: "adimaDon", id: selectedId, hedef: "ONAY_BEKLIYOR_VIDEO" }, "Altyazı stilini seçip montajı onayla.");
 });
 $("cancelJob").addEventListener("click", async () => {
-  if (!selectedId || !confirm("Bu işi silmek istiyor musun?")) return;
+  const job = jobs.find((j) => j.id === selectedId);
+  const uyari = job && job.durum === "TAMAM"
+    ? "Bu iş ve tüm görsel/ses dosyaları silinecek; yeniden montaj yapılamaz. Silinsin mi?"
+    : "Bu iş ve üretilmiş görsel/ses dosyaları silinecek. Silinsin mi?";
+  if (!selectedId || !confirm(uyari)) return;
   await action({ tip: "jobIptal", id: selectedId }, "İş silindi.");
 });
-$("cleanDone").addEventListener("click", () => action({ tip: "gecmisiTemizle" }, "Biten işler temizlendi."));
+$("cleanDone").addEventListener("click", () => {
+  // Tamamlanan işlerin görsel/ses dosyaları da silinir — kazara tıklama geri alınamaz.
+  const n = jobs.filter((j) => j.durum === "TAMAM" || j.durum === "IPTAL").length;
+  if (!n) { toast("Temizlenecek biten iş yok."); return; }
+  if (!confirm(`${n} biten iş ve tüm görsel/ses dosyaları silinecek; yeniden montaj yapılamaz. Hata almış işlere dokunulmaz. Devam?`)) return;
+  action({ tip: "gecmisiTemizle" }, "Biten işler temizlendi.");
+});
 $("openPromptEditor").addEventListener("click", () => setView("prompts"));
 async function loglariTemizle() {
   await chrome.storage.local.set({ loglar: [] });
@@ -1901,9 +1931,10 @@ async function saglayicilariYukle() {
 
   grid.querySelectorAll("select[data-adim]").forEach((sel) => {
     sel.addEventListener("change", async () => {
-      await chrome.runtime.sendMessage({ tip: "ayarPatch", yama: { saglayicilar: { [sel.dataset.adim]: sel.value } } });
+      const r = await chrome.runtime.sendMessage({ tip: "ayarPatch", yama: { saglayicilar: { [sel.dataset.adim]: sel.value } } }).catch(() => null);
       await saglayicilariYukle();
-      toast("Yönlendirme kaydedildi.");
+      if (!r || !r.ok) toast("Yönlendirme kaydedilemedi: " + ((r && r.hata) || "cevap yok"), true);
+      else toast("Yönlendirme kaydedildi.");
     });
   });
   saglayiciUyariGuncelle(secimler);
@@ -1939,6 +1970,7 @@ async function ayarlariYukle() {
   $("ytAnalyticsClientSecret").value = ya.clientSecret || "";
   $("ytAnalyticsRefreshToken").value = ya.refreshToken || "";
   const fm = ayarlar.format || {};
+  formatKareUst = fm.kareUst ?? null;
   $("montajMotoru").value = ayarlar.montajMotoru === "capcut" ? "capcut" : "ffmpeg";
   $("yardimciPort").value = (ayarlar.ffmpeg && ayarlar.ffmpeg.port) || 8765;
   $("gorselAdet").value = fm.gorselAdet || "";
@@ -2014,14 +2046,16 @@ async function promptKaydet(key, btn) {
   const p = hepsi[key];
   // null = "bu anahtarı varsayılana döndür" (birlestir null'ı yazar, promptlar.js boşu yok sayar).
   const deger = (!ta.value.trim() || ta.value === p.varsayilan) ? null : ta.value;
-  await chrome.runtime.sendMessage({ tip: "ayarPatch", yama: { promptlar: { [key]: deger } } });
+  const r = await chrome.runtime.sendMessage({ tip: "ayarPatch", yama: { promptlar: { [key]: deger } } }).catch(() => null);
+  if (!r || !r.ok) { toast("Prompt kaydedilemedi: " + ((r && r.hata) || "cevap yok"), true); return; }
   promptDurum(durum, "kaydedildi");
 }
 
 async function promptSifirla(key, btn) {
   const kart = btn.closest(".prompt-card");
   const durum = kart.querySelector(".prompt-state");
-  await chrome.runtime.sendMessage({ tip: "ayarPatch", yama: { promptlar: { [key]: null } } });
+  const r = await chrome.runtime.sendMessage({ tip: "ayarPatch", yama: { promptlar: { [key]: null } } }).catch(() => null);
+  if (!r || !r.ok) { toast("Varsayılana dönülemedi: " + ((r && r.hata) || "cevap yok"), true); return; }
   const hepsi = await promptlar.hepsi();
   kart.querySelector("textarea").value = hepsi[key].varsayilan;
   promptDurum(durum, "varsayılana döndü");
@@ -2083,7 +2117,7 @@ $("promptFormatSave").addEventListener("click", async () => {
     const v = parseInt($("promptKelimeBasinaKare").value, 10);
     return Number.isFinite(v) && v > 0 ? v : FORMAT_VARSAYILAN.kelimeBasinaKare;
   })();
-  await chrome.runtime.sendMessage({ tip: "ayarPatch", yama: { format: {
+  const kayit = await chrome.runtime.sendMessage({ tip: "ayarPatch", yama: { format: {
     dil: $("promptDil").value.trim() || FORMAT_VARSAYILAN.dil,
     gorselAdet: parseInt($("promptGorselAdet").value, 10) || FORMAT_VARSAYILAN.gorselAdet,
     kelimeMin: parseInt($("promptKelimeMin").value, 10) || FORMAT_VARSAYILAN.kelimeMin,
@@ -2103,7 +2137,8 @@ $("promptFormatSave").addEventListener("click", async () => {
     kapakFormulu: $("promptKapakFormulu").value.trim(),
     ekranMetniAktif: $("promptEkranMetniAktif").checked,
     ekranMetni: $("promptEkranMetni").value.trim()
-  } } });
+  } } }).catch(() => null);
+  if (!kayit || !kayit.ok) { toast("Prompt formatı kaydedilemedi: " + ((kayit && kayit.hata) || "cevap yok"), true); return; }
   await ayarlariYukle();
   toast("Prompt formatı kaydedildi.");
 });
@@ -2115,7 +2150,7 @@ function kanalDurum(metin, hata) {
   const el = $("kanalDurum");
   if (!el) return;
   el.textContent = metin || "";
-  el.style.color = hata ? "var(--kirmizi, #c0392b)" : "";
+  el.style.color = hata ? "var(--coral)" : "";
 }
 
 async function kanalListesiYukle() {
@@ -2125,7 +2160,7 @@ async function kanalListesiYukle() {
   const kanallar = (r && r.kanallar) || [];
   const aktif = (r && r.aktif) || "";
   sec.innerHTML = '<option value="">— kanal seçilmedi —</option>' +
-    kanallar.map((k) => `<option value="${k}"${k === aktif ? " selected" : ""}>${k}</option>`).join("");
+    kanallar.map((k) => `<option value="${escapeAttr(k)}"${k === aktif ? " selected" : ""}>${escapeHtml(k)}</option>`).join("");
   if (r && r.hata) kanalDurum("Yardımcı kapalı — kanal listesi okunamadı. Önbellekteki ayarlar kullanılıyor.", true);
   else if (!kanallar.length) kanalDurum("kanallar/ klasöründe kanal yok. Klasör açıp ayarlar.json koyabilirsin (bkz. kanallar/OKUBENI.md).");
   else kanalDurum(aktif ? "Aktif: kanallar/" + aktif + "/" : "Bir kanal seç ve 'Diskten yükle' de.");
@@ -2141,9 +2176,9 @@ $("kanalSecim")?.addEventListener("change", async (ev) => {
 
 $("kanalYukle")?.addEventListener("click", async () => {
   const ad = $("kanalSecim").value;
-  if (!ad) { toast("Önce bir kanal klasörü seç."); return; }
+  if (!ad) { toast("Önce bir kanal klasörü seç.", true); return; }
   const r = await chrome.runtime.sendMessage({ tip: "kanalYukle", kanal: ad });
-  if (!r || !r.ok) { kanalDurum("Yüklenemedi: " + ((r && r.hata) || "bilinmeyen hata"), true); toast("Kanal profili yüklenemedi."); return; }
+  if (!r || !r.ok) { kanalDurum("Yüklenemedi: " + ((r && r.hata) || "bilinmeyen hata"), true); toast("Kanal profili yüklenemedi.", true); return; }
   await ayarlariYukle();
   await promptEkraniYukle();
   kanalDurum(`Yüklendi: kanallar/${ad}/ — ${r.alanlar} format alanı, ${r.promptlar} özel prompt.`);
@@ -2152,7 +2187,7 @@ $("kanalYukle")?.addEventListener("click", async () => {
 
 $("kanalKaydet")?.addEventListener("click", async () => {
   const ad = $("kanalSecim").value;
-  if (!ad) { toast("Önce bir kanal klasörü seç."); return; }
+  if (!ad) { toast("Önce bir kanal klasörü seç.", true); return; }
   // Diske YALNIZCA kanala ait olanlar gider. Makine ayarları (port, aktif kanal) burada
   // yok: diske yazılsalardı başka bir PC'de yanlış porta bağlanılırdı.
   const a = await chrome.storage.local.get("ayarlar");
@@ -2161,7 +2196,7 @@ $("kanalKaydet")?.addEventListener("click", async () => {
     tip: "kanalKaydet", kanal: ad,
     ayarlar: { format: mevcut.format || {}, promptlar: mevcut.promptlar || {}, videoQuality: mevcut.videoQuality || {}, youtube: { kanalUrl: (mevcut.youtube && mevcut.youtube.kanalUrl) || "" } }
   });
-  if (!r || !r.ok) { kanalDurum("Kaydedilemedi: " + ((r && r.hata) || "bilinmeyen hata"), true); toast("Diske yazılamadı."); return; }
+  if (!r || !r.ok) { kanalDurum("Kaydedilemedi: " + ((r && r.hata) || "bilinmeyen hata"), true); toast("Diske yazılamadı.", true); return; }
   kanalDurum("Diske yazıldı: " + (r.dizin || ("kanallar/" + ad + "/")));
   toast("Kanal profili diske kaydedildi.");
 });

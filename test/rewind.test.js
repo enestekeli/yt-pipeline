@@ -4,7 +4,7 @@
 // REWIND_POLITIKASI: her state'in hazirla etkisi ayrı ayrı test edilir.
 
 import { test, grup, esit, dogru, patlar } from "./yardimci.js";
-import { adimaDon, gorselRuntimeTemizle, REWIND_POLITIKASI } from "../yt-extension/lib/rewind.js";
+import { adimaDon, gorselRuntimeTemizle, REWIND_POLITIKASI, ekSahneEklenebilir, altyaziyaDonulebilir } from "../yt-extension/lib/rewind.js";
 
 // artifact stub: invalidate çağrılarını takip eder.
 function stubArtifact() {
@@ -291,5 +291,27 @@ export default async function calistir() {
       if (istisnalar.has(durum)) continue;
       dogru(durum in REWIND_POLITIKASI, `${durum} REWIND_POLITIKASI'nda tanımlı`);
     }
+  });
+
+  grup("Rewind — operatör düğmesi kapıları");
+
+  await test("10 sahne ekle: yalnız görseller üretildikten sonra; onay kapıları atlanamaz", () => {
+    const p = ["a", "b"];
+    dogru(!ekSahneEklenebilir({ durum: "ONAY_BEKLIYOR_BASLIK", senaryo: "x" }), "başlık seçimi beklenirken kapalı");
+    dogru(!ekSahneEklenebilir({ durum: "ONAY_BEKLIYOR_PROMPT", gorsel_promptlar: p }), "prompt onayı atlanmamalı");
+    dogru(ekSahneEklenebilir({ durum: "ONAY_BEKLIYOR_GORSEL", gorsel_promptlar: p }));
+    dogru(ekSahneEklenebilir({ durum: "TAMAM", gorsel_promptlar: p }));
+    dogru(ekSahneEklenebilir({ durum: "HATA", hata_durum: "SESLENDIRME", gorsel_promptlar: p }));
+    dogru(!ekSahneEklenebilir({ durum: "HATA", hata_durum: "BASLIK_VE_PAKET", gorsel_promptlar: p }), "erken hatada kapalı");
+    dogru(!ekSahneEklenebilir({ durum: "HATA", hata_durum: "FLOW_URETIM", flow_belirsiz: true, gorsel_promptlar: p }),
+      "belirsiz Flow hatasında kapalı — bekleyen prompt koruması atlanmamalı");
+  });
+
+  await test("altyazı + render: ses/altyazı hazır ve iş ses sonrasındaysa açık", () => {
+    dogru(!altyaziyaDonulebilir({ durum: "ONAY_BEKLIYOR_BASLIK" }), "altyazısız iş montaja atlamamalı");
+    dogru(!altyaziyaDonulebilir({ durum: "SENARYO_YAZILIYOR", altyazi_srt: "1\n..." }), "eski turdan kalan altyazı yetmez");
+    dogru(altyaziyaDonulebilir({ durum: "TAMAM", altyazi_srt: "1\n..." }));
+    dogru(altyaziyaDonulebilir({ durum: "HATA", hata_durum: "FFMPEG_MONTAJ", altyazi_srt: "1\n..." }));
+    dogru(!altyaziyaDonulebilir({ durum: "HATA", hata_durum: "KONU_BULMA", altyazi_srt: "1\n..." }));
   });
 }
