@@ -217,8 +217,11 @@ export default async function calistir() {
   });
 
   await test("talimat: kalite kapısında sağlayıcıya yeniden yazdırma yok, görsel onayında kareler incelenir", () => {
-    dogru(/"duzelt" KULLANMA/.test(mcp.TALIMAT));
-    dogru(/gorselleri_kaydet/.test(mcp.TALIMAT) && /kredi_engeli/.test(mcp.TALIMAT));
+    dogru(/"duzelt" KULLANMA/.test(mcp.REHBER));
+    dogru(/gorselleri_kaydet/.test(mcp.REHBER) && /kredi_engeli/.test(mcp.REHBER));
+    // Claude Code talimatı 2048 karakterde kesiyor: kısa talimat sığmalı ve rehberi işaret etmeli.
+    dogru(mcp.TALIMAT.length < 2000, "talimat " + mcp.TALIMAT.length + " karakter");
+    dogru(/rehber/.test(mcp.TALIMAT));
   });
 
   await test("MCP protokolü: initialize talimat verir, araç listesi şemalı, bilinmeyen yöntem hata", async () => {
@@ -227,7 +230,7 @@ export default async function calistir() {
     dogru(/TAM OTOMATİK/.test(ilk.instructions));
     const liste = await mcp.isle({ jsonrpc: "2.0", id: 2, method: "tools/list" });
     const adlar = liste.tools.map((t) => t.name);
-    for (const ad of ["yeni_video", "bekle", "konu_sec", "baslik_sec", "onayla", "duzenle", "yeniden_dene", "gorselleri_kaydet", "kredi"]) dogru(adlar.includes(ad), ad);
+    for (const ad of ["rehber", "yeni_video", "bekle", "konu_sec", "baslik_sec", "onayla", "duzenle", "yeniden_dene", "gorselleri_kaydet", "kredi"]) dogru(adlar.includes(ad), ad);
     dogru(liste.tools.every((t) => t.inputSchema && t.inputSchema.type === "object"));
     esit(await mcp.isle({ jsonrpc: "2.0", method: "notifications/initialized" }), undefined);
     let hata = null;

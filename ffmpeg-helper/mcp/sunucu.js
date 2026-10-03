@@ -427,7 +427,7 @@ const ARACLAR = [
   },
 ];
 
-const TALIMAT = `YT Pipeline: Chrome uzantısının video üretim akışını yönetir (konu → araştırma → senaryo → kalite → başlık paketi → görsel promptları → Flow görselleri → ses → montaj).
+const REHBER = `YT Pipeline: Chrome uzantısının video üretim akışını yönetir (konu → araştırma → senaryo → kalite → başlık paketi → görsel promptları → Flow görselleri → ses → montaj).
 
 "Yeni video oluştur" gibi bir istekte TAM OTOMATİK çalış, kullanıcıya soru sorma:
 1. Gerekirse kanallar ile kanalı belirle (tek kanal açıksa gerekmez). Başlamadan saglik_kontrol ve kredi: GenAIPro kredisi bir senaryoya (~25-30 bin) yetmiyorsa kullanıcıya baştan söyle.
@@ -444,6 +444,20 @@ const TALIMAT = `YT Pipeline: Chrome uzantısının video üretim akışını y�
    - tamam: final_video yolunu ve seçtiğin konu/başlıkları kısaca raporla.
 4. Her kararda kullanıcıya tek satırla ne seçtiğini ve neden seçtiğini yaz.
 Uzantı uyuyorsa komutların ulaşması ~1 dk sürebilir; bu normal.`;
+
+// Claude Code sunucu talimatını 2048 karakterde KESİYOR (mcp-logs: "instructions truncated");
+// tam rehber 3 bin karakteri aştığı için görsel onayı ve hata kuralları Claude'a hiç ulaşmıyordu.
+// Kısa talimat yalnız "önce rehberi oku" der; kuralların tamamı rehber aracında.
+const TALIMAT = `YT Pipeline: Chrome uzantısının video üretim akışını (konu → senaryo → kalite → başlık → görsel promptları → Flow görselleri → ses → montaj) yönetir.
+Video işiyle ilgili İLK işlemden önce rehber aracını çağır ve kurallarına uy: karar noktalarında ne yapılacağı (kalite raporunda "duzelt" kullanılmaz, görsel onayında kareler incelenir, ses onayından önce GenAIPro kredisi kontrol edilir) orada.
+"Yeni video oluştur" isteğinde TAM OTOMATİK çalış, kullanıcıya soru sorma: yeni_video → bekle → karar → bekle döngüsü; her kararda tek satır gerekçe yaz.`;
+
+ARACLAR.unshift({
+  name: "rehber",
+  description: "Tam otomatik video üretiminin kuralları: her karar noktasında (konu_sec, kalite_karari, baslik_sec, prompt_onayi, gorsel_onayi, video_onayi, hata) ne yapılacağı. Video işine başlamadan önce BİR KEZ oku.",
+  inputSchema: { type: "object", properties: {} },
+  async calistir() { return REHBER; },
+});
 
 // --- JSON-RPC (stdio) ------------------------------------------------------------------------
 
@@ -501,5 +515,5 @@ async function satirIsle(satir) {
   }
 }
 
-module.exports = { ARACLAR, isle, TALIMAT, yardimciSec, komut, araligiCoz, detaySuz,
+module.exports = { ARACLAR, isle, TALIMAT, REHBER, yardimciSec, komut, araligiCoz, detaySuz,
   _seciciKur: (fn) => { secici = fn || yardimciSec; } };
