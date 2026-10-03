@@ -28,6 +28,13 @@ export default async function calistir() {
     esit(JOB.gorsel_promptlar, ["p1", "p2", "p3"], "iş nesnesi değiştirilmemeli (saf)");
   });
 
+  await test("prompt başına kopyalanan kendi sıra numarası silinir; başka sayı içerik sayılır", () => {
+    esit(duzenlemeyiCoz({ gorsel_promptlar: { "2": "2. yeni p2" } }, JOB).degisiklikler.gorsel_promptlar, ["p1", "yeni p2", "p3"]);
+    esit(duzenlemeyiCoz({ gorsel_promptlar: { "2": "3 kings at dusk" } }, JOB).degisiklikler.gorsel_promptlar[1], "3 kings at dusk");
+    esit(duzenlemeyiCoz({ gorsel_promptlar: ["1. a", "2) b", "c"] }, JOB).degisiklikler.gorsel_promptlar, ["a", "b", "c"]);
+    dogru(/boş/.test(duzenlemeyiCoz({ gorsel_promptlar: { "2": "2." } }, JOB).hata), "yalnız numara boş sayılmalı");
+  });
+
   await test("parça değiştirme tam bir kez geçen metinde çalışır; bulunamaz ya da tekrar ederse reddedilir", () => {
     const r = duzenlemeyiCoz({ degistir: [{ alan: "senaryo", eski: "İkinci cümle", yeni: "Düzeltilmiş cümle" }] }, JOB);
     dogru(r.ok, r.hata);

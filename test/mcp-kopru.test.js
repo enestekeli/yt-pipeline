@@ -42,7 +42,7 @@ export default async function calistir() {
     esit(liste.isler[0].karar, "tamam");
     esit(islenen, null, "okuma işleyiciye gitmemeli");
     await komutCalistir({ tip: "onayVer", id: "j1" }, bag);
-    esit(islenen, { tip: "onayVer", id: "j1" });
+    esit(islenen, { tip: "onayVer", id: "j1", kaynak: "claude" }, "akış kaydı 'Claude onayladı' diyebilsin");
   });
 
   await test("yoklama döngüsü: komutları işler, Claude aktifken sürer, değilken durur", async () => {

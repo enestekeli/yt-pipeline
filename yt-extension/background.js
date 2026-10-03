@@ -326,6 +326,10 @@ async function ilerlet() {
 
 // Popup/dashboard'dan ve Claude köprüsünden (lib/mcp-kopru.js) gelen komutlar. Tek işleyici:
 // Claude'un yapabildiği her şey operatörün düğmeleriyle aynı kurallardan geçer.
+// Akış kaydında kimin karar verdiği: köprüden gelen mesaja kaynak "claude" eklenir
+// (lib/mcp-kopru.js); dashboard/popup hiç eklemez.
+const kararVeren = (msg) => (msg && msg.kaynak === "claude" ? "Claude" : "operatör");
+
 function mesajIsle(msg, sendResponse) {
   // `return true` ile kanal açık tutuluyor; buradaki async gövde bir yerde patlarsa sendResponse
   // hiç çağrılmaz ve çağıran taraf (dashboard/iş ekranı) sonsuza kadar bekler. Üst seviye catch
@@ -433,7 +437,7 @@ function mesajIsle(msg, sendResponse) {
           await log.bilgi("SESLENDIRME", "aynı ses görevi yeniden bekleniyor — yeni seslendirme başlatılmadı, kredi harcanmaz", { jobId: j.id });
         }
         await state.kaydet(j);
-        await log.bilgi(hedef, "elle yeniden denendi", { jobId: j.id });
+        await log.bilgi(hedef, `${kararVeren(msg)} yeniden denedi`, { jobId: j.id });
         cevapla({ ok: true, durum: hedef });
         ilerlet();
       } else cevapla({ ok: false, hata: "iş bulunamadı" });
@@ -444,7 +448,7 @@ function mesajIsle(msg, sendResponse) {
         j.secilen_konu = j.konu_onerileri[msg.indeks];
         await state.onerileriEkle([j.secilen_konu.baslik || j.secilen_konu], state.jobKanalId(j));
         await state.kaydet(j);
-        await log.basari("ONAY_BEKLIYOR_KONU", "operatör seçti: " + String(j.secilen_konu.baslik || "").slice(0, 90), { jobId: j.id });
+        await log.basari("ONAY_BEKLIYOR_KONU", `${kararVeren(msg)} seçti: ` + String(j.secilen_konu.baslik || "").slice(0, 90), { jobId: j.id });
         cevapla({ ok: true, secilen: j.secilen_konu });
         ilerlet();
       } else cevapla({ ok: false, hata: "fikir bulunamadı" });
@@ -459,7 +463,7 @@ function mesajIsle(msg, sendResponse) {
       if (j && j.durum === "ONAY_BEKLIYOR_BASLIK" && indeksler && indeksler.length === BASLIK_SECIM_ADEDI) {
         j.secilen_basliklar = indeksler.sort((a, b) => a - b).map((i) => oneriler[i]);
         await state.kaydet(j);
-        await log.basari("ONAY_BEKLIYOR_BASLIK", `A/B/C seçildi: ${String(j.secilen_basliklar[0].baslikDe || "").slice(0, 60)}…`, { jobId: j.id });
+        await log.basari("ONAY_BEKLIYOR_BASLIK", `${kararVeren(msg)} A/B/C seçti: ${String(j.secilen_basliklar[0].baslikDe || "").slice(0, 60)}…`, { jobId: j.id });
         cevapla({ ok: true });
         ilerlet();
       } else cevapla({ ok: false, hata: `tam ${BASLIK_SECIM_ADEDI} başlık seçilmeli (A/B/C)` });
@@ -532,7 +536,7 @@ function mesajIsle(msg, sendResponse) {
         }
         j.elleOnay = true;
         await state.kaydet(j);
-        await log.basari(j.durum, "operatör onayladı (popup)", { jobId: j.id });
+        await log.basari(j.durum, `${kararVeren(msg)} onayladı`, { jobId: j.id });
         cevapla({ ok: true });
         ilerlet();
       } else cevapla({ ok: false, hata: "onay bekleyen adım değil" });
@@ -542,7 +546,7 @@ function mesajIsle(msg, sendResponse) {
       if (!j || j.durum !== "GEMINI_ONAY_BEKLIYOR") { cevapla({ ok: false, hata: "bekleyen Gemini onayı yok" }); return; }
       j.elleOnay = true;
       await state.kaydet(j);
-      await log.basari("GEMINI_ONAY_BEKLIYOR", "operatör onayladı — Gemini notu kaydedildi, devam", { jobId: j.id });
+      await log.basari("GEMINI_ONAY_BEKLIYOR", `${kararVeren(msg)} onayladı — kalite notu kaydedildi, devam`, { jobId: j.id });
       cevapla({ ok: true });
       ilerlet();
     } else if (msg.tip === "geminiDuzelt") {

@@ -156,7 +156,8 @@ export async function komutCalistir(mesaj, { isle, tumJoblar, loglar, duraklatil
   if (!MCP_IZINLI_MESAJLAR.includes(tip)) {
     return { ok: false, hata: `Claude köprüsünden izinli olmayan komut: ${tip}` };
   }
-  return isle(mesaj);
+  // Kaynak işareti: akış kaydı "Claude onayladı" desin, "operatör" ile karışmasın.
+  return isle({ ...mesaj, kaynak: "claude" });
 }
 
 // Yoklama döngüsü. Bağımlılıklar dışarıdan: test edilebilsin, background'a gömülmesin.

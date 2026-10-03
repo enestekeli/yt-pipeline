@@ -21,6 +21,9 @@ import { JOB_PATCH_ALANLARI } from "./sozlesme.js";
 const DIZI_ALANLARI = ["gorsel_promptlar", "gorsel_capalar"];
 const METIN_ALANLARI = JOB_PATCH_ALANLARI.filter((a) => !DIZI_ALANLARI.includes(a) && a !== "baslik_paketleri");
 const duzNesne = (d) => d != null && typeof d === "object" && !Array.isArray(d);
+// Listede gösterilen "52. " öneki (04-gorsel-promptlar.txt, is_detay) metne kopyalanırsa kayda
+// "52. 52." olarak giriyordu. Yalnız KENDİ sıra numarası silinir; başka sayı içerik sayılır.
+const numaraOnekiniSil = (metin, no) => metin.replace(new RegExp(`^\\s*${no}\\s*[.)]\\s*`), "").trim();
 
 export function duzenlemeyiCoz(icerik, job) {
   if (!duzNesne(icerik)) return { ok: false, hata: "duzenle.json bir nesne olmalı" };
@@ -38,7 +41,7 @@ export function duzenlemeyiCoz(icerik, job) {
     const deger = icerik[alan];
     if (Array.isArray(deger)) {
       if (!deger.every((x) => typeof x === "string")) return { ok: false, hata: `${alan}: dizi yalnız metin içermeli` };
-      degisiklikler[alan] = deger.map((x) => x.trim());
+      degisiklikler[alan] = deger.map((x, i) => (alan === "gorsel_promptlar" ? numaraOnekiniSil(x.trim(), i + 1) : x.trim()));
       ozet.push(`${alan}: tüm liste (${deger.length})`);
       continue;
     }
@@ -55,7 +58,8 @@ export function duzenlemeyiCoz(icerik, job) {
         return { ok: false, hata: `${alan}: ${anahtar} geçersiz numara (1-${taban.length})` };
       }
       if (typeof metin !== "string" || !metin.trim()) return { ok: false, hata: `${alan}: ${no} için metin boş` };
-      taban[no - 1] = metin.trim();
+      taban[no - 1] = alan === "gorsel_promptlar" ? numaraOnekiniSil(metin.trim(), no) : metin.trim();
+      if (!taban[no - 1]) return { ok: false, hata: `${alan}: ${no} için metin boş` };
       numaralar.push(no);
     }
     if (!numaralar.length) continue;
