@@ -56,3 +56,5 @@ kanallar/dr-ernest-clyde/referans/
 
 # Claude Code koprusu: yardimcinin calisirken yazdigi gecici MCP anahtarlari (ffmpeg-helper/mcp-kopru.js).
 .mcp/
+# Gorsel onayinda Claude Code icin diske yazilan kare kopyalari (bkz. ffmpeg-helper/kanal.js isGorselYolu).
+kanallar/*/isler/*/gorseller/

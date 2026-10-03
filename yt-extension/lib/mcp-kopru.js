@@ -14,7 +14,7 @@
 // Claude'un gönderebileceği mesajlar. Bilerek DIŞARIDA kalanlar: iş/geçmiş silme, ayar ve
 // kanal profili yazma, konu geçmişini sıfırlama, test/probe mesajları — bunlar operatörün.
 export const MCP_IZINLI_MESAJLAR = Object.freeze([
-  "konuEkle", "tik", "konuSec", "konuYenile", "baslikSec", "onayVer", "geminiOnayla", "geminiDuzelt",
+  "mcpGorselKaydet", "konuEkle", "tik", "konuSec", "konuYenile", "baslikSec", "onayVer", "geminiOnayla", "geminiDuzelt",
   "mcpDuzenle", "gorselDegistir", "gorselKullanimi", "gorselPromptEkle", "gorselCapaYenile",
   "yenidenDene", "adimaDon", "renderIptal", "artifactYenile", "artifactKurtar", "saglikKontrol", "kredi",
   "flowKurtarmaAdayi", "kapakUret", "shortsYaz",
@@ -114,6 +114,29 @@ export function logSatirlari(loglar, { jobId = null, adet = 40 } = {}) {
       const saat = isNaN(d) ? "" : d.toISOString().slice(11, 19);
       return `${saat} ${k.seviye || "bilgi"} [${k.asama || ""}] ${kisalt(k.mesaj, 400)}`;
     });
+}
+
+// Kareyi Claude'un okuyacağı boyuta indirir (JPEG). Tam boy Flow karesi 1-2 MB; 232 kare
+// hem diski hem Claude'un bağlamını boğardı. Küçültme olmazsa (API yok/bozuk görsel) asıl
+// blob döner — kare yine de yazılır.
+export async function kareyiKucult(blob, genislik = 1024) {
+  try {
+    if (typeof createImageBitmap !== "function" || typeof OffscreenCanvas !== "function") return blob;
+    const bmp = await createImageBitmap(blob);
+    const oran = Math.min(1, genislik / bmp.width);
+    const w = Math.max(1, Math.round(bmp.width * oran)), h = Math.max(1, Math.round(bmp.height * oran));
+    const tuval = new OffscreenCanvas(w, h);
+    tuval.getContext("2d").drawImage(bmp, 0, 0, w, h);
+    bmp.close && bmp.close();
+    return await tuval.convertToBlob({ type: "image/jpeg", quality: 0.85 });
+  } catch (e) {
+    return blob;
+  }
+}
+
+export function kareDosyaAdi(idx, blob) {
+  const uzanti = /png/.test(blob.type || "") ? "png" : /webp/.test(blob.type || "") ? "webp" : "jpg";
+  return `kare-${String(idx + 1).padStart(3, "0")}.${uzanti}`;
 }
 
 // Tek komut. `isle` mesaj işleyicisidir (background mesajIsle'nin Promise sarmalı).

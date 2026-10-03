@@ -114,6 +114,11 @@ Gerekenler:
 - Montaj motoru **FFmpeg**. CapCut'ta Export'a bir insanın basması gerekir; Claude orada durup haber verir.
 - Bilgisayar uyumamalı ve Claude Code oturumu açık kalmalı (video saatler sürebilir).
 
+Kalite raporunda Claude senaryoyu sağlayıcıya baştan yazdırmaz: raporu kanalın analiz dersleriyle
+birlikte okuyup `duzenle` ile hedefli değişiklik yapar, sonra devam eder. Görsel onayında kareleri
+`isler/<iş>/gorseller/` altına yazdırıp (`gorselleri_kaydet`) tek tek inceler, sorunluları sesten
+önce yeniletir. Ses kapısında GenAIPro kredisi senaryoya yetmiyorsa onaylamaz, durup haber verir.
+
 Claude'un yapamadıkları (operatörde kalır): iş/geçmiş silme, ayar ve kanal profili yazma, konu
 geçmişini sıfırlama. Claude'un yaptığı her şey dashboard düğmeleriyle aynı kurallardan geçer ve akış
 kaydına düşer.

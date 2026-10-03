@@ -129,13 +129,105 @@ export default async function calistir() {
     }
   });
 
+  // Gerçek HTTP üzerinde sahte yardımcı + sahte uzantı. `uzantiCevabi(mesaj)` uzantının cevabı.
+  async function sahteOrtam(uzantiCevabi) {
+    const kopru = yardimciKopru.kopruOlustur();
+    const anahtar = "b".repeat(64);
+    const gelen = [];
+    const jsonOku = (req) => new Promise((coz, red) => { let b = ""; req.on("data", (d) => b += d); req.on("end", () => { try { coz(b ? JSON.parse(b) : {}); } catch (e) { red(e); } }); });
+    const cevap = (res, s, g) => { res.writeHead(s, { "Content-Type": "application/json" }); res.end(JSON.stringify(g)); };
+    const sunucu = http.createServer(async (req, res) => {
+      if (!(await yardimciKopru.rota(req, res, req.url.split("?")[0], { kopru, mcpAnahtar: anahtar, jsonOku, cevap, uzantiYetkili: () => true }))) cevap(res, 404, { ok: false });
+    });
+    await new Promise((r) => sunucu.listen(0, "127.0.0.1", r));
+    const h = { port: sunucu.address().port, anahtar };
+    const uzanti = setInterval(() => {
+      for (const k of kopru.komutlariVer("deneme").komutlar) { gelen.push(k.mesaj); kopru.sonucYaz(k.id, uzantiCevabi(k.mesaj)); }
+    }, 15);
+    mcp._seciciKur(async () => h);
+    const arac = async (ad, args) => {
+      const r = await mcp.isle({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: ad, arguments: args } });
+      return { hata: !!r.isError, metin: r.content[0].text, json: (() => { try { return JSON.parse(r.content[0].text); } catch (e) { return null; } })() };
+    };
+    const kapat = async () => {
+      mcp._seciciKur(null);
+      clearInterval(uzanti);
+      sunucu.closeAllConnections();
+      await new Promise((r) => sunucu.close(r));
+      await new Promise((r) => setTimeout(r, 100));
+    };
+    return { gelen, arac, kapat };
+  }
+
+  await test("görsel onayı: GenAIPro kredisi senaryoya yetmezse onay GÖNDERİLMEZ, yetince gönderilir", async () => {
+    let kalan = 0;
+    const is = { id: "lot", durum: "ONAY_BEKLIYOR_GORSEL", karar: "gorsel_onayi", senaryo: "x".repeat(25000) };
+    const o = await sahteOrtam((m) => m.tip === "mcpIs" ? { ok: true, is } : m.tip === "kredi" ? { ok: true, kalan } : { ok: true });
+    try {
+      let r = await o.arac("onayla", { is_id: "lot" });
+      dogru(!r.hata && r.json && r.json.onaylandi === false && /yetersiz/.test(r.json.kredi_engeli), r.metin);
+      dogru(!o.gelen.some((m) => m.tip === "onayVer"), "kredi yokken onay uzantıya gitmemeli");
+      kalan = 40000;
+      r = await o.arac("onayla", { is_id: "lot" });
+      dogru(!r.hata && /Onaylandı/.test(r.metin), r.metin);
+      esit(o.gelen.filter((m) => m.tip === "onayVer").length, 1);
+    } finally { await o.kapat(); }
+  });
+
+  await test("test işinde ve prompt onayında GenAIPro kredisine bakılmaz", async () => {
+    const isler = { t: { id: "t", karar: "gorsel_onayi", test: true, senaryo: "x".repeat(9000) }, p: { id: "p", karar: "prompt_onayi", senaryo: "x" } };
+    const o = await sahteOrtam((m) => m.tip === "mcpIs" ? { ok: true, is: isler[m.id] } : m.tip === "kredi" ? { ok: true, kalan: 0 } : { ok: true });
+    try {
+      dogru(!(await o.arac("onayla", { is_id: "t" })).hata);
+      dogru(!(await o.arac("onayla", { is_id: "p" })).hata);
+      dogru(!o.gelen.some((m) => m.tip === "kredi"), "kredi sorulmamalı");
+      esit(o.gelen.filter((m) => m.tip === "onayVer").length, 2);
+    } finally { await o.kapat(); }
+  });
+
+  await test("is_detay: senaryo ve promptlar varsayılan gelmez; alan ve aralıkla parça parça gelir", async () => {
+    const is = { id: "j", durum: "ONAY_BEKLIYOR_PROMPT", karar: "prompt_onayi", senaryo: "s".repeat(27000), senaryo_kelime: 4400,
+      gorsel_promptlar: Array.from({ length: 232 }, (_, i) => `${i + 1}. prompt ${i + 1}`), kalite_raporu: "[OK]" };
+    const o = await sahteOrtam((m) => m.tip === "mcpIs" ? { ok: true, is } : { ok: true });
+    try {
+      let r = await o.arac("is_detay", { is_id: "j" });
+      dogru(!("senaryo" in r.json) && !("gorsel_promptlar" in r.json), "büyük alanlar varsayılan gelmemeli");
+      esit([r.json.gorsel_prompt_sayisi, r.json.senaryo_karakter, r.json.kalite_raporu], [232, 27000, "[OK]"]);
+      dogru(r.metin.length < 3000, "özet küçük kalmalı: " + r.metin.length);
+      r = await o.arac("is_detay", { is_id: "j", alanlar: ["gorsel_promptlar"], prompt_araligi: "40-42" });
+      esit(r.json.gorsel_promptlar, ["40. prompt 40", "41. prompt 41", "42. prompt 42"]);
+      dogru((await o.arac("is_detay", { is_id: "j", alanlar: ["gorsel_promptlar"], prompt_araligi: "230-240" })).hata, "aralık dışı reddedilmeli");
+    } finally { await o.kapat(); }
+  });
+
+  await test("gorselleri_kaydet aralığı 0 tabanlı indekse çevirir; kare yolu iş klasöründen kaçamaz", async () => {
+    const o = await sahteOrtam((m) => m.tip === "mcpGorselKaydet" ? { ok: true, dosyalar: m.indeksler.map((i) => ({ sira: i + 1, yol: `C:/k/isler/is/gorseller/kare-${i + 1}.jpg` })), eksik: [] } : { ok: true });
+    try {
+      const r = await o.arac("gorselleri_kaydet", { is_id: "j", siralar: "3-4" });
+      esit(o.gelen.find((m) => m.tip === "mcpGorselKaydet").indeksler, [2, 3]);
+      esit(r.json.adet, 2);
+    } finally { await o.kapat(); }
+    const kanal = require("../ffmpeg-helper/kanal.js");
+    dogru(/gorseller[\\/]kare-012\.jpg$/.test(kanal.isGorselYolu("C:/r", "kanal-a", "2026-10-04_is", "kare-012.jpg")));
+    for (const [is, ad] of [["../dis", "kare-001.jpg"], ["is", "../../x.jpg"], ["is", "kare-1.exe"]]) {
+      let hata = null;
+      try { kanal.isGorselYolu("C:/r", "kanal-a", is, ad); } catch (e) { hata = e; }
+      dogru(hata, `${is}/${ad} reddedilmeli`);
+    }
+  });
+
+  await test("talimat: kalite kapısında sağlayıcıya yeniden yazdırma yok, görsel onayında kareler incelenir", () => {
+    dogru(/"duzelt" KULLANMA/.test(mcp.TALIMAT));
+    dogru(/gorselleri_kaydet/.test(mcp.TALIMAT) && /kredi_engeli/.test(mcp.TALIMAT));
+  });
+
   await test("MCP protokolü: initialize talimat verir, araç listesi şemalı, bilinmeyen yöntem hata", async () => {
     const ilk = await mcp.isle({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-06-18" } });
     esit(ilk.protocolVersion, "2025-06-18");
     dogru(/TAM OTOMATİK/.test(ilk.instructions));
     const liste = await mcp.isle({ jsonrpc: "2.0", id: 2, method: "tools/list" });
     const adlar = liste.tools.map((t) => t.name);
-    for (const ad of ["yeni_video", "bekle", "konu_sec", "baslik_sec", "onayla", "duzenle", "yeniden_dene"]) dogru(adlar.includes(ad), ad);
+    for (const ad of ["yeni_video", "bekle", "konu_sec", "baslik_sec", "onayla", "duzenle", "yeniden_dene", "gorselleri_kaydet", "kredi"]) dogru(adlar.includes(ad), ad);
     dogru(liste.tools.every((t) => t.inputSchema && t.inputSchema.type === "object"));
     esit(await mcp.isle({ jsonrpc: "2.0", method: "notifications/initialized" }), undefined);
     let hata = null;

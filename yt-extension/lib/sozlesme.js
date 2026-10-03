@@ -138,6 +138,7 @@ export function atilBekliyor(job) {
 export const MESAJ_TIPLERI = [
   "konuEkle",
   "mcpDuzenle", // yalnız Claude köprüsü (lib/mcp-kopru.js): duzenle.json biçimiyle anında düzenleme
+  "mcpGorselKaydet", // yalnız Claude köprüsü: görsel onayında kareleri iş klasörüne yazar
   "tik",
   "geminiKesfet",
   "saglikKontrol",

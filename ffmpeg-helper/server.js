@@ -2051,6 +2051,18 @@ const sunucu = http.createServer(async (req, res) => {
       return;
     }
 
+    // Görsel onayı için kareler iş klasörüne (Claude Code görsün diye; bkz. kanal.isGorselYolu).
+    m = url.match(/^\/kanal\/([a-z0-9][a-z0-9._-]{0,64})\/is-gorsel$/);
+    if (req.method === "POST" && m) {
+      if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
+      const q = new URL(req.url, "http://x").searchParams;
+      const hedef = kanal.isGorselYolu(REPO_KOK, m[1], q.get("is"), q.get("ad"));
+      fs.mkdirSync(path.dirname(hedef), { recursive: true });
+      await akisiDosyayaYaz(req, hedef);
+      cevap(res, 200, { ok: true, yol: hedef });
+      return;
+    }
+
     // Claude Code'un iş klasörlerine bıraktığı düzenleme dosyaları (bkz. kanal.js).
     m = url.match(/^\/kanal\/([a-z0-9][a-z0-9._-]{0,64})\/duzenlemeler$/);
     if (req.method === "GET" && m) {

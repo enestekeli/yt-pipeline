@@ -71,6 +71,9 @@ async function yardimciSec(kanal) {
   return liste[0];
 }
 
+// Testler sahte yardımcıya yönlendirebilsin diye araçlar seçiciyi buradan çağırır.
+let secici = yardimciSec;
+
 // Komutu kuyruğa bırakır ve sonucu bekler. Worker uyuyorsa teslim ~1 dk sürebilir.
 async function komut(h, mesaj, enFazlaMs = 4 * 60 * 1000) {
   const bitis = Date.now() + enFazlaMs;
@@ -98,6 +101,67 @@ const sira = (n, ad = "sira") => {
   return v - 1;
 };
 
+// "1-40,55" → [0..39, 54] (0 tabanlı, sıralı, tekrarsız). toplam verilirse dışı reddedilir.
+function araligiCoz(metin, toplam = Infinity) {
+  if (Array.isArray(metin)) metin = metin.join(",");
+  const out = new Set();
+  for (const parca of String(metin || "").split(",").map((x) => x.trim()).filter(Boolean)) {
+    const m = parca.match(/^(\d+)(?:\s*-\s*(\d+))?$/);
+    if (!m) throw new Error(`aralık anlaşılamadı: "${parca}" (örnek: "1-40,55")`);
+    const a = Number(m[1]), b = Number(m[2] || m[1]);
+    if (a < 1 || b < a || b > toplam) throw new Error(`aralık geçersiz: "${parca}" (1-${toplam})`);
+    for (let i = a; i <= b; i++) out.add(i - 1);
+  }
+  return [...out].sort((x, y) => x - y);
+}
+
+// is_detay alanları. Senaryo (~27 bin) ve promptlar (~77 bin karakter) yalnız istenince gelir:
+// hepsi birden tek cevapta araç sınırını aşıyordu.
+const DETAY_ALANLARI = {
+  konu_onerileri: ["konu_onerileri"],
+  baslik_onerileri: ["baslik_onerileri"],
+  baslik_paketleri: ["baslik_paketleri"],
+  senaryo: ["senaryo"],
+  kalite_raporu: ["kalite_raporu", "kalite_karari"],
+  gorsel_promptlar: ["gorsel_promptlar"],
+  gorsel_kontrol: ["gorsel_kontrol", "render_disi_kareler"],
+  aciklama: ["aciklama"],
+  video: ["altyazi_stili", "video_health"],
+};
+const OZET_ALANLARI = ["id", "baslik", "durum", "karar", "hata", "hata_durum", "test", "gorsel", "render", "final_video", "guncellendi", "secilen_konu", "flow_belirsiz", "gorsel_carpan"];
+
+function detaySuz(is, alanlar, promptAraligi) {
+  const out = {};
+  for (const k of OZET_ALANLARI) if (is[k] !== undefined) out[k] = is[k];
+  out.senaryo_kelime = is.senaryo_kelime;
+  out.senaryo_karakter = is.senaryo ? String(is.senaryo).length : 0;
+  out.gorsel_prompt_sayisi = (is.gorsel_promptlar || []).length;
+  const secilen = alanlar && alanlar.length ? alanlar
+    : Object.keys(DETAY_ALANLARI).filter((a) => a !== "senaryo" && a !== "gorsel_promptlar");
+  for (const ad of secilen) {
+    const karsilik = DETAY_ALANLARI[ad];
+    if (!karsilik) throw new Error(`bilinmeyen alan: ${ad} — geçerli: ${Object.keys(DETAY_ALANLARI).join(", ")}`);
+    for (const k of karsilik) if (is[k] !== undefined) out[k] = is[k];
+  }
+  if (out.gorsel_promptlar && promptAraligi) {
+    const idx = araligiCoz(promptAraligi, out.gorsel_promptlar.length);
+    out.gorsel_promptlar = idx.map((i) => is.gorsel_promptlar[i]);
+  }
+  if (!alanlar || !alanlar.length) out.not = "senaryo ve gorsel_promptlar varsayılan olarak gelmez; alanlar: [\"senaryo\"] / [\"gorsel_promptlar\"] (+ prompt_araligi: \"1-40\") ile iste.";
+  return out;
+}
+
+// GenAIPro kredisi yetiyor mu. Seslendirme senaryonun karakter sayısı kadar kredi harcıyor
+// (Lot: ~25 bin). Test işleri yerel TTS kullanır, kredi harcamaz.
+async function sesKredisiYeterMi(h, is) {
+  if (is.test) return { yeter: true };
+  const ihtiyac = Math.ceil((Number(is.senaryo_karakter) || 0) * 1.05);
+  const c = await komut(h, { tip: "kredi" }, 3 * 60 * 1000);
+  if (!c || !c.ok) return { yeter: false, sebep: `GenAIPro kredisi okunamadı (${(c && c.hata) || "cevap yok"})`, ihtiyac };
+  const kalan = Number(c.kalan) || 0;
+  return { yeter: kalan >= ihtiyac, kalan, ihtiyac, sebep: kalan >= ihtiyac ? undefined : `GenAIPro kredisi yetersiz: kalan ${kalan}, gereken ~${ihtiyac}` };
+}
+
 // --- Araçlar ---------------------------------------------------------------------------------
 
 const KANAL = { kanal: { type: "string", description: "Kanal klasör adı ya da yardımcı portu. Tek kanal açıksa gerekmez." } };
@@ -119,17 +183,22 @@ const ARACLAR = [
     description: "Kanaldaki tüm video işlerinin özeti: durum, 'karar' (işin şu an beklediği karar: konu_sec, kalite_karari, baslik_sec, prompt_onayi, gorsel_onayi, video_onayi, hata, capcut_export, tamam; null = akış kendisi ilerliyor), görsel ilerlemesi.",
     inputSchema: { type: "object", properties: { ...KANAL } },
     async calistir(a) {
-      const h = await yardimciSec(a.kanal);
+      const h = await secici(a.kanal);
       return cevapOk(await komut(h, { tip: "mcpIsler" }), "isler").isler;
     },
   },
   {
     name: "is_detay",
-    description: "Bir işin karar için gereken tüm içeriği: konu önerileri, başlık önerileri, senaryo, kalite raporu, görsel promptları (numaralı), prompt kontrol sonucu, hata.",
-    inputSchema: { type: "object", properties: { ...IS, ...KANAL }, required: ["is_id"] },
+    description: "Bir işin karar için gereken içeriği. Varsayılan: özet + konu/başlık önerileri, paketler, kalite raporu, prompt kontrolü, açıklama. Senaryo ve görsel promptları BÜYÜK; yalnız alanlar ile istenince gelir (promptlar için prompt_araligi ile parça parça).",
+    inputSchema: { type: "object", properties: { ...IS,
+      alanlar: { type: "array", items: { type: "string", enum: ["konu_onerileri", "baslik_onerileri", "baslik_paketleri", "senaryo", "kalite_raporu", "gorsel_promptlar", "gorsel_kontrol", "aciklama", "video"] },
+        description: "Yalnız bu alanlar (özet her zaman gelir)." },
+      prompt_araligi: { type: "string", description: "gorsel_promptlar için 1'den başlayan aralık, örn. \"1-40\" ya da \"12,40-45\"." },
+      ...KANAL }, required: ["is_id"] },
     async calistir(a) {
-      const h = await yardimciSec(a.kanal);
-      return cevapOk(await komut(h, { tip: "mcpIs", id: a.is_id }), "is_detay").is;
+      const h = await secici(a.kanal);
+      const is = cevapOk(await komut(h, { tip: "mcpIs", id: a.is_id }), "is_detay").is;
+      return detaySuz(is, a.alanlar, a.prompt_araligi);
     },
   },
   {
@@ -137,7 +206,7 @@ const ARACLAR = [
     description: "Uzantının akış kaydının son satırları (isteğe bağlı tek iş için). Hata teşhisinde kullan.",
     inputSchema: { type: "object", properties: { ...IS, adet: { type: "integer", description: "Satır sayısı (varsayılan 40, en fazla 200)." }, ...KANAL } },
     async calistir(a) {
-      const h = await yardimciSec(a.kanal);
+      const h = await secici(a.kanal);
       return cevapOk(await komut(h, { tip: "mcpLoglar", id: a.is_id || null, adet: a.adet }), "akis_kaydi").satirlar.join("\n");
     },
   },
@@ -146,7 +215,7 @@ const ARACLAR = [
     description: "İş bir karar noktasına (konu_sec, kalite_karari, baslik_sec, prompt_onayi, gorsel_onayi, video_onayi, hata, capcut_export, tamam) gelene kadar bekler. Akış saatler sürebilir: zaman aşımında 'karar: null' döner, tekrar çağır.",
     inputSchema: { type: "object", properties: { ...IS, en_fazla_dk: { type: "number", description: "En fazla bekleme (dk, varsayılan 8, en fazla 25)." }, ...KANAL }, required: ["is_id"] },
     async calistir(a) {
-      const h = await yardimciSec(a.kanal);
+      const h = await secici(a.kanal);
       const bitis = Date.now() + Math.min(25, Math.max(0.5, Number(a.en_fazla_dk) || 8)) * 60000;
       let is = null;
       let duraklatildi = false;
@@ -166,6 +235,22 @@ const ARACLAR = [
     },
   },
   {
+    name: "gorselleri_kaydet",
+    description: "Üretilmiş kareleri iş klasörüne JPEG olarak yazar ve yollarını döndürür (kanallar/<kanal>/isler/<iş>/gorseller/kare-012.jpg). Görsel onayında kareleri Read ile açıp incele: yanlış yazı/dil, yazım hatası, yanlış sembol, bozuk anatomi. Sorunlu kareyi duzenle (prompt) + gorsel_degistir ile sesten ÖNCE yenilet.",
+    inputSchema: { type: "object", properties: { ...IS,
+      siralar: { type: "string", description: "1'den başlayan aralık, örn. \"1-40\". Boş = tüm kareler." },
+      genislik: { type: "integer", description: "Piksel genişliği (varsayılan 1024; yazı okumak için yeterli)." },
+      ...KANAL }, required: ["is_id"] },
+    async calistir(a) {
+      const h = await secici(a.kanal);
+      const indeksler = a.siralar ? araligiCoz(a.siralar) : [];
+      const c = cevapOk(await komut(h, { tip: "mcpGorselKaydet", id: a.is_id, indeksler, genislik: a.genislik }, 15 * 60 * 1000), "gorselleri_kaydet");
+      const dosyalar = c.dosyalar || [];
+      return { adet: dosyalar.length, klasor: dosyalar.length ? path.dirname(dosyalar[0].yol) : null,
+        dosyalar, eksik_kareler: (c.eksik || []).length ? c.eksik : undefined, hatalar: (c.hatalar || []).length ? c.hatalar : undefined };
+    },
+  },
+  {
     name: "yeni_video",
     description: "Yeni video işi açar (dashboard'daki 'Yeni yayın'). Konu verilmezse uzantı 15 konu önerisi üretir ve iş konu_sec kararında durur.",
     inputSchema: { type: "object", properties: {
@@ -173,7 +258,7 @@ const ARACLAR = [
       test: { type: "boolean", description: "Test işi: başlık paketi, açıklama ve kalite raporu atlanır (yayınlanmayacak deneme)." },
       ...KANAL } },
     async calistir(a) {
-      const h = await yardimciSec(a.kanal);
+      const h = await secici(a.kanal);
       const c = cevapOk(await komut(h, { tip: "konuEkle", konu: String(a.konu || ""), testModu: !!a.test }), "yeni_video");
       return { is_id: c.id, kanal: h.kanal, not: "İş açıldı. bekle ile ilk karar noktasını bekle." };
     },
@@ -183,7 +268,7 @@ const ARACLAR = [
     description: "15 konu önerisinden birini seçer (sira 1-15, is_detay'daki konu_onerileri). Senaryo üretimi başlar.",
     inputSchema: { type: "object", properties: { ...IS, sira: { type: "integer" }, ...KANAL }, required: ["is_id", "sira"] },
     async calistir(a) {
-      const h = await yardimciSec(a.kanal);
+      const h = await secici(a.kanal);
       cevapOk(await komut(h, { tip: "konuSec", id: a.is_id, indeks: sira(a.sira) }), "konu_sec");
       return "Konu seçildi; araştırma ve senaryo başladı.";
     },
@@ -193,7 +278,7 @@ const ARACLAR = [
     description: "Konu önerilerini beğenmediysen 15 yeni öneri ürettirir.",
     inputSchema: { type: "object", properties: { ...IS, ...KANAL }, required: ["is_id"] },
     async calistir(a) {
-      const h = await yardimciSec(a.kanal);
+      const h = await secici(a.kanal);
       cevapOk(await komut(h, { tip: "konuYenile", id: a.is_id }, 10 * 60 * 1000), "konu_yenile");
       return "Yeni öneriler hazır; is_detay ile oku.";
     },
@@ -203,7 +288,7 @@ const ARACLAR = [
     description: "Kalite raporu kapısı: 'devam' raporu kabul eder; 'duzelt' bulguları senaryo sağlayıcısına gönderip senaryoyu yeniden yazdırır.",
     inputSchema: { type: "object", properties: { ...IS, karar: { type: "string", enum: ["devam", "duzelt"] }, ...KANAL }, required: ["is_id", "karar"] },
     async calistir(a) {
-      const h = await yardimciSec(a.kanal);
+      const h = await secici(a.kanal);
       const tip = a.karar === "duzelt" ? "geminiDuzelt" : "geminiOnayla";
       cevapOk(await komut(h, { tip, id: a.is_id }), "kalite_karari");
       return a.karar === "duzelt" ? "Senaryo düzeltmeye gönderildi." : "Rapor kabul edildi; akış devam ediyor.";
@@ -214,7 +299,7 @@ const ARACLAR = [
     description: "Başlık önerilerinden TAM 3 tanesini A/B/C için seçer (siralar: 1'den başlayan numaralar, is_detay'daki baslik_onerileri).",
     inputSchema: { type: "object", properties: { ...IS, siralar: { type: "array", items: { type: "integer" }, minItems: 3, maxItems: 3 }, ...KANAL }, required: ["is_id", "siralar"] },
     async calistir(a) {
-      const h = await yardimciSec(a.kanal);
+      const h = await secici(a.kanal);
       const indeksler = (a.siralar || []).map((n) => sira(n, "siralar"));
       cevapOk(await komut(h, { tip: "baslikSec", id: a.is_id, indeksler }), "baslik_sec");
       return "Başlıklar seçildi; görsel promptlarına geçiliyor.";
@@ -225,19 +310,29 @@ const ARACLAR = [
     description: "İş içeriğini değiştirir (duzenle.json ile aynı biçim ve kurallar, sonuç anında döner). Örnek: {\"gorsel_promptlar\": {\"12\": \"yeni prompt\"}}, {\"degistir\": [{\"alan\": \"senaryo\", \"eski\": \"tam bir kez geçen parça\", \"yeni\": \"...\"}]}, {\"baslik\": \"...\"}, {\"aciklama\": \"...\"}, \"not\": \"neden\". Ayrıntı: kanallar/OKUBENI.md 'Claude ile düzenleme'.",
     inputSchema: { type: "object", properties: { ...IS, degisiklikler: { type: "object", description: "duzenle.json içeriği." }, ...KANAL }, required: ["is_id", "degisiklikler"] },
     async calistir(a) {
-      const h = await yardimciSec(a.kanal);
+      const h = await secici(a.kanal);
       return cevapOk(await komut(h, { tip: "mcpDuzenle", id: a.is_id, icerik: a.degisiklikler }), "duzenle");
     },
   },
   {
     name: "onayla",
-    description: "Onay kapısını geçer: prompt_onayi (Flow görsel üretimi başlar — KREDİ), gorsel_onayi (seslendirme başlar — KREDİ), video_onayi (render başlar). Prompt kontrolü 'yasak' bulduysa reddeder; düzeltemiyorsan kontrol_ragmen: true ile geç.",
+    description: "Onay kapısını geçer: prompt_onayi (Flow görsel üretimi başlar — KREDİ), gorsel_onayi (seslendirme başlar — GenAIPro KREDİSİ), video_onayi (render başlar). gorsel_onayi'nda GenAIPro kredisi senaryoya yetmiyorsa onaylamaz. Prompt kontrolü 'yasak' bulduysa reddeder; düzeltemiyorsan kontrol_ragmen: true ile geç.",
     inputSchema: { type: "object", properties: { ...IS,
       kontrol_ragmen: { type: "boolean", description: "Prompt kontrolü engeline rağmen onayla." },
+      kredi_ragmen: { type: "boolean", description: "Kredi kontrolünü atla. YALNIZ kullanıcı açıkça isterse." },
       altyazi_stili: { type: "object", description: "Yalnız video_onayi: {preset, animation, mode, fontSize, primaryColour, kapali}. Verilmezse işin mevcut stili kullanılır." },
       ...KANAL }, required: ["is_id"] },
     async calistir(a) {
-      const h = await yardimciSec(a.kanal);
+      const h = await secici(a.kanal);
+      // Ses kapısı: kredi yetmezse seslendirme yarıda kalır ve kredi boşa gider — önce bak.
+      const is = cevapOk(await komut(h, { tip: "mcpIs", id: a.is_id }), "onayla").is;
+      if (is.karar === "gorsel_onayi" && !a.kredi_ragmen) {
+        const k = await sesKredisiYeterMi(h, { ...is, senaryo_karakter: is.senaryo ? String(is.senaryo).length : 0 });
+        if (!k.yeter) {
+          return { onaylandi: false, kredi_engeli: k.sebep, kalan: k.kalan, gereken: k.ihtiyac,
+            not: "Onaylama. Kullanıcıya GenAIPro kredisi yüklemesini söyle; yüklenince onayla'yı tekrar çağır." };
+        }
+      }
       const mesaj = { tip: "onayVer", id: a.is_id, medyaStratejisi: { mod: "full_flow" } };
       if (a.kontrol_ragmen) mesaj.kontrolRagmen = true;
       if (a.altyazi_stili && typeof a.altyazi_stili === "object") mesaj.altyaziStili = a.altyazi_stili;
@@ -254,7 +349,7 @@ const ARACLAR = [
     description: "HATA'daki işi kaldığı yerden yeniden dener. Flow sonucu belirsizse (flow_belirsiz) flow_uretimi_yok_onayi gerekir — bekleyen prompt yeniden gönderilir, bir kare fazladan kredi harcanabilir.",
     inputSchema: { type: "object", properties: { ...IS, flow_uretimi_yok_onayi: { type: "boolean" }, ...KANAL }, required: ["is_id"] },
     async calistir(a) {
-      const h = await yardimciSec(a.kanal);
+      const h = await secici(a.kanal);
       const mesaj = { tip: "yenidenDene", id: a.is_id };
       if (a.flow_uretimi_yok_onayi) mesaj.flowUretimiYokOnayi = true;
       cevapOk(await komut(h, mesaj), "yeniden_dene");
@@ -266,7 +361,7 @@ const ARACLAR = [
     description: "Tek bir görseli aynı promptla Flow'da yeniden üretir (KREDİ). sira 1'den başlar.",
     inputSchema: { type: "object", properties: { ...IS, sira: { type: "integer" }, ...KANAL }, required: ["is_id", "sira"] },
     async calistir(a) {
-      const h = await yardimciSec(a.kanal);
+      const h = await secici(a.kanal);
       cevapOk(await komut(h, { tip: "gorselDegistir", id: a.is_id, indeks: sira(a.sira) }), "gorsel_degistir");
       return "Görsel yeniden üretim kuyruğunda.";
     },
@@ -276,7 +371,7 @@ const ARACLAR = [
     description: "Bir kareyi render dışında bırakır ya da (kullan: true) geri alır. sira 1'den başlar.",
     inputSchema: { type: "object", properties: { ...IS, sira: { type: "integer" }, kullan: { type: "boolean" }, ...KANAL }, required: ["is_id", "sira"] },
     async calistir(a) {
-      const h = await yardimciSec(a.kanal);
+      const h = await secici(a.kanal);
       cevapOk(await komut(h, { tip: "gorselKullanimi", id: a.is_id, indeks: sira(a.sira), kullan: !!a.kullan }), "gorsel_render_disi");
       return a.kullan ? "Kare render'a geri alındı." : "Kare render dışında bırakıldı.";
     },
@@ -286,7 +381,7 @@ const ARACLAR = [
     description: "Görseller üretildikten sonra senaryoya uygun yeni sahneler ekletir (KREDİ). adet 1-20.",
     inputSchema: { type: "object", properties: { ...IS, adet: { type: "integer" }, ...KANAL }, required: ["is_id"] },
     async calistir(a) {
-      const h = await yardimciSec(a.kanal);
+      const h = await secici(a.kanal);
       cevapOk(await komut(h, { tip: "gorselPromptEkle", id: a.is_id, adet: Number(a.adet) || 10 }), "sahne_ekle");
       return "Ek sahneler kuyruğa alındı.";
     },
@@ -296,7 +391,7 @@ const ARACLAR = [
     description: "İşi önceki bir adıma döndürür. Hedefler: ONAY_BEKLIYOR_KONU, SENARYO_YAZILIYOR, GEMINI_KONTROL, BASLIK_VE_PAKET, GORSEL_PROMPT, FLOW_URETIM (KREDİ), SESLENDIRME (KREDİ), ONAY_BEKLIYOR_VIDEO (altyazı seç + yeniden render), FFMPEG_MONTAJ.",
     inputSchema: { type: "object", properties: { ...IS, hedef: { type: "string" }, ...KANAL }, required: ["is_id", "hedef"] },
     async calistir(a) {
-      const h = await yardimciSec(a.kanal);
+      const h = await secici(a.kanal);
       const c = cevapOk(await komut(h, { tip: "adimaDon", id: a.is_id, hedef: String(a.hedef) }), "adima_don");
       return `İş ${a.hedef} adımına döndü (maliyet: ${c.maliyet || "?"}).`;
     },
@@ -306,9 +401,18 @@ const ARACLAR = [
     description: "Akışı hemen ilerletir (dashboard'daki 'Akışı şimdi ilerlet'; duraklatılmış akışı da sürdürür).",
     inputSchema: { type: "object", properties: { ...KANAL } },
     async calistir(a) {
-      const h = await yardimciSec(a.kanal);
+      const h = await secici(a.kanal);
       cevapOk(await komut(h, { tip: "tik" }), "ilerlet");
       return "Akış ilerletildi.";
+    },
+  },
+  {
+    name: "kredi",
+    description: "GenAIPro'da kalan seslendirme kredisini sorar. Seslendirme senaryonun karakter sayısı kadar harcar.",
+    inputSchema: { type: "object", properties: { ...KANAL } },
+    async calistir(a) {
+      const h = await secici(a.kanal);
+      return { genaipro_kalan: cevapOk(await komut(h, { tip: "kredi" }, 3 * 60 * 1000), "kredi").kalan };
     },
   },
   {
@@ -316,7 +420,7 @@ const ARACLAR = [
     description: "Sağlayıcıları (Claude, Gemini, Flow, GenAIPro, FFmpeg yardımcısı) kredi harcamadan kontrol eder. Yeni videoya başlamadan önce çalıştırmak iyi olur.",
     inputSchema: { type: "object", properties: { ...KANAL } },
     async calistir(a) {
-      const h = await yardimciSec(a.kanal);
+      const h = await secici(a.kanal);
       const c = cevapOk(await komut(h, { tip: "saglikKontrol" }, 6 * 60 * 1000), "saglik_kontrol");
       return { tumu_hazir: !!c.tumu, sonuclar: (c.sonuclar || []).map((s) => `${s.ok ? (s.uyari ? "⚠" : "✓") : "✕"} ${s.ad}: ${s.tani || ""}`) };
     },
@@ -326,20 +430,20 @@ const ARACLAR = [
 const TALIMAT = `YT Pipeline: Chrome uzantısının video üretim akışını yönetir (konu → araştırma → senaryo → kalite → başlık paketi → görsel promptları → Flow görselleri → ses → montaj).
 
 "Yeni video oluştur" gibi bir istekte TAM OTOMATİK çalış, kullanıcıya soru sorma:
-1. Gerekirse kanallar ile kanalı belirle (tek kanal açıksa gerekmez). İstersen önce saglik_kontrol.
-2. yeni_video → is_id al. Sonra döngü: bekle(is_id) → gelen "karar"a göre davran → tekrar bekle. 'karar: null' dönerse yeniden bekle çağır.
+1. Gerekirse kanallar ile kanalı belirle (tek kanal açıksa gerekmez). Başlamadan saglik_kontrol ve kredi: GenAIPro kredisi bir senaryoya (~25-30 bin) yetmiyorsa kullanıcıya baştan söyle.
+2. yeni_video → is_id al. Sonra döngü: bekle(is_id) → gelen "karar"a göre davran → tekrar bekle. 'karar: null' dönerse yeniden bekle çağır; "duraklatildi" derse ilerlet.
 3. Kararlar:
-   - konu_sec: is_detay ile 15 öneriyi oku. Kanalın profiline (kanallar/<kanal>/ klasöründeki ayarlar.json'daki kanalStil, analiz/strateji dosyaları) ve geçmiş videolara en uygun, en güçlü vaadi olanı seç → konu_sec. Hiçbiri uygun değilse bir kez konu_yenile.
-   - kalite_karari: is_detay'daki kalite_raporu'nu oku. Gerçek bir [KRİTİK] sorun varsa 'duzelt' (bir iş için en fazla 2 kez), yoksa 'devam'.
+   - konu_sec: is_detay(alanlar: ["konu_onerileri"]) ile 15 öneriyi oku. Kanalın profiline (kanallar/<kanal>/ klasöründeki ayarlar.json'daki kanalStil, analiz/strateji dosyaları) ve geçmiş videolara en uygun, en güçlü vaadi olanı seç → konu_sec. Hiçbiri uygun değilse bir kez konu_yenile.
+   - kalite_karari: kalite_karari "duzelt" KULLANMA (senaryoyu baştan yazdırır). Bunun yerine: is_detay(alanlar: ["kalite_raporu", "senaryo"]) oku, raporu kanal klasöründeki analiz dersleriyle (kanallar/<kanal>/ altındaki analiz/ders dosyaları) birlikte uygula; her sorun için duzenle aracında hedefli "degistir" adımları ({alan: "senaryo", eski: tam bir kez geçen parça, yeni: düzeltilmiş hali}). Bitince kalite_karari "devam".
    - baslik_sec: başlık önerilerinden birbirinden farklı açılar taşıyan en güçlü 3 tanesini seç; 'yasak' uyarılı başlıkları seçme.
-   - prompt_onayi: gorsel_promptlar ve gorsel_kontrol'ü incele; bozuk/eksik/kurala aykırı promptları duzenle ile düzelt (x2 çarpanında çiftlerin ikisini de), sonra onayla. Kontrol engeli kalırsa ve düzeltemiyorsan kontrol_ragmen: true.
-   - gorsel_onayi: onayla (görselleri göremezsin; sorun akış kaydında görünürse gorsel_degistir).
+   - prompt_onayi: gorsel_kontrol'ü ve promptları parça parça (prompt_araligi "1-60", "61-120"...) incele; bozuk/eksik/kurala aykırı promptları duzenle ile düzelt (x2 çarpanında çiftlerin ikisini de), sonra onayla. Kontrol engeli kalırsa ve düzeltemiyorsan kontrol_ragmen: true.
+   - gorsel_onayi: ÖNCE gorselleri_kaydet ile kareleri diske yazdır ve hepsini Read ile incele (parça parça). Ara: yanlış dilde ya da yazım hatalı yazı (kanal dilinden farklı yazı), konuya/döneme aykırı sembol (ör. İncil sahnesinde Mısır Horus gözü), bozuk anatomi, okunmaz metin. Sorunlu karenin promptunu duzenle ile düzelt, sonra gorsel_degistir; yeni kare gelince (bekle/is_detay) tekrar gorselleri_kaydet ile o kareye bak. Hepsi temizse onayla — onayla GenAIPro kredisini kontrol eder; "kredi_engeli" dönerse DUR ve kullanıcıya kredi yüklemesini söyle.
    - video_onayi: onayla (altyazı stili verme; işin mevcut stili kullanılır).
-   - hata: is_detay + akis_kaydi ile sebebi anla. Geçici hatada (zaman aşımı, oturum, meşgul) yeniden_dene; flow_belirsiz ise yeniden_dene'yi flow_uretimi_yok_onayi: true ile çağır. Aynı hata 3 kez tekrarlarsa dur ve kullanıcıya sebebiyle bildir.
+   - hata: is_detay + akis_kaydi ile sebebi anla. Geçici hatada (zaman aşımı, oturum, meşgul) yeniden_dene; flow_belirsiz ise yeniden_dene'yi flow_uretimi_yok_onayi: true ile çağır. Aynı hata 3 kez tekrarlarsa dur ve kullanıcıya sebebiyle bildir. Kredi/bakiye hatasında yeniden deneme; kullanıcıya söyle.
    - capcut_export: Claude bunu yapamaz — kullanıcıya CapCut'ta projeyi açıp Export'a basmasını söyle, beklemeye devam et.
    - tamam: final_video yolunu ve seçtiğin konu/başlıkları kısaca raporla.
 4. Her kararda kullanıcıya tek satırla ne seçtiğini ve neden seçtiğini yaz.
-Uzantı uyuyorsa komutların ulaşması ~1 dk sürebilir; bu normal. bekle "duraklatildi" derse ilerlet çağır.`;
+Uzantı uyuyorsa komutların ulaşması ~1 dk sürebilir; bu normal.`;
 
 // --- JSON-RPC (stdio) ------------------------------------------------------------------------
 
@@ -397,4 +501,5 @@ async function satirIsle(satir) {
   }
 }
 
-module.exports = { ARACLAR, isle, TALIMAT, yardimciSec, komut };
+module.exports = { ARACLAR, isle, TALIMAT, yardimciSec, komut, araligiCoz, detaySuz,
+  _seciciKur: (fn) => { secici = fn || yardimciSec; } };

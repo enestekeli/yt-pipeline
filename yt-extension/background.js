@@ -760,6 +760,32 @@ function mesajIsle(msg, sendResponse) {
       await state.kaydet(j);
       await log.bilgi(j.durum, "iş ekranından düzenlendi: " + r.yazilan.join(", "), { jobId: j.id });
       cevapla({ ok: true, yazilan: r.yazilan });
+    } else if (msg.tip === "mcpGorselKaydet") {
+      // Görsel onayında Claude kareleri GÖRSÜN: ses kredisi harcanmadan önce yanlış yazı,
+      // yanlış sembol yakalansın. Kareler küçültülüp iş klasörüne yazılır, yolları döner.
+      const j = await state.bul(msg.id);
+      if (!j) { cevapla({ ok: false, hata: "iş bulunamadı" }); return; }
+      const kanalAd = state.jobKanalId(j) || await kanalIstemci.aktifKanal();
+      if (!kanalAd) { cevapla({ ok: false, hata: "kanal seçilmemiş; kareler iş klasörüne yazılamaz" }); return; }
+      const klasor = kanalIstemci.isKlasorAdi(j);
+      const kayitlar = (await gorseldb.jobGorselleri(j.id, j.image_generation ?? null))
+        .filter((r) => r.tur !== "ses" && r.blob).sort((a, b) => Number(a.idx) - Number(b.idx));
+      const istenen = Array.isArray(msg.indeksler) && msg.indeksler.length ? new Set(msg.indeksler.map(Number)) : null;
+      const genislik = Math.min(2048, Math.max(256, Number(msg.genislik) || 1024));
+      const dosyalar = [];
+      const hatalar = [];
+      for (const r of kayitlar) {
+        const idx = Number(r.idx);
+        if (istenen && !istenen.has(idx)) continue;
+        try {
+          const blob = await mcpKopru.kareyiKucult(r.blob, genislik);
+          dosyalar.push({ sira: idx + 1, yol: await kanalIstemci.isGorseliYaz(kanalAd, klasor, mcpKopru.kareDosyaAdi(idx, blob), blob) });
+        } catch (e) { hatalar.push(`kare ${idx + 1}: ${(e && e.message) || e}`); }
+      }
+      const varOlan = new Set(kayitlar.map((r) => Number(r.idx)));
+      const eksik = (istenen ? [...istenen] : (j.gorsel_promptlar || []).map((_, i) => i)).filter((i) => !varOlan.has(i)).map((i) => i + 1);
+      cevapla({ ok: dosyalar.length > 0 || !hatalar.length, dosyalar, eksik, hatalar: hatalar.slice(0, 20),
+        hata: !dosyalar.length && hatalar.length ? hatalar[0] : undefined });
     } else if (msg.tip === "mcpDuzenle") {
       const j = await state.bul(msg.id);
       if (!j) { cevapla({ ok: false, hata: "iş bulunamadı" }); return; }

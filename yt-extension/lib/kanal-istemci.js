@@ -185,6 +185,15 @@ const ARSIV = {
   shorts_taslaklari: { dosya: "08-shorts-taslaklari.json", bicim: json },
 };
 
+// Görsel onayı: kareyi iş klasörüne yazar (Claude Code görsün diye). Mutlak yolu döndürür.
+// isKaydet'in aksine hata YUKARI çıkar: çağıran (Claude köprüsü) eksik kareyi bilmeli.
+export async function isGorseliYaz(kanal, isKlasoru, ad, blob) {
+  const c = await cfg();
+  const yol = "/kanal/" + encodeURIComponent(kanal) + "/is-gorsel?is=" + encodeURIComponent(isKlasoru) + "&ad=" + encodeURIComponent(ad);
+  const j = await api(c, yol, { method: "POST", headers: { "Content-Type": blob.type || "application/octet-stream" }, body: blob }, 60000, "kanal");
+  return j.yol;
+}
+
 // state.degisimGozle(arsivle) ile bağlanır. Bağlantı background.js'te kurulur çünkü
 // state.js bu modülü import EDEMEZ (helper-istemci üzerinden döngü oluşurdu).
 export async function arsivle(kayit, degisenler) {

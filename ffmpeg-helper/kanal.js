@@ -270,6 +270,16 @@ function isYaz(repoKok, kanal, is, dosya, icerik) {
   return path.relative(repoKok, yol).split(path.sep).join("/");
 }
 
+// Görsel onayında Claude Code'un kareleri GÖREBİLMESİ için uzantı onları buraya yazar
+// (isler/<iş>/gorseller/kare-012.jpg). Ses kredisi harcanmadan önce yanlış yazı/sembol
+// yakalansın diye. Dönen yol MUTLAK: Claude dosyayı doğrudan okuyacak.
+const GORSEL_AD = /^kare-\d{3,4}\.(jpg|png|webp)$/;
+function isGorselYolu(repoKok, kanal, is, ad) {
+  const isAd = adDogrula(is, "iş");
+  if (!GORSEL_AD.test(String(ad || ""))) throw new Error("görsel adı geçersiz: " + String(ad).slice(0, 40));
+  return path.join(islerDizin(repoKok, adDogrula(kanal, "kanal")), isAd, "gorseller", ad);
+}
+
 // --- Diskten düzenleme (Claude Code → uzantı) ---
 //
 // İşin asıl verisi uzantının deposunda; arşiv klasörü yalnız kopyasıydı ve yazım tek
@@ -347,4 +357,4 @@ function referansOku(repoKok, ad, dosya = "stil-referansi.png") {
   };
 }
 
-module.exports = { slug, liste, oku, yaz, isYaz, referansOku, duzenlemeleriListele, duzenlemeSonucuYaz, kok, kanalDizin, referansDizin, evidenceDizin, policiesDizin, adDogrula };
+module.exports = { slug, liste, oku, yaz, isYaz, isGorselYolu, referansOku, duzenlemeleriListele, duzenlemeSonucuYaz, kok, kanalDizin, referansDizin, evidenceDizin, policiesDizin, adDogrula };
