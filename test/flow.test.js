@@ -919,6 +919,19 @@ export default async function calistir() {
         "https://flow-content.google/image/four",
       ]);
       esit([reload, saglik, uretim], [1, 1, 4], "üçüncü başarıdan sonra tek yenileme yapılmalı");
+
+      // media-step her çağrıda en fazla 3 prompt veriyor: sayaç çağrılar arasında birikmeli.
+      // Yukarıdaki çağrı yenilemeden sonra 1 görsel üretti (sayaç 1).
+      reload = 0;
+      await uretCoklu(["a1", "a2"], null, { rpaIslemId: "job-yenileme-grup-1" }); // sayaç 3
+      esit(reload, 0, "aralık dolmadan yenileme olmamalı");
+      await uretCoklu(["b1"], null, { rpaIslemId: "job-yenileme-grup-2" });
+      esit(reload, 1, "önceki gruplarda dolan aralık, sonraki grubun ÖNCESİNDE yenilemeli");
+      esit((await api.storage.local.get("flowRpaSekmeSayaci")).flowRpaSekmeSayaci, { tabId: 20, sayac: 1 },
+        "yenilemeden sonra sayaç sıfırlanıp yeni üretimi saymalı");
+      await api.storage.local.set({ flowRpaSekmeSayaci: { tabId: 99, sayac: 50 } });
+      await uretCoklu(["c1"], null, { rpaIslemId: "job-yenileme-grup-3" });
+      esit(reload, 1, "başka sekmenin sayacı bu sekmeyi yenilettirmemeli");
     } finally {
       _rpaSekmeYenilemeAyarla(9, 15000, 5000);
     }

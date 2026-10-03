@@ -127,6 +127,16 @@ const URETIM_TIMEOUT = 180000; // 6'lı batch için 3 dk; aşılırsa sonuç bel
 let pencereBekleme = { sureMs: 10000, aralikMs: 1000 };
 export function _pencereBeklemeAyarla(sureMs, aralikMs) { pencereBekleme = { sureMs, aralikMs }; }
 let rpaSekmeYenileme = { aralik: 9, molaMs: 15000, yuklemeEkMs: 5000 };
+// Son yenilemeden bu yana o sekmede üretilen görsel sayısı. Depoda: worker ölümünden ve
+// grup çağrılarından bağımsız. Sekme değişirse (kapandı, yenisi açıldı) sayaç sıfırdan başlar.
+const SEKME_SAYAC_KEY = "flowRpaSekmeSayaci";
+async function sekmeSayaciOku(tabId) {
+  const k = (await chrome.storage.local.get(SEKME_SAYAC_KEY))[SEKME_SAYAC_KEY];
+  return k && k.tabId === tabId ? Number(k.sayac) || 0 : 0;
+}
+async function sekmeSayaciYaz(tabId, sayac) {
+  await chrome.storage.local.set({ [SEKME_SAYAC_KEY]: { tabId, sayac } });
+}
 export function _rpaSekmeYenilemeAyarla(aralik, molaMs = 15000, yuklemeEkMs = 5000) {
   rpaSekmeYenileme = { aralik: Number(aralik) || 0, molaMs: Number(molaMs) || 0, yuklemeEkMs: Number(yuklemeEkMs) || 0 };
 }
@@ -487,6 +497,7 @@ async function flowRpaCoklu(tabId, cfg, promptlar, ctx, secenekler, enBoy) {
       await sekmeyiOneAl();
       const hazir = await sayfa("saglik", {});
       if (!hazir?.ok) throw new Error(hazir?.hata || "Flow arayüzü yenileme sonrası hazır değil");
+      await sekmeSayaciYaz(tabId, 0);
       if (rpaSekmeYenileme.molaMs > 0) await new Promise((resolve) => setTimeout(resolve, rpaSekmeYenileme.molaMs));
     } catch (e) {
       throw new Error("flow: FLOW_ENGEL: Flow sekmesi yenileme sonrası hazır olmadı; üretim başlamadı ("
@@ -800,6 +811,10 @@ async function flowRpaCoklu(tabId, cfg, promptlar, ctx, secenekler, enBoy) {
     }
   };
   while (urller.length < promptlar.length) {
+    // Yenileme ÜRETİMDEN ÖNCE, sayaç çağrılar arasında kalıcı: media-step her çağrıda en
+    // fazla 3 prompt veriyor, çağrı içi sayaç 9'a hiç ulaşmıyordu ve yenileme hiç olmuyordu.
+    const aralik = rpaSekmeYenileme.aralik;
+    if (aralik > 0 && (await sekmeSayaciOku(tabId)) >= aralik) await sekmeyiYenileVeBekle();
     const bas = urller.length;
     const son = Math.min(promptlar.length, bas + Math.max(1, rpaEszamanli));
     if (son - bas > 1) {
@@ -807,10 +822,8 @@ async function flowRpaCoklu(tabId, cfg, promptlar, ctx, secenekler, enBoy) {
     } else {
       await tekTekUret(bas);
     }
-    const aralik = rpaSekmeYenileme.aralik;
-    if (aralik > 0 && urller.length < promptlar.length && Math.floor(bas / aralik) < Math.floor(urller.length / aralik)) {
-      await sekmeyiYenileVeBekle();
-    }
+    const uretilen = urller.length - bas;
+    if (uretilen > 0) await sekmeSayaciYaz(tabId, (await sekmeSayaciOku(tabId)) + uretilen);
   }
   await log.bilgi("FLOW_URETIM", `Flow arayüzü: ${urller.length} görsel · Nano Banana 2 · ${enBoy === "dikey" ? "9:16" : "16:9"}`);
   return urller;
