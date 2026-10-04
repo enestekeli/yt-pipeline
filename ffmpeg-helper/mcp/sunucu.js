@@ -12,6 +12,9 @@ const path = require("path");
 const readline = require("readline");
 
 const REPO_KOK = path.join(__dirname, "..", "..");
+const zamanlama = require("../capcut/zamanlama.js");
+const { VARSAYILAN_CAPCUT_KOK } = require("../capcut/taslak.js");
+const CAPCUT_KOK = process.env.CAPCUT_KOK || VARSAYILAN_CAPCUT_KOK;
 const ANAHTAR_DIZIN = path.join(REPO_KOK, ".mcp");
 const SURUM = "1.0.0";
 
@@ -407,6 +410,29 @@ const ARACLAR = [
     },
   },
   {
+    name: "draft_zamanlama",
+    description: "CapCut draft'ında her karenin başlangıcını, çapa cümlesinin seslendirmede söylendiği anla karşılaştırır (4,5 sn alt sınır ve satır başına yapışma kaymaları). uygula: false = yalnız rapor; uygula: true = eşiği aşan sınırları çapaya çeker (draft dosyalarının ilk hali .eski olarak saklanır). Yazmadan önce proje CapCut'ta AÇIK OLMAMALI.",
+    inputSchema: { type: "object", properties: { ...IS,
+      uygula: { type: "boolean", description: "Düzeltmeyi draft'a yaz (varsayılan: hayır, yalnız rapor)." },
+      esik: { type: "number", description: "Bu kadar saniyeden fazla kayan sınır düzeltilir (varsayılan 2.5)." },
+      ...KANAL }, required: ["is_id"] },
+    async calistir(a) {
+      const h = await secici(a.kanal);
+      const is = cevapOk(await komut(h, { tip: "mcpIs", id: a.is_id }), "draft_zamanlama").is;
+      if (!is.capcut_proje) throw new Error("bu işin CapCut projesi yok (montaj motoru CapCut değil ya da draft henüz kurulmadı)");
+      if (!is.kanal || !is.is_klasoru) throw new Error("işin kanal/iş klasörü bilinmiyor");
+      const draftDir = path.join(CAPCUT_KOK, is.capcut_proje);
+      const isKlasoru = path.join(REPO_KOK, "kanallar", is.kanal, "isler", is.is_klasoru);
+      const rapor = zamanlama.denetle({ draftDir, isKlasoru, haric: is.render_disi_indeksler || [],
+        esik: Number(a.esik) > 0 ? Number(a.esik) : 2.5, yaz: !!a.uygula });
+      const liste = rapor.degisiklikler;
+      return { ...rapor, degisiklikler: liste.slice(0, 40), kisaltildi: liste.length > 40 ? liste.length - 40 : undefined,
+        draft: draftDir, uygulandi: !!a.uygula && liste.length > 0,
+        not: a.uygula ? (liste.length ? "Draft yazıldı. Kullanıcı projeyi CapCut'ta açıp (açıksa kapatıp yeniden açıp) kontrol etmeli." : "Düzeltilecek sınır yok.")
+          : (liste.length ? "Yalnız rapor. Düzeltmek için uygula: true (proje CapCut'ta kapalıyken)." : "Kayma eşiğin altında; düzeltme gerekmez.") };
+    },
+  },
+  {
     name: "kredi",
     description: "GenAIPro'da kalan seslendirme kredisini sorar. Seslendirme senaryonun karakter sayısı kadar harcar.",
     inputSchema: { type: "object", properties: { ...KANAL } },
@@ -438,9 +464,9 @@ const REHBER = `YT Pipeline: Chrome uzantısının video üretim akışını yö
    - baslik_sec: başlık önerilerinden birbirinden farklı açılar taşıyan en güçlü 3 tanesini seç; 'yasak' uyarılı başlıkları seçme.
    - prompt_onayi: gorsel_kontrol'ü ve promptları parça parça (prompt_araligi "1-60", "61-120"...) incele; bozuk/eksik/kurala aykırı promptları duzenle ile düzelt (x2 çarpanında çiftlerin ikisini de), sonra onayla. Kontrol engeli kalırsa ve düzeltemiyorsan kontrol_ragmen: true.
    - gorsel_onayi: ÖNCE gorselleri_kaydet ile kareleri diske yazdır ve hepsini Read ile incele (parça parça). Ara: yanlış dilde ya da yazım hatalı yazı (kanal dilinden farklı yazı), konuya/döneme aykırı sembol (ör. İncil sahnesinde Mısır Horus gözü), bozuk anatomi, okunmaz metin. Sorunlu karenin promptunu duzenle ile düzelt, sonra gorsel_degistir; yeni kare gelince (bekle/is_detay) tekrar gorselleri_kaydet ile o kareye bak. Hepsi temizse onayla — onayla GenAIPro kredisini kontrol eder; "kredi_engeli" dönerse DUR ve kullanıcıya kredi yüklemesini söyle.
-   - video_onayi: onayla (altyazı stili verme; işin mevcut stili kullanılır).
+   - video_onayi: is_detay(alanlar: ["video"]) ile altyazi_stili'ne bak. Stil seçilmemişse kanalın varsayılanı (ayarlar.json format.altyaziVarsayilan) uygulanır. Kanal altyazısız yayınlıyorsa (SRT ayrı yüklenir) ve stil kapali değilse onayla'ya altyazi_stili: {"kapali": true} ver. Draft yanlış stille kurulmuşsa: adima_don ONAY_BEKLIYOR_VIDEO → onayla(altyazi_stili doğru) — stil değişince proje yeni turda yeniden kurulur.
    - hata: is_detay + akis_kaydi ile sebebi anla. Geçici hatada (zaman aşımı, oturum, meşgul) yeniden_dene; flow_belirsiz ise yeniden_dene'yi flow_uretimi_yok_onayi: true ile çağır. Aynı hata 3 kez tekrarlarsa dur ve kullanıcıya sebebiyle bildir. Kredi/bakiye hatasında yeniden deneme; kullanıcıya söyle.
-   - capcut_export: Claude bunu yapamaz — kullanıcıya CapCut'ta projeyi açıp Export'a basmasını söyle, beklemeye devam et.
+   - capcut_export: ÖNCE draft_zamanlama (rapor). degisecek_sinir > 0 ise draft_zamanlama uygula: true (proje CapCut'ta kapalıyken). Sonra kullanıcıya projeyi CapCut'ta açıp kontrol etmesini ve Export'a basmasını söyle; Export'u Claude yapamaz. Beklemeye devam et.
    - tamam: final_video yolunu ve seçtiğin konu/başlıkları kısaca raporla.
 4. Her kararda kullanıcıya tek satırla ne seçtiğini ve neden seçtiğini yaz.
 Uzantı uyuyorsa komutların ulaşması ~1 dk sürebilir; bu normal.`;

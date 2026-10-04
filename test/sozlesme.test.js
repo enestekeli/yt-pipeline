@@ -1013,8 +1013,8 @@ Video aciklamasi.
   });
 
   await test("onayVer ONAY_BEKLIYOR_VIDEO: medyaStratejisi değiştirilmez", () => {
-    // video-özel iç blok: altyaziStili satırından j.elleOnay'a kadar
-    const markerBas = 'j.durum === "ONAY_BEKLIYOR_VIDEO" && msg.altyaziStili';
+    // video-özel iç blok: altyazı stili seçiminden (istenenStil) j.elleOnay'a kadar
+    const markerBas = 'const istenenStil = j.durum === "ONAY_BEKLIYOR_VIDEO"';
     const markerSon = "j.elleOnay = true";
     const videoOzel = BACKGROUND.slice(
       BACKGROUND.indexOf(markerBas),

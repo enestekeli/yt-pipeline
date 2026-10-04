@@ -495,5 +495,36 @@ export default async function calistir() {
     esit(e.ag.sayi(/\/montaj\/hazirla$/), 0, "FFmpeg yoluna hiç girilmemeli");
   });
 
+  grup("yaşam döngüsü — altyazı stili ve montaj turu");
+
+  await test("stil seçilmeden verilen video onayı kanalın varsayılan altyazısını uygular", async () => {
+    const job = montajJobu("job_altyazi_vars");
+    delete job.altyazi_stili;
+    await e.sifirla({ duraksatildi: true, jobs: [job], ayarlar: { format: { altyaziVarsayilan: { kapali: true } } } });
+    helperYollari(e.ag);
+    const cevap = await e.mesaj({ tip: "onayVer", id: "job_altyazi_vars" });
+    dogru(cevap.ok, JSON.stringify(cevap));
+    esit((await e.job("job_altyazi_vars")).altyazi_stili.kapali, true, "altyazısız kanal varsayılanı uygulanmalı");
+  });
+
+  await test("montaj onayına dönüp STİLİ değiştirmek projeyi yeni turda kurar; aynı stil turu bozmaz", async () => {
+    const job = montajJobu("job_stil_degis");
+    job.capcut_proje = "eski_proje"; job.render_motoru = "capcut";
+    await e.sifirla({ duraksatildi: true, jobs: [job] });
+    helperYollari(e.ag);
+    dogru((await e.mesaj({ tip: "onayVer", id: "job_stil_degis", altyaziStili: { preset: "classic", animation: "none", mode: "phrase" } })).ok);
+    esit((await e.job("job_stil_degis")).montaj_revizyon, 0, "stil aynıysa tur yenilenmemeli");
+
+    const ikinci = montajJobu("job_stil_degis2");
+    ikinci.capcut_proje = "altyazili_proje"; ikinci.render_motoru = "capcut";
+    await e.sifirla({ duraksatildi: true, jobs: [ikinci] });
+    helperYollari(e.ag);
+    dogru((await e.mesaj({ tip: "onayVer", id: "job_stil_degis2", altyaziStili: { kapali: true } })).ok);
+    const j = await e.job("job_stil_degis2");
+    esit(j.montaj_revizyon, 1, "stil değişince yeni montaj turu");
+    dogru(j.capcut_proje !== "altyazili_proje", "eski (altyazılı) proje yeniden kullanılmamalı");
+    esit(j.altyazi_stili.kapali, true);
+  });
+
   await e.sifirla();
 }

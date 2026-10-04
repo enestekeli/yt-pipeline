@@ -424,7 +424,7 @@ export async function montajla(job, runtime) {
     await asamaYaz(job, "render", state);
     const renderAnahtari = renderPlan.renderAnahtari(job, "ffmpeg", FFMPEG_FILTRE_REV);
     const ekAyar = {
-      altyaziStili:    job.altyazi_stili || { preset: "classic", animation: "none", mode: "phrase" },
+      altyaziStili:    job.altyazi_stili || ((job.channelSnapshot && job.channelSnapshot.format) || {}).altyaziVarsayilan || { preset: "classic", animation: "none", mode: "phrase" },
       kelimeZamanlari: job.kelime_zamanlari || null,
     };
     const r = await ffmpeg.montajla(job.id, job.image_generation ?? null, job.altyazi_srt, ekAyar, (job.gorsel_promptlar || []).length, job.gorsel_haric || [], renderAnahtari, scenePlan);

@@ -5,6 +5,7 @@ import { BASLIK_SECIM_ADEDI, MONTAJ_DURUMLARI, ARTIFACT_YENILE_DURUM, ALTYAZI_PR
 import { REWIND_POLITIKASI, ekSahneEklenebilir, altyaziyaDonulebilir } from "../lib/rewind.js";
 import { staleDurumu } from "../lib/artifact.js";
 import * as saglayici from "../lib/saglayici.js";
+import { kanalUygula } from "../lib/ayarlar.js";
 // Format varsayılanları TEK KAYNAKTAN. Ekran kendi kopyasını tuttuğu sürece kanal dili
 // değiştiğinde burası eskide kalıyordu (bkz. lib/format.js).
 import { VARSAYILAN as FORMAT_VARSAYILAN, kareSayisiHesapla } from "../lib/format.js";
@@ -90,6 +91,9 @@ let toastTimer;
 let activeView = "home";
 let logFiltre = "";
 let contentOpen = false;
+// Kanalın varsayılan altyazı stili (format.altyaziVarsayilan). Seçim yapılmamış işte taslak buradan
+// başlar: eskiden "classic" (açık) başlıyordu ve altyazısız yayınlayan kanalda onay altyazılı gidiyordu.
+let kanalAltyaziVarsayilan = null;
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"]/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[ch]));
@@ -876,7 +880,7 @@ function srtIndirmeKur(kap, job) {
 
 function renderPresetKartlari(job) {
   // İlk açılışta mevcut job stilini taslağa yükle
-  const kayitliStil = job.altyazi_stili || {};
+  const kayitliStil = job.altyazi_stili || kanalAltyaziVarsayilan || {};
   if (!altyaziTaslak._jobId || altyaziTaslak._jobId !== job.id) {
     const preset = kayitliStil.preset || "classic";
     altyaziTaslak = {
@@ -1401,8 +1405,9 @@ async function depoGostergesiGuncelle() {
 }
 
 async function load() {
-  const data = await chrome.storage.local.get(["jobs", "loglar"]);
+  const data = await chrome.storage.local.get(["jobs", "loglar", "ayarlar"]);
   jobs = data.jobs || [];
+  kanalAltyaziVarsayilan = (kanalUygula(data.ayarlar || {}).format || {}).altyaziVarsayilan || null;
   renderLogs(data.loglar || []);
   if (!selectedId || !jobs.some((j) => j.id === selectedId)) selectedId = jobs[0] && jobs[0].id;
   await render();

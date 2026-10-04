@@ -101,6 +101,7 @@ export function isDetayi(job) {
   if (job.altyazi_stili) d.altyazi_stili = job.altyazi_stili;
   if (job.video_health) d.video_health = job.video_health;
   if (job.flow_belirsiz) d.flow_belirsiz = true;
+  if (job.capcut_proje) d.capcut_proje = job.capcut_proje;
   return d;
 }
 
@@ -140,7 +141,7 @@ export function kareDosyaAdi(idx, blob) {
 }
 
 // Tek komut. `isle` mesaj işleyicisidir (background mesajIsle'nin Promise sarmalı).
-export async function komutCalistir(mesaj, { isle, tumJoblar, loglar, duraklatildi = async () => false }) {
+export async function komutCalistir(mesaj, { isle, tumJoblar, loglar, duraklatildi = async () => false, ekBilgi = async () => ({}) }) {
   const tip = mesaj && mesaj.tip;
   if (tip === "mcpIsler") {
     return { ok: true, isler: (await tumJoblar()).map(isOzeti), duraklatildi: await duraklatildi() };
@@ -148,7 +149,8 @@ export async function komutCalistir(mesaj, { isle, tumJoblar, loglar, duraklatil
   if (tip === "mcpIs") {
     const j = (await tumJoblar()).find((x) => x.id === mesaj.id);
     // Fren çekiliyken (Chrome yeniden açıldı) akış ilerlemez: bekleyen taraf bunu bilmeli.
-    return j ? { ok: true, is: isDetayi(j), duraklatildi: await duraklatildi() } : { ok: false, hata: "iş bulunamadı: " + mesaj.id };
+    // ekBilgi: iş klasörü ve kanal (draft zamanlama aracı diskteki dosyaları bunlarla bulur).
+    return j ? { ok: true, is: { ...isDetayi(j), ...(await ekBilgi(j)) }, duraklatildi: await duraklatildi() } : { ok: false, hata: "iş bulunamadı: " + mesaj.id };
   }
   if (tip === "mcpLoglar") {
     return { ok: true, satirlar: logSatirlari(await loglar(), { jobId: mesaj.id, adet: mesaj.adet }) };

@@ -514,8 +514,21 @@ function mesajIsle(msg, sendResponse) {
           j.medya_stratejisi = { mod: MEDYA_MODLARI.includes(mod) ? mod : "full_flow" };
         }
         // Video onayında dashboard altyazı taslağını atomik gönderir — preset+animation yarış yok.
-        if (j.durum === "ONAY_BEKLIYOR_VIDEO" && msg.altyaziStili) {
-          j.altyazi_stili = altyaziStiliDogrula(msg.altyaziStili);
+        // Stil gönderilmezse ve işte henüz stil yoksa KANALIN varsayılanı (format.altyaziVarsayilan,
+        // ör. {"kapali": true}) uygulanır: eskiden "classic" ile kuruluyordu ve altyazısız yayınlayan
+        // kanalda draft yüzlerce altyazıyla geliyordu (Lot, 2026-10-04).
+        const istenenStil = j.durum === "ONAY_BEKLIYOR_VIDEO"
+          ? (msg.altyaziStili || (!j.altyazi_stili && ((await jobContext.olustur(j)).format || {}).altyaziVarsayilan) || null)
+          : null;
+        if (istenenStil) {
+          const yeniStil = altyaziStiliDogrula(istenenStil);
+          // Önceki montaj turu (CapCut projesi) BAŞKA stille kurulduysa yeni tur aç: montaj
+          // onayına dönüp stili değiştirmek eskiden aynı projeyi yeniden kullanıyordu.
+          if ((j.capcut_proje || j.render_motoru) && JSON.stringify(yeniStil) !== JSON.stringify(j.altyazi_stili || null)) {
+            montajTuruYenile(j);
+            await log.bilgi("ONAY_BEKLIYOR_VIDEO", "altyazı stili değişti — montaj yeni turda yeniden kurulacak", { jobId: j.id });
+          }
+          j.altyazi_stili = yeniStil;
           if (j.altyazi_stili.mode === "active_word" && j.altyazi_kaynak_mod !== "active_word") {
             // ses_task_id ve ses_url KORUNUYOR: aynı task'tan active_word formatında altyazı yeniden
             // çekilir. SESLENDIRME task'ı hazır görür, ses blob'unu sadece yeniler (kredi harcanmaz).
@@ -1155,6 +1168,8 @@ const mcpKoprusu = mcpKopru.kopruKur({
     tumJoblar: () => state.tumJoblar(),
     loglar: () => log.oku(),
     duraklatildi: () => yasam.duraklatildiMi(),
+    ekBilgi: async (j) => ({ kanal: state.jobKanalId(j) || (await kanalIstemci.aktifKanal()) || null, is_klasoru: kanalIstemci.isKlasorAdi(j),
+      render_disi_indeksler: (j.gorsel_haric || []).map(Number) }),
   }),
 });
 mcpKoprusu.yokla();

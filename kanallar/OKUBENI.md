@@ -119,6 +119,14 @@ birlikte okuyup `duzenle` ile hedefli değişiklik yapar, sonra devam eder. Gör
 `isler/<iş>/gorseller/` altına yazdırıp (`gorselleri_kaydet`) tek tek inceler, sorunluları sesten
 önce yeniletir. Ses kapısında GenAIPro kredisi senaryoya yetmiyorsa onaylamaz, durup haber verir.
 
+Altyazı: kanal altyazıyı videoya yakmıyorsa (SRT YouTube'a ayrı yüklenir) `ayarlar.json` →
+`format.altyaziVarsayilan: {"kapali": true}`. Stil seçilmemiş her video onayında bu uygulanır;
+montaj onayına dönüp stili değiştirmek CapCut projesini yeni turda yeniden kurar.
+
+CapCut draft zamanlaması: draft kurulunca Claude `draft_zamanlama` ile karelerin çapa cümlesine
+göre kaymasını ölçer, 2,5 sn'den fazla kayanları çapaya çeker (proje CapCut'ta kapalıyken), sonra
+Export'u sana bırakır. Elle: `node ffmpeg-helper/capcut/zamanlama.js <draft klasörü> <iş klasörü> [--uygula]`.
+
 Claude'un yapamadıkları (operatörde kalır): iş/geçmiş silme, ayar ve kanal profili yazma, konu
 geçmişini sıfırlama. Claude'un yaptığı her şey dashboard düğmeleriyle aynı kurallardan geçer ve akış
 kaydına düşer.

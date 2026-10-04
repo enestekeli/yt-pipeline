@@ -37,7 +37,8 @@ function ciktiAyari(job, ayarlar) {
   const fmt = Object.assign({}, FORMAT_VARSAYILAN, (ayarlar && ayarlar.format) || {});
   const zoomSon = Number(fmt.zoomSon);
   if (Number.isFinite(zoomSon) && zoomSon > 1) ff.zoomSon = zoomSon;
-  const stil = job.altyazi_stili || {};
+  // Stil seçilmemişse kanalın varsayılanı (format.altyaziVarsayilan, ör. {"kapali": true}).
+  const stil = job.altyazi_stili || ((job.channelSnapshot && job.channelSnapshot.format) || {}).altyaziVarsayilan || {};
   const preset = ALTYAZI_PRESETLERI.includes(stil.preset) ? stil.preset : "classic";
   // SHORTS: dikey tuval, altyazı Shorts arayüzünün (alt ~%25) üstünde, sonda kapanış kartı.
   // Kartın metni işin kanal biçiminden (shortsKapanisKarti); yoksa genel varsayılan.
