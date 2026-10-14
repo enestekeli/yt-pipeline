@@ -92,7 +92,7 @@ function hazirlikIzi(veri) {
 // alanlar değişince proje gereksiz yere geçersizleşmesin (parmakIzi ile aynı yaklaşım).
 function scenePlanOzeti(sp) {
   if (!sp || !Array.isArray(sp.plan)) return null;
-  return [sp.scenePlanVersion || 1, sp.plan.map((x) => [x.imageIndex, x.cueStart, x.cueEnd])];
+  return [sp.scenePlanVersion || 1, sp.plan.map((x) => (typeof x.startSec === "number" ? [x.imageIndex, x.startSec] : [x.imageIndex, x.cueStart, x.cueEnd]))];
 }
 
 // Hazırlık isteği geldiğinde: devam mı, sıfırdan mı?

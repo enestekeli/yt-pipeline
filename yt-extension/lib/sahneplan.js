@@ -95,6 +95,19 @@ export async function scenePlanUret(srtMetni, aktifPromptlar, gonderFn, aktifCap
     // promptu YAZAN adıma taşıyor — orada metin zaten önünde duruyor.
     if (Array.isArray(aktifCapalar) && aktifCapalar.length === gorselSayisi) {
       const kontrol = parsers.capaSiralamaKontrol(aktifCapalar, cueler);
+      // KESİN PLAN (v2): kare, çapa cümlesinin söylendiği SANİYEDE başlar — satır başına
+      // yapışmaz, 4,5 sn alt sınırla itilmez. Kurulamazsa aşağıdaki cue tabanlı (v1) yola düşer.
+      const kesin = parsers.capaKesinBaslangiclari(aktifCapalar, cueler, gorselSayisi, Math.min(minKlip, parsers.KESIN_MIN_KLIP));
+      if (kesin) {
+        return {
+          plan: { scenePlanVersion: 2, plan: kesin.baslangiclar.map((t, i) => ({ imageIndex: i, startSec: t })) },
+          onarildi: false,
+          hata: null,
+          kaynak: "capa",
+          capaCozulen: kesin.cozulen,
+          capaSirasizIndeksler: kontrol.bozuk,
+        };
+      }
       const capaPlan = parsers.capaPlaniKur(aktifCapalar, cueler, gorselSayisi, minKlip);
       if (capaPlan) {
         return {

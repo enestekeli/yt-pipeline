@@ -674,7 +674,7 @@ function parmakIzi(gorselSayisi, srt, ayar, scenePlan) {
   if (scenePlan && Array.isArray(scenePlan.plan)) {
     planOzet = {
       v: scenePlan.scenePlanVersion || 1,
-      p: scenePlan.plan.map((s) => [s.imageIndex, s.cueStart, s.cueEnd])
+      p: scenePlan.plan.map((s) => (typeof s.startSec === "number" ? [s.imageIndex, s.startSec] : [s.imageIndex, s.cueStart, s.cueEnd]))
     };
   }
   return crypto.createHash("sha256").update(kararliJson({
@@ -935,12 +935,32 @@ function kelimeSay(metin) {
 // Sahne sürelerini boundary modeliyle hesaplar: görsel i, kendine atanmış ilk cue
 // konuşulmaya başladığında ekrana geçer; cue aralarındaki sessizlikler bir önceki
 // görselde kalır. Böylece sum(sureler) === sesSn garantisi sağlanır.
+// v2 (kesin çapa planı) kalem başına startSec taşır: sınır o saniyedir, cue başı değil.
+const KESIN_MIN_KLIP = 1.0;
+const sahneBaslangici = (s, cues) => (typeof s.startSec === "number" ? s.startSec : cues[s.cueStart].start);
 function scenePlanSureleri(plan, cues, sesSn) {
   return plan.map((s, i) => {
-    const baslangic = i === 0 ? 0 : cues[plan[i].cueStart].start;
-    const bitis = i === plan.length - 1 ? sesSn : cues[plan[i + 1].cueStart].start;
+    const baslangic = i === 0 ? 0 : sahneBaslangici(plan[i], cues);
+    const bitis = i === plan.length - 1 ? sesSn : sahneBaslangici(plan[i + 1], cues);
     return bitis - baslangic;
   });
+}
+
+// v2: kareler çapa cümlesinin söylendiği saniyede başlar (lib/parsers.js capaKesinBaslangiclari).
+// Üst sınır YOK: uzun sahne senaryonun kendisi; alt sınır yalnız sınır bütünlüğü (1 sn).
+function kesinPlanRedSebebi(plan, gorselSayisi, sesSn) {
+  if (plan.length !== gorselSayisi) return `plan ${plan.length} sahne ama ${gorselSayisi} görsel var`;
+  for (let i = 0; i < plan.length; i++) {
+    const s = plan[i];
+    if (s.imageIndex !== i) return `sahne ${i}: imageIndex=${s.imageIndex} (beklenen ${i})`;
+    if (typeof s.startSec !== "number" || !Number.isFinite(s.startSec)) return `sahne ${i}: startSec sayı değil`;
+    if (i === 0 && s.startSec !== 0) return `ilk sahne startSec=${s.startSec} (0 olmalı)`;
+  }
+  const sureler = scenePlanSureleri(plan, null, sesSn);
+  for (let i = 0; i < sureler.length; i++) {
+    if (sureler[i] < KESIN_MIN_KLIP - 1e-6) return `sahne ${i}: ${sureler[i].toFixed(2)}s — ${KESIN_MIN_KLIP}s alt sınırın altında (ya da sıra bozuk)`;
+  }
+  return null;
 }
 
 // scenePlan defensive validator — extension doğrulasa bile server kendi kontrol yapar.
@@ -953,7 +973,8 @@ function scenePlanSureleri(plan, cues, sesSn) {
 function scenePlanRedSebebi(scenePlan, cues, gorselSayisi, sesSn, minKlip = 4.5) {
   try {
     if (!scenePlan || !Array.isArray(scenePlan.plan)) return "plan dizisi yok";
-    if (scenePlan.scenePlanVersion !== 1) return `scenePlanVersion=${scenePlan.scenePlanVersion} (beklenen 1)`;
+    if (scenePlan.scenePlanVersion === 2) return kesinPlanRedSebebi(scenePlan.plan, gorselSayisi, sesSn);
+    if (scenePlan.scenePlanVersion !== 1) return `scenePlanVersion=${scenePlan.scenePlanVersion} (beklenen 1 ya da 2)`;
     const plan = scenePlan.plan;
     if (plan.length !== gorselSayisi) return `plan ${plan.length} sahne ama ${gorselSayisi} görsel var`;
     const MIN_KLIP = minKlip;

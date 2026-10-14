@@ -348,7 +348,8 @@ export async function montajla(job, runtime) {
       // ve bir tur bekleme demek. ↺ ile montaj yeniden kurulduğunda bu bedel her seferinde
       // ödeniyordu. Girdi değişirse iz tutmaz ve plan kendiliğinden yenilenir.
       // minKlip ize girer: alt sınır değişince eski (reddedilmiş/farklı) plan önbellekten gelmesin.
-      const scenePlanIzi = artifact.hash({ srt: job.altyazi_srt, promptlar: aktifPromptlar, capalar: aktifCapalar, ...(renderPlan.sahneMinKlip(job) !== 4.5 ? { minKlip: renderPlan.sahneMinKlip(job) } : {}) });
+      // planBicimi: kesin (v2) çapa planı geldiğinde eski cue tabanlı planlar önbellekten dönmesin.
+      const scenePlanIzi = artifact.hash({ srt: job.altyazi_srt, promptlar: aktifPromptlar, capalar: aktifCapalar, ...(renderPlan.sahneMinKlip(job) !== 4.5 ? { minKlip: renderPlan.sahneMinKlip(job) } : {}), ...(aktifCapalar ? { planBicimi: 2 } : {}) });
       const onbellek = job.scene_plan;
       // Önbellekteki plan HELPER SÖZLEŞMESİNE de uymalı, yalnızca izi tutmalı değil.
       // Yaşanan vaka: bir sürüm planı düz [[bas,son]] dizisi olarak yazdı; helper bunu
@@ -356,7 +357,7 @@ export async function montajla(job, runtime) {
       // kaldığı için her render aynı şekilde düşmeye devam etti. Girdi değişmediği için
       // iz de değişmiyordu — yani önbellek kendi kendini iyileştiremiyordu.
       const onbellekBicimTamam = !!(onbellek && onbellek.plan
-        && Array.isArray(onbellek.plan.plan) && onbellek.plan.scenePlanVersion === 1);
+        && Array.isArray(onbellek.plan.plan) && [1, 2].includes(onbellek.plan.scenePlanVersion));
       if (onbellek && onbellek.izi === scenePlanIzi && onbellek.plan && !onbellekBicimTamam) {
         delete job.scene_plan;
         await log.uyari("FFMPEG_MONTAJ", "önbellekteki sahne planı güncel biçimde değil — atıldı, plan yeniden kurulacak", { jobId: job.id });

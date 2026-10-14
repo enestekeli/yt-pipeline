@@ -824,6 +824,62 @@ export function capaTeshis(capalar, cueler, gorselSayisi) {
   return `çapalar bulundu (${cozulen}/${gorselSayisi}) ama süre kısıtları planı kurdurmadı${capaPlaniKur.sonHata ? " — " + capaPlaniKur.sonHata : ""}`;
 }
 
+// --- Kesin (kelime düzeyi) çapa planı: scenePlanVersion 2 ---------------------------------
+//
+// v1 planı yalnızca cue İNDEKSİ taşıyor: çapa satırın ortasında başlasa da kare o satırın
+// BAŞINDA giriyor ve 4,5 sn alt sınır kısa sahneleri sonrakilerin üstüne itiyordu; kayma
+// birikiyordu (Lot: draft'ta 37 kare elle çapaya çekildi). v2 her karenin başlangıcını SANİYE
+// olarak taşır: çapanın satır içindeki konumundan (karakter oranıyla) hesaplanır. Alt sınır
+// burada titreme koruması değil yalnızca sınır bütünlüğü için: KESIN_MIN_KLIP.
+export const KESIN_MIN_KLIP = 1.0;
+
+// Her cue'nun dizgedeki [ilk, son] karakter konumu.
+function cueAraliklari(dizge, cueSayisi) {
+  const bas = new Array(cueSayisi).fill(-1), son = new Array(cueSayisi).fill(-1);
+  // Satırlar arasındaki ayraç boşluğu SONRAKİ satıra yazılı; başlangıç olarak sayılmaz.
+  dizge.sahip.forEach((c, k) => { if (bas[c] < 0 && dizge.metin[k] !== " ") bas[c] = k; son[c] = k; });
+  return { bas, son };
+}
+
+// Çapaların söylendiği saniyeler → kare başlangıçları. Çözülemeyen çapa komşularının arasına
+// eşit serpiştirilir; her kare en az minSure kalır (ileri + geri geçiş). Çoğunluk çözülmezse
+// ya da kareler süreye sığmazsa null (çağıran v1 yoluna düşer).
+export function capaKesinBaslangiclari(capalar, cueler, gorselSayisi, minSure = KESIN_MIN_KLIP) {
+  const N = gorselSayisi;
+  if (!Array.isArray(cueler) || !cueler.length || !Array.isArray(capalar) || capalar.length !== N || N < 1) return null;
+  const T = cueler[cueler.length - 1].end;
+  const dizge = cueDizgesi(cueler);
+  const { bas: cBas, son: cSon } = cueAraliklari(dizge, cueler.length);
+  const zaman = new Array(N).fill(null);
+  let imlec = 0, cozulen = 0;
+  for (let i = 0; i < N; i++) {
+    const r = capaAra(capalar[i], dizge, imlec);
+    if (r.cue < 0) continue;
+    imlec = r.konum + 1; cozulen++;
+    const c = cueler[r.cue];
+    const uz = Math.max(1, cSon[r.cue] - cBas[r.cue] + 1);
+    const oran = Math.min(1, Math.max(0, (r.konum - cBas[r.cue]) / uz));
+    zaman[i] = c.start + (c.end - c.start) * oran;
+  }
+  if (cozulen < Math.ceil(N * 0.7)) return null;
+  zaman[0] = 0;
+  // Çözülemeyenler: sol ve sağdaki bilinen zamanların arasına eşit aralıkla.
+  for (let i = 1; i < N; i++) {
+    if (zaman[i] != null) continue;
+    let j = i;
+    while (j < N && zaman[j] == null) j++;
+    const sol = zaman[i - 1], sag = j < N ? zaman[j] : T;
+    for (let k = i; k < j; k++) zaman[k] = sol + ((sag - sol) * (k - i + 1)) / (j - i + 1);
+    i = j - 1;
+  }
+  for (let k = 1; k < N; k++) zaman[k] = Math.max(zaman[k], zaman[k - 1] + minSure);
+  let ust = T;
+  for (let k = N - 1; k >= 1; k--) { zaman[k] = Math.min(zaman[k], ust - minSure); ust = zaman[k]; }
+  for (let k = 1; k < N; k++) if (!(zaman[k] >= zaman[k - 1] + minSure - 1e-6)) return null;
+  if (T - zaman[N - 1] < minSure - 1e-6) return null;
+  return { baslangiclar: zaman.map((t) => Math.round(t * 1000) / 1000), cozulen };
+}
+
 export function capaPlaniKur(capalar, cueler, gorselSayisi, minKlip = SCENE_MIN_KLIP) {
   capaPlaniKur.sonHata = null;
   const N = gorselSayisi;

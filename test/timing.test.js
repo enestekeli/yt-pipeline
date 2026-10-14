@@ -299,9 +299,9 @@ export default async function calistir() {
     dogru(scenePlanGecerli(plan, ornek3Cue, 3, 45), "gecerli olmali");
   });
 
-  await test("scenePlanVersion !== 1 → false", () => {
+  await test("bilinmeyen scenePlanVersion → false", () => {
     const plan = {
-      scenePlanVersion: 2, // server sadece v1 biliyor
+      scenePlanVersion: 3, // server v1 (cue) ve v2 (kesin saniye) biliyor
       plan: [
         { imageIndex: 0, cueStart: 0, cueEnd: 1 },
         { imageIndex: 1, cueStart: 1, cueEnd: 2 },

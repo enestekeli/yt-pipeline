@@ -683,4 +683,25 @@ KAPAK1_KANAL: ${kapak}
     const kisaCueler = Array.from({ length: 5 }, (_, i) => ({ start: i * 2, end: (i + 1) * 2 - 0.1, metin: "" }));
     esit(scenePlanOnar([[0,1],[1,2],[2,3],[3,4],[4,5]], kisaCueler, 5), null, "imkansiz onarim null donmeli");
   });
+
+  grup("ayrıştırıcı — kesin çapa planı (v2)");
+  const parsers = await import("../yt-extension/lib/parsers.js");
+
+  await test("kare çapanın satır İÇİNDEKİ konumunda başlar, satır başına yapışmaz", () => {
+    const cueler = [{ start: 0, end: 2, metin: "the city wakes up" }, { start: 2, end: 9, metin: "two men pull the family out of town" },
+      { start: 9, end: 12, metin: "she turns her head" }, { start: 12, end: 18, metin: "and becomes a pillar of salt" }];
+    const r = parsers.capaKesinBaslangiclari(["the city wakes up", "pull the family out", "she turns her head", "a pillar of salt"], cueler, 4);
+    esit(r.baslangiclar.map((t) => +t.toFixed(1)), [0, 3.6, 9, 14.6]);
+    esit(r.cozulen, 4);
+  });
+
+  await test("çözülemeyen çapa komşular arasına serpiştirilir; her kare en az 1 sn; çoğunluk yoksa null", () => {
+    const cueler = Array.from({ length: 10 }, (_, i) => ({ start: i * 3, end: i * 3 + 3, metin: `cumle numara ${i} burada` }));
+    const capalar = ["cumle numara 0", "bulunmayan bir alinti burada", "cumle numara 4", "cumle numara 4 burada", "cumle numara 9"];
+    const r = parsers.capaKesinBaslangiclari(capalar, cueler, 5);
+    dogru(r, "plan kurulmalı");
+    esit(r.baslangiclar[1], 6, "0 ile 12 arasına serpiştirilmeli");
+    dogru(r.baslangiclar[3] - r.baslangiclar[2] >= 1, "aynı yere düşen iki kare en az 1 sn ayrılmalı");
+    esit(parsers.capaKesinBaslangiclari(["yok bir", "yok iki", "yok uc", "cumle numara 1", "yok dort"], cueler, 5), null);
+  });
 }

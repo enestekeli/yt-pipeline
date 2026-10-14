@@ -123,7 +123,9 @@ Altyazı: kanal altyazıyı videoya yakmıyorsa (SRT YouTube'a ayrı yüklenir) 
 `format.altyaziVarsayilan: {"kapali": true}`. Stil seçilmemiş her video onayında bu uygulanır;
 montaj onayına dönüp stili değiştirmek CapCut projesini yeni turda yeniden kurar.
 
-CapCut draft zamanlaması: draft kurulunca Claude `draft_zamanlama` ile karelerin çapa cümlesine
+CapCut draft zamanlaması: çapası olan işlerde kareler artık çapa cümlesinin SÖYLENDİĞİ SANİYEDE
+başlar (sahne planı v2; satır başına yapışma ve 4,5 sn alt sınır yok, kareler arası en az 1 sn).
+Bu, FFmpeg ve CapCut'ta aynı. Eski draft'lar için: Claude `draft_zamanlama` ile karelerin çapa cümlesine
 göre kaymasını ölçer, 2,5 sn'den fazla kayanları çapaya çeker (proje CapCut'ta kapalıyken), sonra
 Export'u sana bırakır. Elle: `node ffmpeg-helper/capcut/zamanlama.js <draft klasörü> <iş klasörü> [--uygula]`.
 
