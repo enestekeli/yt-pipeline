@@ -93,10 +93,54 @@ export async function kanalBasliklari(zorla = false, ctx = null) {
   return yedek;
 }
 
+// Avrupa'dan açılan YouTube, çerez tercihi seçilmemişse kanal sayfasını consent.youtube.com'a
+// yönlendiriyor (ölçüldü 2026-10-14, gl=AT). Orada script çalıştırmak için manifest'te host izni
+// gerekiyordu; izin olmayınca tarama "Cannot access contents of url" ile düşüyor, Claude kanal
+// geçmişini görmeden konu öneriyordu. Çerez duvarında "tümünü reddet" seçilir (yoksa "kabul"),
+// YouTube continue adresine geri döner, tarama oradan sürer. Tercih çerezde kalır; bir kez olur.
+const CONSENT_URL = /^https:\/\/consent\.youtube\.com\//;
+
+async function cerezDuvariniGec(tabId) {
+  const yukleme = sekmeYuklenmeyiBekle(tabId); // dinleyici TIKLAMADAN ÖNCE kurulsun
+  let secim = null;
+  try {
+    const [enj] = await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", func: sayfadaCerezTercihiSec });
+    secim = enj && enj.result;
+  } catch (e) {
+    return { ok: false, hata: "çerez sayfasında script çalışmadı: " + String((e && e.message) || e) };
+  }
+  if (!secim || !secim.ok) return { ok: false, hata: (secim && secim.hata) || "çerez düğmesi bulunamadı" };
+  await yukleme;
+  return { ok: true, secim: secim.secim };
+}
+
+// Sayfa bağlamı: önce "tümünü reddet", yoksa "tümünü kabul" düğmesine basar.
+function sayfadaCerezTercihiSec() {
+  const dugmeler = Array.from(document.querySelectorAll("button, input[type=submit]"));
+  const metin = (b) => String(b.textContent || b.value || b.getAttribute("aria-label") || "").replace(/\s+/g, " ").trim().toLowerCase();
+  const reddet = dugmeler.find((b) => /reject all|t[üu]m[üu]n[üu] reddet|alle ablehnen|rechazar todo|tout refuser|rifiuta tutto/.test(metin(b)));
+  const kabul = dugmeler.find((b) => /accept all|t[üu]m[üu]n[üu] kabul|alle akzeptieren|aceptar todo|tout accepter|accetta tutto/.test(metin(b)));
+  const hedef = reddet || kabul;
+  if (!hedef) return { ok: false, hata: "çerez düğmesi bulunamadı (" + dugmeler.length + " düğme)" };
+  hedef.click();
+  return { ok: true, secim: reddet ? "reddet" : "kabul" };
+}
+
 async function tabDaTumBasliklariGetir(url) {
   const tab = await chrome.tabs.create({ url, active: false });
   try {
     await sekmeYuklenmeyiBekle(tab.id);
+    // tabs.get testte stub'lanmıyor; yoksa çerez duvarı kontrolü atlanır (davranış eskisi gibi).
+    const sekmeOku = () => (chrome.tabs && typeof chrome.tabs.get === "function" ? chrome.tabs.get(tab.id).catch(() => null) : Promise.resolve(null));
+    let acik = await sekmeOku();
+    if (acik && CONSENT_URL.test(acik.url || "")) {
+      await log.bilgi("KONU_BULMA", "YouTube çerez onayı sayfası çıktı — tercih seçilip tarama sürdürülüyor");
+      const g = await cerezDuvariniGec(tab.id);
+      acik = await sekmeOku();
+      if (!g.ok || !acik || CONSENT_URL.test(acik.url || "")) {
+        return { ok: false, hata: "YouTube çerez onayı sayfası geçilemedi" + (g.hata ? " (" + g.hata + ")" : "") + " — Chrome'da youtube.com'u açıp çerez tercihini bir kez seç", videolar: [] };
+      }
+    }
     const [enj] = await chrome.scripting.executeScript({
       target: { tabId: tab.id }, world: "MAIN", args: [MAX_DEVAM_ADIMI], func: sayfadaTumBasliklariGetir
     });

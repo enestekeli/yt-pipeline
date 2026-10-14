@@ -435,6 +435,10 @@ export default async function calistir() {
       dogru(izinler.includes(desen),
         "manifest host_permissions " + desen + " içermiyor — o sekmeye script enjekte edilemez");
     }
+    // YouTube çerez duvarı: Avrupa'da kanal sayfası consent.youtube.com'a yönleniyor; izin yoksa
+    // tarama "Cannot access contents of url" ile düşer (ölçüldü 2026-10-14).
+    dogru(izinler.includes("https://consent.youtube.com/*"), "manifest consent.youtube.com iznini içermeli");
+    dogru(fs.readFileSync(path.join(kok, "adapters", "youtube.js"), "utf8").includes("consent\.youtube\.com"), "youtube.js çerez duvarını tanımalı");
 
     // Kabul edilen alan adlarının HEPSİ hem izinli hem sekme deseninde olmalı: biri eksikse
     // operatör geçerli sayılan bir adres yapıştırır ama o sekmeye enjeksiyon reddedilir.

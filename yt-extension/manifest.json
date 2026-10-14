@@ -13,6 +13,7 @@
     "https://genaipro.io/*",
     "https://*.genaipro.io/*",
     "https://www.youtube.com/*",
+    "https://consent.youtube.com/*",
     "https://oauth2.googleapis.com/*",
     "https://youtubeanalytics.googleapis.com/*",
     "https://youtubereporting.googleapis.com/*",
