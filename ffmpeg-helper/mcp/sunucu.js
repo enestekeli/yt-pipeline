@@ -443,7 +443,7 @@ const ARACLAR = [
   },
   {
     name: "saglik_kontrol",
-    description: "Sağlayıcıları (Claude, Gemini, Flow, GenAIPro, FFmpeg yardımcısı) kredi harcamadan kontrol eder. Yeni videoya başlamadan önce çalıştırmak iyi olur.",
+    description: "Sağlayıcıları (Claude, Flow, GenAIPro, FFmpeg yardımcısı) kredi harcamadan kontrol eder. Yeni videoya başlamadan önce çalıştırmak iyi olur.",
     inputSchema: { type: "object", properties: { ...KANAL } },
     async calistir(a) {
       const h = await secici(a.kanal);

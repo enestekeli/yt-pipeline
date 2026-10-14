@@ -188,7 +188,6 @@ export default async function calistir() {
     const fs = await import("node:fs");
     const step = fs.readFileSync("yt-extension/steps/visual-step.js", "utf8");
     dogru(step.includes("format.kareSayisiHesapla(kelimeSayisi, fmtGorsel)"), "hesap cagrilmali");
-    dogru(step.includes("gemini.gorselPromptYaz(job.senaryo, job.gemini_notu, kareAdedi, ctx)"), "gemini'ye kare adedi ve context gecmeli");
     dogru(step.includes("claude.gorselPromptYaz(bayatGorsel, job.gemini_notu, job.claudeOturum, kareAdedi"), "claude'a gecmeli");
     // Ayristirici esigi de ayni sayiya baglanmali; sabit ayara bakarsa yanlis esikte durur.
     const cl = fs.readFileSync("yt-extension/adapters/claude.js", "utf8");
@@ -200,7 +199,7 @@ export default async function calistir() {
   // %80 esigi butun adimi dusuruyordu. Iki adapter da AYRISTIRMADAN ONCE devam turu atmali.
   await test("gorsel adapterleri kesilen listeye ayristirmadan once devam eder", async () => {
     const fs = await import("node:fs");
-    for (const [ad, cagri] of [["claude", "gorselPromptlariAyristir(r.metin, kare)"], ["gemini", "gorselPromptlariAyristir(metin, kare)"]]) {
+    for (const [ad, cagri] of [["claude", "gorselPromptlariAyristir(r.metin, kare)"]]) {
       const src = fs.readFileSync(`yt-extension/adapters/${ad}.js`, "utf8");
       const devam = src.indexOf("parsers.gorselDevamDurumu(");
       dogru(devam > 0, ad + " devam durumunu okumali");
@@ -636,7 +635,6 @@ export default async function calistir() {
     const fs = await import("node:fs");
     const step = fs.readFileSync("yt-extension/steps/visual-step.js", "utf8");
     dogru(step.includes("format.kareSayisiHesapla(kelimeSayisi, fmtGorsel)"), "hesap cagrilmali");
-    dogru(step.includes("gemini.gorselPromptYaz(job.senaryo, job.gemini_notu, kareAdedi, ctx)"), "gemini'ye kare adedi ve context gecmeli");
     dogru(step.includes("claude.gorselPromptYaz(bayatGorsel, job.gemini_notu, job.claudeOturum, kareAdedi"), "claude'a gecmeli");
     const cl = fs.readFileSync("yt-extension/adapters/claude.js", "utf8");
     dogru(cl.includes("gorselPromptlariAyristir(r.metin, kare)"), "ayristirici esigi hesaplanan sayiyi kullanmali");
@@ -880,7 +878,7 @@ Video aciklamasi.
   grup("sağlık — sağlayıcı canary sözleşmesi");
 
   await test("her sağlayıcı adapteri saglik() dışa açar", () => {
-    for (const ad of ["claude", "gemini", "flow", "ses"]) {
+    for (const ad of ["claude", "flow", "ses"]) {
       dogru(/export async function saglik\s*\(/.test(oku("adapters", ad + ".js")),
         ad + ".js saglik() dışa açmalı");
     }
@@ -917,7 +915,7 @@ Video aciklamasi.
 
   await test("saglik.js tüm sağlayıcıları kapsar", () => {
     const src = oku("lib", "saglik.js");
-    for (const ad of ["claude", "gemini", "flow", "ses", "ffmpeg"]) {
+    for (const ad of ["claude", "flow", "ses", "ffmpeg"]) {
       dogru(src.includes(ad + "."), "saglik.js " + ad + " sağlayıcısını içermeli");
     }
     dogru(src.includes("youtubeAnalytics."), "saglik.js YouTube Analytics sağlayıcısını içermeli");

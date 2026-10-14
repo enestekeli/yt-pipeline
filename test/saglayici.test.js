@@ -39,30 +39,28 @@ export default async function calistir() {
   await test("ayar yokken varsayılanlar MEVCUT davranışı korur", async () => {
     stubKur();
     esit(await saglayici.saglayiciAl("senaryo"), "claude");
-    esit(await saglayici.saglayiciAl("kalite"), "gemini");
+    esit(await saglayici.saglayiciAl("kalite"), "claude");
     esit(await saglayici.saglayiciAl("gorselPrompt"), "claude");
     esit(await saglayici.saglayiciAl("scenePlan"), "claude");
-    esit(await saglayici.saglayiciAl("aciklama"), "gemini");
+    esit(await saglayici.saglayiciAl("aciklama"), "claude");
   });
 
-  await test("geçerli seçim uygulanır", async () => {
-    stubKur(); depo.ayarlar = { saglayicilar: { senaryo: "gemini", kalite: "claude" } };
-    esit(await saglayici.saglayiciAl("senaryo"), "gemini");
-    esit(await saglayici.saglayiciAl("kalite"), "claude");
-    esit(await saglayici.saglayiciAl("aciklama"), "gemini", "dokunulmayan adım varsayılanda kalır");
+  await test("her adım yalnız Claude; kalite 'kapalı' seçimi de artık Claude'a düşer", async () => {
+    stubKur(); depo.ayarlar = { saglayicilar: { kalite: "kapali" } };
+    esit(await saglayici.saglayiciAl("kalite"), "claude", "kapalı seçeneği kaldırıldı");
+    for (const [adim, tanim] of Object.entries(saglayici.ADIMLAR)) {
+      esit(tanim.saglayicilar, ["claude"], adim + ": Claude dışında seçenek kalmamalı");
+    }
+    esit(saglayici.SAGLAYICILAR, ["claude"]);
+    dogru(!("KAPALI" in saglayici), "KAPALI sabiti kalmamalı");
   });
 
-  await test("konu başlık ve scene plan Gemini'ye alınabilir", async () => {
-    stubKur(); depo.ayarlar = { saglayicilar: { konu: "gemini", baslik: "gemini", scenePlan: "gemini" } };
-    esit(await saglayici.saglayiciAl("konu"), "gemini");
-    esit(await saglayici.saglayiciAl("baslik"), "gemini");
-    esit(await saglayici.saglayiciAl("scenePlan"), "gemini");
-  });
-
-  await test("tanınmayan sağlayıcı varsayılana düşer (bozuk ayar akışı kilitlemesin)", async () => {
-    stubKur(); depo.ayarlar = { saglayicilar: { senaryo: "bozuk", kalite: "" } };
+  await test("eski kanal profilinde kalmış 'gemini' seçimi Claude'a düşer (akış kilitlenmesin)", async () => {
+    stubKur(); depo.ayarlar = { saglayicilar: { senaryo: "bozuk", kalite: "gemini", aciklama: "gemini" } };
     esit(await saglayici.saglayiciAl("senaryo"), "claude");
-    esit(await saglayici.saglayiciAl("kalite"), "gemini");
+    esit(await saglayici.saglayiciAl("kalite"), "claude");
+    esit(await saglayici.saglayiciAl("aciklama"), "claude");
+    esit((await saglayici.tumSaglayicilar()).kalite, "claude");
   });
 
   await test("kilitli adımlar SEBEBİYLE birlikte tanımlı", () => {
@@ -76,18 +74,6 @@ export default async function calistir() {
     let hata = null;
     try { await saglayici.saglayiciAl("olmayanAdim"); } catch (e) { hata = e; }
     dogru(hata, "bilinmeyen adım sessizce varsayılana düşmemeli");
-  });
-
-  grup("saglayici — kalite kontrolü uyarısı");
-
-  await test("aynı sağlayıcı hem yazar hem denetlerse uyarır", () => {
-    const u = saglayici.kaliteUyarisi({ senaryo: "claude", kalite: "claude" });
-    dogru(u && /kalite/i.test(u), "uyarı metni gelmeli");
-  });
-
-  await test("farklı sağlayıcıda uyarı yok", () => {
-    esit(saglayici.kaliteUyarisi({ senaryo: "claude", kalite: "gemini" }), null);
-    esit(saglayici.kaliteUyarisi({ senaryo: "gemini", kalite: "claude" }), null);
   });
 
   grup("telemetri — sessiz kayıt");
@@ -109,7 +95,7 @@ export default async function calistir() {
     stubKur();
     let firlatti = false;
     try {
-      await telemetri.olc({ adim: "kalite", saglayici: "gemini" }, async () => { throw new Error("patladi"); });
+      await telemetri.olc({ adim: "kalite", saglayici: "claude" }, async () => { throw new Error("patladi"); });
     } catch (e) { firlatti = true; }
     dogru(firlatti, "olc hatayı YUTMAMALI, çağırana iletmeli");
     const k = (await telemetri.oku())[0];
@@ -205,8 +191,8 @@ export default async function calistir() {
     }
   });
 
-  await test("konu bulma iki sağlayıcıda da tabanın altındaki listeyi kabul etmez", () => {
-    for (const dosya of ["claude.js", "gemini.js"]) {
+  await test("konu bulma tabanın altındaki listeyi kabul etmez", () => {
+    for (const dosya of ["claude.js"]) {
       const src = oku("adapters", dosya);
       dogru(src.includes('tamSayiDogrula(oneriler, 15, "konu")'), dosya + ": ilk konu önerisi tam 15 blok istemeli");
       dogru(src.includes('tamSayiDogrula(oneriler, 15, "yenilenen konu")'), dosya + ": yenileme de tam 15 blok istemeli");
@@ -237,8 +223,7 @@ export default async function calistir() {
     const ardisik = Array.from({ length: 15 }, (_, i) => blok(i + 1, false)).join("\n");
     const bitisli = Array.from({ length: 15 }, (_, i) => blok(i + 1, true)).join("\n");
     const claude = await import("../yt-extension/adapters/claude.js?fikir-parser");
-    const gemini = await import("../yt-extension/adapters/gemini.js?fikir-parser");
-    for (const [ad, adapter] of [["claude", claude], ["gemini", gemini]]) {
+    for (const [ad, adapter] of [["claude", claude]]) {
       const a = adapter.fikirAyikla(ardisik);
       const b = adapter.fikirAyikla(bitisli);
       esit(a.length, 15, ad + ": ardışık FIKIR blokları tam parse edilmeli");
@@ -270,7 +255,7 @@ export default async function calistir() {
     }
     dogru(src.includes('al("PAYOFF") || al("VIEWER_PAYOFF")'), "eski VIEWER_PAYOFF çıktısı kabul edilmeli");
     dogru(src.includes('al("YAKIN_KAYNAK") || al("CLOSEST_PRIOR")'), "eski CLOSEST_PRIOR çıktısı kabul edilmeli");
-    for (const dosya of ["claude.js", "gemini.js"]) {
+    for (const dosya of ["claude.js"]) {
       dogru(oku("adapters", dosya).includes("export const fikirAyikla = fikirAyiklaOrtak"), dosya + " ortak ayrıştırıcıyı dışa açmalı");
     }
   });
@@ -342,7 +327,7 @@ export default async function calistir() {
     dogru(ortak.includes("kayitlar.slice(0, 40)"), "mekanizma listesi kompakt kalmalı");
     dogru(ortak.includes("If that list is empty, judge novelty from the titles only"),
       "liste boşken uydurma mekanizma geçmişi iddia edilmemeli");
-    for (const dosya of ["claude.js", "gemini.js"]) {
+    for (const dosya of ["claude.js"]) {
       const src = oku("adapters", dosya);
       dogru(src.includes('from "../lib/konu-kapsami.js"'), dosya + " kapsülü ortak modülden almalı");
       dogru(!/function mekanizmaSatirlari\(/.test(src), dosya + " kendi kopyasını tutmamalı");
@@ -372,7 +357,7 @@ export default async function calistir() {
       "NEDEN: Neden",
       "###BITIS###",
     ].join("\n");
-    for (const dosya of ["claude.js", "gemini.js"]) {
+    for (const dosya of ["claude.js"]) {
       const adapter = await import("../yt-extension/adapters/" + dosya + "?kanit-uygunluk");
       const [fikir] = adapter.fikirAyikla(blok);
       dogru(fikir.kanitUygunlugu.startsWith("ORTA"), dosya + ": kanıt uygunluğu parse edilmeli");
@@ -408,7 +393,7 @@ export default async function calistir() {
 
     const blok = ["###FIKIR###", "KATEGORI: BENZER", "BASLIK: Test", "ACIKLAMA: A", "WRONG_TARGET: W", "HERO_MECHANISM: M",
       "PAYOFF: P", "NOVELTY: HIGH", "KANIT_UYGUNLUGU: ORTA — gerekce", "GUNLUK_KARAR: Suyu aksam ne zaman birakmali", "YAKIN_KAYNAK: YOK", "NEDEN: N", "###BITIS###"].join("\n");
-    for (const dosya of ["claude.js", "gemini.js"]) {
+    for (const dosya of ["claude.js"]) {
       const adapter = await import("../yt-extension/adapters/" + dosya + "?gunluk-karar");
       const [fikir] = adapter.fikirAyikla(blok);
       esit(fikir.gunlukKarar, "Suyu aksam ne zaman birakmali", dosya + ": gunluk karar parse edilmeli");
@@ -460,7 +445,7 @@ export default async function calistir() {
     dogru(gorselOzeti(yabanci).length <= 201, "tanınmayan prompt yalnızca uzunluktan kırpılmalı");
   });
 
-  await test("çapa ve LLM yolu AYNI plan biçimini döndürür", async () => {
+  await test("çapa yolu kesin (v2), LLM yolu cue tabanlı (v1) plan döndürür; ikisi de helper sözleşmesinde", async () => {
     // Gerçek hata: çapa yolu düz [[bas,son]] dizisi döndürüyordu. Helper scenePlanGecerli()
     // içinde scenePlan.plan'ın dizi olmasına ve her kalemde imageIndex bulunmasına bakıyor;
     // düz dizide .plan yok → plan SESSİZCE reddedilip V2a'ya düşüyordu. Çapa doğru
@@ -486,8 +471,12 @@ export default async function calistir() {
 
     const capaSonuc = await scenePlanUret(srt, promptlar, async () => { throw new Error("çapa varken LLM'e sorulmamalı"); }, capalar);
     esit(capaSonuc.kaynak, "capa", "çapa yolu kullanılmalı");
-    bicimDogrula(capaSonuc, "çapa");
-    esit(capaSonuc.plan.plan[1].cueStart, 3, "çapa gösterdiği cue'ya oturmalı");
+    esit(capaSonuc.plan.scenePlanVersion, 2, "çapa planı kesin saniye taşımalı");
+    esit(capaSonuc.plan.plan.map((p) => [p.imageIndex, p.startSec]), [[0, 0], [1, 24], [2, 48], [3, 72]], "kare çapanın söylendiği saniyede başlamalı");
+    const { createRequire } = await import("node:module");
+    const sunucu = createRequire(import.meta.url)("../ffmpeg-helper/server.js")._test;
+    const cueler = (await import("../yt-extension/lib/parsers.js")).srtCuelerAyistir(srt);
+    esit(sunucu.scenePlanRedSebebi(capaSonuc.plan, cueler, 4, 96), null, "helper v2 planı kabul etmeli");
 
     const llmSonuc = await scenePlanUret(srt, promptlar, async () => ({ metin: "[[0,3],[3,6],[6,9],[9,12]]", oturum: null }));
     esit(llmSonuc.kaynak, "llm", "çapa yokken LLM yoluna düşmeli");
@@ -536,7 +525,7 @@ export default async function calistir() {
     const render = oku("steps", "render-step.js");
     dogru(!render.includes("Promise.race(["), "kaybeden isteği arkada bırakan yarış kalmamalı");
     dogru(render.includes("zamanAsimiMs: SAHNE_PLANI_ZAMAN_ASIMI_MS"), "bütçe planlayıcıya seçenek olarak gitmeli");
-    for (const dosya of ["claude.js", "gemini.js"]) {
+    for (const dosya of ["claude.js"]) {
       const src = oku("adapters", dosya);
       dogru(/scenePlanUret\([\s\S]*?ek && ek\.timeoutMs/.test(src), dosya + ": sahne planı çağrısı kalan süreyi gonder'e taşımalı");
       dogru(src.includes("new AbortController()") && src.includes("signal: denetleyici.signal"), dosya + ": süre dolunca sayfadaki istek gerçekten iptal edilmeli");
@@ -544,7 +533,7 @@ export default async function calistir() {
   });
 
   await test("research artifact'ı TEK yerde doğrulanır: adımda, adapterda değil", () => {
-    for (const dosya of ["claude.js", "gemini.js"]) {
+    for (const dosya of ["claude.js"]) {
       const src = oku("adapters", dosya);
       const bas = src.indexOf("export async function researchYap");
       const blok = src.slice(bas, src.indexOf("\n}", bas));
@@ -573,8 +562,8 @@ export default async function calistir() {
     // Stil referansı artık claude.ai projesinde varsayılmıyor; aktif kanal klasöründen Flow'a
     // gidiyor. Bu yüzden görsel prompt adımı Claude'a kilitlenirse kanal taşınabilirliğini
     // korumak yerine gereksiz sağlayıcı bağı oluşturur.
-    stubKur(); depo.ayarlar = { saglayicilar: { gorselPrompt: "gemini" } };
-    esit(await saglayici.saglayiciAl("gorselPrompt"), "gemini", "ayar görünür biçimde uygulanmalı");
+    stubKur();
+    esit(await saglayici.saglayiciAl("gorselPrompt"), "claude");
     dogru(saglayici.ADIMLAR.gorselPrompt, "değiştirilebilir listede olmalı");
     dogru(!saglayici.KILITLI_ADIMLAR.gorselPrompt, "kilitli listede olmamalı");
   });
@@ -589,8 +578,8 @@ export default async function calistir() {
   await test("telemetri imzası sağlayıcı sarmalayıcısını da içerir", () => {
     // Sarmalayıcı Prompt Merkezi şablonunda GÖRÜNMEZ ama isteğe girer. İmzaya girmezse
     // biri sarmalayıcıyı değiştirdiğinde "aynı sürüm" görünür, çıktı farklı olur.
-    dogru(saglayici.sarmalayiciImzasi("gemini", "gorselPrompt"), "bilinen sarmalayıcı imza döndürmeli");
     esit(saglayici.sarmalayiciImzasi("claude", "senaryo"), "", "sarmalayıcısı olmayan boş döner");
+    esit(saglayici.sarmalayiciImzasi("claude", "gorselPrompt"), "", "Claude görsel promptunda sarmalayıcı yok");
   });
 
   await test("model telemetriye giriyor — deney birimi provider+model+prompt", async () => {
@@ -598,7 +587,6 @@ export default async function calistir() {
     esit(await saglayici.modelAl("claude"), "claude-opus-5");
     stubKur();
     esit(await saglayici.modelAl("claude"), "claude-sonnet-5", "ayar yoksa varsayılan model");
-    dogru((await saglayici.modelAl("gemini")).length > 0, "gemini için de bir değer dönmeli");
     dogru(oku("lib", "step-runtime.js").includes("model,"), "saglayiciCalistir modeli telemetriye geçirmeli");
   });
 

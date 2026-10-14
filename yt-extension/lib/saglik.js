@@ -1,7 +1,7 @@
 // Sağlayıcı canary'leri — üretime başlamadan canlı sözleşmeyi doğrular.
 //
 // Neden var: bu sistemin kodu sağlam olsa bile çalışması dört harici servisin İÇ API'sine
-// bağlı (claude.ai, gemini.google.com, Google Flow, GenAIPro). Onlar bir çerez adını,
+// bağlı (claude.ai, Google Flow, GenAIPro). Onlar bir çerez adını,
 // bir alan adını ya da bir ucu değiştirdiğinde biz ancak akışın ortasında öğreniyoruz —
 // üstelik senaryo yazılmış, görseller üretilmiş, kredi harcanmış olarak.
 //
@@ -12,7 +12,6 @@
 // Bu yüzden Flow'da görsel üretilmez, Claude'a mesaj gönderilmez, TTS başlatılmaz.
 
 import * as claude from "../adapters/claude.js";
-import * as gemini from "../adapters/gemini.js";
 import * as flow from "../adapters/flow.js";
 import * as ses from "../adapters/ses.js";
 import * as ffmpeg from "../adapters/ffmpeg.js";
@@ -41,7 +40,6 @@ function zamanSinirli(sozVerilen, etiket) {
 // Hangi adım hangi sağlayıcıya bağlı — sonuç ekranında "bu bozuksa ne durur" demek için.
 const SAGLAYICILAR = [
   { anahtar: "claude", ad: "Claude", adim: "seçili Claude adımları", calistir: () => claude.saglik() },
-  { anahtar: "gemini", ad: "Gemini", adim: "seçili Gemini adımları", calistir: () => gemini.saglik() },
   { anahtar: "flow", ad: "Flow", adim: "görsel üretimi (KREDİLİ)", calistir: () => flow.saglik() },
   { anahtar: "ses", ad: "GenAIPro", adim: "seslendirme · altyazı (KREDİLİ)", calistir: () => ses.saglik() },
   { anahtar: "ffmpeg", ad: "FFmpeg yardımcısı", adim: "montaj", calistir: () => ffmpegSaglik() },
@@ -174,19 +172,9 @@ async function kanalUretimAyarlariSaglik() {
       }
     }
 
-    const geminiAdimlari = kullanilanAdimlar(secimler, "gemini");
-    if (geminiAdimlari.length) {
-      const g = a.gemini || {};
-      if (bosMu(g.gemUrl)) {
-        notlar.push("Gemini varsayılan sohbetle çalışacak: " + geminiAdimlari.join(", "));
-      } else {
-        notlar.push("Gemini bağlam URL hazır: " + geminiAdimlari.join(", "));
-      }
-    }
-
     return {
       anahtar: "kanal-uretim", ad: "Kanal üretim ayarları", adim: "YouTube · Flow · provider bağlamı",
-      ok: hatalar.length === 0, uyari: hatalar.length === 0 && notlar.some((n) => /varsayılan sohbet/.test(n)),
+      ok: hatalar.length === 0, uyari: false,
       tani: [...hatalar, ...notlar].join(" · "), sure: Date.now() - t0
     };
   } catch (e) {

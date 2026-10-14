@@ -628,19 +628,6 @@ export default async function calistir() {
     esit(job.durum, "GEMINI_ONAY_BEKLIYOR", "quality step calisip onay kapisina gecmeli");
   });
 
-  await test("Kalite kontrolü ayarda KAPALI: sağlayıcıya gidilmez ama metin onay kapısında durur", async () => {
-    chromeStubKur();
-    await chrome.storage.local.set({ ayarlar: { saglayicilar: { kalite: "kapali" } } });
-    const job = { id: "w-quality-off", durum: "GEMINI_KONTROL", senaryo: "metin", artifacts: { senaryo: { rev: 1 } } };
-    let cagrildi = false;
-    await qualityStep.calistir(job, {
-      adimiCalistir: async () => { cagrildi = true; return { sonuc: "" }; },
-    });
-    dogru(!cagrildi, "kapalıyken sağlayıcı çağrılmamalı");
-    esit(job.durum, "GEMINI_ONAY_BEKLIYOR", "operatör metni düzenleyebilsin diye onay kapısında durmalı");
-    esit(job.gemini_karar, "DEVAM");
-  });
-
   // --- Artifact Reconcile Regresyon Testleri ---
 
   grup("reconcileGorseller - metadata drift kurtarma");

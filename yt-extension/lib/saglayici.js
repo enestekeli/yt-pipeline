@@ -1,49 +1,36 @@
-// Adım → sağlayıcı yönlendirmesi (Faz 1).
+// Adım → sağlayıcı yönlendirmesi.
 //
-// Amaç: aynı adımı güvenilir sağlayıcılar arasında yönlendirmek.
-//
-// Bazı adımlar sağlayıcı listesiyle daraltılabilir. Daraltma kanal kimliği değil,
-// mevcut otomasyon kabiliyeti yüzündendir; kanal özelindeki metinler ayarlardan ve kanal
-// klasöründen gelir.
+// Tek sağlayıcı var: Claude. Gemini yolu 2026-10-14'te tamamen kaldırıldı (operatör kararı:
+// her şeyi Claude üretsin; kalite kontrolünde "kapalı" seçeneği de yok). Yapı korunuyor çünkü
+// telemetri (adım + sağlayıcı + model) ve Prompt Merkezi'nin "kime gidiyor" bilgisi buradan okunuyor.
 
 import * as state from "./state.js";
 
-export const SAGLAYICILAR = ["claude", "gemini"];
+export const SAGLAYICILAR = ["claude"];
 
-// Sağlayıcı değil, "bu adım çalışmasın" seçimi. Yalnız atlanabilen adımların listesinde yer alır.
-export const KAPALI = "kapali";
-
-// Değiştirilebilir adımlar. `varsayilan` mevcut davranışı birebir korur — ayar yoksa
-// sistem bugünkü gibi çalışır.
 export const ADIMLAR = {
-  konu:      { ad: "Konu bulma",       varsayilan: "claude", saglayicilar: ["claude", "gemini"] },
-  research:  { ad: "Araştırma",        varsayilan: "claude", saglayicilar: ["claude", "gemini"] },
-  narrative: { ad: "Anlatı planı",      varsayilan: "claude", saglayicilar: ["claude", "gemini"] },
-  senaryo:   { ad: "Senaryo yazımı",   varsayilan: "claude", saglayicilar: ["claude", "gemini"] },
-  // "kapali": adım sağlayıcıya gitmeden geçer (quality-step). Ayar canlı okunduğu için workflow'u
-  // quality'yi pinlemiş eski işler de takılmadan geçer (operatör kararı 2026-09-29).
-  kalite:    { ad: "Kalite kontrolü",  varsayilan: "gemini", saglayicilar: ["gemini", "claude", KAPALI] },
-  baslik:    { ad: "Başlık üretimi",   varsayilan: "claude", saglayicilar: ["claude", "gemini"] },
-  scenePlan: { ad: "Sahne planı",      varsayilan: "claude", saglayicilar: ["claude", "gemini"] },
-  gorselPrompt: { ad: "Görsel promptları", varsayilan: "claude", saglayicilar: ["claude", "gemini"] },
-  aciklama:  { ad: "Video açıklaması", varsayilan: "gemini", saglayicilar: ["gemini", "claude"] },
-  shorts:    { ad: "Shorts metinleri", varsayilan: "claude", saglayicilar: ["claude", "gemini"] },
+  konu:      { ad: "Konu bulma",       varsayilan: "claude", saglayicilar: ["claude"] },
+  research:  { ad: "Araştırma",        varsayilan: "claude", saglayicilar: ["claude"] },
+  narrative: { ad: "Anlatı planı",      varsayilan: "claude", saglayicilar: ["claude"] },
+  senaryo:   { ad: "Senaryo yazımı",   varsayilan: "claude", saglayicilar: ["claude"] },
+  // Kalite kontrolü de yalnız Claude: "kapalı" seçeneği 2026-10-14'te kaldırıldı (operatör kararı).
+  kalite:    { ad: "Kalite kontrolü",  varsayilan: "claude", saglayicilar: ["claude"] },
+  baslik:    { ad: "Başlık üretimi",   varsayilan: "claude", saglayicilar: ["claude"] },
+  scenePlan: { ad: "Sahne planı",      varsayilan: "claude", saglayicilar: ["claude"] },
+  gorselPrompt: { ad: "Görsel promptları", varsayilan: "claude", saglayicilar: ["claude"] },
+  aciklama:  { ad: "Video açıklaması", varsayilan: "claude", saglayicilar: ["claude"] },
+  shorts:    { ad: "Shorts metinleri", varsayilan: "claude", saglayicilar: ["claude"] },
 };
 
-// Neden kilitli olduğu arayüzde gösterilir — "seçenek yok" demek yetmez, sebebi gerekir.
-// Şu an boş. Görsel prompt kilidi kaldırıldı çünkü stil referansı artık Claude projesinden
-// değil aktif kanal klasöründen Flow tarafında okunuyor.
+// Neden kilitli olduğu arayüzde gösterilir — "seçenek yok" demek yetmez, sebebi gerekir. Şu an boş.
 export const KILITLI_ADIMLAR = {};
 
-// Prompt anahtarı → yönlendirme adımı. Prompt Merkezi "bu prompt kime gidiyor" derken
-// STATİK metadata yazıyordu ("Gemini kalite kontrolü"); yönlendirme geldikten sonra o
-// metin yalan söylemeye başladı — kaliteyi Claude'a alsan bile "Gemini" yazıyordu.
-// Artık ekran hedefi buradan, gerçek yönlendirmeden okuyor.
+// Prompt anahtarı → yönlendirme adımı. Prompt Merkezi "bu prompt kime gidiyor" bilgisini
+// statik metadata'dan değil buradan okur. (geminiKontrol: tarihsel prompt anahtarı; kalite adımı.)
 export const PROMPT_ADIM = {
   konu: "konu",
   konuYenile: "konu",
-  // Kanıt edinimi research adımının A fazı — ayrı bir workflow adımı değil, bu yüzden
-  // aynı "research" yönlendirmesine bağlı. Prompt Merkezi hedefi buradan okuyor.
+  // Kanıt edinimi research adımının A fazı — ayrı bir workflow adımı değil.
   evidenceAcquisition: "research",
   research: "research",
   narrative: "narrative",
@@ -66,11 +53,10 @@ export async function promptHedefi(promptAnahtari) {
 
 export function saglayiciEtiketi(saglayiciAdi) {
   if (saglayiciAdi === "claude") return "Claude";
-  if (saglayiciAdi === "gemini") return "Gemini";
-  if (saglayiciAdi === KAPALI) return "Kapalı";
   return String(saglayiciAdi || "");
 }
 
+// Tanınmayan seçim (ör. eski kanal profilinde kalmış "gemini") varsayılana, yani Claude'a düşer.
 export async function saglayiciAl(adim) {
   const tanim = ADIMLAR[adim];
   if (!tanim) {
@@ -95,38 +81,18 @@ export async function tumSaglayicilar() {
   return out;
 }
 
-// Sağlayıcıya özgü sarmalayıcılar: Prompt Merkezi şablonunda GÖRÜNMEYEN ama isteğe
-// giren metinler. Telemetri imzasına girmezlerse, biri sarmalayıcıyı değiştirdiğinde
-// prompt sürümü aynı görünür ve çıktı farklı olur — karşılaştırma yalan söyler.
-//
-// Kural: yeni bir sağlayıcı sarmalayıcısı eklenirse BURAYA da bir satır eklenmeli.
-// (Şu an tek sarmalayıcı Gemini görsel promptunda; imza telemetriye girer.)
-const SARMALAYICILAR = {
-  "gemini:gorselPrompt": "metin-blogu-onek-v1",
-};
+// Sağlayıcıya özgü sarmalayıcılar: Prompt Merkezi şablonunda GÖRÜNMEYEN ama isteğe giren
+// metinler. Telemetri imzasına girer; yeni bir sarmalayıcı eklenirse BURAYA da satır gelmeli.
+// Şu an yok (tek sarmalayıcı Gemini görsel promptundaydı, onunla birlikte gitti).
+const SARMALAYICILAR = {};
 
 export function sarmalayiciImzasi(saglayiciAdi, adim) {
   return SARMALAYICILAR[saglayiciAdi + ":" + adim] || "";
 }
 
-// Sağlayıcının GERÇEKTE kullandığı model. Deney birimi "provider + model + prompt"
-// olduğu için telemetri bunu tutmalı; yalnızca provider kaydetmek ileride
-// "model A mı B mi daha iyi" sorusunu cevapsız bırakır.
+// Sağlayıcının GERÇEKTE kullandığı model. Deney birimi "provider + model + prompt".
 export async function modelAl(saglayiciAdi) {
   const a = await state.ayarlar();
   if (saglayiciAdi === "claude") return (a.claude && a.claude.model) || "claude-sonnet-5";
-  // Gemini'de model, yakalanmış bir header ile seçiliyor; yoksa hesabın varsayılanı.
-  const h = a.gemini && a.gemini.modelHeader;
-  return h ? "header:" + String(h).slice(0, 24) : "varsayilan";
-}
-
-// Metni yazan model kendi metnini denetlerse ikinci göz olmanın değeri kaybolur.
-// Engellemiyoruz — operatörün kararı — ama uyarıyoruz.
-export function kaliteUyarisi(secimler) {
-  if (!secimler) return null;
-  if (secimler.senaryo && secimler.kalite && secimler.senaryo === secimler.kalite) {
-    return `Kalite kontrolünü metni yazan sağlayıcı yapıyor (${secimler.kalite}). ` +
-      "Model kendi metnini denetlediğinde bulguları zayıflar; farklı sağlayıcı önerilir.";
-  }
-  return null;
+  return "";
 }

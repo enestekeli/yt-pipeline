@@ -156,7 +156,7 @@ ${String(guncelSenaryo).trim()}
   const istek = metinBloku + content.scriptGirdiBloku(upstream) +
 `Editörümüz senaryoda bazı sorunlar tespit etti. Lütfen AŞAĞIDAKİ RAPORU dikkate alarak senaryoyu düzelt ve tam metni yeniden yaz. Düzeltmeler dışında metni değiştirme, kelime sayısını koru (minimum ${f.kelimeMin} kelime). Seslendirme karakterleri (tire, yıldız, köşeli parantez vb.) kullanma.${personaTalimat}
 
-Gemini Raporu:
+Kalite Raporu:
 ${geminiNotu}
 
 (Düzeltilmiş metni AYNEN şu iki işaretin arasına yaz, dışına hiçbir şey yazma.)
@@ -205,8 +205,8 @@ export async function baslikUret(geminiNotu, oturum, guncelSenaryo, ctx = null) 
 }
 
 // guncelSenaryo: bkz. baslikUret — senkronsa null geçilir, prompt sohbetteki metne dayanır.
-// --- Faz 1: Gemini'nin yaptığı adımların Claude karşılıkları --------------------
-// Aynı prompt şablonları (lib/promptlar.js), yalnızca sağlayıcı değişir.
+// --- Kalite kontrolü, açıklama ve görsel promptları --------------------------------
+// Aynı prompt şablonları (lib/promptlar.js).
 // İkisi de senaryoyu AÇIKÇA gönderir: bu adımlar akışın ilerisinde çalışıyor ve
 // sohbetteki metin operatör tarafından düzenlenmiş olabilir.
 
@@ -214,7 +214,7 @@ export async function kaliteKontrol(senaryo, ctx = null, kanitBloku = "") {
   const soru = promptlar.doldur(await promptlar.al("geminiKontrol", ctx), { senaryo, kanitBloku });
   const r = await gonder(soru, null);
   const rapor = r.metin;
-  // Gemini sürümüyle aynı fail-closed kural: işaretsiz metin rapor DEĞİLDİR.
+  // Fail-closed kural: işaretsiz metin rapor DEĞİLDİR.
   // İşaretsiz cevabı "DEVAM" saymak kalite kapısını fiilen kapatıyordu.
   if (!/###\s*KARAR|\[KRİTİK\]|\[UYARI\]|\[OK\]/i.test(rapor || "")) {
     throw new Error(`claude: kalite raporu beklenen biçimde değil (KARAR/[KRİTİK]/[UYARI]/[OK] işareti yok, ${String(rapor || "").length} karakter) — rapor okunamadı sayılıyor`);

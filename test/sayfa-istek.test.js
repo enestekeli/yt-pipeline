@@ -99,9 +99,9 @@ export default async function calistir() {
     dogru(a !== istekAnahtari(["gemini", ...GIRDI]), "sağlayıcı anahtara girmeli");
   });
 
-  await test("adapterlar Claude/Gemini cevabını tek uzun çağrıda beklemez", async () => {
+  await test("adapter Claude cevabını tek uzun çağrıda beklemez", async () => {
     const fs = await import("node:fs");
-    for (const dosya of ["claude.js", "gemini.js"]) {
+    for (const dosya of ["claude.js"]) {
       const src = fs.readFileSync("yt-extension/adapters/" + dosya, "utf8");
       const bas = src.indexOf(dosya === "claude.js" ? "async function gonder(" : "export async function gonder(");
       const govde = src.slice(bas, src.indexOf("\n}", bas));

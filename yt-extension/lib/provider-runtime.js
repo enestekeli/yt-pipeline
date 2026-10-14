@@ -1,13 +1,11 @@
 import * as saglayici from "./saglayici.js";
 import * as jobContext from "./job-context.js";
 import * as claude from "../adapters/claude.js";
-import * as gemini from "../adapters/gemini.js";
 
 // ProviderRuntime: adımın sağlayıcısını, adapterini, oturumunu ve job kanal context'ini
 // tek yerde çözer. Step modülleri provider boilerplate'i taşımadan iş mantığına odaklanır.
 export function adapterAl(saglayiciAdi) {
   if (saglayiciAdi === "claude") return claude;
-  if (saglayiciAdi === "gemini") return gemini;
   throw new Error("bilinmeyen sağlayıcı: " + saglayiciAdi);
 }
 

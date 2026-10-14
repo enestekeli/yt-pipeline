@@ -7,7 +7,6 @@
   "permissions": ["storage", "alarms", "scripting", "tabs", "debugger", "unlimitedStorage", "downloads", "notifications", "nativeMessaging"],
   "host_permissions": [
     "https://claude.ai/*",
-    "https://gemini.google.com/*",
     "https://flow.google.com/*",
     "https://labs.google/*",
     "https://flow-content.google/*",

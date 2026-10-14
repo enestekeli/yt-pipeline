@@ -11,7 +11,6 @@ import * as providerRuntime from "../lib/provider-runtime.js";
 import * as stepRuntime from "../lib/step-runtime.js";
 import * as scriptStep from "./script-step.js";
 import * as claude from "../adapters/claude.js";
-import * as gemini from "../adapters/gemini.js";
 import { gorselRuntimeTemizle } from "../lib/rewind.js";
 
 export const FLOW_PROMPT_CARPAN = 2;
@@ -78,9 +77,7 @@ export async function promptlariHazirla(job, runtime) {
   try {
     ({ sonuc: _gorselSonuc, saglayici: _gorselSaglayici } = await runtime.saglayiciCalistir(gorselRuntime, job, {
       promptAnahtari: "gorsel",
-      calistir: (s) => s === "gemini"
-        ? gemini.gorselPromptYaz(job.senaryo, job.gemini_notu, kareAdedi, ctx)
-        : claude.gorselPromptYaz(bayatGorsel, job.gemini_notu, job.claudeOturum, kareAdedi, gorselFormatHata, ctx, job.senaryo),
+      calistir: () => claude.gorselPromptYaz(bayatGorsel, job.gemini_notu, job.claudeOturum, kareAdedi, gorselFormatHata, ctx, job.senaryo),
       ciktiCikar: (x) => (x && x.promptlar || []).join(" | "),
     }));
   } catch (e) {

@@ -12,7 +12,7 @@ export const VARSAYILAN = {
     ad: "Konu bulma (15 fikir · 3 kategori)",
     sira: "1",
     nezaman: "En başta çalışır. Konu kutusu boşsa seçili sağlayıcı kanal bağlamını analiz edip 15 fikir üretir (5 benzer + 5 farklı + 5 viral) → operatör birini seçer.",
-    aciklama: "Kanal bağlamını analiz edip 15 video fikri önerir: 5 kanala benzer, 5 sınırın biraz dışında, 5 viral/FOMO. Uzun/stable kanal bağlamı Claude/Gemini Project dosyalarından gelir; runtime prompt yalnız kısa görev kapsülü, hard/soft avoid ve çıktı sözleşmesini taşır.",
+    aciklama: "Kanal bağlamını analiz edip 15 video fikri önerir: 5 kanala benzer, 5 sınırın biraz dışında, 5 viral/FOMO. Uzun/stable kanal bağlamı Claude Project dosyalarından gelir; runtime prompt yalnız kısa görev kapsülü, hard/soft avoid ve çıktı sözleşmesini taşır.",
     yerTutucular: ["{topicCapsule}", "{hardAvoid}", "{softAvoid}", "{dil}"],
     metin:
 `You are generating topic ideas for the channel represented by the Project/context files already available to you.

@@ -507,18 +507,16 @@ export default async function calistir() {
   // kırılmıyordu. ES modül exportları salt-okunur olduğu için adapter çağrısına çalışma
   // anında giremiyoruz; repo bu sınıf sessiz sapma için kaynak taraması kullanıyor
   // (bkz. test/sozlesme.test.js) — aynı desen.
-  await test("P5. kalite adımı kanıt bloğunu HER İKİ adapter'a da geçirir", async () => {
+  await test("P5. kalite adımı kanıt bloğunu adapter'a geçirir", async () => {
     const fs = await import("node:fs");
     const src = fs.readFileSync("yt-extension/steps/quality-step.js", "utf8");
     dogru(/const kanitBloku = content\.qcGirdiBloku\(job\)/.test(src),
       "kanit blogu job'dan uretilmeli (sabit bos string olmamali)");
-    dogru(/gemini\.kontrolEt\(job\.senaryo, ctx, kanitBloku\)/.test(src),
-      "gemini yoluna kanit blogu gecmeli");
     dogru(/kaliteKontrol\(job\.senaryo, ctx, kanitBloku\)/.test(src),
       "ortak adapter yoluna kanit blogu gecmeli");
 
     // Adapter sözleşmesi: üçüncü parametreyi gerçekten prompta koyuyor mu?
-    for (const yol of ["yt-extension/adapters/claude.js", "yt-extension/adapters/gemini.js"]) {
+    for (const yol of ["yt-extension/adapters/claude.js"]) {
       const a = fs.readFileSync(yol, "utf8");
       dogru(/\{ senaryo, kanitBloku \}/.test(a), yol + ": kanitBloku prompta doldurulmali");
     }

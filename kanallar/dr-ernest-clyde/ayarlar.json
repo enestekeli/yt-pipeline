@@ -148,7 +148,7 @@
     "research": "claude",
     "narrative": "claude",
     "senaryo": "claude",
-    "kalite": "gemini"
+    "kalite": "claude"
   },
   "evidencePolicy": {
     "requireEvidenceForSupportedClaims": true,
