@@ -902,13 +902,19 @@ BÖLÜMLER (Kapitel) KURALLARI:
 - En az 5, en fazla 12 bölüm.
 - Her bölüm en az 30 saniye sürsün; birbirine çok yakın iki bölüm açma.
 - Bölüm adları {dil}, kısa (2-5 kelime) ve o bölümde gerçekten ne anlatıldığını söylesin.
-- Biçim: "MM:SS Bölüm adı" (saat gerekiyorsa "H:MM:SS").{geminiNotu}
+- Biçim: "MM:SS Bölüm adı" (saat gerekiyorsa "H:MM:SS").
+
+KAYNAKLAR (Sources mentioned) KURALLARI:
+- Senaryoda ADI GEÇEN kaynakları listele: yorumcular, antik yazarlar, eserler, çeviriler, çalışmalar (ör. Rashi; the Talmud, tractate Berakhot; Josephus, Antiquities; the Septuagint). Her satırda bir kaynak, {dil}, kısa.
+- Senaryoda adı geçmeyen hiçbir kaynağı ekleme, uydurma. Hiç kaynak geçmiyorsa tek satır NONE yaz.{geminiNotu}
 
 Video başlığı: {baslik}
 
 (Arayüz için: tam olarak aşağıdaki biçimi kullan, başka hiçbir şey yazma.)
 ###ACIKLAMA###
 ({dil} video açıklaması)
+###KAYNAKCA###
+(her satırda bir kaynak; yoksa NONE)
 ###BOLUMLER###
 00:00 (ilk bölüm adı)
 (MM:SS bölüm adı — her satırda bir bölüm)
@@ -966,6 +972,7 @@ SYNC ANCHOR — REQUIRED ON EVERY LINE, after "‖" at the very end of the line:
 - THEN VERIFY BEFORE YOU OUTPUT. Read your anchors alone, in order, ignoring the visual descriptions. Each one must sit LATER in the script than the one above it. If any anchor points to an earlier place than its predecessor, that frame is misplaced: replace the quote with one from the frame's own segment, or move the frame to where its quote actually belongs. Do this check for every line, not a spot check.
 - Measured: in a 92-frame production, 3 anchors pointed backward. The scene plan cannot reorder frames — it can only push those anchors forward — so those 3 frames appeared seconds away from the sentence they illustrate. Nothing downstream can repair this; it has to be right here.
 - The sync anchor is not sent to Flow; it is used only for timing. Do not mix it into the visual description.
+- EVERY ANCHOR IS DIFFERENT. Two frames never share the same quote, and consecutive frames never quote the same sentence: if two frames illustrate one sentence, anchor the second frame on the NEXT sentence of the script. Measured: frames 20 and 21 both quoted "root of the word for a resident"; the second could not be timed and was placed by guesswork.
 
 RULES:
 - "N." is required (for parsing). "[short English label]" is 2-4 words.{sahneTipiKuralBloku}

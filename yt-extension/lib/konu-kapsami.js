@@ -104,7 +104,14 @@ export function fikirAyikla(metin) {
     const blok = m[1];
     const al = (et) => {
       const x = blok.match(new RegExp(et + "\\s*:?\\s*(.+)", "i"));
-      return x ? x[1].trim().replace(/^["'“”*\-\s]+|["'“”*\s]+$/g, "") : "";
+      if (!x) return "";
+      // Yalnız SARMALAYAN tırnak çifti atılır: başlığın kendi tırnağı korunur. Eskiden baştaki tırnak
+      // tek başına siliniyor, "Paz" No Es… gibi başlıklar Paz" No Es… kalıyordu.
+      let v = x[1].trim().replace(/^[*\-\s]+|[*\s]+$/g, "");
+      for (const [ac, kapa] of [['"', '"'], ["“", "”"], ["'", "'"], ["«", "»"]]) {
+        if (v.length > 2 && v.startsWith(ac) && v.endsWith(kapa)) { v = v.slice(1, -1).trim(); break; }
+      }
+      return v;
     };
     const baslik = al("BASLIK");
     if (baslik) oneriler.push({

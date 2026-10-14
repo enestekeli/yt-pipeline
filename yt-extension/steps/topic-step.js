@@ -13,7 +13,12 @@ import * as youtube from "../adapters/youtube.js";
 async function yasakListesiTopla(job, ctx) {
   let mevcut = [];
   try { mevcut = await youtube.kanalBasliklari(false, ctx); }
-  catch (e) { await log.yaz("youtube", job.id, String(e)); }
+  catch (e) {
+    const m = String((e && e.message) || e);
+    // URL boşken yayınlanmış videolar hard-avoid listesine giremiyor: aynı konu yeniden önerilebilir.
+    if (/ayarlanmamış/.test(m)) await log.uyari("KONU_BULMA", "YouTube kanal URL'si ayarlanmamış — yayınlanmış videolar konu önerisine girmiyor, aynı konu tekrar önerilebilir (Ayarlar → YouTube kanal URL)", { jobId: job.id });
+    else await log.yaz("youtube", job.id, m);
+  }
 
   const published = mevcut.map((v) => v.title).filter(Boolean);
   const kanalJoblari = (await state.tumJoblar())

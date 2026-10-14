@@ -223,9 +223,24 @@ export default async function calistir() {
     }
   });
 
+  await test("baslik_sec verilen sırayı korur ve a_basligi'nı geçirir; gorsel_degistir siralar aralığını 0 tabanlı yollar", async () => {
+    const o = await sahteOrtam((m) => m.tip === "mcpIs" ? { ok: true, is: { id: "j", durum: "ONAY_BEKLIYOR_GORSEL", karar: "gorsel_onayi" } } : { ok: true });
+    try {
+      dogru(!(await o.arac("baslik_sec", { is_id: "j", siralar: [11, 2, 6], a_basligi: "Karşı çerçeve" })).hata);
+      const b = o.gelen.find((m) => m.tip === "baslikSec");
+      esit(b.indeksler, [10, 1, 5], "sıra numaraya göre dizilmemeli");
+      esit(b.aBasligi, "Karşı çerçeve");
+      const r = await o.arac("gorsel_degistir", { is_id: "j", siralar: "17-18,40", bekle: false });
+      dogru(!r.hata, r.metin);
+      esit(o.gelen.filter((m) => m.tip === "gorselDegistir").map((m) => m.indeks), [16], "bekle:false yalnız ilkini kuyruğa alır");
+      esit(r.json.kalan, [18, 40]);
+    } finally { await o.kapat(); }
+  });
+
   await test("talimat: kalite kapısında sağlayıcıya yeniden yazdırma yok, görsel onayında kareler incelenir", () => {
     dogru(/"duzelt" KULLANMA/.test(mcp.REHBER));
     dogru(/gorselleri_kaydet/.test(mcp.REHBER) && /kredi_engeli/.test(mcp.REHBER));
+    dogru(/atla_karar/.test(mcp.REHBER) && /bayat_isaretleme/.test(mcp.REHBER) && /a_basligi/.test(mcp.REHBER));
     // Claude Code talimatı 2048 karakterde kesiyor: kısa talimat sığmalı ve rehberi işaret etmeli.
     dogru(mcp.TALIMAT.length < 2000, "talimat " + mcp.TALIMAT.length + " karakter");
     dogru(/rehber/.test(mcp.TALIMAT));
@@ -237,7 +252,7 @@ export default async function calistir() {
     dogru(/TAM OTOMATİK/.test(ilk.instructions));
     const liste = await mcp.isle({ jsonrpc: "2.0", id: 2, method: "tools/list" });
     const adlar = liste.tools.map((t) => t.name);
-    for (const ad of ["rehber", "yeni_video", "bekle", "konu_sec", "baslik_sec", "onayla", "duzenle", "yeniden_dene", "gorselleri_kaydet", "kredi"]) dogru(adlar.includes(ad), ad);
+    for (const ad of ["rehber", "artifact_kurtar", "yeni_video", "bekle", "konu_sec", "baslik_sec", "onayla", "duzenle", "yeniden_dene", "gorselleri_kaydet", "kredi"]) dogru(adlar.includes(ad), ad);
     dogru(liste.tools.every((t) => t.inputSchema && t.inputSchema.type === "object"));
     esit(await mcp.isle({ jsonrpc: "2.0", method: "notifications/initialized" }), undefined);
     let hata = null;

@@ -21,7 +21,10 @@ export async function calistir(job, runtime) {
     const kaynakSayisi = String(job.kaynakca || "").split("\n").filter(Boolean).length;
     // Kaynak yoksa bu bir sinyal: metindeki iddiaların dayanağı zayıf demektir.
     if (!kaynakSayisi) {
-      await log.uyari("ACIKLAMA_YAZILIYOR", "kaynakca bos dondu — metindeki iddialar dogrulanabilir bir calismaya dayanmiyor olabilir", { jobId: job.id });
+      await log.uyari("ACIKLAMA_YAZILIYOR", "kaynakça boş döndü — senaryoda adı geçen kaynak yok ya da model listelemedi (Sources mentioned satırı elle eklenebilir)", { jobId: job.id });
+    }
+    if (bolumSayisi < 3 && String(job.altyazi_srt || "").trim()) {
+      await log.uyari("ACIKLAMA_YAZILIYOR", `bölümler eksik (${bolumSayisi}) — ikinci denemede de gelmedi; 05-altyazi.srt'den elle çıkarılmalı`, { jobId: job.id });
     }
     artifact.uretildi(job, "aciklama", { senaryoRev: job.artifacts?.senaryo?.rev || 0, altyaziRev: job.artifacts?.altyazi?.rev || 0 });
     await log.basari("ACIKLAMA_YAZILIYOR", `açıklama hazır (${r.aciklama.length} karakter, ${bolumSayisi} bölüm, ${kaynakSayisi} kaynak)`, { jobId: job.id });

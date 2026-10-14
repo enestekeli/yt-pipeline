@@ -174,8 +174,15 @@ async function capcutAdimi(job, scenePlan, runtime) {
     }
   }
 
-  // Export'u yokla. Uzun sürebilir (operatöre bağlı) — tik zincirini meşgul etmemek için
-  // yoklama aralığı ses yoklamasıyla aynı bütçeden.
+  await capcutExportYokla(job, runtime);
+}
+
+// Export'u yokla. Uzun sürebilir (operatöre bağlı) — tik zincirini meşgul etmemek için
+// yoklama aralığı ses yoklamasıyla aynı bütçeden. Ayrı fonksiyon: export bekleyen iş artık
+// kuyruğu tutmuyor (atilBekliyor), yoklamayı tik her export_bekliyor iş için buradan yapar.
+export async function capcutExportYokla(job, runtime) {
+  const { state, zamanlama } = runtime;
+  const SES_POLL_ARALIK_MS = zamanlama.sesPollAralikMs;
   const durum = await capcut.durum(job);
   job.sonrakiKontrol = Date.now() + SES_POLL_ARALIK_MS;
 

@@ -396,10 +396,14 @@ export function aciklamaAyristir(metin) {
         .filter((s) => /^\d{1,2}:\d{2}(:\d{2})?\s+\S/.test(s))
         .join("\n")
     : "";
+  // Kaynak satırı: yıl taşıyan bir çalışma YA DA adıyla anılan bir eser/yazar (Rashi, the Talmud…).
+  // Eski kural yıl şart koşuyordu: antik kaynaklarda yıl olmadığı için kaynakça hep boş çıkıyordu.
+  // Başlık satırları (":" ile biten), NONE/YOK ve küçük harfle başlayan yorum satırları elenir.
   const kaynakca = kaynakM
     ? kaynakM[1].split(/\r?\n/)
         .map((x) => x.trim().replace(/^[-*•\s]+/, ""))
-        .filter((x) => x.length > 20 && /(19|20)\d{2}/.test(x))
+        .filter((x) => x.length >= 3 && x.length <= 200 && !/:\s*$/.test(x) && !/^(none|yok|n\/a|-)$/i.test(x)
+          && (/(19|20)\d{2}/.test(x) || /^[\p{Lu}]/u.test(x)))
         .join("\n")
     : "";
   if (!aciklama) throw new Error("açıklama boş döndü");

@@ -122,6 +122,16 @@ export function gorselUretildi(job, indeks, promptHash) {
   a.images[String(indeks)] = { stale: false, source: { promptHash }, uretildiAt: Date.now() };
 }
 
+// Prompt metni değişti ama operatör mevcut kareyi KABUL ETTİ: kare o promptun ürünü sayılır
+// (stale kalkar, promptHash yenilenir). Kayıt yoksa (kare hiç üretilmemiş) dokunulmaz.
+export function gorselKabulEt(job, indeks, promptHash) {
+  const a = art(job);
+  const kayit = a.images && a.images[String(indeks)];
+  if (!kayit) return false;
+  a.images[String(indeks)] = { ...kayit, stale: false, source: { ...(kayit.source || {}), promptHash }, kabulAt: Date.now() };
+  return true;
+}
+
 // Stale artifact listesi. Dashboard banner için.
 export function staleDurumu(job) {
   const a = job.artifacts;

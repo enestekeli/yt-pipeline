@@ -28,6 +28,7 @@ import * as workflowEngine from "./lib/workflow-engine.js";
 // Doğrudan kalan iki import: bunlar adım YÜRÜTMESİ değil, mesaj kanalından çağrılan
 // yardımcılar (↻ farklı fikirler, storyboard x2 çoğaltma, ek görsel promptları).
 import * as topicStep from "./steps/topic-step.js";
+import * as renderStep from "./steps/render-step.js";
 import * as visualStep from "./steps/visual-step.js";
 import * as stepRuntime from "./lib/step-runtime.js";
 import * as jobContext from "./lib/job-context.js";
@@ -454,7 +455,12 @@ function mesajIsle(msg, sendResponse) {
         ? [...new Set(msg.indeksler.map(Number))].filter((i) => Number.isInteger(i) && i >= 0 && i < oneriler.length)
         : null;
       if (j && j.durum === "ONAY_BEKLIYOR_BASLIK" && indeksler && indeksler.length === BASLIK_SECIM_ADEDI) {
-        j.secilen_basliklar = indeksler.sort((a, b) => a - b).map((i) => oneriler[i]);
+        // VERİLEN SIRA korunur: ilk indeks A, ikinci B, üçüncü C. Numara sırasına dizmek A'yı
+        // hep en küçük numaraya veriyordu; karşı çerçeveli başlığı A yapmak imkânsızdı.
+        j.secilen_basliklar = indeksler.map((i) => oneriler[i]);
+        // İsteğe bağlı serbest A başlığı: paket kurulurken (package-step.onayla) A'nın yerine geçer.
+        const aBasligi = String(msg.aBasligi || "").trim().slice(0, 160);
+        if (aBasligi) j.baslik_ozel = aBasligi; else delete j.baslik_ozel;
         await state.kaydet(j);
         await log.basari("ONAY_BEKLIYOR_BASLIK", `${kararVeren(msg)} A/B/C seçti: ${String(j.secilen_basliklar[0].baslikDe || "").slice(0, 60)}…`, { jobId: j.id });
         cevapla({ ok: true });
@@ -818,13 +824,13 @@ function mesajIsle(msg, sendResponse) {
       if (!j) { cevapla({ ok: false, hata: "iş bulunamadı" }); return; }
       const cozum = diskDuzenleme.duzenlemeyiCoz(msg.icerik, j);
       if (!cozum.ok) { cevapla({ ok: false, hata: cozum.hata }); return; }
-      const r = jobDuzenlemesiUygula(j, cozum.degisiklikler);
+      const r = jobDuzenlemesiUygula(j, cozum.degisiklikler, { bayatIsaretleme: cozum.bayatIsaretleme });
       if (!r.ok) { cevapla({ ok: false, mesgul: !!r.mesgul, hata: r.hata || "akış bu iş üzerinde çalışıyor; birazdan tekrar dene" }); return; }
       await state.kaydet(j);
       const ozet = cozum.ozet.join(" · ") + (cozum.not ? ` — not: ${cozum.not}` : "");
-      const bayat = (r.degisenPromptlar || []).length;
-      await log.basari(j.durum, "Claude düzenledi: " + ozet + (bayat ? ` · ${bayat} görsel bayat işaretlendi` : ""), { jobId: j.id });
-      cevapla({ ok: true, ozet, bayat_gorsel: bayat });
+      const bayat = cozum.bayatIsaretleme === false ? 0 : (r.degisenPromptlar || []).length;
+      await log.basari(j.durum, "Claude düzenledi: " + ozet + (bayat ? ` · ${bayat} görsel bayat işaretlendi` : cozum.bayatIsaretleme === false && (r.degisenPromptlar || []).length ? ` · ${r.degisenPromptlar.length} prompt değişti, mevcut kareler kabul edildi` : ""), { jobId: j.id });
+      cevapla({ ok: true, ozet, bayat_gorsel: bayat, kabul_edilen_kare: cozum.bayatIsaretleme === false ? (r.degisenPromptlar || []).length : 0 });
     } else if (msg.tip === "artifactYenile") {
       // Kullanıcı "Buradan yeniden üret" dedi: iş ilgili duruma geri atılır,
       // stale flag'ler temizlenir. Kredi harcayan adımlar yine onay kapısından geçer.
@@ -1202,7 +1208,7 @@ function montajMesgul(job) {
 // iş klasörüne bıraktığı duzenle.json) AYNI fonksiyondan geçer. İşi yerinde değiştirir,
 // KAYDETMEZ. Dönen: { ok:true, yazilan, degisenPromptlar } | { ok:false, hata, mesgul? }.
 // mesgul: kural ihlali değil, akış o an meşgul — diskten gelen düzenleme sonra yeniden denenir.
-function jobDuzenlemesiUygula(j, degisiklikler) {
+function jobDuzenlemesiUygula(j, degisiklikler, secenekler = {}) {
   // gorsel_promptlar özel: görsel blob'ları IndexedDB'de jobId+INDEKS ile saklanıyor ve
   // flow_index kaçıncı promptun üretildiğini sayıyor. Üretim başladıktan sonra listeden
   // eleman silmek/eklemek tüm indeksleri kaydırır: üretilmiş görseller yanlış sahnelere
@@ -1279,6 +1285,17 @@ function jobDuzenlemesiUygula(j, degisiklikler) {
 
   // Downstream artifact'ları stale işaretle — BFS ile transitif (silme!).
   artifact.invalidate(j, gercektenDegisen, degisen_prompt_indeksler);
+  // bayatIsaretleme === false: prompt metni düzeltildi ama üretilmiş kare kabul ediliyor (metin
+  // yalnız arşiv/çapa için düzeltildi). Kare stale kalsaydı render "images[i] stale" ile kilitleniyor,
+  // açmak için artifactKurtar gerekiyordu.
+  if (secenekler.bayatIsaretleme === false) {
+    for (const pi of degisen_prompt_indeksler) artifact.gorselKabulEt(j, pi, artifact.hash(j.gorsel_promptlar[pi]));
+  }
+  // Ana başlık ile A paketi aynı şeyi söylemeli: biri düzenlenince öteki geride kalıyordu.
+  if (yazilan.includes("baslik")) {
+    if (Array.isArray(j.baslik_paketleri) && j.baslik_paketleri[0]) j.baslik_paketleri[0].baslik = j.baslik;
+    else if (j.durum === "ONAY_BEKLIYOR_BASLIK" || j.durum === "BASLIK_VE_PAKET") j.baslik_ozel = j.baslik; // paket kurulurken korunsun
+  }
 
   const capalarDegisti = yazilan.includes("gorsel_capalar")
     && JSON.stringify(eskiDegerler.gorsel_capalar || []) !== JSON.stringify(j.gorsel_capalar || []);
@@ -1325,7 +1342,7 @@ async function diskDuzenlemeleriniUygula(tumu) {
         await log.uyari(j.durum, "Claude düzenlemesi reddedildi: " + cozum.hata, { jobId: j.id });
         continue;
       }
-      const r = jobDuzenlemesiUygula(j, cozum.degisiklikler);
+      const r = jobDuzenlemesiUygula(j, cozum.degisiklikler, { bayatIsaretleme: cozum.bayatIsaretleme });
       if (!r.ok && r.mesgul) continue; // dosya diskte kalır, akış boşalınca uygulanır
       if (!r.ok) {
         await bildir("reddedildi", r.hata);
@@ -1404,6 +1421,27 @@ async function opDogrula(job) {
 // FFmpeg yolunda /tamamla isteği iptalde patladığı için oraya düşülüyordu. CapCut yolunda
 // ise beklerken hiçbir şey patlamıyor — bayrak depoda takılı kalıyor, operatör "durdur"a
 // bastığında HİÇBİR ŞEY OLMUYORDU. Artık tik'in başında da yoklanıyor.
+// Export bekleyen her CapCut işinin çıktısını yoklar (kendi yoklama aralığıyla). Aktif iş seçiminden
+// ÖNCE çalışır: export'u alınmış iş TAMAM olunca listeden düşer, sıradaki iş o tikte başlar.
+async function exportKuyruguYokla(tumu) {
+  for (const j of tumu || []) {
+    if (j.durum !== "FFMPEG_MONTAJ" || j.render_asama !== "export_bekliyor" || !j.capcut_is_id) continue;
+    if (calisiyor.has(j.id) || (j.sonrakiKontrol && Date.now() < Number(j.sonrakiKontrol))) continue;
+    if ((await montajMotoru(j, state)) !== "capcut") continue;
+    calisiyor.add(j.id);
+    try {
+      await renderStep.capcutExportYokla(j, adimRuntime);
+      j.guncellendi = new Date().toISOString();
+      await state.kaydet(j);
+      if (j.durum !== "FFMPEG_MONTAJ") await bildirim.kapiBildir(j);
+    } catch (e) {
+      await log.uyari("FFMPEG_MONTAJ", "export yoklaması: " + String((e && e.message) || e), { jobId: j.id });
+    } finally {
+      calisiyor.delete(j.id);
+    }
+  }
+}
+
 // "İşi bitir": kalan adımlar atlanır, iş TAMAM olur. final_video YOKSA analytics/growth kaydı
 // zaten düşmez (ikisi de final_video şartı arıyor); dashboard "elle bitirildi" diye gösterir.
 async function isiBitir(job, kim) {
@@ -1485,6 +1523,8 @@ async function tik() {
     // hiçbir adım işi elinde tutmuyor, düzenleme süren bir adımın kaydıyla ezilemez.
     try { await diskDuzenlemeleriniUygula(tumu); }
     catch (e) { await log.uyari("DUZENLEME", "diskten düzenleme okunamadı: " + String((e && e.message) || e)); }
+    // CapCut export bekleyen işler kuyruğu tutmaz (atilBekliyor) ama export'ları yine izlenmeli.
+    await exportKuyruguYokla(tumu);
     // "İşi bitir" bir adım sürerken istendiyse bayrak bırakılmıştı; hiçbir adım işi tutmuyorken
     // (tik başı) uygulanır. Liste yerinde güncellenir ki aktif iş seçimi bitmişi atlasın.
     for (const j of tumu) if (j.bitir_istendi && j.durum !== "TAMAM") await isiBitir(j, "operatör");
@@ -1543,7 +1583,20 @@ async function tik() {
       // almış ve kredi harcamış olabilir, sonraki tik körlemesine tekrar etmemeli.
       if (sinif !== orkestra.SINIF.BELIRSIZ) delete job.op;
 
-      if (sinif === orkestra.SINIF.BELIRSIZ) {
+      // TEK KARE yenilemesi (GORSEL_DEGISTIRME) sonucu bilinen bir hatayla düşerse iş HATA'ya
+      // çekilmez: kare eski hâliyle durur, iş geldiği onay kapısına döner. Eskiden Flow reddi
+      // ("olağan dışı etkinlik") bütün işi HATA'da kilitliyordu; idx silinmiş HATA'dan yeniden
+      // deneme de "geçerli indeks bulunamadı" ile tekrar düşüyordu. Belirsiz sonuç (kredi harcanmış
+      // olabilir) yine aşağıdaki yoldan HATA'ya gider.
+      if (oncekiDurum === "GORSEL_DEGISTIRME" && sinif !== orkestra.SINIF.BELIRSIZ && sinif !== orkestra.SINIF.OTURUM) {
+        const don = job.gorsel_degistir_sonra || "ONAY_BEKLIYOR_GORSEL";
+        const kare = Number(job.gorsel_degistir_idx);
+        delete job.gorsel_degistir_idx; delete job.gorsel_degistir_sonra; delete job.gorsel_degistir_bekleyen;
+        job.deneme = 0; job.buyukDeneme = 0; job.hata = null; job.hata_durum = null;
+        job.durum = don;
+        job.gorsel_degistir_hatasi = { kare: Number.isInteger(kare) ? kare + 1 : null, mesaj: orkestra.hataMetni(mesaj), zaman: Date.now() };
+        await log.hata("GORSEL_DEGISTIRME", `kare ${Number.isInteger(kare) ? kare + 1 : "?"} yenilenemedi — ${orkestra.hataMetni(mesaj)}; kare eski hâliyle kaldı, iş ${don} durumuna döndü`, { jobId: job.id, sure: Date.now() - t0 });
+      } else if (sinif === orkestra.SINIF.BELIRSIZ) {
         // İstek gönderildi ama sonucu bilinmiyor (zaman aşımı / bağlantı koptu). Otomatik tekrar
         // krediyi ikinci kez harcayabileceği için işi hemen durdur ve insan kontrolü iste.
         const sesMi = orkestra.sesMi(mesaj);
@@ -1797,6 +1850,7 @@ async function adimIlerlet(job) {
       job.video_urller = job.video_urller || [];
       job.video_urller[idx] = bekleyen.url; // provenance: hangi URL'den üretildi
       job.gorsel_revizyonlar = Object.assign({}, job.gorsel_revizyonlar, { [idx]: Number((job.gorsel_revizyonlar || {})[idx] || 0) + 1 });
+      delete job.gorsel_degistir_hatasi;
       job.medya_degisti = true;
       montajTuruYenile(job);
       const donDurum = job.gorsel_degistir_sonra || "ONAY_BEKLIYOR_GORSEL";

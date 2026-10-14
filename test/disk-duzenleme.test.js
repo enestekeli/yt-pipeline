@@ -64,6 +64,14 @@ export default async function calistir() {
     dogru(/düzenlenecek bir şey yok/.test(duzenlemeyiCoz({ not: "yalnız not" }, JOB).hata));
   });
 
+  await test("bayat_isaretleme: false kabul edilir ve çözüme taşınır; varsayılan bayat işaretler", () => {
+    const r = duzenlemeyiCoz({ gorsel_promptlar: { "2": "yeni p2" }, bayat_isaretleme: false }, JOB);
+    dogru(r.ok, r.hata);
+    esit(r.bayatIsaretleme, false);
+    esit(duzenlemeyiCoz({ gorsel_promptlar: { "2": "yeni p2" } }, JOB).bayatIsaretleme, true);
+    dogru(!duzenlemeyiCoz({ bayat_isaretleme: false }, JOB).ok, "tek başına bayat_isaretleme düzenleme değildir");
+  });
+
   await test("tam alan değerleri ve tam dizi kabul edilir", () => {
     const r = duzenlemeyiCoz({ baslik: "Yeni Başlık", gorsel_promptlar: ["a", "b", "c"] }, JOB);
     dogru(r.ok, r.hata);

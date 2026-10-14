@@ -29,7 +29,8 @@ export function duzenlemeyiCoz(icerik, job) {
   if (!duzNesne(icerik)) return { ok: false, hata: "duzenle.json bir nesne olmalı" };
   const degisiklikler = {};
   const ozet = [];
-  const bilinen = new Set(["not", "degistir", ...JOB_PATCH_ALANLARI]);
+  // bayat_isaretleme: false → prompt metni değişse de üretilmiş kare kabul edilir (bkz. background jobDuzenlemesiUygula).
+  const bilinen = new Set(["not", "degistir", "bayat_isaretleme", ...JOB_PATCH_ALANLARI]);
   const bilinmeyen = Object.keys(icerik).filter((k) => !bilinen.has(k));
   if (bilinmeyen.length) {
     return { ok: false, hata: `tanınmayan alan: ${bilinmeyen.join(", ")} — izinli: ${[...bilinen].join(", ")}` };
@@ -107,5 +108,6 @@ export function duzenlemeyiCoz(icerik, job) {
 
   if (!Object.keys(degisiklikler).length) return { ok: false, hata: "düzenlenecek bir şey yok" };
   const not = typeof icerik.not === "string" ? icerik.not.trim().slice(0, 300) : "";
-  return { ok: true, degisiklikler, ozet, not };
+  const bayatIsaretleme = icerik.bayat_isaretleme === false ? false : true;
+  return { ok: true, degisiklikler, ozet, not, bayatIsaretleme };
 }

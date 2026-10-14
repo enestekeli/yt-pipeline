@@ -48,6 +48,12 @@ export async function onayla(job, runtime) {
   // Kapak yazıları artık başlık adımında geliyor → ayrı bir paket LLM çağrısı gerekmiyor.
   // A/B/C paketi doğrudan seçimden kurulur; açıklama SRT hazır olunca ayrıca üretilir.
   job.baslik_paketleri = paketleriKur(job.secilen_basliklar);
+  // Serbest A başlığı (baslik_sec a_basligi ya da seçimden sonra duzenle {baslik}): paketi ezmesin
+  // diye burada A'nın yerine konur. Eskiden onaydan önce yazılan başlık burada geri alınıyordu.
+  if (String(job.baslik_ozel || "").trim()) {
+    job.baslik_paketleri[0].baslik = String(job.baslik_ozel).trim();
+    delete job.baslik_ozel;
+  }
   job.baslik = job.baslik_paketleri[0].baslik;
   artifact.uretildi(job, "baslik", { senaryoRev: job.artifacts?.senaryo?.rev || 0, geminiRev: job.artifacts?.gemini?.rev || 0 });
   await log.basari("ONAY_BEKLIYOR_BASLIK", `3 başlık A/B/C onaylandı (kapak yazılarıyla birlikte)`, { jobId: job.id });

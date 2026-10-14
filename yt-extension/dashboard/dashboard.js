@@ -1209,9 +1209,23 @@ async function metinKopyala(metin, mesaj = "Kopyalandı.") {
 async function sorumlulukReddiOku() {
   try {
     const { ayarlar = {} } = await chrome.storage.local.get("ayarlar");
-    return String(ayarlar.format?.sorumlulukReddi || "");
+    return String(kanalUygula(ayarlar).format?.sorumlulukReddi || "");
   } catch {
     return "";
+  }
+}
+
+// Kopyalanan açıklamadaki kaynak başlığı kanal dilinde: İngilizce/İspanyolca videoya "Kaynaklar:" yazılıyordu.
+async function kaynakBasligi() {
+  try {
+    const { ayarlar = {} } = await chrome.storage.local.get("ayarlar");
+    const dil = String(kanalUygula(ayarlar).format?.dil || "").toLowerCase();
+    if (/t[üu]rk/.test(dil)) return "Kaynaklar:";
+    if (/espa|spanish|ispanyol/.test(dil)) return "Fuentes mencionadas:";
+    if (/deutsch|german|alman/.test(dil)) return "Erwähnte Quellen:";
+    return "Sources mentioned:";
+  } catch {
+    return "Sources mentioned:";
   }
 }
 
@@ -1738,7 +1752,7 @@ $("contentGrid")?.addEventListener("click", async (ev) => {
     const bolumler = grid.querySelector('[data-content-field="bolumler"]')?.value.trim() || "";
     await metinKopyala([
       aciklama,
-      kaynakca ? "Kaynaklar:\n" + kaynakca : "",
+      kaynakca ? (await kaynakBasligi()) + "\n" + kaynakca : "",
       bolumler,
       sorumlulukReddi.trim()
     ].filter(Boolean).join("\n\n"), "Yayın açıklaması kopyalandı.");

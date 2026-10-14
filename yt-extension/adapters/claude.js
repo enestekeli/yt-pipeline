@@ -254,7 +254,15 @@ export async function aciklamaUret(senaryo, geminiNotu, baslik, srt, ctx = null)
     zamanCizelgesi: zamanCizelgesi || "(altyazı alınamadı — bölüm üretme, sadece açıklama yaz)"
   });
   const r = await gonder(istek, null);
-  return parsers.aciklamaAyristir(r.metin);
+  let sonuc = parsers.aciklamaAyristir(r.metin);
+  // Çizelge varken bölüm gelmediyse (ölçüldü: "0 bölüm") BİR kez daha, açık hatırlatmayla.
+  const bolumSayisi = (m) => String(m || "").split("\n").filter(Boolean).length;
+  if (zamanCizelgesi && bolumSayisi(sonuc.bolumler) < 3) {
+    const r2 = await gonder(istek + "\n\nÖNCEKİ CEVAPTA ###BOLUMLER### bölümü eksik ya da 3 satırdan azdı. Yukarıdaki ZAMAN ÇİZELGESİ'nden en az 5 bölüm çıkar (\"MM:SS Bölüm adı\", ilki 00:00) ve tam biçimle yeniden yaz.", r.oturum || null);
+    const tekrar = parsers.aciklamaAyristir(r2.metin);
+    if (bolumSayisi(tekrar.bolumler) > bolumSayisi(sonuc.bolumler)) sonuc = { ...sonuc, bolumler: tekrar.bolumler, kaynakca: sonuc.kaynakca || tekrar.kaynakca };
+  }
+  return sonuc;
 }
 
 // Metnin yazıldığı sohbet meşgulse (önceki istek hâlâ üretiyor ya da sohbetin kod ortamı takılı)

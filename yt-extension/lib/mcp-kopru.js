@@ -101,6 +101,7 @@ export function isDetayi(job) {
   if (job.altyazi_stili) d.altyazi_stili = job.altyazi_stili;
   if (job.video_health) d.video_health = job.video_health;
   if (job.flow_belirsiz) d.flow_belirsiz = true;
+  if (job.gorsel_degistir_hatasi) d.son_kare_yenileme_hatasi = job.gorsel_degistir_hatasi;
   if (job.capcut_proje) d.capcut_proje = job.capcut_proje;
   return d;
 }

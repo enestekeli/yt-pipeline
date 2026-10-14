@@ -1240,6 +1240,27 @@ export default async function calistir() {
     esit(r2.durum, "hazir", "yeni export kabul edilmeli");
   });
 
+  await test("adı farklı kaydedilen export, proje sonrası tek aday süre/çözünürlük/fps tutarsa kabul edilir", async () => {
+    // Jacob: operatör export'u başka adla masaüstüne kaydetti, iş "export bekleniyor"da kaldı.
+    const d = gecici();
+    const projeUretildi = Date.now() - 60000;
+    const dosya = path.join(d, "jacob final kesin son.mp4");
+    fs.writeFileSync(dosya, Buffer.alloc(100));
+    const sor = (ek = {}) => exportIzle.durumSorgula({ projeAdi: "ytp_jacob", beklenen, ekKlasorler: [d], ffprobeJson: async () => sahteVideo({}), onceki: null, enErkenMtime: projeUretildi, simdi: Date.now() + 5000, ...ek });
+    const r = await sor();
+    esit(r.durum, "hazir", "ad eşleşmese de tek geçerli aday kabul edilmeli");
+    dogru(r.adEslesmedi === true && r.dosya === dosya, JSON.stringify(r));
+    // enErkenMtime yoksa adsız arama YAPILMAZ (başka işin videosu yakalanmasın).
+    esit((await sor({ enErkenMtime: 0 })).durum, "bekleniyor");
+    // Süresi tutmayan aday elenir.
+    esit((await exportIzle.durumSorgula({ projeAdi: "ytp_jacob", beklenen, ekKlasorler: [d], ffprobeJson: async () => sahteVideo({ sure: 999 }), onceki: null, enErkenMtime: projeUretildi, simdi: Date.now() + 5000 })).durum, "bekleniyor");
+    // İki aday birden geçerse hangisi bu işin bilinemez: kabul edilmez, adaylar raporlanır.
+    fs.writeFileSync(path.join(d, "baska export.mp4"), Buffer.alloc(100));
+    const belirsiz = await sor();
+    esit(belirsiz.durum, "bekleniyor");
+    esit((belirsiz.belirsizAdaylar || []).length, 2);
+  });
+
   await test("iki motor aynı jobId için AYRI kimlik üretir", () => {
     // Aynı kimlik iki motorun aynı iş klasörünü ve meta.json'unu paylaşması demekti.
     const ffmpegIsId = require("node:crypto").createHash("sha256").update("job_1").digest("hex").slice(0, 32);

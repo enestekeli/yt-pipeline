@@ -526,6 +526,25 @@ export default async function calistir() {
     esit(j.altyazi_stili.kapali, true);
   });
 
+  grup("yaşam döngüsü — başlık seçimi sırası");
+
+  await test("baslikSec verilen sırayı A/B/C yapar; a_basligi paket kurulunca A'nın yerine geçer", async () => {
+    const job = montajJobu("job_baslik_sira");
+    job.durum = "ONAY_BEKLIYOR_BASLIK";
+    job.baslik_onerileri = ["B0", "B1", "B2", "B3"].map((b) => ({ baslikDe: b, baslikEn: b + "-en", kapaklar: [{ de: "K" + b, en: "" }] }));
+    await e.sifirla({ duraksatildi: true, jobs: [job] });
+    const c = await e.mesaj({ tip: "baslikSec", id: "job_baslik_sira", indeksler: [3, 0, 2], aBasligi: "Serbest A" });
+    dogru(c.ok, JSON.stringify(c));
+    let j = await e.job("job_baslik_sira");
+    esit(j.secilen_basliklar.map((b) => b.baslikDe), ["B3", "B0", "B2"], "numara sırasına dizilmemeli");
+    esit(j.baslik_ozel, "Serbest A");
+    await kosulBekle("paket kuruldu", async () => (await e.job("job_baslik_sira")).baslik === "Serbest A", 5000);
+    j = await e.job("job_baslik_sira");
+    esit(j.baslik_paketleri[0].baslik, "Serbest A", "A paketi serbest metin olmalı");
+    esit(j.baslik_paketleri[1].baslik, "B0");
+    dogru(!j.baslik_ozel, "tüketilmeli");
+  });
+
   grup("yaşam döngüsü — işi bitir");
 
   await test("'İşi bitir': onay bekleyen iş TAMAM olur, medya korunur, elle bitirildiği kayıtlı", async () => {

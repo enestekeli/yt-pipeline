@@ -40,7 +40,12 @@ export async function calistir(job, runtime) {
   // denetimin olgu otoritesi olarak gidiyor.
   const kanitBloku = content.qcGirdiBloku(job);
   if (!kanitBloku) {
-    await log.uyari("GEMINI_KONTROL", "kanıt katmanı yok — cümle düzeyinde olgu sınırı denetimi YAPILAMAZ (research/evidencePack üretilmemiş)", { jobId: job.id });
+    // Kanalın workflow'unda araştırma adımı yoksa (bible-study: topic → script → quality) bu bir
+    // arıza değil, tasarım: her işte uyarı basmak gerçek arızayı gizliyordu.
+    const adimlar = job.channelSnapshot && job.channelSnapshot.workflow && job.channelSnapshot.workflow.adimlar;
+    const researchBekleniyor = !Array.isArray(adimlar) || adimlar.includes("research");
+    if (researchBekleniyor) await log.uyari("GEMINI_KONTROL", "kanıt katmanı yok — cümle düzeyinde olgu sınırı denetimi YAPILAMAZ (research/evidencePack üretilmemiş)", { jobId: job.id });
+    else await log.bilgi("GEMINI_KONTROL", "kanal workflow'unda araştırma adımı yok — denetim senaryo metniyle sınırlı (kanıt paketi beklenmiyor)", { jobId: job.id });
   }
   const { sonuc: kaliteRaporu } = await adimiCalistir("kalite", job, "geminiKontrol",
     (s, ctx) => adapterAl(s).kaliteKontrol(job.senaryo, ctx, kanitBloku));

@@ -128,11 +128,48 @@ function ciktiyiDenetle(bilgi, beklenen) {
   return h;
 }
 
+// Ad eşleşmeyen adaylar: proje kurulduktan SONRA yazılmış mp4'ler (yeniden eskiye). Operatör export'u
+// başka adla kaydedebiliyor (Jacob: dosya masaüstündeydi, iş "export bekleniyor"da kaldı). Yalnız
+// enErkenMtime verilmişse kullanılır ve kabul için süre + çözünürlük + fps denetimi şart; iki aday
+// birden geçerse hangisinin bu işe ait olduğu bilinemez, kabul edilmez.
+function adsizAdaylar(ekKlasorler, enErkenMtime) {
+  if (!enErkenMtime) return [];
+  const out = [];
+  for (const dizin of adayKlasorler(ekKlasorler)) {
+    let adlar = [];
+    try { adlar = fs.readdirSync(dizin); } catch (e) { continue; }
+    for (const ad of adlar) {
+      if (!/\.mp4$/i.test(ad)) continue;
+      const tam = path.join(dizin, ad);
+      let st;
+      try { st = fs.statSync(tam); } catch (e) { continue; }
+      if (!st.isFile() || st.size === 0 || st.mtimeMs < enErkenMtime - TAZELIK_PAYI_MS) continue;
+      out.push({ dosya: tam, boyut: st.size, mtimeMs: st.mtimeMs });
+    }
+  }
+  return out.sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, 6);
+}
+
 // Tek yoklama. `onceki` bir önceki yoklamanın {dosya, boyut} kaydı (çağıran saklar).
 // Dönen durum: bekleniyor | yaziliyor | gecersiz | hazir
 async function durumSorgula({ projeAdi, beklenen, ekKlasorler, ffprobeJson, onceki, enErkenMtime = 0, simdi = Date.now() }) {
   const bulunan = ciktiBul(projeAdi, ekKlasorler, enErkenMtime);
-  if (!bulunan) return { durum: "bekleniyor", iz: null };
+  if (!bulunan) {
+    // Adıyla bulunamadı: adsız adaylar süre/çözünürlük/fps ile denenir (yalnız durağan dosyalar).
+    if (!beklenen || !beklenen.sure) return { durum: "bekleniyor", iz: null };
+    const gecenler = [];
+    for (const aday of adsizAdaylar(ekKlasorler, enErkenMtime)) {
+      if (simdi - aday.mtimeMs < ASGARI_DURGUNLUK_MS) continue;
+      let bilgi = null;
+      try { bilgi = await ffprobeJson(aday.dosya); } catch (e) { bilgi = null; }
+      if (bilgi && !ciktiyiDenetle(bilgi, beklenen).length) gecenler.push(aday);
+    }
+    if (gecenler.length === 1) {
+      const a = gecenler[0];
+      return { durum: "hazir", iz: { dosya: a.dosya, boyut: a.boyut }, dosya: a.dosya, boyut: a.boyut, adEslesmedi: true };
+    }
+    return { durum: "bekleniyor", iz: null, ...(gecenler.length > 1 ? { belirsizAdaylar: gecenler.map((g) => g.dosya) } : {}) };
+  }
 
   // Dosya hâlâ yazılıyor olabilir: boyut sabitlenene VE dosya bir süre durağan kalana kadar
   // doğrulama yapma. İkinci şart çağıranın yoklama sıklığına bağımlılığı kaldırıyor.
@@ -152,4 +189,4 @@ async function durumSorgula({ projeAdi, beklenen, ekKlasorler, ffprobeJson, once
 }
 
 module.exports = {
-  adEsleseniAyikla, adayKlasorler, ciktiBul, ciktiyiDenetle, durumSorgula, SURE_TOLERANS_SN, FPS_TOLERANS, TAZELIK_PAYI_MS, ASGARI_DURGUNLUK_MS };
+  adEsleseniAyikla, adayKlasorler, ciktiBul, ciktiyiDenetle, durumSorgula, adsizAdaylar, SURE_TOLERANS_SN, FPS_TOLERANS, TAZELIK_PAYI_MS, ASGARI_DURGUNLUK_MS };

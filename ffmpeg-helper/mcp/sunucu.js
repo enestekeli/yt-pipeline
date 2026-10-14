@@ -216,16 +216,21 @@ const ARACLAR = [
   {
     name: "bekle",
     description: "İş bir karar noktasına (konu_sec, kalite_karari, baslik_sec, prompt_onayi, gorsel_onayi, video_onayi, hata, capcut_export, tamam) gelene kadar bekler. Akış saatler sürebilir: zaman aşımında 'karar: null' döner, tekrar çağır.",
-    inputSchema: { type: "object", properties: { ...IS, en_fazla_dk: { type: "number", description: "En fazla bekleme (dk, varsayılan 8, en fazla 25)." }, ...KANAL }, required: ["is_id"] },
+    inputSchema: { type: "object", properties: { ...IS,
+      en_fazla_dk: { type: "number", description: "En fazla bekleme (dk, varsayılan 8, en fazla 25)." },
+      atla_karar: { type: "string", description: "Az önce geçilen karar noktası (ör. gorsel_onayi): depo henüz güncellenmediyse ilk 2 dk bu karar yok sayılır." },
+      ...KANAL }, required: ["is_id"] },
     async calistir(a) {
       const h = await secici(a.kanal);
       const bitis = Date.now() + Math.min(25, Math.max(0.5, Number(a.en_fazla_dk) || 8)) * 60000;
+      const atlaBitis = Date.now() + 2 * 60000;
       let is = null;
       let duraklatildi = false;
       for (;;) {
         const c = cevapOk(await komut(h, { tip: "mcpIs", id: a.is_id }), "bekle");
         is = c.is; duraklatildi = !!c.duraklatildi;
-        if (is.karar || duraklatildi) break;
+        const bayatKarar = a.atla_karar && is.karar === a.atla_karar && Date.now() < atlaBitis;
+        if ((is.karar && !bayatKarar) || duraklatildi) break;
         if (Date.now() + 20000 > bitis) break;
         await uyu(20000);
       }
@@ -243,14 +248,21 @@ const ARACLAR = [
     inputSchema: { type: "object", properties: { ...IS,
       siralar: { type: "string", description: "1'den başlayan aralık, örn. \"1-40\". Boş = tüm kareler." },
       genislik: { type: "integer", description: "Piksel genişliği (varsayılan 1024; yazı okumak için yeterli)." },
+      liste: { type: "boolean", description: "Her dosyanın tam yolunu da döndür (varsayılan hayır; ad kalıbı yeter)." },
       ...KANAL }, required: ["is_id"] },
     async calistir(a) {
       const h = await secici(a.kanal);
       const indeksler = a.siralar ? araligiCoz(a.siralar) : [];
       const c = cevapOk(await komut(h, { tip: "mcpGorselKaydet", id: a.is_id, indeksler, genislik: a.genislik }, 15 * 60 * 1000), "gorselleri_kaydet");
       const dosyalar = c.dosyalar || [];
+      const siralar = dosyalar.map((d) => d.sira).sort((x, y) => x - y);
+      // 236-269 yolun hepsini listelemek her çağrıda binlerce token yakıyordu: klasör + ad kalıbı yeter.
       return { adet: dosyalar.length, klasor: dosyalar.length ? path.dirname(dosyalar[0].yol) : null,
-        dosyalar, eksik_kareler: (c.eksik || []).length ? c.eksik : undefined, hatalar: (c.hatalar || []).length ? c.hatalar : undefined };
+        ad_kalibi: dosyalar.length ? path.basename(dosyalar[0].yol).replace(/\d{3,4}(?=\.\w+$)/, "NNN") : null,
+        siralar: siralar.length ? `${siralar[0]}-${siralar[siralar.length - 1]}` : null,
+        ...(a.liste ? { dosyalar: dosyalar.map((d) => d.yol) } : {}),
+        eksik_kareler: (c.eksik || []).length ? c.eksik : undefined, hatalar: (c.hatalar || []).length ? c.hatalar : undefined,
+        not: dosyalar.length ? "Dosya adı: <klasor>/kare-<3 haneli sıra>.jpg (ör. kare-012.jpg). Tek tek Read ile aç." : undefined };
     },
   },
   {
@@ -299,22 +311,38 @@ const ARACLAR = [
   },
   {
     name: "baslik_sec",
-    description: "Başlık önerilerinden TAM 3 tanesini A/B/C için seçer (siralar: 1'den başlayan numaralar, is_detay'daki baslik_onerileri).",
-    inputSchema: { type: "object", properties: { ...IS, siralar: { type: "array", items: { type: "integer" }, minItems: 3, maxItems: 3 }, ...KANAL }, required: ["is_id", "siralar"] },
+    description: "Başlık önerilerinden TAM 3 tanesini seçer; VERİLEN SIRA korunur: siralar[0] = A, [1] = B, [2] = C (1'den başlayan numaralar, is_detay'daki baslik_onerileri). a_basligi verilirse A başlığı olarak bu serbest metin kullanılır (öneri yerine kendi karşı-çerçeveli başlığın).",
+    inputSchema: { type: "object", properties: { ...IS,
+      siralar: { type: "array", items: { type: "integer" }, minItems: 3, maxItems: 3, description: "[A, B, C] sırasıyla öneri numaraları." },
+      a_basligi: { type: "string", description: "İsteğe bağlı: A başlığının metni (siralar[0] yerine geçer, kapak yazıları o öneriden kalır)." },
+      ...KANAL }, required: ["is_id", "siralar"] },
     async calistir(a) {
       const h = await secici(a.kanal);
       const indeksler = (a.siralar || []).map((n) => sira(n, "siralar"));
-      cevapOk(await komut(h, { tip: "baslikSec", id: a.is_id, indeksler }), "baslik_sec");
-      return "Başlıklar seçildi; görsel promptlarına geçiliyor.";
+      const mesaj = { tip: "baslikSec", id: a.is_id, indeksler };
+      if (String(a.a_basligi || "").trim()) mesaj.aBasligi = String(a.a_basligi).trim();
+      cevapOk(await komut(h, mesaj), "baslik_sec");
+      return `Başlıklar seçildi (A=${indeksler[0] + 1}${mesaj.aBasligi ? " → serbest metin" : ""}, B=${indeksler[1] + 1}, C=${indeksler[2] + 1}); görsel promptlarına geçiliyor.`;
     },
   },
   {
     name: "duzenle",
-    description: "İş içeriğini değiştirir (duzenle.json ile aynı biçim ve kurallar, sonuç anında döner). Örnek: {\"gorsel_promptlar\": {\"12\": \"yeni prompt\"}}, {\"degistir\": [{\"alan\": \"senaryo\", \"eski\": \"tam bir kez geçen parça\", \"yeni\": \"...\"}]}, {\"baslik\": \"...\"}, {\"aciklama\": \"...\"}, \"not\": \"neden\". Ayrıntı: kanallar/OKUBENI.md 'Claude ile düzenleme'.",
+    description: "İş içeriğini değiştirir (duzenle.json ile aynı biçim ve kurallar, sonuç anında döner). Örnek: {\"gorsel_promptlar\": {\"12\": \"yeni prompt\"}}, {\"degistir\": [{\"alan\": \"senaryo\", \"eski\": \"tam bir kez geçen parça\", \"yeni\": \"...\"}]}, {\"baslik\": \"...\"}, {\"aciklama\": \"...\"}, \"not\": \"neden\". Prompt değiştirilen kare varsayılan olarak BAYAT olur (yeniden üretilmesi gerekir); kareyi eski hâliyle tutacaksan \"bayat_isaretleme\": false ekle. Ayrıntı: kanallar/OKUBENI.md 'Claude ile düzenleme'.",
     inputSchema: { type: "object", properties: { ...IS, degisiklikler: { type: "object", description: "duzenle.json içeriği." }, ...KANAL }, required: ["is_id", "degisiklikler"] },
     async calistir(a) {
       const h = await secici(a.kanal);
       return cevapOk(await komut(h, { tip: "mcpDuzenle", id: a.is_id, icerik: a.degisiklikler }), "duzenle");
+    },
+  },
+  {
+    name: "artifact_kurtar",
+    description: "Bayat (stale) işaretli ama IndexedDB'de kaydı duran kareleri KREDİSİZ onarır: kare mevcut promptun ürünü sayılır, render 'images[i] stale' engelinden kurtulur. Promptu düzeltip kareyi eski hâliyle bırakmaya karar verince kullan.",
+    inputSchema: { type: "object", properties: { ...IS, ...KANAL }, required: ["is_id"] },
+    async calistir(a) {
+      const h = await secici(a.kanal);
+      const c = await komut(h, { tip: "artifactKurtar", id: a.is_id }, 3 * 60 * 1000);
+      if (c && c.ok) return { onarilan: (c.onarilanlar || []).length, not: "Render artık engellenmez." };
+      return { onarilan: (c && c.onarilanlar || []).length, eksik_kareler: (c && c.eksikler || []).map((i) => i + 1), hata: (c && c.hata) || "onarılamadı" };
     },
   },
   {
@@ -344,7 +372,17 @@ const ARACLAR = [
         return { onaylandi: false, kontrol_engeli: c.hata, not: "Sorunlu promptları duzenle ile düzelt ve tekrar onayla; düzeltilemiyorsa kontrol_ragmen: true." };
       }
       cevapOk(c, "onayla");
-      return c.yenidenSes ? "Aktif kelime altyazısı için altyazı yeniden çekiliyor (kredi harcanmaz)." : "Onaylandı; akış devam ediyor.";
+      // Onaydan hemen sonra depo hâlâ eski durumu gösteriyor (geçiş sonraki tikte): hemen çağrılan
+      // bekle aynı karar noktasını geri veriyordu. Durum değişene kadar (≤90 sn) burada beklenir.
+      const oncekiKarar = is.karar;
+      let yeni = null;
+      for (let d = 0; d < 18; d++) {
+        await uyu(5000);
+        const s = cevapOk(await komut(h, { tip: "mcpIs", id: a.is_id }), "onayla").is;
+        if (s.karar !== oncekiKarar || s.durum !== is.durum) { yeni = s; break; }
+      }
+      const gecis = yeni ? ` Durum: ${yeni.durum}${yeni.karar ? ` (karar: ${yeni.karar})` : ""}.` : " Durum henüz değişmedi; bekle(atla_karar: \"" + oncekiKarar + "\") ile izle.";
+      return (c.yenidenSes ? "Aktif kelime altyazısı için altyazı yeniden çekiliyor (kredi harcanmaz)." : "Onaylandı; akış devam ediyor.") + gecis;
     },
   },
   {
@@ -361,12 +399,49 @@ const ARACLAR = [
   },
   {
     name: "gorsel_degistir",
-    description: "Tek bir görseli aynı promptla Flow'da yeniden üretir (KREDİ). sira 1'den başlar.",
-    inputSchema: { type: "object", properties: { ...IS, sira: { type: "integer" }, ...KANAL }, required: ["is_id", "sira"] },
+    description: "Kareleri (mevcut promptlarıyla) Flow'da yeniden üretir — KREDİ. Tek kare: sira; birden çok: siralar \"17-36,40\". Varsayılan bekle: true — kareler SIRAYLA üretilir, her biri bitene kadar beklenir; Flow reddi ya da hata gelince durur ve kalanları raporlar.",
+    inputSchema: { type: "object", properties: { ...IS,
+      sira: { type: "integer", description: "Tek kare (1'den başlar)." },
+      siralar: { type: "string", description: "Birden çok kare, aralık: \"17-36,40\"." },
+      bekle: { type: "boolean", description: "Her karenin bitmesini bekle (varsayılan true). false: yalnız ilk kare kuyruğa alınır." },
+      ...KANAL }, required: ["is_id"] },
     async calistir(a) {
       const h = await secici(a.kanal);
-      cevapOk(await komut(h, { tip: "gorselDegistir", id: a.is_id, indeks: sira(a.sira) }), "gorsel_degistir");
-      return "Görsel yeniden üretim kuyruğunda.";
+      const indeksler = a.siralar ? araligiCoz(a.siralar) : (a.sira != null ? [sira(a.sira)] : []);
+      if (!indeksler.length) throw new Error("sira ya da siralar gerekli");
+      const bekle = a.bekle !== false;
+      const yenilenen = [], kalan = [];
+      let hata = null;
+      for (let k = 0; k < indeksler.length; k++) {
+        const idx = indeksler[k];
+        // Kuyruğa alma: önceki kare bitene kadar uzantı "meşgul" der; 3 dk boyunca 10 sn'de bir denenir.
+        let kabul = null;
+        for (let d = 0; d < 18; d++) {
+          const c = await komut(h, { tip: "gorselDegistir", id: a.is_id, indeks: idx });
+          if (c && c.ok) { kabul = c; break; }
+          if (!/mesgul|meşgul|hazir degil|hazır değil|GORSEL_DEGISTIRME/i.test(String(c && c.hata || ""))) { hata = `kare ${idx + 1}: ${(c && c.hata) || "kuyruğa alınamadı"}`; break; }
+          await uyu(10000);
+        }
+        if (!kabul) { if (!hata) hata = `kare ${idx + 1}: akış 3 dk boyunca meşgul kaldı`; kalan.push(...indeksler.slice(k).map((i) => i + 1)); break; }
+        if (!bekle) { yenilenen.push(idx + 1); kalan.push(...indeksler.slice(k + 1).map((i) => i + 1)); return { kuyruga_alinan: idx + 1, kalan: kalan.length ? kalan : undefined, not: "bekle: false — sonrakiler için tekrar çağır." }; }
+        // Bitişi bekle: durum GORSEL_DEGISTIRME'den çıkana kadar (en fazla 6 dk).
+        let sonuc = null;
+        for (let d = 0; d < 36; d++) {
+          await uyu(10000);
+          const is = cevapOk(await komut(h, { tip: "mcpIs", id: a.is_id }), "gorsel_degistir").is;
+          if (is.durum !== "GORSEL_DEGISTIRME") { sonuc = is; break; }
+        }
+        if (!sonuc) { hata = `kare ${idx + 1}: 6 dakikada bitmedi`; kalan.push(...indeksler.slice(k).map((i) => i + 1)); break; }
+        if (sonuc.durum === "HATA" || (sonuc.son_kare_yenileme_hatasi && sonuc.son_kare_yenileme_hatasi.kare === idx + 1)) {
+          hata = `kare ${idx + 1}: ${sonuc.hata || (sonuc.son_kare_yenileme_hatasi && sonuc.son_kare_yenileme_hatasi.mesaj) || "yenileme başarısız"}`;
+          kalan.push(...indeksler.slice(k).map((i) => i + 1));
+          break;
+        }
+        yenilenen.push(idx + 1);
+      }
+      return { yenilenen, kalan: kalan.length ? kalan : undefined, hata: hata || undefined,
+        not: hata ? (/olağan|unusual|UNUSUAL|reddet/i.test(hata) ? "Flow reddi: hesap/limit sorunu — kalan kareleri daha sonra tekrar dene, kullanıcıya söyle." : "Kalanlar için sebebi giderip tekrar çağır.")
+          : "Hepsi yenilendi; gorselleri_kaydet ile kontrol et." };
     },
   },
   {
@@ -461,14 +536,15 @@ const REHBER = `YT Pipeline: Chrome uzantısının video üretim akışını yö
 3. Kararlar:
    - konu_sec: is_detay(alanlar: ["konu_onerileri"]) ile 15 öneriyi oku. Kanalın profiline (kanallar/<kanal>/ klasöründeki ayarlar.json'daki kanalStil, analiz/strateji dosyaları) ve geçmiş videolara en uygun, en güçlü vaadi olanı seç → konu_sec. Hiçbiri uygun değilse bir kez konu_yenile.
    - kalite_karari: kalite_karari "duzelt" KULLANMA (senaryoyu baştan yazdırır). Bunun yerine: is_detay(alanlar: ["kalite_raporu", "senaryo"]) oku, raporu kanal klasöründeki analiz dersleriyle (kanallar/<kanal>/ altındaki analiz/ders dosyaları) birlikte uygula; her sorun için duzenle aracında hedefli "degistir" adımları ({alan: "senaryo", eski: tam bir kez geçen parça, yeni: düzeltilmiş hali}). Bitince kalite_karari "devam".
-   - baslik_sec: başlık önerilerinden birbirinden farklı açılar taşıyan en güçlü 3 tanesini seç; 'yasak' uyarılı başlıkları seçme.
+   - baslik_sec: başlık önerilerinden birbirinden farklı açılar taşıyan en güçlü 3 tanesini seç; 'yasak' uyarılı başlıkları seçme. siralar'ın SIRASI A/B/C'dir (ilk eleman A). Kendi yazdığın karşı-çerçeveli A başlığı için a_basligi ver; ayrıca duzenle {baslik} gerekmez.
    - prompt_onayi: gorsel_kontrol'ü ve promptları parça parça (prompt_araligi "1-60", "61-120"...) incele; bozuk/eksik/kurala aykırı promptları duzenle ile düzelt (x2 çarpanında çiftlerin ikisini de), sonra onayla. Kontrol engeli kalırsa ve düzeltemiyorsan kontrol_ragmen: true.
-   - gorsel_onayi: ÖNCE gorselleri_kaydet ile kareleri diske yazdır ve hepsini Read ile incele (parça parça). Ara: yanlış dilde ya da yazım hatalı yazı (kanal dilinden farklı yazı), konuya/döneme aykırı sembol (ör. İncil sahnesinde Mısır Horus gözü), bozuk anatomi, okunmaz metin. Sorunlu karenin promptunu duzenle ile düzelt, sonra gorsel_degistir; yeni kare gelince (bekle/is_detay) tekrar gorselleri_kaydet ile o kareye bak. Hepsi temizse onayla — onayla GenAIPro kredisini kontrol eder; "kredi_engeli" dönerse DUR ve kullanıcıya kredi yüklemesini söyle.
+   - gorsel_onayi: ÖNCE gorselleri_kaydet ile kareleri diske yazdır (klasör + ad kalıbı döner: kare-012.jpg) ve hepsini Read ile incele (parça parça). Birden çok kareyi gorsel_degistir siralar: "17-36" ile tek çağrıda yenilet (sırayla üretir, bitene kadar bekler, Flow reddinde durup kalanları söyler). Promptu düzelttiğin ama kareyi eski hâliyle tutacağın karede duzenle'ye bayat_isaretleme: false ver (ya da artifact_kurtar), yoksa render "images[i] stale" ile durur. Ara: yanlış dilde ya da yazım hatalı yazı (kanal dilinden farklı yazı), konuya/döneme aykırı sembol (ör. İncil sahnesinde Mısır Horus gözü), bozuk anatomi, okunmaz metin. Sorunlu karenin promptunu duzenle ile düzelt, sonra gorsel_degistir; yeni kare gelince (bekle/is_detay) tekrar gorselleri_kaydet ile o kareye bak. Hepsi temizse onayla — onayla GenAIPro kredisini kontrol eder; "kredi_engeli" dönerse DUR ve kullanıcıya kredi yüklemesini söyle.
    - video_onayi: is_detay(alanlar: ["video"]) ile altyazi_stili'ne bak. Stil seçilmemişse kanalın varsayılanı (ayarlar.json format.altyaziVarsayilan) uygulanır. Kanal altyazısız yayınlıyorsa (SRT ayrı yüklenir) ve stil kapali değilse onayla'ya altyazi_stili: {"kapali": true} ver. Draft yanlış stille kurulmuşsa: adima_don ONAY_BEKLIYOR_VIDEO → onayla(altyazi_stili doğru) — stil değişince proje yeni turda yeniden kurulur.
-   - hata: is_detay + akis_kaydi ile sebebi anla. Geçici hatada (zaman aşımı, oturum, meşgul) yeniden_dene; flow_belirsiz ise yeniden_dene'yi flow_uretimi_yok_onayi: true ile çağır. Aynı hata 3 kez tekrarlarsa dur ve kullanıcıya sebebiyle bildir. Kredi/bakiye hatasında yeniden deneme; kullanıcıya söyle.
+   - hata: is_detay + akis_kaydi ile sebebi anla. Tek kare yenilemesi Flow reddiyle düşerse iş HATA'ya gitmez, onay kapısına döner ve is_detay son_kare_yenileme_hatasi gösterir; kalan kareleri daha sonra dene. Geçici hatada (zaman aşımı, oturum, meşgul) yeniden_dene; flow_belirsiz ise yeniden_dene'yi flow_uretimi_yok_onayi: true ile çağır. Aynı hata 3 kez tekrarlarsa dur ve kullanıcıya sebebiyle bildir. Kredi/bakiye hatasında yeniden deneme; kullanıcıya söyle.
    - capcut_export: ÖNCE draft_zamanlama (rapor). degisecek_sinir > 0 ise draft_zamanlama uygula: true (proje CapCut'ta kapalıyken). Sonra kullanıcıya projeyi CapCut'ta açıp kontrol etmesini ve Export'a basmasını söyle; Export'u Claude yapamaz. Beklemeye devam et.
    - tamam: final_video yolunu ve seçtiğin konu/başlıkları kısaca raporla.
 4. Her kararda kullanıcıya tek satırla ne seçtiğini ve neden seçtiğini yaz.
+onayla, durum değişene kadar (≤90 sn) bekleyip yeni durumu söyler; hemen ardından bekle çağırırken atla_karar ile az önce geçilen kararı ver.
 Uzantı uyuyorsa komutların ulaşması ~1 dk sürebilir; bu normal.`;
 
 // Claude Code sunucu talimatını 2048 karakterde KESİYOR (mcp-logs: "instructions truncated");
@@ -518,6 +594,35 @@ async function isle(m) {
   const e = new Error("desteklenmeyen yöntem: " + method); e.code = -32601; throw e;
 }
 
+// --- Kod değişince yeniden yükleme ------------------------------------------------------------
+// Claude Code MCP sürecini oturum boyunca açık tutuyor; repo güncellenince süreç eski kodla
+// kalıyordu (araçlar eksik, rehber eski). Her istekte izlenen dosyaların mtime'ı okunur; değiştiyse
+// require önbelleği boşaltılıp bu dosya yeniden yüklenir ve istek YENİ koddan işlenir.
+// parsers.js ESM olduğu için yeniden yüklenemez: değiştiyse uyarı verilir, oturum yeniden açılmalı.
+const IZLENEN = [__filename, path.join(__dirname, "..", "capcut", "zamanlama.js"), path.join(__dirname, "..", "capcut", "taslak.js")];
+const ESM_IZLENEN = [path.join(REPO_KOK, "yt-extension", "lib", "parsers.js")];
+const mtime = (p) => { try { return fs.statSync(p).mtimeMs; } catch (e) { return 0; } };
+const kodImzasi = () => IZLENEN.map(mtime).join("|");
+const esmImzasi = () => ESM_IZLENEN.map(mtime).join("|");
+let yuklenenImza = kodImzasi();
+let yuklenenEsmImza = esmImzasi();
+let esmUyarildi = false;
+function guncelIsle() {
+  const imza = kodImzasi();
+  if (imza !== yuklenenImza) {
+    for (const p of IZLENEN) delete require.cache[require.resolve(p)];
+    const yeni = require(__filename);
+    yuklenenImza = imza;
+    log("kod değişti — araçlar ve rehber yeniden yüklendi");
+    return yeni.isle;
+  }
+  if (!esmUyarildi && esmImzasi() !== yuklenenEsmImza) {
+    esmUyarildi = true;
+    log("UYARI: yt-extension/lib/parsers.js değişti; bu süreç onu yeniden yükleyemez — Claude Code oturumunu yeniden aç");
+  }
+  return isle;
+}
+
 if (require.main === module) {
   const rl = readline.createInterface({ input: process.stdin });
   const suren = new Set(); // girdi kapanınca yarım kalan cevaplar yazılmadan çıkılmasın
@@ -534,7 +639,7 @@ async function satirIsle(satir) {
   let m;
   try { m = JSON.parse(satir); } catch (e) { yaz({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "geçersiz JSON" } }); return; }
   try {
-    const sonuc = await isle(m);
+    const sonuc = await guncelIsle()(m);
     if (m.id !== undefined && sonuc !== undefined) yaz({ jsonrpc: "2.0", id: m.id, result: sonuc });
   } catch (e) {
     if (m.id !== undefined) yaz({ jsonrpc: "2.0", id: m.id, error: { code: e.code || -32603, message: String(e.message || e) } });

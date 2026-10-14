@@ -94,6 +94,10 @@ dosyaları (04-gorsel-promptlar.txt vb.) kendiliğinden güncellenir.
 - Tanınmayan alan, aralık dışı numara ya da boş metin → dosyanın tamamı reddedilir; yarım
   uygulama yapılmaz.
 - Üretim başladıktan sonra **sahne sayısı değiştirilemez**; metin düzeltmesi serbest.
+- Prompt metni değişen kare varsayılan olarak **bayat** işaretlenir (yeniden üretilmesi beklenir;
+  render o kareyle durur). Kareyi eski hâliyle tutacaksan dosyaya `"bayat_isaretleme": false`
+  ekle: kare yeni promptun ürünü sayılır. (MCP'de aynı anahtar `duzenle`'ye verilir; bayat
+  kalmışsa `artifact_kurtar`.)
 - Değişen promptun görseli **bayat** işaretlenir; yeniden üretim (Flow kredisi) dashboard'dan
   operatörün onayıyla olur. Düzenleme kendiliğinden kredi harcamaz.
 - Akış o an montaj yapıyorsa dosya diskte bekler ve akış boşalınca uygulanır.

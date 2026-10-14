@@ -848,6 +848,8 @@ Video aciklamasi.
 
   await test("girdi gelmemiş iş atıl, gelmiş iş atıl değil", () => {
     esit(atilBekliyor({ durum: "ONAY_BEKLIYOR_KONU" }), true);
+    esit(atilBekliyor({ durum: "FFMPEG_MONTAJ", render_motoru: "capcut", render_asama: "export_bekliyor" }), true, "CapCut export beklemesi kuyruğu tutmamalı");
+    esit(atilBekliyor({ durum: "FFMPEG_MONTAJ", render_motoru: "ffmpeg", render_asama: "render" }), false);
     esit(atilBekliyor({ durum: "ONAY_BEKLIYOR_KONU", secilen_konu: { baslik: "x" } }), false);
     esit(atilBekliyor({ durum: "ONAY_BEKLIYOR_BASLIK", secilen_basliklar: ["a", "b"] }), true, "eksik seçim ilerletmemeli");
     esit(atilBekliyor({ durum: "ONAY_BEKLIYOR_BASLIK", secilen_basliklar: ["a", "b", "c"] }), false);

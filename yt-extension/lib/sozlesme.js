@@ -127,6 +127,9 @@ export const ONAY_DURUMLARI = new Set(Object.keys(ONAY_GIRDISI));
 // Operatör girdisi bekleyen ve o girdiyi HENÜZ ALMAMIŞ iş "atıl"dır: tik ne yaparsa yapsın
 // ilerlemez, dolayısıyla kuyrukta atlanmalıdır. Girdi geldiği anda yeniden işlenebilir olur.
 export function atilBekliyor(job) {
+  // CapCut export beklemesi de operatörde: top onda, akış bu işte ilerleyemez. Sıradaki işler
+  // bu yüzden beklemesin (export yoklaması tik'te ayrıca yapılır, bkz. background exportKuyruguYokla).
+  if (job && job.durum === "FFMPEG_MONTAJ" && job.render_asama === "export_bekliyor") return true;
   const girdiVarMi = ONAY_GIRDISI[job && job.durum];
   return girdiVarMi ? !girdiVarMi(job) : false;
 }

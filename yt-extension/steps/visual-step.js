@@ -93,6 +93,15 @@ export async function promptlariHazirla(job, runtime) {
   job.gorsel_promptlar = flowPromptlariniCogalt(r.promptlar, carpan);
   // Çapalar promptlarla AYNI çoğaltmadan geçmeli: x2 uygulanınca indeksler kayar.
   job.gorsel_capalar = flowCapalariniCogalt(r.capalar || [], carpan);
+  // Aynı çapa iki ardışık karede: ikincisi zamanlamada bulunamaz, tahminle yerleşir. Kural prompta
+  // yazıldı; yine olursa görünür olsun (operatör/Claude duzenle ile ikinciyi sonraki cümleye çeker).
+  const tekrarlar = [];
+  const temelCapalar = r.capalar || [];
+  for (let i = 1; i < temelCapalar.length; i++) {
+    const a = String(temelCapalar[i - 1] || "").trim().toLowerCase(), b = String(temelCapalar[i] || "").trim().toLowerCase();
+    if (a && a === b) tekrarlar.push(i + 1);
+  }
+  if (tekrarlar.length) await log.uyari("GORSEL_PROMPT", `${tekrarlar.length} karede çapa bir öncekiyle aynı (kare ${tekrarlar.slice(0, 12).join(", ")}) — zamanlama bu kareleri tahminle yerleştirir; çapayı sonraki cümleye çek`, { jobId: job.id });
   gorselRuntimeTemizle(job);
   job.flow_x2 = true;
   // Oturum ve "sohbet metni gördü" işareti YALNIZCA Claude yolunda geçerli.
