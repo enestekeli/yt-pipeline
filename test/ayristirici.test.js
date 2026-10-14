@@ -403,6 +403,10 @@ KAPAK1_EN: Cover one
     esit(r.sayilar, [4], "'four' senaryoda yok; 2, 20 ve 37 var");
     esit(r.ayetler, ["1:22"]);
     esit(aciklamaTutarlilik("Two words. Genesis 37:26.", senaryo), { sayilar: [], ayetler: [] });
+    // Sayı kelimeleri kanal diline göre: İngilizce "once" (bir kez) İspanyolca 11 değildir.
+    esit(aciklamaTutarlilik("He said it once.", senaryo, "English").sayilar, []);
+    esit(aciklamaTutarlilik("Lo dijo once veces.", "Lo dijo dos veces.", "Spanish (neutral Latin American)").sayilar, [11]);
+    esit(aciklamaTutarlilik("Elf Jünger.", "Zwölf Jünger.", "Almanca").sayilar, [11]);
     esit(aciklamaTutarlilik("", senaryo), { sayilar: [], ayetler: [] });
   });
 

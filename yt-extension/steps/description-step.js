@@ -12,15 +12,16 @@ export async function calistir(job, runtime) {
   // yüzden adım seslendirmeden ÖNCE çalışamaz. Açıklama üretilemezse iş durmaz: video
   // hazır, açıklama elle yazılabilir — render'ı metin yüzünden bloklamak kaliteyi düşürmez.
   try {
+    let dil = "";
     const { sonuc: r } = await adimiCalistir("aciklama", job, "aciklama",
-      (s, ctx) => providerRuntime.adapterAl(s).aciklamaUret(job.senaryo, job.gemini_notu, job.baslik, job.altyazi_srt, ctx),
+      (s, ctx) => { dil = String((ctx && ctx.format && ctx.format.dil) || ""); return providerRuntime.adapterAl(s).aciklamaUret(job.senaryo, job.gemini_notu, job.baslik, job.altyazi_srt, ctx); },
       (x) => x && x.aciklama);
     job.aciklama = r.aciklama;
     job.kaynakca = r.kaynakca || "";
     job.bolumler = r.bolumler;
     // Açıklamadaki sayılar ve bölüm:ayet başvuruları senaryoyla çelişmesin (2026-10-15: senaryo
     // "2 words", açıklama "four words"). Uyarı iş kaydına ve is_detay'a düşer; iş durmaz.
-    const tutarlilik = parsers.aciklamaTutarlilik(r.aciklama, job.senaryo);
+    const tutarlilik = parsers.aciklamaTutarlilik(r.aciklama, job.senaryo, dil);
     if (tutarlilik.sayilar.length || tutarlilik.ayetler.length) {
       const parcalar = [];
       if (tutarlilik.sayilar.length) parcalar.push("senaryoda geçmeyen sayı: " + tutarlilik.sayilar.join(", "));

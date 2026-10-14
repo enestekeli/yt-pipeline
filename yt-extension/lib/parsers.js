@@ -1138,20 +1138,31 @@ export function yapisikKelimeleriAyir(srt, metin) {
 // açıklama "four words are carried home" yazdı). Açıklamadaki her sayı (rakam ya da sayı
 // kelimesi) ve her bölüm:ayet başvurusu senaryoda da geçmeli; geçmeyenler listelenir.
 // Bu bir UYARIdır, engel değil: açıklama elle düzeltilebilir, video bekletilmez.
-const SAYI_KELIMELERI = {
-  // İngilizce
+// Liste KANAL DİLİNE göre seçilir: İspanyolca "once" (11) İngilizce açıklamadaki "once" (bir kez)
+// ile çakışıyor, Almanca "elf" İngilizce özel ad olabilir. Dil bilinmiyorsa İngilizce.
+const SAYI_KELIMELERI_EN = {
   one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
   thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20,
   thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100, thousand: 1000,
-  // İspanyolca
+};
+const SAYI_KELIMELERI_ES = {
   uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11,
   doce: 12, trece: 13, catorce: 14, quince: 15, veinte: 20, treinta: 30, cuarenta: 40, cincuenta: 50, cien: 100, mil: 1000,
-  // Almanca
-  zwei: 2, drei: 3, vier: 4, fünf: 5, sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10, elf: 11, zwölf: 12,
+};
+const SAYI_KELIMELERI_DE = {
+  eins: 1, zwei: 2, drei: 3, vier: 4, fünf: 5, sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10, elf: 11, zwölf: 12,
   zwanzig: 20, dreißig: 30, vierzig: 40, fünfzig: 50, hundert: 100, tausend: 1000,
 };
 
-function sayiKumesi(metin) {
+function sayiKelimeleri(dil) {
+  const d = String(dil || "").toLowerCase();
+  if (/^(es|spa|isp|castellano|español)/.test(d)) return SAYI_KELIMELERI_ES;
+  if (/^(de|ger|alm|deutsch)/.test(d)) return SAYI_KELIMELERI_DE;
+  return SAYI_KELIMELERI_EN;
+}
+
+function sayiKumesi(metin, dil) {
+  const SAYI_KELIMELERI = sayiKelimeleri(dil);
   const kume = new Set();
   // Bölüm:ayet başvuruları ayrı denetleniyor; rakamları sayı sayılmasın ("1:22" → 1, 22 değil).
   const m = String(metin || "").toLowerCase().replace(/\b\d{1,3}:\d{1,3}(?:-\d{1,3})?\b/g, " ");
@@ -1160,11 +1171,11 @@ function sayiKumesi(metin) {
   return kume;
 }
 
-export function aciklamaTutarlilik(aciklama, senaryo) {
+export function aciklamaTutarlilik(aciklama, senaryo, dil = "") {
   const a = String(aciklama || ""), s = String(senaryo || "");
   if (!a.trim() || !s.trim()) return { sayilar: [], ayetler: [] };
-  const senaryoSayilar = sayiKumesi(s);
-  const sayilar = [...sayiKumesi(a)].filter((n) => !senaryoSayilar.has(n)).sort((x, y) => x - y);
+  const senaryoSayilar = sayiKumesi(s, dil);
+  const sayilar = [...sayiKumesi(a, dil)].filter((n) => !senaryoSayilar.has(n)).sort((x, y) => x - y);
   // Bölüm:ayet başvuruları ("37:26", "1:22", "22:31-32"). Aralıklar başlangıç ayetiyle aranır.
   const ayetAl = (m) => new Set((m.match(/\b\d{1,3}:\d{1,3}\b/g) || []));
   const senaryoAyetler = ayetAl(s);
