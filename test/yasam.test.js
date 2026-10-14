@@ -526,5 +526,41 @@ export default async function calistir() {
     esit(j.altyazi_stili.kapali, true);
   });
 
+  grup("yaşam döngüsü — işi bitir");
+
+  await test("'İşi bitir': onay bekleyen iş TAMAM olur, medya korunur, elle bitirildiği kayıtlı", async () => {
+    const job = montajJobu("job_bitir");
+    job.durum = "ONAY_BEKLIYOR_GORSEL";
+    await e.sifirla({ duraksatildi: true, jobs: [job] });
+    await medyaYaz("job_bitir", 2);
+    const c = await e.mesaj({ tip: "jobBitir", id: "job_bitir" });
+    dogru(c.ok && !c.beklemede, JSON.stringify(c));
+    const j = await e.job("job_bitir");
+    esit(j.durum, "TAMAM");
+    esit(j.elle_bitirildi.durum, "ONAY_BEKLIYOR_GORSEL", "hangi aşamada bitirildiği kayıtlı olmalı");
+    esit((await gorseldb.jobGorselleri("job_bitir", 0)).filter((r) => r.tur !== "ses").length, 2, "görseller silinmemeli");
+    dogru(!(await e.mesaj({ tip: "jobBitir", id: "job_bitir" })).ok, "bitmiş iş yeniden bitirilemez");
+  });
+
+  await test("'İşi bitir' bayrağı adım sürerken bırakıldıysa sonraki tik uygular; FFmpeg render sürerken reddedilir", async () => {
+    const job = montajJobu("job_bitir_bayrak");
+    job.durum = "SESLENDIRME"; job.bitir_istendi = true;
+    await e.sifirla({ duraksatildi: false, jobs: [job] });
+    await e.alarmAtes();
+    await kosulBekle("bayrak uygulandı", async () => (await e.durum("job_bitir_bayrak")) === "TAMAM");
+    dogru(!(await e.job("job_bitir_bayrak")).bitir_istendi, "bayrak tüketilmeli");
+
+    const render = montajJobu("job_bitir_render");
+    render.durum = "FFMPEG_MONTAJ"; render.render_motoru = "ffmpeg"; render.render_asama = "render";
+    await e.sifirla({ duraksatildi: true, jobs: [render] });
+    const c = await e.mesaj({ tip: "jobBitir", id: "job_bitir_render" });
+    dogru(!c.ok && /render/i.test(c.hata), "FFmpeg render sürerken bitirme reddedilmeli: " + JSON.stringify(c));
+    const cc = montajJobu("job_bitir_capcut");
+    cc.durum = "FFMPEG_MONTAJ"; cc.render_motoru = "capcut"; cc.render_asama = "export_bekliyor";
+    await e.sifirla({ duraksatildi: true, jobs: [cc] });
+    dogru((await e.mesaj({ tip: "jobBitir", id: "job_bitir_capcut" })).ok, "CapCut export beklerken bitirilebilmeli");
+    esit((await e.job("job_bitir_capcut")).render_asama, "tamam", "export kuyruğundan düşmeli");
+  });
+
   await e.sifirla();
 }

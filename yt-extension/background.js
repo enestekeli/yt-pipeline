@@ -4,7 +4,6 @@
 import * as state from "./lib/state.js";
 import * as log from "./lib/log.js";
 import * as claude from "./adapters/claude.js";
-import * as gemini from "./adapters/gemini.js";
 import * as flow from "./adapters/flow.js";
 import * as ses from "./adapters/ses.js";
 import * as ffmpeg from "./adapters/ffmpeg.js";
@@ -367,12 +366,6 @@ function mesajIsle(msg, sendResponse) {
       } catch (e) {
         cevapla({ ok: false, hata: String((e && e.message) || e) });
       }
-    } else if (msg.tip === "geminiKesfet") {
-      try {
-        cevapla({ ok: true, ...(await gemini.kesfet()) });
-      } catch (e) {
-        cevapla({ ok: false, hata: String(e && e.message || e) });
-      }
     } else if (msg.tip === "gecmisiTemizle") {
       const silinenler = await state.bitmisleriSil(SONLANDIRILMIS_DURUMLARI); // HATA'ya dokunmaz
       for (const j of silinenler) {
@@ -680,9 +673,7 @@ function mesajIsle(msg, sendResponse) {
           const ctx = await jobContext.olustur(j);
           const temel = gorselPromptTemeli(j.gorsel_promptlar, visualStep.promptCarpani(j));
           await log.bilgi("GORSEL_CAPA", `${temel.promptlar.length} temel prompt için çapa yeniden yazılıyor (${saglayici.saglayiciEtiketi(sag)})`, { jobId: j.id });
-          const r = sag === "gemini"
-            ? await gemini.gorselCapalariYenile(j.senaryo, temel.promptlar, ctx)
-            : await claude.gorselCapalariYenile(j.senaryo, temel.promptlar, ctx);
+          const r = await claude.gorselCapalariYenile(j.senaryo, temel.promptlar, ctx);
           const yeniCapalar = temel.genislet(r.capalar || []);
           if (yeniCapalar.length !== j.gorsel_promptlar.length) {
             cevapla({ ok: false, hata: `çapa sayısı prompt sayısıyla eşleşmedi (${yeniCapalar.length}/${j.gorsel_promptlar.length})` });
@@ -710,6 +701,25 @@ function mesajIsle(msg, sendResponse) {
       const j = await state.bul(msg.id);
       if (!j) { cevapla({ ok: false, hata: "iş bulunamadı" }); return; }
       cevapla(await analyticsGuncelle(j, { force: !!msg.force, forceWrite: !!msg.force }));
+    } else if (msg.tip === "jobBitir") {
+      // İş bitmese bile TAMAM say: CapCut'ta elle export edildi, sonuç başka yoldan alındı ya da
+      // operatör kalan adımları istemiyor. Medya ve metinler korunur, akış bir daha dokunmaz.
+      const j = await state.bul(msg.id);
+      if (!j) { cevapla({ ok: false, hata: "iş bulunamadı" }); return; }
+      if (j.durum === "TAMAM" || j.durum === "IPTAL") { cevapla({ ok: false, hata: "iş zaten bitmiş" }); return; }
+      if (MONTAJ_DURUMLARI.includes(j.durum) && j.render_motoru !== "capcut" && j.render_asama !== "export_bekliyor") {
+        cevapla({ ok: false, hata: "FFmpeg render sürüyor — önce \"Render'ı durdur\" de, sonra bitir" }); return;
+      }
+      if (calisiyor.has(j.id)) {
+        // Bir adım şu an bu işi elinde tutuyor (Flow grubu, ses yoklaması): doğrudan yazarsak
+        // adımın sonundaki kayıt durumumuzu ezer. Bayrak bırakılır; tik, adım biter bitmez bitirir.
+        j.bitir_istendi = true;
+        await state.kaydet(j);
+        cevapla({ ok: true, beklemede: true });
+        return;
+      }
+      await isiBitir(j, kararVeren(msg));
+      cevapla({ ok: true });
     } else if (msg.tip === "jobIptal") {
       await state.sil(msg.id);
       try { await gorseldb.jobSil(msg.id); } catch (e) {}
@@ -954,7 +964,7 @@ function mesajIsle(msg, sendResponse) {
       try {
         const ctx = await jobContext.olustur({ ...j, channelSnapshot: await state.sonradanIslemSnapshotu(j) });
         const secilen = await saglayici.saglayiciAl("shorts");
-        const adapter = secilen === "gemini" ? gemini : claude;
+        const adapter = claude;
         await log.bilgi("SHORTS", `${adet} Shorts metni ${saglayici.saglayiciEtiketi(secilen)}'den isteniyor`, { jobId: j.id });
         const f = ctx.format || {};
         const min = Number(f.shortsKelimeMin) || 110, max = Number(f.shortsKelimeMax) || 140;
@@ -1394,6 +1404,23 @@ async function opDogrula(job) {
 // FFmpeg yolunda /tamamla isteği iptalde patladığı için oraya düşülüyordu. CapCut yolunda
 // ise beklerken hiçbir şey patlamıyor — bayrak depoda takılı kalıyor, operatör "durdur"a
 // bastığında HİÇBİR ŞEY OLMUYORDU. Artık tik'in başında da yoklanıyor.
+// "İşi bitir": kalan adımlar atlanır, iş TAMAM olur. final_video YOKSA analytics/growth kaydı
+// zaten düşmez (ikisi de final_video şartı arıyor); dashboard "elle bitirildi" diye gösterir.
+async function isiBitir(job, kim) {
+  const onceki = job.durum;
+  delete job.bitir_istendi; delete job.op; delete job.render_izni; delete job.render_iptal;
+  delete job.flow_bekleyen; delete job.gorsel_degistir_bekleyen; delete job.gorsel_degistir_idx;
+  delete job.gorsel_degistir_sonra; delete job.ek_gorsel_adet;
+  if (job.render_asama) job.render_asama = "tamam"; // export kuyruğunda görünmesin
+  job.elle_bitirildi = { zaman: new Date().toISOString(), durum: onceki };
+  job.hata = null; job.hata_durum = null; job.deneme = 0; job.buyukDeneme = 0;
+  job.elleOnay = false; job.onayIstendi = false;
+  job.durum = "TAMAM";
+  job.guncellendi = new Date().toISOString();
+  await state.kaydet(job);
+  await log.basari(onceki, `${kim} işi bitirdi (${onceki} aşamasında) — kalan adımlar atlandı, medya korunuyor`, { jobId: job.id });
+}
+
 async function iptalTuket(job, t0) {
   // ÖNEMLI: flag tik() BAŞLADIKTAN SONRA yazılmış olabilir — in-memory job bunu bilmiyor.
   const tazeBakis = await state.bul(job.id).catch(() => null);
@@ -1458,6 +1485,9 @@ async function tik() {
     // hiçbir adım işi elinde tutmuyor, düzenleme süren bir adımın kaydıyla ezilemez.
     try { await diskDuzenlemeleriniUygula(tumu); }
     catch (e) { await log.uyari("DUZENLEME", "diskten düzenleme okunamadı: " + String((e && e.message) || e)); }
+    // "İşi bitir" bir adım sürerken istendiyse bayrak bırakılmıştı; hiçbir adım işi tutmuyorken
+    // (tik başı) uygulanır. Liste yerinde güncellenir ki aktif iş seçimi bitmişi atlasın.
+    for (const j of tumu) if (j.bitir_istendi && j.durum !== "TAMAM") await isiBitir(j, "operatör");
     // Aynı liste: aktifJob() depoyu ikinci kez okuyup her işi yeniden klonluyordu.
     const job = state.aktifJobSec(tumu);
     if (!job) {

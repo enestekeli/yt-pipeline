@@ -83,6 +83,7 @@
           <button id="sesTaskBagla" title="GenAIPro'da üretilmiş sesi task id ile işe bağlar; kredi harcamaz">Ses görevini bağla</button>
           <button id="remountJob">Altyazı seç + render al</button>
           <button id="openAnalytics">Yayın / Analytics</button>
+          <button id="finishJob" title="İş bitmemiş olsa da TAMAM sayar: kalan adımlar atlanır, görseller/ses/metinler korunur">İşi bitir</button>
           <button id="cancelJob">İşi sil</button>
           <button id="cleanDone">Biteni temizle</button>
           <button id="openPromptEditor">Promptlar</button>
@@ -115,7 +116,7 @@
             <div class="gemini-gate-title">
               <span class="gemini-icon">⚠</span>
               <div>
-                <h2 id="geminiGateBaslik">Gemini kritik sorun buldu</h2>
+                <h2 id="geminiGateBaslik">Kalite kontrolü kritik sorun buldu</h2>
                 <p><span id="geminiKritikSayi">0</span> kritik · <span id="geminiUyariSayi">0</span> uyarı — <span id="geminiGateAltMetin">devam et mi yoksa Claude düzeltsin mi?</span> <button id="geminiRaporToggle" class="gemini-rapor-toggle">Raporu gör ↓</button></p>
               </div>
             </div>
@@ -125,6 +126,14 @@
             </div>
           </div>
           <div class="gemini-rapor" id="geminiRaporIcerik"></div>
+        </section>
+
+        <section class="content-section" id="contentSection">
+          <div class="section-title">
+            <div><span class="kicker">İŞ İÇERİĞİ</span><h2>Başlıklar, açıklama ve metinler</h2></div>
+            <button class="quiet-button" id="contentClose">Daralt</button>
+          </div>
+          <div class="content-grid" id="contentGrid"></div>
         </section>
 
         <section class="senaryo-section" id="senaryoSection" hidden>
@@ -138,14 +147,6 @@
           </div>
           <p class="senaryo-uyari" id="senaryoUyari" hidden></p>
           <textarea id="senaryoAlan" class="senaryo-alan" spellcheck="false" placeholder="Senaryo üretildiğinde burada görünecek ve doğrudan düzenleyebileceksin."></textarea>
-        </section>
-
-        <section class="content-section" id="contentSection" hidden>
-          <div class="section-title">
-            <div><span class="kicker">İŞ İÇERİĞİ</span><h2>Yayın paketi ve üretim metinleri</h2></div>
-            <button class="quiet-button" id="contentClose">Kapat</button>
-          </div>
-          <div class="content-grid" id="contentGrid"></div>
         </section>
 
         <section class="approval-gate" id="approvalGate" hidden>
@@ -241,6 +242,7 @@
               <h2>Görsel akış</h2>
             </div>
             <div class="story-stats">
+              <span><b id="producedCount">0</b>/<b id="totalCount">0</b> üretildi</span>
               <span><b id="readyCount">0</b> hazır</span>
               <span><b id="usedCount">0</b> render’da</span>
               <span><b id="excludedCount">0</b> dışarıda</span>
@@ -248,6 +250,7 @@
           </div>
 
           <div class="storyboard" id="storyboard"></div>
+          <button class="storyboard-more" id="storyboardToggle" hidden></button>
 
           <button class="add-scenes" id="addScenes">
             <span class="add-icon">＋</span>
@@ -261,7 +264,7 @@
             <span class="kicker">SENARYO</span>
             <h3 id="scriptStat">Henüz hazırlanmadı</h3>
             <p id="scriptPreview">Senaryo oluştuğunda burada kısa bir önizleme göreceksin.</p>
-            <button id="openContent">İçeriği aç</button>
+            <button id="openContent">İçeriğe git</button>
           </article>
           <article class="detail-card render-card">
             <span class="kicker">ÇIKIŞ</span>
@@ -304,9 +307,6 @@
             <label>Claude model<input id="claudeModel" type="text" placeholder="claude-sonnet-5"></label>
             <label>Flow proje URL<input id="flowProjeUrl" type="text" placeholder="https://flow.google.com/project/..."></label>
             <label>Flow referans ID<input id="flowReferansId" type="text" placeholder="Boş = kanallar/<aktif>/referans/stil-referansi.png"></label>
-            <label>Gemini bağlam URL<input id="gemProjeUrl" type="text" placeholder="Gem / Not defteri URL'si"></label>
-            <label>Gemini model modu<select id="gemModelMod"><option value="miras">Sekmeden miras al</option><option value="ozel">Özel header</option></select></label>
-            <label class="wide" id="gemModelHeaderWrap">Gemini özel header<textarea id="gemModelHeader" rows="2"></textarea></label>
             <label>GenAIPro API key<input id="ttsApiKey" type="password" placeholder="sk_gap_..."></label>
             <label>Voice ID<input id="ttsVoiceId" type="text"></label>
             <label>TTS model<input id="ttsModel" type="text" placeholder="eleven_multilingual_v2"></label>
@@ -327,7 +327,6 @@
             <label title="Bu eklentinin bağlandığı yerel yardımcının portu. Aynı bilgisayarda iki kanal çalışıyorsa her kanalın yardımcısı ayrı portta açılır (ör. 8765 ve 8766).">Yardımcı portu<input id="yardimciPort" type="number" min="1024" max="65535" step="1" placeholder="8765"></label>
           </div>
           <div class="tool-row">
-            <button id="gemKesfetBtn">Gem not defterlerini bul</button>
             <button id="yardimciBaslatBtn" title="Ayarlardaki porttaki yardımcı kapalıysa o kanalın baslat-helper.bat'ını yeni bir pencerede açar. Bir kez ffmpeg-helper/native-host/kur-native-host.bat çalıştırılmış olmalı.">Yardımcıyı başlat</button>
             <button id="ffmpegKontrolBtn">FFmpeg helper kontrol</button>
             <button id="krediBtn">Kredi sorgula</button>
@@ -337,19 +336,11 @@
           <p class="format-note" id="formatOzet">—</p>
         </article>
 
-        <article class="ops-card">
-          <span class="kicker">AI YÖNLENDİRME</span>
-          <h2>Hangi adımı kim yapsın</h2>
-          <p class="format-note">Model seçimi yok: sağlayıcılar web oturumu üzerinden sürülüyor, model listesi web uygulamasının verdiğiyle sınırlı.</p>
-          <div class="saglayici-grid" id="saglayiciGrid"></div>
-          <p class="saglayici-uyari" id="saglayiciUyari" hidden></p>
-          <div class="saglayici-kilit" id="saglayiciKilit"></div>
-        </article>
       </section>
 
       <section class="page-view" id="promptsView" hidden>
         <div class="prompt-head">
-          <div><span class="kicker">PROMPT MERKEZİ</span><h1>Üretim metinleri</h1><p>Claude ve Gemini’ye giden ana promptları buradan düzenle.</p></div>
+          <div><span class="kicker">PROMPT MERKEZİ</span><h1>Üretim metinleri</h1><p>Claude’a giden ana promptları buradan düzenle.</p></div>
           <button id="reloadPrompts">Yenile</button>
         </div>
         <article class="ops-card prompt-format-card">

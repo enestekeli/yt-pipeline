@@ -76,6 +76,10 @@ const CAPCUT_ASAMA_METNI = {
   cikti_yaziliyor: ["Export yazılıyor", "CapCut dosyayı diske yazıyor"],
 };
 function durumMetni(job) {
+  if (job.durum === "TAMAM" && job.elle_bitirildi) {
+    const asama = (STATUS[job.elle_bitirildi.durum] || [job.elle_bitirildi.durum])[0];
+    return ["Elle bitirildi", `${asama} aşamasında operatör bitirdi — kalan adımlar atlandı`];
+  }
   const temel = STATUS[job.durum] || [job.durum, "Akış devam ediyor"];
   if (job.durum !== "FFMPEG_MONTAJ") return temel;
   if (job.render_motoru === "capcut") return CAPCUT_ASAMA_METNI[job.render_asama] || ["CapCut montajı", "Proje hazırlanıyor"];
@@ -83,6 +87,18 @@ function durumMetni(job) {
 }
 
 const $ = (id) => document.getElementById(id);
+
+// Görsel üretiminde neredeyiz: flow_index işlenen prompt sayısı. Ekranda ÜÇ yerde aynı
+// metin (kuyruk satırı, durum kartı, storyboard başlığı) — yüzde tek başına "kaçta" demiyordu.
+function gorselIlerleme(job) {
+  const n = (job.gorsel_promptlar || []).length;
+  if (!n) return null;
+  const uretilen = Math.min(n, Number(job.flow_index) || 0);
+  if (job.durum === "FLOW_URETIM") return { uretilen, n, metin: `${uretilen}/${n} kare üretildi · %${Math.round((uretilen / n) * 100)}` };
+  if (job.durum === "GORSEL_DEGISTIRME") return { uretilen, n, metin: `${(Number(job.gorsel_degistir_idx) || 0) + 1}. kare yeniden üretiliyor (${uretilen}/${n})` };
+  if (job.durum === "EK_GORSEL_YAZILIYOR") return { uretilen, n, metin: `${uretilen}/${n} üretildi · yeni sahneler yazılıyor` };
+  return { uretilen, n, metin: null };
+}
 let jobs = [];
 let selectedId = null;
 let objectUrls = [];
@@ -90,7 +106,11 @@ let renderToken = 0;
 let toastTimer;
 let activeView = "home";
 let logFiltre = "";
-let contentOpen = false;
+// İçerik bölümü varsayılan AÇIK (başlık/açıklama en çok bakılan yer); daraltma hatırlanır.
+let contentOpen = (() => { try { return localStorage.getItem("ytp.contentOpen") !== "0"; } catch (e) { return true; } })();
+// Storyboard 200+ karede sayfayı kilometrelerce uzatıyordu: varsayılan kısa görünüm.
+const STORYBOARD_KISA = 12;
+let storyboardAcik = false;
 // Kanalın varsayılan altyazı stili (format.altyaziVarsayilan). Seçim yapılmamış işte taslak buradan
 // başlar: eskiden "classic" (açık) başlıyordu ve altyazısız yayınlayan kanalda onay altyazılı gidiyordu.
 let kanalAltyaziVarsayilan = null;
@@ -140,10 +160,6 @@ function formatOzetGuncelle() {
   $("formatOzet").textContent = `≈ ${Math.round(dakika)} dk video · ${otomatik ? "sistem" : "sabit"} ${gorsel} görsel · her görsel ~${sahneSn} sn ekranda · ~${Math.round(kelime * 5.9 / 1000)}k TTS kredi`;
 }
 
-function gemModelModGuncelle() {
-  $("gemModelHeaderWrap").hidden = $("gemModelMod").value !== "ozel";
-}
-
 function setView(view) {
   activeView = view;
   $("emptyState").hidden = true;
@@ -151,7 +167,7 @@ function setView(view) {
   $("settingsView").hidden = view !== "settings";
   $("promptsView").hidden = view !== "prompts";
   document.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
-  if (view === "settings") { ayarlariYukle(); saglayicilariYukle(); kanalListesiYukle(); }
+  if (view === "settings") { ayarlariYukle(); kanalListesiYukle(); }
   if (view === "prompts") promptEkraniYukle();
   if (view === "home" && !jobs.length) $("emptyState").hidden = false;
 }
@@ -222,7 +238,7 @@ function renderJobs() {
     const label = job.baslik || job.konu || (job.konu_onerileri ? "Konu seçimi bekliyor" : "Yeni yayın");
     return `<button class="job-item ${job.id === selectedId ? "active" : ""}" data-job="${escapeHtml(job.id)}">
       <span class="job-num">${String(i + 1).padStart(2, "0")}</span><span><span class="job-name">${escapeHtml(label)}</span>
-      <span class="job-meta"><i class="job-dot ${jobDot(job)}"></i>${escapeHtml(String(durumMetni(job)[0]).replace("{saglayici}", "").trim())} · %${progress(job)}</span></span></button>`;
+      <span class="job-meta"><i class="job-dot ${jobDot(job)}"></i>${escapeHtml(String(durumMetni(job)[0]).replace("{saglayici}", "").trim())} · ${gorselIlerleme(job)?.metin ? `<span class="job-ilerleme">${gorselIlerleme(job).uretilen}/${gorselIlerleme(job).n}</span>` : `%${progress(job)}`}</span></span></button>`;
   }).join("");
   $("jobList").querySelectorAll("[data-job]").forEach((el) => el.addEventListener("click", () => { selectedId = el.dataset.job; render(); }));
   // Kuyruk SEÇİLİ işten bağımsız: hiç iş seçili değilken de doğru görünmeli, çünkü
@@ -272,7 +288,8 @@ function renderPipeline(job) {
       const paid = (REWIND_MALIYET_UI[r.hedef] || "yok") !== "yok";
       return `<button class="pipe-rewind${paid ? " paid" : ""}" data-rewind="${escapeHtml(r.hedef)}">${escapeHtml(r.etiket)}</button>`;
     }).join("");
-    return `<div class="pipe-step ${done ? "done" : ""} ${aktif ? "active" : ""}"><span>${String(i + 1).padStart(2, "0")}</span><b>${step.label}</b>${rewindHtml}</div>`;
+    const ilerleme = aktif && step.key === "gorsel" && gorselIlerleme(job)?.metin ? ` ${gorselIlerleme(job).uretilen}/${gorselIlerleme(job).n}` : "";
+    return `<div class="pipe-step ${done ? "done" : ""} ${aktif ? "active" : ""}"><span>${String(i + 1).padStart(2, "0")}</span><b>${step.label}${ilerleme}</b>${rewindHtml}</div>`;
   }).join("");
 
   $("pipeline").querySelectorAll("[data-rewind]").forEach((btn) => {
@@ -319,7 +336,7 @@ function renderIdeas(job) {
   }));
 }
 
-// Başlık seçimi: Gemini 6 öneri üretir, operatör A/B testi için TAM 3 tanesini seçer.
+// Başlık seçimi: Claude öneri üretir, operatör A/B testi için TAM 3 tanesini seçer.
 // Seçim sırası anlamlıdır — ilk seçilen A, ikinci B, üçüncü C olur.
 //
 // Seçim modül kapsamında tutulur, DOM'da değil: dashboard her storage değişiminde yeniden
@@ -574,11 +591,21 @@ function renderBaslikler(job) {
 // ilerlemesi, tik kaydı) paneli yeniden çiziyor ve her çizim IndexedDB'den bütün kareleri
 // çekip yeniden blob URL üretiyordu — 140 karelik işte Flow üretimi boyunca saniyede birkaç
 // kez. İmza aynıysa kareler yerinde kalır; yalnız kare üretimi/değişimi yeniden çizdirir.
+// Kısa görünümde hangi kareler çizilir: üretim sürerken ÜRETİM NOKTASININ çevresi (yeni
+// kareler görünsün), diğer durumlarda baştan STORYBOARD_KISA kare.
+function storyboardPenceresi(job, count) {
+  if (storyboardAcik || count <= STORYBOARD_KISA) return [0, count];
+  const uretimde = job.durum === "FLOW_URETIM" || job.durum === "GORSEL_DEGISTIRME";
+  const nokta = uretimde ? Math.min(count, Number(job.flow_index) || 0) : 0;
+  const bas = uretimde ? Math.max(0, Math.min(nokta - (STORYBOARD_KISA - 4), count - STORYBOARD_KISA)) : 0;
+  return [bas, Math.min(count, bas + STORYBOARD_KISA)];
+}
+
 function storyboardImzasi(job) {
   const stale = Object.entries((job.artifacts && job.artifacts.images) || {})
     .filter(([, v]) => v && v.stale).map(([k]) => k).join(",");
   return JSON.stringify([
-    job.id, job.image_generation ?? null, job.flow_index || 0, job.durum,
+    job.id, job.image_generation ?? null, job.flow_index || 0, job.durum, storyboardAcik,
     (job.gorsel_promptlar || []).length, (job.gorsel_promptlar || []).join("\u0001").length,
     job.gorsel_haric || [], job.gorsel_revizyonlar || {},
     (job.video_urller || []).filter(Boolean).length, stale,
@@ -599,16 +626,29 @@ async function renderStoryboard(job, token) {
   const count = Math.max(prompts.length, images.size);
   const excluded = new Set((job.gorsel_haric || []).map(Number));
   $("readyCount").textContent = images.size;
+  $("producedCount").textContent = Math.min(prompts.length, Number(job.flow_index) || 0);
+  $("totalCount").textContent = prompts.length;
   $("excludedCount").textContent = excluded.size;
   $("usedCount").textContent = Math.max(0, images.size - [...excluded].filter((i) => images.has(i)).length);
 
+  const toggle = $("storyboardToggle");
   if (!count) {
     storyboardSonImza = ""; // boş panel imza tutmasın: ilk kare gelince çizilsin
     $("storyboard").innerHTML = `<div class="frame-card"><div class="frame-media"><div class="frame-placeholder">PROMPTLAR BEKLENİYOR</div></div><div class="frame-body"><span class="frame-no">STORYBOARD</span><p class="frame-prompt">Görseller üretildikçe burada gerçek zamanlı görünecek.</p></div></div>`;
+    if (toggle) toggle.hidden = true;
     return;
   }
 
-  $("storyboard").innerHTML = Array.from({ length: count }, (_, idx) => {
+  const [pBas, pSon] = storyboardPenceresi(job, count);
+  if (toggle) {
+    toggle.hidden = count <= STORYBOARD_KISA;
+    toggle.textContent = storyboardAcik
+      ? `Daralt (${STORYBOARD_KISA} kare göster)`
+      : `${pBas + 1}–${pSon}. kareler görünüyor · tümünü göster (${count} kare)`;
+  }
+
+  $("storyboard").innerHTML = Array.from({ length: pSon - pBas }, (_, k) => {
+    const idx = pBas + k;
     const rec = images.get(idx);
     let media = `<div class="frame-placeholder">${idx < (job.flow_index || 0) ? "DOSYA BEKLENİYOR" : "ÜRETİM SIRASINDA"}</div>`;
     if (rec && rec.blob) {
@@ -1333,16 +1373,24 @@ function renderContent(job) {
   const section = $("contentSection");
   const grid = $("contentGrid");
   if (!section || !grid) return;
-  section.hidden = !contentOpen;
-  if (!contentOpen) return;
+  // Henüz hiçbir içerik yoksa (konu seçimi aşaması) boş kartlar göstermenin anlamı yok.
+  const icerikVar = !!(job.senaryo || job.aciklama || job.baslik || (job.baslik_paketleri || []).length || (job.gorsel_promptlar || []).length);
+  // Bölüm içerik olunca hep görünür; daraltınca yalnız başlık kalır (kapanan bölümü yeniden bulmak zordu).
+  section.hidden = !icerikVar;
+  if (!icerikVar) return;
+  grid.hidden = !contentOpen;
+  const btn = $("contentClose");
+  if (btn) btn.textContent = contentOpen ? "Daralt" : "Genişlet";
+  if (!contentOpen) { grid.innerHTML = ""; return; }
+  // Sıra: en çok bakılandan en aza — yayın paketi, açıklama, ana başlık, promptlar, rapor, teknik.
   grid.innerHTML = [
-    scenePlanContentKart(job),
-    yayinEslesmesiContentKart(job),
     paketContentKart(job),
     aciklamaContentKart(job),
     metinContentKart(job, "Başlık", "Seçilen ana başlık — montaj/arşiv adı olarak kullanılır.", "baslik", 3),
+    gorselPromptContentKart(job),
     metinContentKart(job, "Kalite raporu", "Görsel adımına editör notu olarak eklenir.", "gemini_notu", 9),
-    gorselPromptContentKart(job)
+    yayinEslesmesiContentKart(job),
+    scenePlanContentKart(job)
   ].filter(Boolean).join("");
 }
 
@@ -1376,7 +1424,7 @@ async function render() {
   const testEk = job.test_modu ? "⚙ TEST İŞİ (başlık/açıklama/kalite atlandı) — " : "";
   $("jobSummary").textContent = testEk + (job.hata || (job.secilen_konu && job.secilen_konu.aciklama) || status[1]);
   $("progressValue").textContent = pct + "%"; document.querySelector(".status-orbit").style.setProperty("--progress", `${pct * 3.6}deg`);
-  $("statusLabel").textContent = status[0]; $("statusDetail").textContent = status[1];
+  $("statusLabel").textContent = status[0]; $("statusDetail").textContent = gorselIlerleme(job)?.metin || status[1];
   const { duraksatildi = false, montajDurum = null } = await chrome.storage.local.get(["duraksatildi", "montajDurum"]);
   $("forceTick").textContent = duraksatildi ? "Devam ettir" : "Akışı şimdi ilerlet";
   $("systemState").textContent = duraksatildi ? "Sistem durdu" : job.durum === "HATA" ? "Müdahale gerekiyor" : job.durum === "TAMAM" ? "Yayın hazır" : "Akış canlı";
@@ -1491,6 +1539,10 @@ function renderJobActions(job) {
   $("remountJob").textContent = renderSuruyor ? "Render'ı durdur + altyazı seç" : "Altyazı seç + render al";
   // Silme her durumda açık: HATA'daki iş eskiden ne buradan ne "Biteni temizle"den silinebiliyordu.
   $("cancelJob").disabled = false;
+  const ffmpegRenderSuruyor = renderSuruyor && job.render_motoru !== "capcut" && job.render_asama !== "export_bekliyor";
+  $("finishJob").disabled = ["TAMAM", "IPTAL"].includes(job.durum) || ffmpegRenderSuruyor;
+  $("finishJob").title = ffmpegRenderSuruyor ? "FFmpeg render sürerken bitirilemez — önce render'ı durdur"
+    : "İş bitmemiş olsa da TAMAM sayar: kalan adımlar atlanır, görseller/ses/metinler korunur";
   // "10 sahne ekle" iş FLOW_URETIM'e geçirir; başlık/prompt onayı beklenirken basılırsa o
   // kapıları atlayıp onaysız kredi harcıyordu. Yalnız görseller üretildikten sonra görünür.
   $("addScenes").hidden = !ekSahneEklenebilir(job);
@@ -1553,7 +1605,6 @@ async function saglikCalistir() {
     { ad: "Kanal profili", adim: "aktif kanal · disk profili · referans", bekliyor: true },
     { ad: "Kanal üretim ayarları", adim: "YouTube · Flow · provider bağlamı", bekliyor: true },
     { ad: "Claude", adim: "seçili Claude adımları", bekliyor: true },
-    { ad: "Gemini", adim: "seçili Gemini adımları", bekliyor: true },
     { ad: "Flow", adim: "görsel üretimi (KREDİLİ)", bekliyor: true },
     { ad: "GenAIPro", adim: "seslendirme · altyazı (KREDİLİ)", bekliyor: true },
     { ad: "FFmpeg yardımcısı", adim: "montaj", bekliyor: true },
@@ -1584,6 +1635,7 @@ $("openAnalytics")?.addEventListener("click", () => {
   const job = jobs.find((j) => j.id === selectedId);
   if (!job) return;
   contentOpen = true;
+  try { localStorage.setItem("ytp.contentOpen", "1"); } catch (e) {}
   renderContent(job);
   const kart = document.querySelector('[data-content-card="publish"]');
   if (kart) kart.scrollIntoView({ behavior: "smooth", block: "center" }); else contentScroll();
@@ -1592,13 +1644,23 @@ $("openContent").addEventListener("click", () => {
   const job = jobs.find((j) => j.id === selectedId);
   if (!job) return;
   contentOpen = true;
+  try { localStorage.setItem("ytp.contentOpen", "1"); } catch (e) {}
   renderContent(job);
   contentScroll();
 });
 $("contentClose")?.addEventListener("click", () => {
-  contentOpen = false;
+  contentOpen = !contentOpen;
+  try { localStorage.setItem("ytp.contentOpen", contentOpen ? "1" : "0"); } catch (e) {}
   const job = jobs.find((j) => j.id === selectedId);
   if (job) renderContent(job);
+});
+$("storyboardToggle")?.addEventListener("click", async () => {
+  storyboardAcik = !storyboardAcik;
+  const job = jobs.find((j) => j.id === selectedId);
+  if (!job) return;
+  const token = ++renderToken;
+  await renderStoryboard(job, token);
+  if (!storyboardAcik) storyboardScroll();
 });
 $("contentGrid")?.addEventListener("click", async (ev) => {
   const job = jobs.find((j) => j.id === selectedId);
@@ -1875,6 +1937,18 @@ $("remountJob").addEventListener("click", async () => {
   }
   await action({ tip: "adimaDon", id: selectedId, hedef: "ONAY_BEKLIYOR_VIDEO" }, "Altyazı stilini seçip montajı onayla.");
 });
+$("finishJob").addEventListener("click", async () => {
+  if (!selectedId) return;
+  const job = jobs.find((j) => j.id === selectedId);
+  if (!job) return;
+  const asama = String(durumMetni(job)[0]).replace("{saglayici}", "").trim();
+  const ek = job.durum === "FFMPEG_MONTAJ" && job.render_asama === "export_bekliyor"
+    ? "\nCapCut export beklemesi bırakılır; videoyu CapCut'tan kendin aldıysan sorun yok."
+    : "\nBu aşamadan sonraki adımlar (ses, montaj…) çalışmaz; MP4 üretilmez.";
+  if (!confirm(`İş "${asama}" aşamasında. Yine de TAMAM sayılsın mı?${ek}\nGörseller, ses ve metinler korunur; silinmez.`)) return;
+  const r = await action({ tip: "jobBitir", id: selectedId }, "İş bitirildi.");
+  if (r && r.beklemede) toast("Süren adım bitince iş tamamlanacak (en geç birkaç dakika).");
+});
 $("cancelJob").addEventListener("click", async () => {
   const job = jobs.find((j) => j.id === selectedId);
   const uyari = job && job.durum === "TAMAM"
@@ -1912,51 +1986,8 @@ $("addScenes").addEventListener("click", async () => {
   if (result) toast(`${result.eklenen || kare} yeni görsel sırayla Flow'da üretilecek.`);
 });
 
-// --- AI yönlendirme (Faz 1) --------------------------------------------------
-// Adım başına sağlayıcı seçimi. Model dropdown YOK — iki sağlayıcı da web oturumu
-// üzerinden sürülüyor; model listesi web uygulamasının verdiğiyle sınırlı ve
-// dropdown açmak esneklik değil kırılganlık olurdu.
-async function saglayicilariYukle() {
-  const grid = $("saglayiciGrid");
-  if (!grid) return;
-  const secimler = await saglayici.tumSaglayicilar();
-  grid.innerHTML = Object.entries(saglayici.ADIMLAR).map(([anahtar, tanim]) => `
-    <label class="saglayici-satir">
-      <span>${escapeHtml(tanim.ad)}</span>
-      <select data-adim="${escapeHtml(anahtar)}">
-        ${(tanim.saglayicilar || saglayici.SAGLAYICILAR).map((s) =>
-          `<option value="${s}"${secimler[anahtar] === s ? " selected" : ""}>${saglayici.saglayiciEtiketi(s)}</option>`).join("")}
-      </select>
-    </label>`).join("");
-
-  // Kilitli adımlar SEBEBİYLE gösterilir. "Seçenek yok" demek yetmez; neden yok,
-  // operatörün bilmesi gereken bir bilgi.
-  $("saglayiciKilit").innerHTML = Object.values(saglayici.KILITLI_ADIMLAR).map((k) =>
-    `<div class="saglayici-kilitli"><b>${escapeHtml(k.ad)}</b> — ${saglayici.saglayiciEtiketi(k.saglayici)} <small>${escapeHtml(k.sebep)}</small></div>`).join("");
-
-  grid.querySelectorAll("select[data-adim]").forEach((sel) => {
-    sel.addEventListener("change", async () => {
-      const r = await chrome.runtime.sendMessage({ tip: "ayarPatch", yama: { saglayicilar: { [sel.dataset.adim]: sel.value } } }).catch(() => null);
-      await saglayicilariYukle();
-      if (!r || !r.ok) toast("Yönlendirme kaydedilemedi: " + ((r && r.hata) || "cevap yok"), true);
-      else toast("Yönlendirme kaydedildi.");
-    });
-  });
-  saglayiciUyariGuncelle(secimler);
-}
-
-function saglayiciUyariGuncelle(secimler) {
-  const uyari = saglayici.kaliteUyarisi(secimler);
-  $("saglayiciUyari").hidden = !uyari;
-  if (uyari) $("saglayiciUyari").textContent = "⚠ " + uyari;
-}
-
 async function ayarlariYukle() {
   const { ayarlar = {} } = await chrome.storage.local.get("ayarlar");
-  const g = ayarlar.gemini || {};
-  $("gemModelMod").value = g.modelHeader ? "ozel" : "miras";
-  $("gemModelHeader").value = g.modelHeader || "";
-  $("gemProjeUrl").value = g.gemUrl || "";
   const c = ayarlar.claude || {};
   $("claudeProjeUrl").value = c.projectUrl || "";
   $("claudeModel").value = c.model || "";
@@ -1983,7 +2014,6 @@ async function ayarlariYukle() {
   $("gorselOtomatik").checked = Number(fm.kelimeBasinaKare ?? FORMAT_VARSAYILAN.kelimeBasinaKare) > 0;
   $("kelimeMin").value = fm.kelimeMin || "";
   $("zoomSon").value = fm.zoomSon != null ? fm.zoomSon : FORMAT_VARSAYILAN.zoomSon;
-  gemModelModGuncelle();
   formatOzetGuncelle();
 }
 
@@ -2070,7 +2100,6 @@ $("saveSettings").addEventListener("click", async () => {
   let flowProje;
   try { flowProje = flowProjeCoz($("flowProjeUrl").value); }
   catch (e) { toast(e.message, true); return; }
-  const modelOzel = $("gemModelMod").value === "ozel";
   // Bu ekran yalnızca KENDİ alanlarını gönderir; background alan bazlı birleştirir ve
   // dokunulmayan her şeyi (özellikle ayarlar.promptlar) korur. Nesneyi burada sıfırdan kurmak
   // Prompt Merkezi'ndeki tüm şablonları siliyordu.
@@ -2082,7 +2111,6 @@ $("saveSettings").addEventListener("click", async () => {
     // arayüzde alanı yoktu; ikinci kanalın yardımcısı 8766'da açılınca eklenti 8765'e takılıyordu.
     // Geçersiz değer varsayılana düşer, alan boş bırakılırsa da 8765.
     ffmpeg: { port: (() => { const p = parseInt($("yardimciPort").value, 10); return p >= 1024 && p <= 65535 ? p : 8765; })() },
-    gemini: { modelHeader: modelOzel ? $("gemModelHeader").value.trim() : "", gemUrl: $("gemProjeUrl").value.trim() },
     claude: { projectUrl: $("claudeProjeUrl").value.trim(), projectUuid: projeUuidCikar($("claudeProjeUrl").value.trim()), model: $("claudeModel").value.trim() || "claude-sonnet-5" },
     flow: { ...flowProje, referansMediaId: $("flowReferansId").value.trim() },
     genaipro: { apiKey: $("ttsApiKey").value.trim(), voiceId: $("ttsVoiceId").value.trim(), modelId: $("ttsModel").value.trim() || "eleven_multilingual_v2" },
@@ -2114,7 +2142,6 @@ $("saveSettings").addEventListener("click", async () => {
     : "Ayarlar kaydedildi.", kimliksiz.length > 0);
 });
 
-$("gemModelMod").addEventListener("change", gemModelModGuncelle);
 ["gorselAdet", "kelimeMin", "kelimeBasinaKare"].forEach((id) => $(id).addEventListener("input", formatOzetGuncelle));
 $("gorselOtomatik").addEventListener("change", formatOzetGuncelle);
 $("promptFormatSave").addEventListener("click", async () => {
@@ -2220,14 +2247,6 @@ $("exportKuyrukListe")?.addEventListener("click", async (ev) => {
   }
 });
 document.querySelectorAll("[data-view]").forEach((btn) => btn.addEventListener("click", () => setView(btn.dataset.view)));
-$("gemKesfetBtn").addEventListener("click", async () => {
-  $("toolStatus").textContent = "Gemini aranıyor...";
-  const r = await chrome.runtime.sendMessage({ tip: "geminiKesfet" });
-  if (r && r.ok) {
-    await chrome.runtime.sendMessage({ tip: "ayarPatch", yama: { gemini: { gemListesi: r.gemler || [] } } });
-    $("toolStatus").textContent = `Bulundu: ${(r.gemler || []).length} Gem, ${(r.modeller || []).length} model.`;
-  } else $("toolStatus").textContent = "Gemini bulunamadı: " + ((r && r.hata) || "bilinmeyen");
-});
 $("onerileriTemizleBtn")?.addEventListener("click", async () => {
   // Geri alınamaz ve sessiz bir etkisi var (liste Claude'a "bunları tekrarlama" diye
   // gidiyor), o yüzden ne olacağı açıkça yazılıyor.
