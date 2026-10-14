@@ -97,13 +97,16 @@ export async function scenePlanUret(srtMetni, aktifPromptlar, gonderFn, aktifCap
       const kontrol = parsers.capaSiralamaKontrol(aktifCapalar, cueler);
       // KESİN PLAN (v2): kare, çapa cümlesinin söylendiği SANİYEDE başlar — satır başına
       // yapışmaz, 4,5 sn alt sınırla itilmez. Kurulamazsa aşağıdaki cue tabanlı (v1) yola düşer.
-      const kesin = parsers.capaKesinBaslangiclari(aktifCapalar, cueler, gorselSayisi, Math.min(minKlip, parsers.KESIN_MIN_KLIP));
+      // Kelime zamanları (GenAIPro mikro-SRT) varsa kare tam o kelimede başlar; yoksa satır oranı.
+      const kesin = parsers.capaKesinBaslangiclari(aktifCapalar, cueler, gorselSayisi, Math.min(minKlip, parsers.KESIN_MIN_KLIP),
+        (secenekler && secenekler.kelimeZamanlari) || null);
       if (kesin) {
         return {
           plan: { scenePlanVersion: 2, plan: kesin.baslangiclar.map((t, i) => ({ imageIndex: i, startSec: t })) },
           onarildi: false,
           hata: null,
           kaynak: "capa",
+          capaZamanKaynagi: kesin.kaynak,
           capaCozulen: kesin.cozulen,
           capaSirasizIndeksler: kontrol.bozuk,
         };

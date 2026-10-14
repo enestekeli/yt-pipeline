@@ -349,7 +349,7 @@ export async function montajla(job, runtime) {
       // ödeniyordu. Girdi değişirse iz tutmaz ve plan kendiliğinden yenilenir.
       // minKlip ize girer: alt sınır değişince eski (reddedilmiş/farklı) plan önbellekten gelmesin.
       // planBicimi: kesin (v2) çapa planı geldiğinde eski cue tabanlı planlar önbellekten dönmesin.
-      const scenePlanIzi = artifact.hash({ srt: job.altyazi_srt, promptlar: aktifPromptlar, capalar: aktifCapalar, ...(renderPlan.sahneMinKlip(job) !== 4.5 ? { minKlip: renderPlan.sahneMinKlip(job) } : {}), ...(aktifCapalar ? { planBicimi: 2 } : {}) });
+      const scenePlanIzi = artifact.hash({ srt: job.altyazi_srt, promptlar: aktifPromptlar, capalar: aktifCapalar, ...(renderPlan.sahneMinKlip(job) !== 4.5 ? { minKlip: renderPlan.sahneMinKlip(job) } : {}), ...(aktifCapalar ? { planBicimi: 2, kelimeZ: (job.kelime_zamanlari || []).length } : {}) });
       const onbellek = job.scene_plan;
       // Önbellekteki plan HELPER SÖZLEŞMESİNE de uymalı, yalnızca izi tutmalı değil.
       // Yaşanan vaka: bir sürüm planı düz [[bas,son]] dizisi olarak yazdı; helper bunu
@@ -374,7 +374,8 @@ export async function montajla(job, runtime) {
           // sonucu yok sayıyor, kaybeden istek arka planda ikinci bir sohbet turu daha yakıyordu.
           const sonuc = await adimiCalistir("scenePlan", job, null,
             (s) => providerRuntime.adapterAl(s).scenePlanOlustur(job.altyazi_srt, aktifPromptlar, aktifCapalar,
-              { minKlip: renderPlan.sahneMinKlip(job), zamanAsimiMs: SAHNE_PLANI_ZAMAN_ASIMI_MS }),
+              { minKlip: renderPlan.sahneMinKlip(job), zamanAsimiMs: SAHNE_PLANI_ZAMAN_ASIMI_MS,
+                kelimeZamanlari: Array.isArray(job.kelime_zamanlari) && job.kelime_zamanlari.length ? job.kelime_zamanlari : null }),
             (x) => x && x.plan ? JSON.stringify(x.plan.plan) : null,
             PROMPT_IMZASI).then((x) => x.sonuc);
           scenePlan = (sonuc && sonuc.plan) || null;
@@ -400,7 +401,7 @@ export async function montajla(job, runtime) {
             await state.kaydet(job);
             const ek = job.scene_plan_onarildi ? " · süre ihlalleri onarıldı" : "";
             const kaynakEk = job.scene_plan_kaynak === "capa"
-              ? ` · ÇAPA ile yerleştirildi (${(sonuc && sonuc.capaCozulen) || 0}/${aktifPromptlar.length} alıntı metinde bulundu, LLM'e sorulmadı)`
+              ? ` · ÇAPA ile yerleştirildi (${(sonuc && sonuc.capaCozulen) || 0}/${aktifPromptlar.length} alıntı metinde bulundu${sonuc && sonuc.capaZamanKaynagi === "kelime" ? ", kelime zamanlarıyla" : sonuc && sonuc.capaZamanKaynagi === "cue" ? ", satır oranıyla" : ""}, LLM'e sorulmadı)`
               : ` · LLM eşleştirmesi — ${(sonuc && sonuc.capaNeden) || "çapa yolu denenmedi"}`;
             await log.basari("FFMPEG_MONTAJ", `scene plan hazır: ${scenePlan.plan.length} sahne${ek}${kaynakEk}`, { jobId: job.id });
           } else {

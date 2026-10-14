@@ -841,26 +841,45 @@ function cueAraliklari(dizge, cueSayisi) {
   return { bas, son };
 }
 
+// Çapaların söylendiği HAM saniyeler (çözülemeyen null). İki kaynak:
+//   - kelimeZamanlari ({text,start,end} listesi; GenAIPro mikro-SRT'den): kelime düzeyi, KESİN.
+//   - yoksa cue'lar: çapanın satır içindeki karakter oranıyla doğrusal tahmin (±0,5 sn).
+// Arama sıralı (capaAra ileri-arama): aynı cümle iki kez geçse de doğru geçiş seçilir.
+// Yardımcıdaki draft denetimi (ffmpeg-helper/capcut/zamanlama.js) de BUNU kullanır — iki ayrı
+// eşleştirici olunca biri çapayı bulup öteki bulamıyordu.
+export function capaSoylenmeZamanlari(capalar, cueler, kelimeZamanlari = null) {
+  const liste = Array.isArray(capalar) ? capalar : [];
+  const kelimeli = kelimeZamanlariDogrula(kelimeZamanlari);
+  const cues = Array.isArray(cueler) ? cueler : [];
+  // Kelime listesi cue listesi gibi dizgeye çevrilir: her "cue" tek kelime, sahip = kelime indeksi.
+  const dizge = kelimeli ? cueDizgesi(kelimeZamanlari.map((k) => ({ metin: k.text }))) : cueDizgesi(cues);
+  const aralik = kelimeli ? null : cueAraliklari(dizge, cues.length);
+  const zamanlar = new Array(liste.length).fill(null);
+  let imlec = 0;
+  for (let i = 0; i < liste.length; i++) {
+    const r = capaAra(liste[i], dizge, imlec);
+    if (r.cue < 0) continue;
+    imlec = r.konum + 1;
+    if (kelimeli) { zamanlar[i] = kelimeZamanlari[r.cue].start; continue; }
+    const c = cues[r.cue];
+    const uz = Math.max(1, aralik.son[r.cue] - aralik.bas[r.cue] + 1);
+    const oran = Math.min(1, Math.max(0, (r.konum - aralik.bas[r.cue]) / uz));
+    zamanlar[i] = c.start + (c.end - c.start) * oran;
+  }
+  return { zamanlar, kaynak: kelimeli ? "kelime" : "cue" };
+}
+
 // Çapaların söylendiği saniyeler → kare başlangıçları. Çözülemeyen çapa komşularının arasına
 // eşit serpiştirilir; her kare en az minSure kalır (ileri + geri geçiş). Çoğunluk çözülmezse
 // ya da kareler süreye sığmazsa null (çağıran v1 yoluna düşer).
-export function capaKesinBaslangiclari(capalar, cueler, gorselSayisi, minSure = KESIN_MIN_KLIP) {
+export function capaKesinBaslangiclari(capalar, cueler, gorselSayisi, minSure = KESIN_MIN_KLIP, kelimeZamanlari = null) {
   const N = gorselSayisi;
   if (!Array.isArray(cueler) || !cueler.length || !Array.isArray(capalar) || capalar.length !== N || N < 1) return null;
-  const T = cueler[cueler.length - 1].end;
-  const dizge = cueDizgesi(cueler);
-  const { bas: cBas, son: cSon } = cueAraliklari(dizge, cueler.length);
-  const zaman = new Array(N).fill(null);
-  let imlec = 0, cozulen = 0;
-  for (let i = 0; i < N; i++) {
-    const r = capaAra(capalar[i], dizge, imlec);
-    if (r.cue < 0) continue;
-    imlec = r.konum + 1; cozulen++;
-    const c = cueler[r.cue];
-    const uz = Math.max(1, cSon[r.cue] - cBas[r.cue] + 1);
-    const oran = Math.min(1, Math.max(0, (r.konum - cBas[r.cue]) / uz));
-    zaman[i] = c.start + (c.end - c.start) * oran;
-  }
+  const sonKelime = kelimeZamanlariDogrula(kelimeZamanlari) ? kelimeZamanlari[kelimeZamanlari.length - 1].end : 0;
+  const T = Math.max(cueler[cueler.length - 1].end, sonKelime);
+  const { zamanlar, kaynak } = capaSoylenmeZamanlari(capalar, cueler, kelimeZamanlari);
+  const zaman = zamanlar.slice();
+  const cozulen = zaman.filter((t) => t != null).length;
   if (cozulen < Math.ceil(N * 0.7)) return null;
   zaman[0] = 0;
   // Çözülemeyenler: sol ve sağdaki bilinen zamanların arasına eşit aralıkla.
@@ -877,7 +896,7 @@ export function capaKesinBaslangiclari(capalar, cueler, gorselSayisi, minSure = 
   for (let k = N - 1; k >= 1; k--) { zaman[k] = Math.min(zaman[k], ust - minSure); ust = zaman[k]; }
   for (let k = 1; k < N; k++) if (!(zaman[k] >= zaman[k - 1] + minSure - 1e-6)) return null;
   if (T - zaman[N - 1] < minSure - 1e-6) return null;
-  return { baslangiclar: zaman.map((t) => Math.round(t * 1000) / 1000), cozulen };
+  return { baslangiclar: zaman.map((t) => Math.round(t * 1000) / 1000), cozulen, kaynak };
 }
 
 export function capaPlaniKur(capalar, cueler, gorselSayisi, minKlip = SCENE_MIN_KLIP) {

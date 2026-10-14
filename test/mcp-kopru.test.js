@@ -7,6 +7,9 @@ import { test, grup, esit, dogru } from "./yardimci.js";
 import { kararNoktasi, isDetayi, komutCalistir, kopruKur, MCP_IZINLI_MESAJLAR } from "../yt-extension/lib/mcp-kopru.js";
 
 const require = createRequire(import.meta.url);
+// Önceki test dosyaları (sunucu/capcut/kanal) global fetch'i stub'layıp bırakıyor; MCP sunucusu
+// gerçek HTTP ile sahte yardımcıya gider. Gerçek fetch import anında yakalanır, test süresince kurulur.
+const fetchGercek = globalThis.fetch;
 const yardimciKopru = require("../ffmpeg-helper/mcp-kopru.js");
 const mcp = require("../ffmpeg-helper/mcp/sunucu.js");
 
@@ -95,6 +98,7 @@ export default async function calistir() {
   grup("mcp köprüsü — MCP sunucusu uçtan uca");
 
   await test("MCP aracı → yardımcı → (sahte) uzantı → cevap; yetkisiz ve tarayıcı istekleri reddedilir", async () => {
+    const fetchOnceki = globalThis.fetch; globalThis.fetch = fetchGercek;
     const kopru = yardimciKopru.kopruOlustur();
     const anahtar = "a".repeat(64);
     const jsonOku = (req) => new Promise((coz, red) => { let b = ""; req.on("data", (d) => b += d); req.on("end", () => { try { coz(b ? JSON.parse(b) : {}); } catch (e) { red(e); } }); });
@@ -126,11 +130,13 @@ export default async function calistir() {
       await new Promise((r) => sunucu.close(r));
       // fetch'in bağlantı havuzu kapanışı işlesin: yoksa Windows'ta process.exit libuv iddiasıyla düşüyor.
       await new Promise((r) => setTimeout(r, 100));
+      globalThis.fetch = fetchOnceki;
     }
   });
 
   // Gerçek HTTP üzerinde sahte yardımcı + sahte uzantı. `uzantiCevabi(mesaj)` uzantının cevabı.
   async function sahteOrtam(uzantiCevabi) {
+    const fetchOnceki = globalThis.fetch; globalThis.fetch = fetchGercek;
     const kopru = yardimciKopru.kopruOlustur();
     const anahtar = "b".repeat(64);
     const gelen = [];
@@ -155,6 +161,7 @@ export default async function calistir() {
       sunucu.closeAllConnections();
       await new Promise((r) => sunucu.close(r));
       await new Promise((r) => setTimeout(r, 100));
+      globalThis.fetch = fetchOnceki;
     };
     return { gelen, arac, kapat };
   }

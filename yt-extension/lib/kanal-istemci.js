@@ -149,6 +149,7 @@ export async function isKaydet(isKlasoru, dosya, icerik, kanal = null) {
 const json = (v) => JSON.stringify(v, null, 2);
 const metin = (v) => String(v || "");
 const satirlar = (v) => (Array.isArray(v) ? v.map((x, i) => `${i + 1}. ${String(x || "").trim()}`).join("\n") : metin(v));
+const jsonKompakt = (v) => JSON.stringify(v); // 4-5 bin kelimelik liste; girintili yazmak dosyayı üçe katlıyor
 // Fikir listesi okunur metin: Claude projesine/insan gözüne JSON'dan daha kullanışlı.
 const fikirler = (v) => (Array.isArray(v) ? v : []).map((f, i) => [
   `${i + 1}. [${String(f.kategori || "").toUpperCase()}] ${f.baslik || ""}`,
@@ -178,6 +179,8 @@ const ARSIV = {
   gorsel_promptlar: { dosya: "04-gorsel-promptlar.txt", bicim: satirlar },
   gorsel_capalar: { dosya: "04-gorsel-capalar.txt", bicim: satirlar },
   altyazi_srt: { dosya: "05-altyazi.srt", bicim: metin },
+  // Kelime düzeyi zamanlar: draft zamanlama denetimi (capcut/zamanlama.js) kareyi tam kelimeye oturtsun.
+  kelime_zamanlari: { dosya: "05-kelime-zamanlari.json", bicim: jsonKompakt },
   aciklama: { dosya: "05-aciklama.txt", bicim: metin },
   kaynakca: { dosya: "05-kaynakca.txt", bicim: metin },
   bolumler: { dosya: "05-bolumler.txt", bicim: metin },

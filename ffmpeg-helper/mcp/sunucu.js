@@ -411,10 +411,10 @@ const ARACLAR = [
   },
   {
     name: "draft_zamanlama",
-    description: "CapCut draft'ında her karenin başlangıcını, çapa cümlesinin seslendirmede söylendiği anla karşılaştırır (4,5 sn alt sınır ve satır başına yapışma kaymaları). uygula: false = yalnız rapor; uygula: true = eşiği aşan sınırları çapaya çeker (draft dosyalarının ilk hali .eski olarak saklanır). Yazmadan önce proje CapCut'ta AÇIK OLMAMALI.",
+    description: "CapCut draft'ında her karenin başlangıcını, çapa cümlesinin seslendirmede söylendiği anla karşılaştırır (4,5 sn alt sınır ve satır başına yapışma kaymaları). uygula: false = yalnız rapor; uygula: true = bulunan her çapanın karesini tam söylendiği saniyeye çeker (varsayılan eşik 0; draft dosyalarının ilk hali .eski olarak saklanır). Yazmadan önce proje CapCut'ta AÇIK OLMAMALI.",
     inputSchema: { type: "object", properties: { ...IS,
       uygula: { type: "boolean", description: "Düzeltmeyi draft'a yaz (varsayılan: hayır, yalnız rapor)." },
-      esik: { type: "number", description: "Bu kadar saniyeden fazla kayan sınır düzeltilir (varsayılan 2.5)." },
+      esik: { type: "number", description: "Yalnız bu kadar saniyeden fazla kayan sınırlar düzeltilsin (varsayılan 0 = hepsi)." },
       ...KANAL }, required: ["is_id"] },
     async calistir(a) {
       const h = await secici(a.kanal);
@@ -424,7 +424,7 @@ const ARACLAR = [
       const draftDir = path.join(CAPCUT_KOK, is.capcut_proje);
       const isKlasoru = path.join(REPO_KOK, "kanallar", is.kanal, "isler", is.is_klasoru);
       const rapor = zamanlama.denetle({ draftDir, isKlasoru, haric: is.render_disi_indeksler || [],
-        esik: Number(a.esik) > 0 ? Number(a.esik) : 2.5, yaz: !!a.uygula });
+        esik: Number.isFinite(Number(a.esik)) && a.esik != null ? Math.max(0, Number(a.esik)) : 0, yaz: !!a.uygula });
       const liste = rapor.degisiklikler;
       return { ...rapor, degisiklikler: liste.slice(0, 40), kisaltildi: liste.length > 40 ? liste.length - 40 : undefined,
         draft: draftDir, uygulandi: !!a.uygula && liste.length > 0,

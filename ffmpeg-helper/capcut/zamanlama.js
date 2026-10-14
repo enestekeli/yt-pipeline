@@ -1,14 +1,17 @@
 // CapCut draft zamanlama denetimi ve düzeltmesi.
 //
-// Sorun: draft kurulurken her kare en az 4,5 sn ekranda tutuluyor ve kesimler altyazı SATIR
-// başlarına oturuyor. Çapa cümlesi satırın ortasında başlayan kare geç giriyor, kısa sahneler
-// sonrakileri itiyor; kayma birikiyor (Lot: 14-37 kare elle düzeltildi). Bu modül her karenin
-// draft'taki başlangıcını, çapa cümlesinin seslendirmede söylendiği anla karşılaştırır ve
-// sapan sınırları çapaya çeker.
+// Sorun (tarihsel): draft kurulurken her kare en az 4,5 sn ekranda tutuluyor ve kesimler altyazı
+// SATIR başlarına oturuyordu; kayma birikiyordu (Lot: 37 kare elle düzeltildi). Sahne planı v2
+// ile kareler artık çapa cümlesinin söylendiği saniyede başlıyor; bu modül eski draft'ları
+// düzeltmek ve yeni draft'ları doğrulamak için duruyor: her karenin draft'taki başlangıcını
+// çapanın söylendiği anla karşılaştırır, sapanları çapaya çeker (varsayılan eşik 0: bulunan her
+// çapa tam yerine — operatör "draft'ta kayma olmasın" dedi, 2026-10-10).
 //
-// Kelime zamanı: SRT satırının süresi kelimelere eşit bölünür (satır içi doğrusal tahmin).
-// Çapa: iş klasöründeki 04-gorsel-capalar.txt ("12. çapa cümlesi"); ilk 5 kelimesi metinde
-// sırayla aranır. Draft'taki img_N, render'a giren N'inci karedir (render dışı kareler atlanır).
+// Çapa eşleştirme ve kelime zamanı EKLENTİYLE AYNI koddan (yt-extension/lib/parsers.js,
+// capaSoylenmeZamanlari): iki ayrı eşleştirici olunca biri çapayı buluyor öteki bulamıyordu.
+// İş klasöründe 05-kelime-zamanlari.json varsa (GenAIPro kelime zamanları) kare tam kelimeye
+// oturur; yoksa satır içi oranla tahmin edilir.
+// Draft'taki img_N, render'a giren N'inci karedir (render dışı kareler atlanır).
 //
 // Düzeltme draft dosyalarını yerinde yazar (draft_content.json, template-2.tmp ve
 // Timelines/*/ altındaki kopyaları); her dosyanın İLK hali yanına .eski olarak bir kez saklanır.
@@ -16,45 +19,21 @@
 
 const fs = require("fs");
 const path = require("path");
+// ESM modülü CJS'den: Node 22.12+ require(esm) destekler (yardımcı Node 24 ile çalışıyor).
+const parsers = require("../../yt-extension/lib/parsers.js");
 
 const us = (sn) => Math.round(Number(sn) * 1e6);
 const sn = (u) => Number(u) / 1e6;
 
+// Geriye dönük: {a, e, metin} biçimi.
 function srtCoz(srt) {
-  const cues = [];
-  for (const blok of String(srt || "").split(/\r?\n\r?\n/)) {
-    const m = blok.match(/(\d\d):(\d\d):(\d\d)[,.](\d+)\s*-->\s*(\d\d):(\d\d):(\d\d)[,.](\d+)/);
-    if (!m) continue;
-    const metin = blok.split(/\r?\n/).slice(2).join(" ");
-    cues.push({ a: +m[1] * 3600 + +m[2] * 60 + +m[3] + +m[4] / 1000, e: +m[5] * 3600 + +m[6] * 60 + +m[7] + +m[8] / 1000, metin });
-  }
-  return cues;
+  return parsers.srtCuelerAyistir(srt).map((c) => ({ a: c.start, e: c.end, metin: c.metin }));
 }
 
-const normal = (s) => String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
-  .replace(/[^\p{L}\p{N} ]/gu, " ").replace(/\s+/g, " ").trim();
-
-// Her çapanın söylendiği an (sn) ya da bulunamadıysa null. Arama sıralıdır: çapa N, çapa N-1'in
-// bulunduğu yerden sonra aranır (aynı cümle metinde iki kez geçse de doğru yer seçilsin).
-function capaZamanlari(srt, capalar) {
-  const kelimeler = [];
-  for (const c of srtCoz(srt)) {
-    const w = normal(c.metin).split(" ").filter(Boolean);
-    w.forEach((x, j) => kelimeler.push({ w: x, t: c.a + (c.e - c.a) * j / Math.max(1, w.length) }));
-  }
-  const W = kelimeler.map((x) => x.w);
-  let bas = 0;
-  return capalar.map((capa) => {
-    const cw = normal(String(capa || "").replace(/^\s*\d+\.\s*/, "")).split(" ").filter(Boolean);
-    if (!cw.length) return null;
-    const n = Math.min(cw.length, 5);
-    for (let p = bas; p <= W.length - n; p++) {
-      let tutar = true;
-      for (let q = 0; q < n; q++) if (W[p + q] !== cw[q]) { tutar = false; break; }
-      if (tutar) { bas = p; return kelimeler[p].t; }
-    }
-    return null;
-  });
+// Her çapanın söylendiği an (sn) ya da bulunamadıysa null.
+function capaZamanlari(srt, capalar, kelimeZamanlari = null) {
+  const cueler = parsers.srtCuelerAyistir(srt);
+  return parsers.capaSoylenmeZamanlari(capalar.map((c) => String(c || "").replace(/^\s*\d+\.\s*/, "")), cueler, kelimeZamanlari).zamanlar;
 }
 
 function draftDosyalari(draftDir) {
@@ -87,12 +66,12 @@ function gorselSegmentleri(d) {
 }
 
 // aktif: render'a giren karelerin 0 tabanlı asıl indeksleri (img_N → aktif[N]).
-function analiz({ draftDir, srt, capalar, aktif }) {
+function analiz({ draftDir, srt, capalar, aktif, kelimeZamanlari = null }) {
   const d = JSON.parse(fs.readFileSync(path.join(draftDir, "draft_content.json"), "utf8"));
   const segler = gorselSegmentleri(d);
   if (!segler.length) throw new Error("draft'ta img_ görsel segmenti yok");
   const harita = Array.isArray(aktif) && aktif.length ? aktif : capalar.map((_, i) => i);
-  const zamanlar = capaZamanlari(srt, harita.map((i) => capalar[i]));
+  const zamanlar = capaZamanlari(srt, harita.map((i) => capalar[i]), kelimeZamanlari);
   return segler.map(({ no, seg }) => {
     const baslangic = sn(seg.target_timerange.start);
     const capa = zamanlar[no] == null ? null : zamanlar[no];
@@ -103,7 +82,7 @@ function analiz({ draftDir, srt, capalar, aktif }) {
 
 // Yeni sınırlar: kayması eşiği aşan karenin başlangıcı çapaya çekilir; her kare en az minSure
 // kalır (ileri ve geri geçiş). İlk karenin başı ve son karenin sonu değişmez.
-function hedefSinirlar(satirlar, { esik = 2.5, minSure = 1.0 } = {}) {
+function hedefSinirlar(satirlar, { esik = 0, minSure = 1.0 } = {}) {
   const n = satirlar.length;
   const son = satirlar[n - 1].baslangic + satirlar[n - 1].sure;
   const b = satirlar.map((s, k) => (k > 0 && s.capa != null && Math.abs(s.kayma) > esik ? s.capa : s.baslangic));
@@ -122,7 +101,7 @@ function anahtarKareleriOlcekle(seg, eski, yeni) {
   }
 }
 
-// Sınırları her draft kopyasına yazar. Döner: değişen kare sayısı.
+// Sınırları her draft kopyasına yazar. Döner: yazılan dosya sayısı.
 function uygula(draftDir, satirlar, sinirlar, son) {
   const hedef = new Map(satirlar.map((s, k) => [s.img, { bas: us(sinirlar[k]), bit: us(k + 1 < sinirlar.length ? sinirlar[k + 1] : son) }]));
   const dosyalar = draftDosyalari(draftDir);
@@ -146,21 +125,33 @@ function uygula(draftDir, satirlar, sinirlar, son) {
   return dosyalar.length;
 }
 
+// İş klasöründeki kelime zamanları (05-kelime-zamanlari.json); yoksa/bozuksa null.
+function kelimeZamanlariOku(isKlasoru) {
+  const p = path.join(isKlasoru, "05-kelime-zamanlari.json");
+  if (!fs.existsSync(p)) return null;
+  try {
+    const liste = JSON.parse(fs.readFileSync(p, "utf8"));
+    return Array.isArray(liste) && liste.length ? liste : null;
+  } catch (e) { return null; }
+}
+
 // Tek giriş: denetle, istenirse düzelt. isKlasoru: kanallar/<kanal>/isler/<iş>/
-function denetle({ draftDir, isKlasoru, haric = [], esik = 2.5, minSure = 1.0, yaz = false }) {
+function denetle({ draftDir, isKlasoru, haric = [], esik = 0, minSure = 1.0, yaz = false }) {
   if (!fs.existsSync(path.join(draftDir, "draft_content.json"))) throw new Error("draft bulunamadı: " + draftDir);
   const srt = fs.readFileSync(path.join(isKlasoru, "05-altyazi.srt"), "utf8");
   const capalar = fs.readFileSync(path.join(isKlasoru, "04-gorsel-capalar.txt"), "utf8")
     .split(/\r?\n/).filter((l) => /^\s*\d+\./.test(l)).map((l) => l.replace(/^\s*\d+\.\s*/, ""));
+  const kelimeZamanlari = kelimeZamanlariOku(isKlasoru);
   const haricSet = new Set(haric.map(Number));
   const aktif = capalar.map((_, i) => i).filter((i) => !haricSet.has(i));
-  const satirlar = analiz({ draftDir, srt, capalar, aktif });
+  const satirlar = analiz({ draftDir, srt, capalar, aktif, kelimeZamanlari });
   const { sinirlar, son } = hedefSinirlar(satirlar, { esik, minSure });
   const degisen = satirlar.map((s, k) => ({ kare: s.kare, eski: +s.baslangic.toFixed(2), yeni: +sinirlar[k].toFixed(2), capa: s.capa == null ? null : +s.capa.toFixed(2) }))
     .filter((x) => Math.abs(x.yeni - x.eski) > 0.01);
   const kaymalar = satirlar.filter((s) => s.kayma != null).map((s) => Math.abs(s.kayma));
   const rapor = {
     kare: satirlar.length,
+    zaman_kaynagi: kelimeZamanlari ? "kelime" : "cue",
     capasi_bulunamayan: satirlar.filter((s) => s.capa == null).map((s) => s.kare),
     esigi_asan: satirlar.filter((s) => s.kayma != null && Math.abs(s.kayma) > esik).length,
     en_buyuk_kayma_sn: kaymalar.length ? +Math.max(...kaymalar).toFixed(2) : 0,
@@ -171,18 +162,19 @@ function denetle({ draftDir, isKlasoru, haric = [], esik = 2.5, minSure = 1.0, y
   return rapor;
 }
 
-module.exports = { srtCoz, capaZamanlari, analiz, hedefSinirlar, uygula, denetle, draftDosyalari };
+module.exports = { srtCoz, capaZamanlari, analiz, hedefSinirlar, uygula, denetle, draftDosyalari, kelimeZamanlariOku };
 
-// CLI: node ffmpeg-helper/capcut/zamanlama.js <draftKlasoru> <isKlasoru> [--uygula] [--esik 2.5] [--min 1] [--haric 3,7]
+// CLI: node ffmpeg-helper/capcut/zamanlama.js <draftKlasoru> <isKlasoru> [--uygula] [--esik 0] [--min 1] [--haric 3,7]
 if (require.main === module) {
   const a = process.argv.slice(2);
   const bayrak = (ad) => { const i = a.indexOf(ad); return i >= 0 ? a[i + 1] : undefined; };
   const [draftDir, isKlasoru] = a.filter((x, i) => !x.startsWith("--") && !(i > 0 && a[i - 1].startsWith("--") && a[i - 1] !== "--uygula"));
   if (!draftDir || !isKlasoru) {
-    console.error("kullanım: node zamanlama.js <draftKlasoru> <isKlasoru> [--uygula] [--esik 2.5] [--min 1] [--haric 3,7]");
+    console.error("kullanım: node zamanlama.js <draftKlasoru> <isKlasoru> [--uygula] [--esik 0] [--min 1] [--haric 3,7]");
     process.exit(2);
   }
-  const r = denetle({ draftDir, isKlasoru, yaz: a.includes("--uygula"), esik: Number(bayrak("--esik")) || 2.5,
+  const esik = bayrak("--esik");
+  const r = denetle({ draftDir, isKlasoru, yaz: a.includes("--uygula"), esik: esik != null ? Math.max(0, Number(esik) || 0) : 0,
     minSure: Number(bayrak("--min")) || 1.0, haric: (bayrak("--haric") || "").split(",").filter(Boolean).map((x) => Number(x) - 1) });
   console.log(JSON.stringify(r, null, 1));
 }
