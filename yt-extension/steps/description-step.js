@@ -3,6 +3,7 @@ import * as log from "../lib/log.js";
 import * as artifact from "../lib/artifact.js";
 import * as providerRuntime from "../lib/provider-runtime.js";
 import * as stepRuntime from "../lib/step-runtime.js";
+import * as parsers from "../lib/parsers.js";
 
 export async function calistir(job, runtime) {
   const { adimiCalistir, sonrakiDurum } = stepRuntime.gerekli(runtime, ["adimiCalistir", "sonrakiDurum"]);
@@ -17,6 +18,18 @@ export async function calistir(job, runtime) {
     job.aciklama = r.aciklama;
     job.kaynakca = r.kaynakca || "";
     job.bolumler = r.bolumler;
+    // Açıklamadaki sayılar ve bölüm:ayet başvuruları senaryoyla çelişmesin (2026-10-15: senaryo
+    // "2 words", açıklama "four words"). Uyarı iş kaydına ve is_detay'a düşer; iş durmaz.
+    const tutarlilik = parsers.aciklamaTutarlilik(r.aciklama, job.senaryo);
+    if (tutarlilik.sayilar.length || tutarlilik.ayetler.length) {
+      const parcalar = [];
+      if (tutarlilik.sayilar.length) parcalar.push("senaryoda geçmeyen sayı: " + tutarlilik.sayilar.join(", "));
+      if (tutarlilik.ayetler.length) parcalar.push("senaryoda geçmeyen ayet: " + tutarlilik.ayetler.join(", "));
+      job.aciklama_uyarisi = parcalar.join(" · ");
+      await log.uyari("ACIKLAMA_YAZILIYOR", "açıklama senaryoyla çelişebilir — " + job.aciklama_uyarisi + " (duzenle ile aciklama düzeltilebilir)", { jobId: job.id });
+    } else {
+      delete job.aciklama_uyarisi;
+    }
     const bolumSayisi = r.bolumler ? r.bolumler.split("\n").filter(Boolean).length : 0;
     const kaynakSayisi = String(job.kaynakca || "").split("\n").filter(Boolean).length;
     // Kaynak yoksa bu bir sinyal: metindeki iddiaların dayanağı zayıf demektir.

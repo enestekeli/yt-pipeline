@@ -85,12 +85,69 @@ export async function kanalBasliklari(zorla = false, ctx = null) {
   // tekrar eden fikir üretiyor, operatör sebebini anlamıyordu. Artık akış kaydına düşer.
   const yedek = onbellekKanal === kanal ? (onbellek || eskiYedek || []) : [];
   const saat = zaman ? Math.round((Date.now() - zaman) / 3600000) : null;
+  // İKİNCİ AĞ: RSS. Sayfa taraması çerez duvarına, arayüz değişikliğine ya da izin eksiğine
+  // takılabiliyor; RSS beslemesi izin istemez ve yönlenmez, ama yalnız SON 15 videoyu verir.
+  // Önbellekle birleştirilir; zaman damgası yazılmaz ki sonraki turda tam tarama yine denensin.
+  const rss = await rssBasliklari(kanal, a, ctx);
+  if (rss.videolar.length) {
+    const gorulen = new Set(yedek.map((v) => v.id || v.title));
+    const birlesik = yedek.concat(rss.videolar.filter((v) => !gorulen.has(v.id) && !gorulen.has(v.title)));
+    if (!ctx || !ctx.channelId) {
+      await state.ayarPatch({ youtube: Object.assign({}, a.youtube || {}, {
+        kanalUrl: kanal, videolarV3: birlesik, basliklarV3: birlesik.map((v) => v.title), basliklarKanalV3: kanal }) });
+    }
+    await log.uyari("KONU_BULMA", `YouTube taraması başarısız${taramaHatasi ? " (" + taramaHatasi + ")" : ""} — RSS yedeği: son ${rss.videolar.length} video`
+      + (yedek.length ? ` + ${saat != null ? saat + " saatlik " : ""}önbellek (${yedek.length})` : " (daha eski videolar görünmüyor)"));
+    return birlesik;
+  }
+  if (rss.hata) taramaHatasi = (taramaHatasi ? taramaHatasi + "; " : "") + "RSS: " + rss.hata;
   if (yedek.length) {
     await log.uyari("KONU_BULMA", `YouTube taraması başarısız${taramaHatasi ? " (" + taramaHatasi + ")" : ""} — ${saat != null ? saat + " saatlik " : ""}önbellek kullanılıyor (${yedek.length} başlık)`);
   } else {
     await log.uyari("KONU_BULMA", `YouTube taraması başarısız ve önbellek yok${taramaHatasi ? " (" + taramaHatasi + ")" : ""} — Claude kanal geçmişini GÖRMEDEN fikir üretecek, konu tekrarı olabilir`);
   }
   return yedek;
+}
+
+// RSS beslemesi kanal KİMLİĞİ (UC…) ister; adres @tanıtıcı ise kimlik kanal sayfasının HTML'inden
+// okunur ve ayara yazılır (bir kez). Çerez duvarı HTML isteğini de yönlendirebilir; o zaman
+// kimlik bulunamaz ve operatöre /channel/UC… adresi girmesi söylenir.
+export function kanalIdCoz(kanalUrl, html) {
+  const u = String(kanalUrl || "").match(/\/channel\/(UC[\w-]{22})/);
+  if (u) return u[1];
+  const h = String(html || "");
+  const m = h.match(/"externalId":"(UC[\w-]{22})"/) || h.match(/channel_id=(UC[\w-]{22})/) || h.match(/"channelId":"(UC[\w-]{22})"/);
+  return m ? m[1] : null;
+}
+
+// Service worker'da DOMParser yok; feed düzenli olduğu için <entry> blokları regex ile okunur.
+export function rssAyristir(xml) {
+  const videolar = [];
+  for (const blok of String(xml || "").split("<entry>").slice(1)) {
+    const id = (blok.match(/<yt:videoId>([^<]+)<\/yt:videoId>/) || [])[1];
+    const ham = (blok.match(/<title>([\s\S]*?)<\/title>/) || [])[1];
+    if (!ham) continue;
+    const title = ham.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/, "$1").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'").trim();
+    if (title) videolar.push({ id: id || null, title });
+  }
+  return videolar;
+}
+
+async function rssBasliklari(kanal, a, ctx) {
+  try {
+    let id = kanalIdCoz(kanal) || ((a.youtube && a.youtube.kanalIdV1 && a.youtube.kanalIdKanalV1 === kanal) ? a.youtube.kanalIdV1 : null);
+    if (!id) {
+      const r = await fetch(kanal, { credentials: "include", redirect: "follow" });
+      id = kanalIdCoz(kanal, await r.text());
+      if (!id) return { videolar: [], hata: "kanal kimliği bulunamadı — ayara https://www.youtube.com/channel/UC… biçiminde adres gir" };
+      if (!ctx || !ctx.channelId) await state.ayarPatch({ youtube: Object.assign({}, a.youtube || {}, { kanalIdV1: id, kanalIdKanalV1: kanal }) });
+    }
+    const r = await fetch("https://www.youtube.com/feeds/videos.xml?channel_id=" + id, { credentials: "omit" });
+    if (!r.ok) return { videolar: [], hata: "RSS HTTP " + r.status };
+    return { videolar: rssAyristir(await r.text()), hata: null };
+  } catch (e) {
+    return { videolar: [], hata: String((e && e.message) || e) };
+  }
 }
 
 // Avrupa'dan açılan YouTube, çerez tercihi seçilmemişse kanal sayfasını consent.youtube.com'a

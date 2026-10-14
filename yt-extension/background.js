@@ -1611,7 +1611,7 @@ async function tik() {
         job.hata = orkestra.hataMetni(mesaj);
         job.hata_durum = oncekiDurum;
         job.durum = "HATA";
-        await log.hata(oncekiDurum, "Flow hazırlık/güvenlik engeli — otomatik tekrar durduruldu: " + job.hata, { jobId: job.id, sure: Date.now() - t0 });
+        await log.hata(oncekiDurum, (/CAPCUT_ENGEL/i.test(mesaj) ? "CapCut engeli — otomatik tekrar durduruldu, operatör gerekli: " : "Flow hazırlık/güvenlik engeli — otomatik tekrar durduruldu: ") + job.hata, { jobId: job.id, sure: Date.now() - t0 });
       } else if (sinif === orkestra.SINIF.SES_DURDUR) {
         // Task ya sunucuda yok/başarısız, ya da makul sürede bitmedi. Aynı task'ı sorgulamak
         // sonsuza dek aynı sonucu verir; yeni ses üretimi ise KREDİ harcar → karar operatörün.

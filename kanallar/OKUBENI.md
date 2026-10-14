@@ -133,6 +133,20 @@ Bu, FFmpeg ve CapCut'ta aynı. Eski draft'lar için: Claude `draft_zamanlama` il
 göre kaymasını ölçer, 2,5 sn'den fazla kayanları çapaya çeker (proje CapCut'ta kapalıyken), sonra
 Export'u sana bırakır. Elle: `node ffmpeg-helper/capcut/zamanlama.js <draft klasörü> <iş klasörü> [--uygula]`.
 
+CapCut güncellenirse: kurulu sürüm şablonla tutmayınca iş **HATA ile durur** ("sürüm uyumsuz",
+çözüm adımları hata metninde: `sablon` projesini CapCut'ta açıp kaydet → `node ffmpeg-helper/capcut/sablon-cikar.js`
+→ `yeniden_dene`). Hata metni masaüstü kısayolu eski bir sürüm klasörünü gösteriyorsa onu da söyler.
+Eskisi gibi sessizce FFmpeg'e düşmesi isteniyorsa dashboard Ayarlar → "CapCut uyumsuzsa FFmpeg ile bitir".
+
+Konu bulmada YouTube sayfa taraması düşerse (çerez duvarı, arayüz değişikliği) uzantı kanalın RSS
+beslemesinden son 15 videoyu alıp önbellekle birleştirir; akış kaydında "RSS yedeği" yazar. RSS kanal
+kimliği ister: ayardaki adres `@tanıtıcı` ise kimlik bir kez kanal sayfasından okunur; okunamazsa
+adresi `https://www.youtube.com/channel/UC…` biçiminde gir.
+
+İş listesini takip ederken `isler` aracına `sadece_aktif: true` ver; bitmiş işler gelmez. Açıklama
+üretildikten sonra içindeki sayılar ve bölüm:ayet başvuruları senaryoyla karşılaştırılır; çelişki
+varsa akış kaydına uyarı düşer ve `is_detay` içinde `aciklama_uyarisi` görünür (`duzenle` ile düzelt).
+
 Claude'un yapamadıkları (operatörde kalır): iş/geçmiş silme, ayar ve kanal profili yazma, konu
 geçmişini sıfırlama. Claude'un yaptığı her şey dashboard düğmeleriyle aynı kurallardan geçer ve akış
 kaydına düşer.

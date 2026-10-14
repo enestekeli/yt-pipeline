@@ -76,6 +76,8 @@ async function yardimciSec(kanal) {
 
 // Testler sahte yardımcıya yönlendirebilsin diye araçlar seçiciyi buradan çağırır.
 let secici = yardimciSec;
+// onayla sonrası durum değişimi beklemesi (test kancası: _onayBeklemeAyarla).
+let onayBekleme = { aralikMs: 5000, tur: 18 };
 
 // Komutu kuyruğa bırakır ve sonucu bekler. Worker uyuyorsa teslim ~1 dk sürebilir.
 async function komut(h, mesaj, enFazlaMs = 4 * 60 * 1000) {
@@ -183,11 +185,15 @@ const ARACLAR = [
   },
   {
     name: "isler",
-    description: "Kanaldaki tüm video işlerinin özeti: durum, 'karar' (işin şu an beklediği karar: konu_sec, kalite_karari, baslik_sec, prompt_onayi, gorsel_onayi, video_onayi, hata, capcut_export, tamam; null = akış kendisi ilerliyor), görsel ilerlemesi.",
-    inputSchema: { type: "object", properties: { ...KANAL } },
+    description: "Kanaldaki video işlerinin özeti: durum, 'karar' (işin şu an beklediği karar: konu_sec, kalite_karari, baslik_sec, prompt_onayi, gorsel_onayi, video_onayi, hata, capcut_export, tamam; null = akış kendisi ilerliyor), görsel ilerlemesi. Takip ederken sadece_aktif: true kullan; bitmiş (TAMAM/IPTAL) işler gelmez.",
+    inputSchema: { type: "object", properties: { ...KANAL,
+      sadece_aktif: { type: "boolean", description: "true: yalnız süren ve karar bekleyen işler (TAMAM/IPTAL dışarıda). Varsayılan false: tümü." } } },
     async calistir(a) {
       const h = await secici(a.kanal);
-      return cevapOk(await komut(h, { tip: "mcpIsler" }), "isler").isler;
+      const isler = cevapOk(await komut(h, { tip: "mcpIsler" }), "isler").isler;
+      if (!a.sadece_aktif) return isler;
+      const aktif = isler.filter((i) => !["TAMAM", "IPTAL"].includes(i.durum));
+      return { adet: aktif.length, bitmis: isler.length - aktif.length, isler: aktif };
     },
   },
   {
@@ -376,8 +382,8 @@ const ARACLAR = [
       // bekle aynı karar noktasını geri veriyordu. Durum değişene kadar (≤90 sn) burada beklenir.
       const oncekiKarar = is.karar;
       let yeni = null;
-      for (let d = 0; d < 18; d++) {
-        await uyu(5000);
+      for (let d = 0; d < onayBekleme.tur; d++) {
+        await uyu(onayBekleme.aralikMs);
         const s = cevapOk(await komut(h, { tip: "mcpIs", id: a.is_id }), "onayla").is;
         if (s.karar !== oncekiKarar || s.durum !== is.durum) { yeni = s; break; }
       }
@@ -532,7 +538,7 @@ const REHBER = `YT Pipeline: Chrome uzantısının video üretim akışını yö
 
 "Yeni video oluştur" gibi bir istekte TAM OTOMATİK çalış, kullanıcıya soru sorma:
 1. Gerekirse kanallar ile kanalı belirle (tek kanal açıksa gerekmez). Başlamadan saglik_kontrol ve kredi: GenAIPro kredisi bir senaryoya (~25-30 bin) yetmiyorsa kullanıcıya baştan söyle.
-2. yeni_video → is_id al. Sonra döngü: bekle(is_id) → gelen "karar"a göre davran → tekrar bekle. 'karar: null' dönerse yeniden bekle çağır; "duraklatildi" derse ilerlet.
+2. yeni_video → is_id al. Sonra döngü: bekle(is_id) → gelen "karar"a göre davran → tekrar bekle. İş listesi için isler sadece_aktif: true (bitmişler gelmez). 'karar: null' dönerse yeniden bekle çağır; "duraklatildi" derse ilerlet.
 3. Kararlar:
    - konu_sec: is_detay(alanlar: ["konu_onerileri"]) ile 15 öneriyi oku. Kanalın profiline (kanallar/<kanal>/ klasöründeki ayarlar.json'daki kanalStil, analiz/strateji dosyaları) ve geçmiş videolara en uygun, en güçlü vaadi olanı seç → konu_sec. Hiçbiri uygun değilse bir kez konu_yenile.
    - kalite_karari: kalite_karari "duzelt" KULLANMA (senaryoyu baştan yazdırır). Bunun yerine: is_detay(alanlar: ["kalite_raporu", "senaryo"]) oku, raporu kanal klasöründeki analiz dersleriyle (kanallar/<kanal>/ altındaki analiz/ders dosyaları) birlikte uygula; her sorun için duzenle aracında hedefli "degistir" adımları ({alan: "senaryo", eski: tam bir kez geçen parça, yeni: düzeltilmiş hali}). Bitince kalite_karari "devam".
@@ -647,4 +653,5 @@ async function satirIsle(satir) {
 }
 
 module.exports = { ARACLAR, isle, TALIMAT, REHBER, yardimciSec, komut, araligiCoz, detaySuz,
-  _seciciKur: (fn) => { secici = fn || yardimciSec; } };
+  _seciciKur: (fn) => { secici = fn || yardimciSec; },
+  _onayBeklemeAyarla: (aralikMs, tur) => { onayBekleme = { aralikMs: Number(aralikMs) || 5000, tur: Number(tur) || 18 }; } };

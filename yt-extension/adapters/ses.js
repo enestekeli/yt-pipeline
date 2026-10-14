@@ -36,7 +36,10 @@ export async function saglik() {
         (az ? ` — uzun video (~${Math.round(SES_KREDI_UYARI_ESIGI / 1000)}k karakter) için yetmeyebilir` : "")
     };
   } catch (e) {
-    return { ok: false, tani: String((e && e.message) || e) };
+    const msg = String((e && e.message) || e);
+    // Uyuyan/yüklenen sekme arıza değil: uyarı seviyesinde "uyuyor" denir, OTURUM alarmı verilmez.
+    if (/^bekliyor:/.test(msg)) return { ok: true, uyari: true, uyuyor: true, tani: "GenAIPro sekmesi uyuyor ya da yükleniyor — kredi şimdilik okunamadı, bir sonraki kontrolde yeniden denenir" };
+    return { ok: false, tani: msg };
   }
 }
 
@@ -160,18 +163,23 @@ function apiKeyTemizle(deger, apiKey) {
   return temizle(deger);
 }
 
-async function genaiproTabHazirla() {
-  const mevcut = await chrome.tabs.query({ url: GENAI_PRO_URL_PATTERNS });
-  const uygun = mevcut.find((t) => t && t.id && GENAI_PRO_URL_RE.test(String(t.url || "")));
-  if (uygun) return uygun.id;
-  const yeni = await chrome.tabs.create({ url: "https://genaipro.io/labs", active: false });
+// Sekme "complete" olana kadar bekler. Zaman aşımında sekme HÂLÂ yükleniyorsa bu bir oturum
+// hatası değil: Chrome sekmeyi uyutmuş ya da sayfa yavaş. Eskiden "oturum: genaipro sekmesi
+// yüklenmedi (giriş yok?)" diyordu ve sağlık kontrolü ES kanalında kredi okunabilirken
+// OTURUM alarmı veriyordu (2026-10-15). Mesaj "bekliyor:" ile sınıflanır; çağıran yeniden dener.
+async function sekmeTamamlanmasiniBekle(tabId) {
+  const simdiki = await chrome.tabs.get(tabId).catch(() => null);
+  if (simdiki && simdiki.status === "complete" && !simdiki.discarded) return;
+  if (simdiki && simdiki.discarded && chrome.tabs.reload) await chrome.tabs.reload(tabId).catch(() => {});
   await new Promise((resolve, reject) => {
-    const t = setTimeout(() => {
+    const t = setTimeout(async () => {
       chrome.tabs.onUpdated.removeListener(d);
-      reject(new Error("oturum: genaipro sekmesi yüklenmedi (giriş yok?)"));
+      const son = await chrome.tabs.get(tabId).catch(() => null);
+      if (son && son.status === "complete" && !son.discarded) return resolve();
+      reject(new Error("bekliyor: genaipro sekmesi henüz yüklenmedi (uyuyor ya da yavaş) — biraz sonra yeniden dene"));
     }, HAZIRLIK_TIMEOUT);
     function d(id, info) {
-      if (id === yeni.id && info.status === "complete") {
+      if (id === tabId && info.status === "complete") {
         clearTimeout(t);
         chrome.tabs.onUpdated.removeListener(d);
         setTimeout(resolve, 500);
@@ -179,6 +187,18 @@ async function genaiproTabHazirla() {
     }
     chrome.tabs.onUpdated.addListener(d);
   });
+}
+
+async function genaiproTabHazirla() {
+  const mevcut = await chrome.tabs.query({ url: GENAI_PRO_URL_PATTERNS });
+  const uygun = mevcut.find((t) => t && t.id && GENAI_PRO_URL_RE.test(String(t.url || "")));
+  if (uygun) {
+    // Uyutulmuş (discarded) ya da hâlâ yüklenen sekmede script çalışmaz; önce uyandır.
+    if (uygun.discarded || uygun.status !== "complete") await sekmeTamamlanmasiniBekle(uygun.id);
+    return uygun.id;
+  }
+  const yeni = await chrome.tabs.create({ url: "https://genaipro.io/labs", active: false });
+  await sekmeTamamlanmasiniBekle(yeni.id);
   const guncel = await chrome.tabs.get(yeni.id).catch(() => yeni);
   if (!GENAI_PRO_URL_RE.test(String(guncel && guncel.url || ""))) {
     throw new Error("oturum: GenAIPro sekmesi izinli hostta değil: " + String(guncel && guncel.url || "(url yok)").slice(0, 180));

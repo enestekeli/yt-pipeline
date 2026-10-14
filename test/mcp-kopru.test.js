@@ -151,6 +151,7 @@ export default async function calistir() {
       for (const k of kopru.komutlariVer("deneme").komutlar) { gelen.push(k.mesaj); kopru.sonucYaz(k.id, uzantiCevabi(k.mesaj)); }
     }, 15);
     mcp._seciciKur(async () => h);
+    mcp._onayBeklemeAyarla(20, 2); // gerçek 5 sn × 18 tur sahte ortamda hiç değişmez; test 90 sn beklemesin
     const arac = async (ad, args) => {
       const r = await mcp.isle({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: ad, arguments: args } });
       return { hata: !!r.isError, metin: r.content[0].text, json: (() => { try { return JSON.parse(r.content[0].text); } catch (e) { return null; } })() };
@@ -221,6 +222,18 @@ export default async function calistir() {
       try { kanal.isGorselYolu("C:/r", "kanal-a", is, ad); } catch (e) { hata = e; }
       dogru(hata, `${is}/${ad} reddedilmeli`);
     }
+  });
+
+  await test("isler sadece_aktif: bitmiş işler elenir, sayılar döner", async () => {
+    const o = await sahteOrtam((m) => m.tip === "mcpIsler" ? { ok: true, isler: [
+      { id: "a", durum: "TAMAM" }, { id: "b", durum: "FLOW_URETIM" }, { id: "c", durum: "IPTAL" }, { id: "d", durum: "HATA" }] } : { ok: true });
+    try {
+      const hepsi = await o.arac("isler", {});
+      esit(hepsi.json.length, 4, "varsayılan tümü");
+      const aktif = await o.arac("isler", { sadece_aktif: true });
+      esit(aktif.json.isler.map((i) => i.id), ["b", "d"], "HATA süren iş sayılır, TAMAM/IPTAL elenir");
+      esit(aktif.json.bitmis, 2);
+    } finally { await o.kapat(); }
   });
 
   await test("baslik_sec verilen sırayı korur ve a_basligi'nı geçirir; gorsel_degistir siralar aralığını 0 tabanlı yollar", async () => {

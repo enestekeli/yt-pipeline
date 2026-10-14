@@ -951,6 +951,8 @@ export default async function calistir() {
     // Onay MAKİNEYE ÖZEL: uyumDurumu onay dosyasını okuyor, test onu taklit ediyor.
     const uyumsuz = surum.uyumDurumu({ sablon, kurulu: "9.9.9", onayliMi: false });
     dogru(!uyumsuz.ok, "onay yokken uyumsuz sayılmalı");
+    dogru(!/DİKKAT/.test(uyumsuz.mesaj), "enjekte sürümde kısayol/süreç ipucu (PowerShell) çalışmamalı");
+    dogru(typeof surum.kisayolHedefleri === "function" && typeof surum.yanlisExeIpucu === "function");
     dogru(!uyumsuz.onayli);
   });
 

@@ -10,6 +10,8 @@ import {
   srtCuelerAyistir,
   kelimeZamanlariSrtden,
   mikroSrtToNormalSrt,
+  yapisikKelimeleriAyir,
+  aciklamaTutarlilik,
   baslikOnerileriAyristir,
   gorselCapaListesiAyristir,
   scenePlanDogrula,
@@ -379,6 +381,29 @@ KAPAK1_EN: Cover one
     esit(kz[0].start, 0);
     esit(kz[0].end, 0.476);
     esit(kz[1].text, "dünya.");
+  });
+
+  await test("mikro-SRT'de yapışık kelimeler senaryoya göre ayrılır; senaryoda ardışık geçmeyen bölünme yapılmaz", () => {
+    // GenAIPro 2026-10-15: "them.And", "Judahhas" tek cue'da geldi; çapa eşleşmesi kaçıyordu.
+    const srt = "1\n00:00:00,000 --> 00:00:01,000\nrecognized\n\n2\n00:00:01,000 --> 00:00:02,000\nthem.And\n\n3\n00:00:02,000 --> 00:00:03,000\nJudahhas\n\n4\n00:00:03,000 --> 00:00:04,000\nanother\n\n";
+    const r = yapisikKelimeleriAyir(srt, "He recognized them. And then Judah has another goat.");
+    esit(r.ayrilan, 2);
+    const c = srtCuelerAyistir(r.srt);
+    esit(c.map((x) => x.metin), ["recognized", "them.", "And", "Judah", "has", "another"]);
+    esit(c[1].end, c[2].start, "bölünen cue zamanı boşluksuz devredilmeli");
+    dogru(c[3].end > 2 && c[3].end < 3, "süre harf oranına göre paylaşılmalı: " + c[3].end);
+    // "another" senaryoda tek kelime olarak var → dokunulmaz; "a"+"nother" uydurulmaz.
+    esit(yapisikKelimeleriAyir(srt, "another thing").ayrilan, 0);
+    esit(yapisikKelimeleriAyir(srt, "").srt, srt, "senaryo yoksa SRT olduğu gibi kalır");
+  });
+
+  await test("açıklama ↔ senaryo: senaryoda geçmeyen sayı ve ayet yakalanır, ayet rakamları sayı sayılmaz", () => {
+    const senaryo = "In Hebrew, know now is just 2 words. Genesis 37:26 and 27. Twenty years of silence.";
+    const r = aciklamaTutarlilik("four words are carried home. Genesis 37:26. See 2 Corinthians 1:22 and twenty years.", senaryo);
+    esit(r.sayilar, [4], "'four' senaryoda yok; 2, 20 ve 37 var");
+    esit(r.ayetler, ["1:22"]);
+    esit(aciklamaTutarlilik("Two words. Genesis 37:26.", senaryo), { sayilar: [], ayetler: [] });
+    esit(aciklamaTutarlilik("", senaryo), { sayilar: [], ayetler: [] });
   });
 
   await test("mikro-SRT normal phrase SRT'ye birleştirilir", () => {

@@ -138,9 +138,19 @@ async function capcutAdimi(job, scenePlan, runtime) {
       throw new Error("capcut: Shorts CapCut gerektiriyor ama sürüm uyumsuz — " + r.uyumsuz.mesaj);
     }
     if (r.uyumsuz) {
-      // CapCut güncellenmiş ve şablon eski şemadan çıkarılmış. Üretilecek draft açılmayabilir;
-      // hattı durdurmak yerine FFmpeg'e düşülüyor — video geç biter ama BİTER. Motor bu iş
-      // üzerinde sabitleniyor, sonraki tik doğrudan FFmpeg yolundan devam ediyor.
+      // CapCut güncellenmiş ve şablon eski şemadan çıkarılmış. Üretilecek draft açılmayabilir.
+      // VARSAYILAN: DUR. Eskiden sessizce FFmpeg'e düşüyordu; 2026-10-14'te CapCut 9.6'ya
+      // geçince iş kimse fark etmeden FFmpeg render'ına girdi ve CapCut draft'ı hiç oluşmadı.
+      // Operatör CapCut istediyse FFmpeg çıktısı "biten video" değil, yanlış video. Düşme
+      // yalnız ayarla (capcutUyumsuzsaFfmpeg) açılır; o zaman da akış kaydına düşer.
+      const ayarlar = await state.ayarlar();
+      if (!ayarlar.capcutUyumsuzsaFfmpeg) {
+        // CAPCUT_ENGEL: yeniden denemek sürümü değiştirmez; genel hata gibi 3 tur beklemek yerine hemen HATA.
+        throw new Error("capcut: CAPCUT_ENGEL: sürüm uyumsuz — " + r.uyumsuz.mesaj
+          + " ÇÖZÜM: 1) CapCut'ta 'sablon' projesini aç, küçük bir değişiklik yapıp kaydet, CapCut'ı tamamen kapat; "
+          + "2) node ffmpeg-helper/capcut/sablon-cikar.js çalıştır; 3) işi yeniden dene. "
+          + "FFmpeg'e düşmesini istiyorsan Ayarlar'dan 'CapCut uyumsuzsa FFmpeg ile bitir' seçeneğini aç.");
+      }
       job.render_motoru = "ffmpeg";
       delete job.render_asama;
       delete job.capcut_is_id;
@@ -299,7 +309,7 @@ export async function montajla(job, runtime) {
       try {
         const r = await ses.altyaziGetir(job.ses_task_id);
         if (r.vttMetin) {
-          let srt = parsers.vttToSrt(r.vttMetin);
+          let srt = parsers.yapisikKelimeleriAyir(parsers.vttToSrt(r.vttMetin), job.anlatim || job.senaryo).srt;
           const kw = parsers.kelimeZamanlariSrtden(srt);
           if (kw && kw.length) { job.kelime_zamanlari = kw; srt = parsers.mikroSrtToNormalSrt(srt); job.altyazi_kaynak_mod = "active_word"; }
           const cueSayisi = parsers.srtCueSayisi(srt);

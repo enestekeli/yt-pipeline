@@ -1081,3 +1081,93 @@ export function srtCuelerAyistir(srt) {
   }
   return cueler;
 }
+
+// --- Mikro-SRT'de yapışık kelimeler ------------------------------------------------------
+// GenAIPro'nun kelime başına cue'larında arada bir iki kelime tek cue'a yapışıyor
+// ("Judahhas", "them.And", "elarca"; ölçüldü 2026-10-15, Keçi işi 4521 kelimede 1, ES işinde
+// daha fazla). Çapa cümlesi tam o kelimeyle başlarsa eşleşme kaçıyor, altyazıda da
+// "them.And" görünüyordu. Senaryo metni elimizde: cue'daki parça senaryoda kelime olarak
+// yoksa ama senaryoda ARDIŞIK iki kelimeye bölünebiliyorsa bölünür; süre harf sayısına göre
+// paylaştırılır. Senaryoda ardışık geçmeyen bölünmeler yapılmaz: "another" → "a"+"nother"
+// gibi uydurma ayrımlar olmasın diye.
+const kelimeNormalize = (k) => String(k || "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+
+export function yapisikKelimeleriAyir(srt, metin) {
+  const cueler = srtCuelerAyistir(srt);
+  if (!cueler.length || !String(metin || "").trim()) return { srt: String(srt || ""), ayrilan: 0 };
+  const sozler = String(metin).split(/\s+/).map(kelimeNormalize).filter(Boolean);
+  const sozluk = new Set(sozler);
+  const ardisik = new Set();
+  for (let i = 0; i + 1 < sozler.length; i++) ardisik.add(sozler[i] + " " + sozler[i + 1]);
+  const yeni = [];
+  let ayrilan = 0;
+  for (const c of cueler) {
+    const ham = String(c.metin || "").trim();
+    const norm = kelimeNormalize(ham);
+    // Tek parçalı, senaryoda geçmeyen, bölünecek kadar uzun cue'lar aday.
+    if (!ham || /\s/.test(ham) || norm.length < 3 || sozluk.has(norm)) { yeni.push(c); continue; }
+    let bolum = null;
+    // Harfler üzerinden tüm bölünme noktaları; ardışık çift şart.
+    for (let i = 1; i < norm.length && !bolum; i++) {
+      const a = norm.slice(0, i), b = norm.slice(i);
+      if (ardisik.has(a + " " + b)) bolum = [a, b];
+    }
+    if (!bolum) { yeni.push(c); continue; }
+    // Ham metinde bölme yeri: ilk parçanın harflerini ham metinde say (noktalama ilk parçada kalır).
+    let harf = 0, kes = ham.length;
+    for (let i = 0; i < ham.length; i++) {
+      if (/[\p{L}\p{N}]/u.test(ham[i])) harf++;
+      if (harf === bolum[0].length) {
+        kes = i + 1;
+        while (kes < ham.length && !/[\p{L}\p{N}]/u.test(ham[kes])) kes++;
+        break;
+      }
+    }
+    const sol = ham.slice(0, kes), sag = ham.slice(kes);
+    if (!sol || !sag) { yeni.push(c); continue; }
+    const orta = c.start + (c.end - c.start) * (bolum[0].length / (bolum[0].length + bolum[1].length));
+    yeni.push({ start: c.start, end: Number(orta.toFixed(3)), metin: sol });
+    yeni.push({ start: Number(orta.toFixed(3)), end: c.end, metin: sag });
+    ayrilan++;
+  }
+  return { srt: ayrilan ? srtYaz(yeni) : String(srt || ""), ayrilan };
+}
+
+// --- Açıklama ↔ senaryo tutarlılığı ----------------------------------------------------
+// Açıklama yazarı senaryodaki sayılarla çelişebiliyor (2026-10-15: senaryo "2 words" derken
+// açıklama "four words are carried home" yazdı). Açıklamadaki her sayı (rakam ya da sayı
+// kelimesi) ve her bölüm:ayet başvurusu senaryoda da geçmeli; geçmeyenler listelenir.
+// Bu bir UYARIdır, engel değil: açıklama elle düzeltilebilir, video bekletilmez.
+const SAYI_KELIMELERI = {
+  // İngilizce
+  one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
+  thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20,
+  thirty: 30, forty: 40, fifty: 50, sixty: 60, seventy: 70, eighty: 80, ninety: 90, hundred: 100, thousand: 1000,
+  // İspanyolca
+  uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11,
+  doce: 12, trece: 13, catorce: 14, quince: 15, veinte: 20, treinta: 30, cuarenta: 40, cincuenta: 50, cien: 100, mil: 1000,
+  // Almanca
+  zwei: 2, drei: 3, vier: 4, fünf: 5, sechs: 6, sieben: 7, acht: 8, neun: 9, zehn: 10, elf: 11, zwölf: 12,
+  zwanzig: 20, dreißig: 30, vierzig: 40, fünfzig: 50, hundert: 100, tausend: 1000,
+};
+
+function sayiKumesi(metin) {
+  const kume = new Set();
+  // Bölüm:ayet başvuruları ayrı denetleniyor; rakamları sayı sayılmasın ("1:22" → 1, 22 değil).
+  const m = String(metin || "").toLowerCase().replace(/\b\d{1,3}:\d{1,3}(?:-\d{1,3})?\b/g, " ");
+  for (const r of m.match(/\d+/g) || []) kume.add(Number(r));
+  for (const k of m.match(/[\p{L}]+/gu) || []) if (SAYI_KELIMELERI[k] != null) kume.add(SAYI_KELIMELERI[k]);
+  return kume;
+}
+
+export function aciklamaTutarlilik(aciklama, senaryo) {
+  const a = String(aciklama || ""), s = String(senaryo || "");
+  if (!a.trim() || !s.trim()) return { sayilar: [], ayetler: [] };
+  const senaryoSayilar = sayiKumesi(s);
+  const sayilar = [...sayiKumesi(a)].filter((n) => !senaryoSayilar.has(n)).sort((x, y) => x - y);
+  // Bölüm:ayet başvuruları ("37:26", "1:22", "22:31-32"). Aralıklar başlangıç ayetiyle aranır.
+  const ayetAl = (m) => new Set((m.match(/\b\d{1,3}:\d{1,3}\b/g) || []));
+  const senaryoAyetler = ayetAl(s);
+  const ayetler = [...ayetAl(a)].filter((x) => !senaryoAyetler.has(x));
+  return { sayilar, ayetler };
+}

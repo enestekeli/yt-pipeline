@@ -434,11 +434,29 @@ export default async function calistir() {
     esit(e.ag.sayi(/\/capcut\/.*\/durum$/), oncekiDurumSorgu, "yeni turda CapCut yoklanmamalı");
   });
 
-  await test("CapCut sürümü uyumsuzsa MEDYA YÜKLENMEDEN FFmpeg'e düşülür", async () => {
-    // CapCut kendini sessizce güncelliyor. Şablon eski şemadan çıkarıldıysa üretilen draft
-    // açılmayabilir ve bu ancak tüm medya taşındıktan sonra, proje elle açılınca görülür.
-    // Hattı durdurmak da doğru değil: video geç biter ama BİTMELİ.
+  await test("CapCut sürümü uyumsuzsa iş MEDYA YÜKLENMEDEN HATA ile durur ve çözüm adımlarını söyler", async () => {
+    // 2026-10-14: CapCut 9.6'ya geçince iş sessizce FFmpeg'e düştü, CapCut draft'ı hiç oluşmadı
+    // ve operatör logdan fark etti. Operatör CapCut seçtiyse FFmpeg çıktısı yanlış video;
+    // varsayılan artık durmak, düşme yalnız ayarla.
     await capcutKur();
+    e.ag.temizle();
+    helperYollari(e.ag);
+    e.ag.yolla(/\/capcut\/hazirla$/, () => ({
+      ok: true, isId: "d".repeat(32), projeAdi: "ytp_x", gorseller: [false, false], ses: false,
+      uyum: { ok: false, kurulu: "9.4.0", beklenen: "9.3.0", mesaj: "şema değişmiş olabilir" },
+    }));
+    await e.mesaj({ tip: "tik" });
+    await kosulBekle("iş hata ile durdu", async () => (await e.durum("job_capcut")) === "HATA");
+    const h = await e.job("job_capcut");
+    dogru(/sürüm uyumsuz/.test(h.hata) && /sablon-cikar\.js/.test(h.hata) && /capcutUyumsuzsaFfmpeg|FFmpeg ile bitir/.test(h.hata), "hata çözüm adımlarını söylemeli: " + h.hata);
+    esit(h.render_motoru, "capcut", "motor değişmemeli");
+    esit(e.ag.sayi(/\/capcut\/.*\/gorsel\/\d+$/), 0, "uyumsuzluk MEDYA YÜKLENMEDEN yakalanmalı");
+    esit(e.ag.sayi(/\/capcut\/.*\/olustur$/), 0, "açılmayacak draft üretilmemeli");
+  });
+
+  await test("ayar açıkken (capcutUyumsuzsaFfmpeg) uyumsuz sürümde MEDYA YÜKLENMEDEN FFmpeg'e düşülür", async () => {
+    await capcutKur();
+    await chrome.storage.local.set({ ayarlar: { ...((await chrome.storage.local.get("ayarlar")).ayarlar || {}), capcutUyumsuzsaFfmpeg: true } });
     // capcutKur kendi /hazirla stub'ını kurdu ve İLK eşleşen kazanıyor; uyumsuz cevabı
     // görünür kılmak için yollar sıfırlanıp yeniden kuruluyor.
     e.ag.temizle();

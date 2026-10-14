@@ -32,7 +32,8 @@ const DESENLER = [
   // FLOW_EN_BOY: dikey istenip yatay geldi. Kredi harcandı; otomatik tekrar aynı sonucu yeniden
   // ücretlendirir → belirsizle aynı yol: dur, operatörü çağır.
   [SINIF.BELIRSIZ, /FLOW_BELIRSIZ|SES_BELIRSIZ|FLOW_EN_BOY/i],
-  [SINIF.ENGEL, /FLOW_ENGEL/i],
+  // CAPCUT_ENGEL: sürüm uyumsuzluğu gibi tekrar denemenin değiştirmeyeceği montaj engeli; hemen durur.
+  [SINIF.ENGEL, /FLOW_ENGEL|CAPCUT_ENGEL/i],
   [SINIF.SES_DURDUR, /SES_TASK_GECERSIZ|SES_ZAMAN_ASIMI|SES_ALTYAZI_YOK/i],
   [SINIF.OTURUM, /oturum/i],
   [SINIF.KOTA, /quota|exhausted|resource has been exhausted|rate.?limit/i]
@@ -61,6 +62,7 @@ export function hataMetni(mesaj) {
     .replace(/(?:flow:\s*)?(?:FLOW|SES)_BELIRSIZ:\s*/i, "")
     .replace(/FLOW_EN_BOY:\s*/i, "")
     .replace(/(?:flow:\s*)?FLOW_ENGEL:\s*/i, "")
+    .replace(/(?:capcut:\s*)?CAPCUT_ENGEL:\s*/i, "")
     .replace(/SES_(?:TASK_GECERSIZ|ZAMAN_ASIMI|ALTYAZI_YOK):\s*/i, "")
     .trim();
 }

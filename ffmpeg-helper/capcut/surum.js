@@ -23,6 +23,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { execFileSync } = require("child_process");
 
 const VARSAYILAN_APPS = path.join(os.homedir(), "AppData", "Local", "CapCut", "Apps");
 const SURUM_DOSYASI = path.join(__dirname, "sablon", "SURUM.json");
@@ -52,6 +53,64 @@ function kuruluSurum(appsDizin) {
     }
     return 0;
   }).pop();
+}
+
+// HANGİ EXE ÇALIŞIYOR? Apps/ altındaki en yüksek klasör "kurulu sürüm"dür ama masaüstü
+// kısayolu belirli bir sürüm klasörünü (Apps\9.5.0.4050\CapCut.exe) gösterebiliyor; o zaman
+// şablon o eski sürümle kaydediliyor ve guard "uyumsuz" demeye devam ediyor (2026-10-15'te
+// yaşandı). Uyumsuzlukta kısayol hedefleri ve çalışan CapCut sürecinin yolu da okunur; farklı
+// bir sürüm klasörü görülürse mesaja eklenir. Yalnız Windows; okunamazsa sessizce boş.
+const RE_APPS_SURUM = /[\\/]CapCut[\\/]Apps[\\/](\d+(?:\.\d+)+)[\\/]CapCut\.exe$/i;
+
+function powershell(komut) {
+  if (process.platform !== "win32") return "";
+  try {
+    return execFileSync("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", komut],
+      { encoding: "utf8", timeout: 8000, windowsHide: true, stdio: ["ignore", "pipe", "ignore"] });
+  } catch (e) { return ""; }
+}
+
+// Masaüstü ve Başlat menüsündeki CapCut kısayollarının hedefleri: [{kisayol, hedef, surum}]
+function kisayolHedefleri() {
+  // Recurse YOK: Başlat menüsünde özyinelemeli tarama bu makinede 20 sn'de bitmedi (2026-10-15).
+  // Üst klasör + varsa "CapCut" alt klasörü yeter.
+  const cikti = powershell(
+    "[Console]::OutputEncoding = [Text.Encoding]::UTF8; $s = New-Object -ComObject WScript.Shell; " +
+    "$yerler = @((Join-Path $env:USERPROFILE 'Desktop'), (Join-Path $env:PUBLIC 'Desktop'), (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'), (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs')); " +
+    "$yerler = $yerler + ($yerler | ForEach-Object { Join-Path $_ 'CapCut' }); " +
+    "foreach ($y in $yerler) { if (Test-Path -LiteralPath $y) { Get-ChildItem -LiteralPath $y -Filter *.lnk -ErrorAction SilentlyContinue | Where-Object { $_.Name -match 'CapCut' } | ForEach-Object { try { $k = $s.CreateShortcut($_.FullName); Write-Output ($_.FullName + '|' + $k.TargetPath) } catch {} } } }; exit 0");
+  return cikti.split(/\r?\n/).filter(Boolean).map((satir) => {
+    const i = satir.lastIndexOf("|");
+    const kisayol = satir.slice(0, i), hedef = satir.slice(i + 1);
+    const m = hedef.match(RE_APPS_SURUM);
+    return { kisayol, hedef, surum: m ? m[1] : null };
+  });
+}
+
+// Çalışan CapCut.exe'nin yolu (varsa): sürüm klasörü buradan okunur.
+function calisanSurum() {
+  const yol = powershell("[Console]::OutputEncoding = [Text.Encoding]::UTF8; $p = Get-Process -Name CapCut -ErrorAction SilentlyContinue | Select-Object -First 1; if ($p) { $p.Path }; exit 0").trim();
+  const m = yol.match(RE_APPS_SURUM);
+  return m ? { yol, surum: m[1] } : (yol ? { yol, surum: null } : null);
+}
+
+// Uyumsuzluk mesajına eklenecek ipucu: kısayol/çalışan süreç kurulu sürümden farklı bir
+// klasörü gösteriyorsa onu söyler. Build yok sayılır (9.5.0.4050 → 9.5.0).
+function yanlisExeIpucu(kurulu) {
+  const ucParca = (s) => parcala(s).join(".");
+  const ipuclari = [];
+  try {
+    const calisan = calisanSurum();
+    if (calisan && calisan.surum && ucParca(calisan.surum) !== ucParca(kurulu)) {
+      ipuclari.push(`çalışan CapCut ${calisan.surum} sürüm klasöründen açılmış (${calisan.yol})`);
+    }
+    for (const k of kisayolHedefleri()) {
+      if (k.surum && ucParca(k.surum) !== ucParca(kurulu)) ipuclari.push(`kısayol ${k.kisayol} → ${k.hedef} (${k.surum})`);
+    }
+  } catch (e) { /* ipucu isteğe bağlı */ }
+  if (!ipuclari.length) return "";
+  return " DİKKAT: masaüstü kısayolu ya da çalışan süreç ESKİ bir sürüm klasörünü gösteriyor, şablonu o sürümle kaydedersen guard yine uyumsuz der: "
+    + ipuclari.join("; ") + ". Kısayolu Apps\\CapCut.exe başlatıcısına çevir ya da güncel sürüm klasöründen aç.";
 }
 
 // OPERATÖR ONAYI. Sürüm farklı ama operatör kanarya projesini açıp "çalışıyor" dediyse
@@ -101,6 +160,9 @@ function uyumDurumu(secenekler = {}) {
     return { ok: true, bilinmiyor: false, onayli: true, kurulu, beklenen,
       mesaj: `CapCut ${kurulu} şablonla (${beklenen}) aynı sürüm değil ama bu makinede sınanıp onaylandı` };
   }
+  // Kısayol/süreç ipucu yalnız GERÇEK kurulumda (sürüm enjekte edilmediyse): testler ve
+  // CAPCUT_SURUM ile sabitlenmiş ortamlar PowerShell'e çıkmasın.
+  const ipucu = secenekler.kurulu === undefined && !process.env.CAPCUT_SURUM && secenekler.ipucu !== false ? yanlisExeIpucu(kurulu) : "";
   return {
     ok: false,
     bilinmiyor: false,
@@ -111,8 +173,8 @@ function uyumDurumu(secenekler = {}) {
       + `\`node ffmpeg-helper/capcut/sablon-cikar.js\` çalıştır. `
       // Yol şart: aynı makinede projenin eski kopyaları var; yardımcı yanlış klasörden
       // başlatılınca şablon yenilenmiş olsa bile eski SURUM.json okunuyordu.
-      + `(Okunan şablon: ${SURUM_DOSYASI} — yardımcı bu klasörden çalışıyor.)`,
+      + `(Okunan şablon: ${SURUM_DOSYASI} — yardımcı bu klasörden çalışıyor.)` + ipucu,
   };
 }
 
-module.exports = { kuruluSurum, sablonSurumu, uyumDurumu, onayOku, onayliMi, ONAY_DOSYASI };
+module.exports = { kuruluSurum, sablonSurumu, uyumDurumu, onayOku, onayliMi, ONAY_DOSYASI, kisayolHedefleri, calisanSurum, yanlisExeIpucu };

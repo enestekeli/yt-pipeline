@@ -63,13 +63,48 @@ export default async function calistir() {
     dogru(!/başarısız/i.test(l.mesaj), "mesaj 'başarısız' dememeli: " + l.mesaj);
   });
 
-  await test("tarama gerçekten patlarsa UYARI düşer", async () => {
+  await test("tarama gerçekten patlarsa UYARI düşer (RSS de yoksa)", async () => {
     const api = youtubeChromeKur({ ok: false, hata: "ytInitialData yok", videolar: [] }, AYAR);
-    const yt = await import("../yt-extension/adapters/youtube.js?patlak");
-    esit(await yt.kanalBasliklari(), [], "boş liste dönmeli");
-    const l = await sonLog(api);
-    esit(l.seviye, "uyari", "gerçek arıza uyarı olmalı");
-    dogru(/başarısız/i.test(l.mesaj), "mesaj arızayı söylemeli: " + l.mesaj);
+    const fetchOnceki = globalThis.fetch;
+    globalThis.fetch = async () => { throw new Error("ağ yok"); };
+    try {
+      const yt = await import("../yt-extension/adapters/youtube.js?patlak");
+      esit(await yt.kanalBasliklari(), [], "boş liste dönmeli");
+      const l = await sonLog(api);
+      esit(l.seviye, "uyari", "gerçek arıza uyarı olmalı");
+      dogru(/başarısız/i.test(l.mesaj) && /RSS: ağ yok/.test(l.mesaj), "mesaj arızayı ve RSS sebebini söylemeli: " + l.mesaj);
+    } finally { globalThis.fetch = fetchOnceki; }
+  });
+
+  await test("tarama patlarsa RSS yedeği devreye girer: son videolar önbellekle birleşir, zaman damgası yazılmaz", async () => {
+    // Çerez duvarı / arayüz değişikliği sayfa taramasını düşürebiliyor (2026-10-15). RSS izin
+    // istemez ve yönlenmez; yalnız son 15 videoyu verir, o yüzden tam tarama yine denenmeli.
+    const api = youtubeChromeKur({ ok: false, hata: "Cannot access contents of url", videolar: [] }, {
+      ayarlar: { youtube: { kanalUrl: "https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv", videolarV3: [{ id: "eski1", title: "Eski video" }], basliklarKanalV3: "https://www.youtube.com/channel/UCabcdefghijklmnopqrstuv" } }
+    });
+    const fetchOnceki = globalThis.fetch;
+    const istekler = [];
+    globalThis.fetch = async (url) => {
+      istekler.push(String(url));
+      if (!/feeds\/videos\.xml\?channel_id=UCabcdefghijklmnopqrstuv$/.test(String(url))) throw new Error("beklenmeyen istek: " + url);
+      return { ok: true, status: 200, async text() {
+        return "<feed><entry><yt:videoId>eski1</yt:videoId><title>Eski video</title></entry><entry><yt:videoId>yeni2</yt:videoId><title>Why a GOAT? &amp; more</title></entry></feed>";
+      } };
+    };
+    try {
+      const yt = await import("../yt-extension/adapters/youtube.js?rss");
+      const sonuc = await yt.kanalBasliklari();
+      esit(sonuc.map((v) => v.id), ["eski1", "yeni2"], "önbellek + RSS, tekrar yok");
+      esit(sonuc[1].title, "Why a GOAT? & more", "XML varlıkları çözülmeli");
+      esit(istekler.length, 1, "kanal kimliği adresten çıkınca HTML isteği yapılmamalı");
+      const l = await sonLog(api);
+      dogru(/RSS yedeği/.test(l.mesaj), "uyarı RSS'i söylemeli: " + l.mesaj);
+      const y = (await api.storage.local.get("ayarlar")).ayarlar.youtube;
+      esit(y.videolarV3.length, 2, "birleşik liste önbelleğe yazılmalı");
+      dogru(!y.basliklarZamanV3, "RSS yedeği tam tarama sayılmamalı (zaman damgası yok)");
+      esit(yt.kanalIdCoz("https://www.youtube.com/@Kanal", '<link rel="alternate" href="https://www.youtube.com/feeds/videos.xml?channel_id=UCzyxwvutsrqponmlkjihgfe">'), "UCzyxwvutsrqponmlkjihgfe");
+      esit(yt.kanalIdCoz("https://www.youtube.com/@Kanal", "<html>yok</html>"), null);
+    } finally { globalThis.fetch = fetchOnceki; }
   });
 
   await test("YouTube taraması job context kanal URL'sini kullanır ve canlı önbelleği kirletmez", async () => {

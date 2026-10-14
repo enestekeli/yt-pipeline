@@ -36,7 +36,7 @@ if (job.test_modu) {
   // Blob gövdede geldi, ayrıca indirilmiyor — .mp3 isteğini indirme yöneticileri kapıyor.
   await gorseldb.sesEkle(job.id, y.blob);
   job.ses_url = y.url;
-  const mikro = parsers.vttToSrt(y.srt);
+  const mikro = parsers.yapisikKelimeleriAyir(parsers.vttToSrt(y.srt), job.anlatim).srt;
   const kelimeZ = parsers.kelimeZamanlariSrtden(mikro);
   if (kelimeZ && kelimeZ.length) job.kelime_zamanlari = kelimeZ; else delete job.kelime_zamanlari;
   job.altyazi_srt = parsers.mikroSrtToNormalSrt(mikro);
@@ -137,6 +137,13 @@ if (s.kelimeZamanlari) {
 // CDN URL'lerini background fetch edemeyebilir; sayfa bağlamı her URL'e erişir.
 if (s.vttMetin) {
   let srt = parsers.vttToSrt(s.vttMetin);
+  // Yapışık kelimeler ("them.And", "Judahhas") senaryoya göre ayrılır; çapa eşleşmesi ve
+  // altyazı metni temiz kalsın.
+  const ayirma = parsers.yapisikKelimeleriAyir(srt, job.anlatim || job.senaryo);
+  if (ayirma.ayrilan) {
+    srt = ayirma.srt;
+    await log.bilgi("SESLENDIRME", `mikro-SRT'de ${ayirma.ayrilan} yapışık kelime senaryoya göre ayrıldı`, { jobId: job.id });
+  }
   // Mikro-SRT → kelime zamanları + doğal gruplu SRT (her iki mod da buradan beslenior).
   const mikroKelime = parsers.kelimeZamanlariSrtden(srt);
   if (mikroKelime && mikroKelime.length) {
