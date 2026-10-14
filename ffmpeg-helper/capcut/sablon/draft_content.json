@@ -1,7 +1,7 @@
 {
  "id": "6365414B-ED8D-421f-8236-414787A1ADBD",
  "version": 360000,
- "new_version": "185.0.0",
+ "new_version": "189.0.0",
  "name": "",
  "duration": 15000000,
  "create_time": 0,
@@ -102,8 +102,8 @@
       "8A8309F8-8922-4a14-998E-0D0C1DEA3C67",
       "D147510C-874D-459d-A4A5-1E1EBFB1870F",
       "86C3CFC5-AEA1-4c06-89EB-8DEA9D0AE1E7",
-      "C5037714-5C08-47ec-8712-97E457EEBF03",
-      "962483ED-A048-4141-9170-8965B367B091"
+      "02395E9F-F10A-415d-8FC9-B5B404695FD3",
+      "DC6B989F-23C0-48e8-9346-51ED8317AD64"
      ],
      "render_index": 0,
      "keyframe_refs": [],
@@ -247,8 +247,8 @@
       "AD84C606-68C5-4111-BDF8-3B3793413D61",
       "4ACE611F-8E2B-4e35-814D-B7123AC7F86C",
       "B09A27CD-5B56-4e90-8425-AD95C629DDE1",
-      "736326BF-1CF3-4f5e-BC77-D658F7F996F7",
-      "96351CCF-D681-4ac7-82C5-B308ADC99BCD"
+      "A4A4F6D4-DB6F-4f81-9224-953115D8D00A",
+      "1B70F761-1A40-4a54-8803-D4C66A16365D"
      ],
      "render_index": 0,
      "keyframe_refs": [],
@@ -391,8 +391,8 @@
       "A16929FF-839A-4684-909C-C2A94975D35C",
       "37E3D37D-4758-4b12-84A3-84B8D1E0E287",
       "C11EBFDF-BF2E-410d-B0AB-1FD3F7B46F41",
-      "93E85DC0-240B-461b-BCD3-18D089744B65",
-      "EEAE710F-7DBB-4c7e-A16F-2F1777F53542"
+      "BB8C3F7C-758A-4f80-9407-54A784A037A0",
+      "248BA8E9-2974-42c5-9E7D-45DB5254FABD"
      ],
      "render_index": 0,
      "keyframe_refs": [],
@@ -750,8 +750,8 @@
       "90B09C8D-D209-49cb-8AFF-F9B9D24F50C3",
       "35A67571-F3FB-41c5-85B6-7CBB30C6EA57",
       "0FB7DBEA-8AC9-49c3-9DDC-1FE93AC89CAF",
-      "C377D4BB-D62E-47f6-A851-0B5E6BEF0E70",
-      "05167C5F-7BA0-431f-8FA7-795EDB8FFA90"
+      "914E1453-1379-464e-8993-5E0D09217CC2",
+      "67C29BBE-4088-4626-BC2C-A487AB75551C"
      ],
      "render_index": 0,
      "keyframe_refs": [],
@@ -913,6 +913,7 @@
     "has_sound_separated": false,
     "is_text_edit_overdub": false,
     "is_ai_generate_content": false,
+    "is_video_copilot_aigc_content": false,
     "aigc_type": "none",
     "is_copyright": false,
     "aigc_history_id": "",
@@ -1066,6 +1067,7 @@
     "has_sound_separated": false,
     "is_text_edit_overdub": false,
     "is_ai_generate_content": false,
+    "is_video_copilot_aigc_content": false,
     "aigc_type": "none",
     "is_copyright": false,
     "aigc_history_id": "",
@@ -1219,6 +1221,7 @@
     "has_sound_separated": false,
     "is_text_edit_overdub": false,
     "is_ai_generate_content": false,
+    "is_video_copilot_aigc_content": false,
     "aigc_type": "none",
     "is_copyright": false,
     "aigc_history_id": "",
@@ -1338,7 +1341,10 @@
      "benefit_log_extra": "",
      "benefit_amount": -1
     },
-    "tts_language_info": null
+    "tts_language_info": null,
+    "is_ai_generate_content": false,
+    "aigc_audio_type": "none",
+    "aigc_audio_generate_info": null
    }
   ],
   "images": [],
@@ -1351,7 +1357,7 @@
     "recognize_model": "",
     "punc_model": "",
     "type": "text",
-    "content": "{\"text\":\"test test test test test test test test \",\"styles\":[{\"fill\":{\"content\":{\"render_type\":\"solid\",\"solid\":{\"color\":[1,1,1]}}},\"font\":{\"path\":\"%KULLANICI_KOK%/AppData/Local/CapCut/Apps/9.3.0.3970/Resources/Font/SystemFont/en.ttf\",\"id\":\"\"},\"size\":12,\"useLetterColor\":true,\"range\":[0,40]}]}",
+    "content": "{\"text\":\"test test test test test test eetest test \",\"styles\":[{\"fill\":{\"content\":{\"render_type\":\"solid\",\"solid\":{\"color\":[1,1,1]}}},\"font\":{\"path\":\"%KULLANICI_KOK%/AppData/Local/CapCut/Apps/9.6.0.4097/Resources/Font/SystemFont/en.ttf\",\"id\":\"\"},\"size\":12,\"useLetterColor\":true,\"range\":[0,42]}]}",
     "base_content": "",
     "words": {
      "start_time": [],
@@ -1413,7 +1419,7 @@
     "font_name": "",
     "font_title": "none",
     "font_size": 12,
-    "font_path": "%KULLANICI_KOK%/AppData/Local/CapCut/Apps/9.3.0.3970/Resources/Font/SystemFont/en.ttf",
+    "font_path": "%KULLANICI_KOK%/AppData/Local/CapCut/Apps/9.6.0.4097/Resources/Font/SystemFont/en.ttf",
     "font_id": "",
     "font_resource_id": "",
     "initial_scale": 1,
@@ -1502,7 +1508,8 @@
     "ssml_content": "",
     "subtitle_keywords_config": null,
     "sub_template_id": -1,
-    "translate_original_text": ""
+    "translate_original_text": "",
+    "adjust_params": []
    },
    {
     "recognize_task_id": "",
@@ -1512,7 +1519,7 @@
     "recognize_model": "",
     "punc_model": "",
     "type": "text",
-    "content": "{\"text\":\"test test test test test test test test \",\"styles\":[{\"fill\":{\"content\":{\"render_type\":\"solid\",\"solid\":{\"color\":[1,1,1]}}},\"font\":{\"path\":\"%KULLANICI_KOK%/AppData/Local/CapCut/Apps/9.3.0.3970/Resources/Font/SystemFont/en.ttf\",\"id\":\"\"},\"strokes\":[{\"content\":{\"render_type\":\"solid\",\"solid\":{\"color\":[0,0,0]}},\"width\":0.10000000149011612,\"mode\":0}],\"size\":12,\"useLetterColor\":true,\"range\":[0,40]}]}",
+    "content": "{\"text\":\"test test test test test test test test \",\"styles\":[{\"fill\":{\"content\":{\"render_type\":\"solid\",\"solid\":{\"color\":[1,1,1]}}},\"font\":{\"path\":\"%KULLANICI_KOK%/AppData/Local/CapCut/Apps/9.6.0.4097/Resources/Font/SystemFont/en.ttf\",\"id\":\"\"},\"strokes\":[{\"content\":{\"render_type\":\"solid\",\"solid\":{\"color\":[0,0,0]}},\"width\":0.10000000149011612,\"mode\":0}],\"size\":12,\"useLetterColor\":true,\"range\":[0,40]}]}",
     "base_content": "",
     "words": {
      "start_time": [],
@@ -1574,7 +1581,7 @@
     "font_name": "",
     "font_title": "none",
     "font_size": 12,
-    "font_path": "%KULLANICI_KOK%/AppData/Local/CapCut/Apps/9.3.0.3970/Resources/Font/SystemFont/en.ttf",
+    "font_path": "%KULLANICI_KOK%/AppData/Local/CapCut/Apps/9.6.0.4097/Resources/Font/SystemFont/en.ttf",
     "font_id": "",
     "font_resource_id": "",
     "initial_scale": 1,
@@ -1663,7 +1670,8 @@
     "ssml_content": "",
     "subtitle_keywords_config": null,
     "sub_template_id": -1,
-    "translate_original_text": ""
+    "translate_original_text": "",
+    "adjust_params": []
    },
    {
     "recognize_task_id": "",
@@ -1673,7 +1681,7 @@
     "recognize_model": "",
     "punc_model": "",
     "type": "text",
-    "content": "{\"text\":\"test test test test test test test test \",\"styles\":[{\"fill\":{\"content\":{\"render_type\":\"solid\",\"solid\":{\"color\":[1,1,1]}}},\"font\":{\"path\":\"%KULLANICI_KOK%/AppData/Local/CapCut/Apps/9.3.0.3970/Resources/Font/SystemFont/en.ttf\",\"id\":\"\"},\"strokes\":[{\"content\":{\"render_type\":\"solid\",\"solid\":{\"color\":[0,0,0]}},\"width\":0.10000000149011612,\"mode\":0}],\"size\":12,\"useLetterColor\":true,\"range\":[0,40]}]}",
+    "content": "{\"text\":\"test test test test test test test test \",\"styles\":[{\"fill\":{\"content\":{\"render_type\":\"solid\",\"solid\":{\"color\":[1,1,1]}}},\"font\":{\"path\":\"%KULLANICI_KOK%/AppData/Local/CapCut/Apps/9.6.0.4097/Resources/Font/SystemFont/en.ttf\",\"id\":\"\"},\"strokes\":[{\"content\":{\"render_type\":\"solid\",\"solid\":{\"color\":[0,0,0]}},\"width\":0.10000000149011612,\"mode\":0}],\"size\":12,\"useLetterColor\":true,\"range\":[0,40]}]}",
     "base_content": "",
     "words": {
      "start_time": [],
@@ -1735,7 +1743,7 @@
     "font_name": "",
     "font_title": "none",
     "font_size": 12,
-    "font_path": "%KULLANICI_KOK%/AppData/Local/CapCut/Apps/9.3.0.3970/Resources/Font/SystemFont/en.ttf",
+    "font_path": "%KULLANICI_KOK%/AppData/Local/CapCut/Apps/9.6.0.4097/Resources/Font/SystemFont/en.ttf",
     "font_id": "",
     "font_resource_id": "",
     "initial_scale": 1,
@@ -1824,7 +1832,8 @@
     "ssml_content": "",
     "subtitle_keywords_config": null,
     "sub_template_id": -1,
-    "translate_original_text": ""
+    "translate_original_text": "",
+    "adjust_params": []
    }
   ],
   "effects": [
@@ -2223,6 +2232,7 @@
   "log_color_wheels": [],
   "video_effects": [],
   "ai_text_effects": [],
+  "ai_generate_holders": [],
   "audio_balances": [],
   "handwrites": [],
   "manual_deformations": [],
@@ -2298,7 +2308,7 @@
   "audio_track_indexes": [],
   "loudnesses": [
    {
-    "id": "C5037714-5C08-47ec-8712-97E457EEBF03",
+    "id": "02395E9F-F10A-415d-8FC9-B5B404695FD3",
     "enable": false,
     "time_range": null,
     "file_id": "",
@@ -2306,7 +2316,7 @@
     "loudness_param": null
    },
    {
-    "id": "736326BF-1CF3-4f5e-BC77-D658F7F996F7",
+    "id": "A4A4F6D4-DB6F-4f81-9224-953115D8D00A",
     "enable": false,
     "time_range": null,
     "file_id": "",
@@ -2314,7 +2324,7 @@
     "loudness_param": null
    },
    {
-    "id": "93E85DC0-240B-461b-BCD3-18D089744B65",
+    "id": "BB8C3F7C-758A-4f80-9407-54A784A037A0",
     "enable": false,
     "time_range": null,
     "file_id": "",
@@ -2322,7 +2332,7 @@
     "loudness_param": null
    },
    {
-    "id": "C377D4BB-D62E-47f6-A851-0B5E6BEF0E70",
+    "id": "914E1453-1379-464e-8993-5E0D09217CC2",
     "enable": false,
     "time_range": null,
     "file_id": "",
@@ -2333,7 +2343,7 @@
   "vocal_beautifys": [],
   "vocal_separations": [
    {
-    "id": "962483ED-A048-4141-9170-8965B367B091",
+    "id": "DC6B989F-23C0-48e8-9346-51ED8317AD64",
     "type": "vocal_separation",
     "choice": 0,
     "removed_sounds": [],
@@ -2343,7 +2353,7 @@
     "enter_from": ""
    },
    {
-    "id": "96351CCF-D681-4ac7-82C5-B308ADC99BCD",
+    "id": "1B70F761-1A40-4a54-8803-D4C66A16365D",
     "type": "vocal_separation",
     "choice": 0,
     "removed_sounds": [],
@@ -2353,7 +2363,7 @@
     "enter_from": ""
    },
    {
-    "id": "EEAE710F-7DBB-4c7e-A16F-2F1777F53542",
+    "id": "248BA8E9-2974-42c5-9E7D-45DB5254FABD",
     "type": "vocal_separation",
     "choice": 0,
     "removed_sounds": [],
@@ -2363,7 +2373,7 @@
     "enter_from": ""
    },
    {
-    "id": "05167C5F-7BA0-431f-8FA7-795EDB8FFA90",
+    "id": "67C29BBE-4088-4626-BC2C-A487AB75551C",
     "type": "vocal_separation",
     "choice": 0,
     "removed_sounds": [],
@@ -2405,7 +2415,7 @@
   "os": "windows",
   "os_version": "10.0.19045",
   "app_id": 359289,
-  "app_version": "9.4.0",
+  "app_version": "9.6.0",
   "app_source": "cc",
   "device_id": "00000000000000000000000000000000",
   "hard_disk_id": "00000000000000000000000000000000",
