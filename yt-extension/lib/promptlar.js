@@ -740,6 +740,7 @@ Her başlık için kurallar:
 - Hiçbir blok yarım bırakılmaz: bir blok yüklemi ya da nesnesi eksik bir cümle parçasıyla bitiyorsa ve öteki blok onu tamamlamıyorsa kapak geçersizdir.
 - Başlığı kelime kelime TEKRAR ETME. Başlığı tamamla ve güçlendir.
 - İKİSİ ARDIŞIK OKUNDUĞUNDA anlamlı bir bütün çıkmalı. Yazdıktan sonra üst ve alt bloğu peş peşe oku; olmuyorsa yeniden yaz.
+- KAPAK CEVABI VERMEZ (atlama testi): iki bloğu videoyu İZLEMEYECEK biri gibi oku. Videonun cevabını (kelimenin gerçek anlamı, nesnenin ne olduğu, hikâyenin sonu) öğreniyorsa kapak geçersiz. Alt blok soru, damga ya da cevabın yerini gösteren bir işaret olur; cevap cümlesi olmaz. (Ölçüm 2026-10-15: "HE NEVER OWNED IT / EXCEPT ONE GRAVE" → abone tıklaması %4,3, normal %7,2–8,2; görüntüleme normalden %66 düşük.)
 
 KAPAK SAHNESİ (KAPAK_SAHNE_EN) — kapak görseli bu cümleden ÜRETİLİR:
 - Kapağın yazı dışındaki TEK odağı: kim/ne var, ne yapıyor, dikkat hangi nesnede. İngilizce, tek cümle, en fazla 40 kelime.

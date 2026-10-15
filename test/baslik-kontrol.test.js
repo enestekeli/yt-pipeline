@@ -89,6 +89,21 @@ export default async function calistir() {
     dogru(y.uyarilar.some((u) => /A1/.test(u.mesaj)) && y.uyarilar.some((u) => /tedavi/.test(u.mesaj)));
   });
 
+  await test("kapak_cevap: vurgu kelimesi ya da 'means Y' cevabı kapakta cümle olarak geçerse uyarı; soru bloğu serbest", () => {
+    const o = { kurallar: K, durum: { kapaliKodlar: {} } };
+    // Ölçülen hata: başlık GRAVE, kapak "EXCEPT ONE GRAVE" (cümle) → cevap kapakta.
+    const a = oneriKontrol({ baslikDe: "Abraham Was Promised the Whole Land. He Never Owned a GRAVE", kapaklar: [{ de: "HE NEVER OWNED IT" }, { de: "EXCEPT ONE GRAVE" }] }, o);
+    dogru(a.uyarilar.some((u) => u.kod === "kapak_cevap" && /GRAVE/.test(u.mesaj)), JSON.stringify(a.uyarilar));
+    // Soru bloğu tuhaflığı adlandırır, cevabı vermez.
+    const b = oneriKontrol({ baslikDe: "Why a GOAT? The Hebrew Words Behind Genesis 37", kapaklar: [{ de: "WHY A GOAT?" }, { de: "THE DETAIL READERS MISS" }] }, o);
+    dogru(!b.uyarilar.some((u) => u.kod === "kapak_cevap"), JSON.stringify(b.uyarilar));
+    // "X means Y" cevabı kapakta tekrar.
+    const c = oneriKontrol({ baslikDe: "Gloria significa PESO: la palabra hebrea", kapaklar: [{ de: "GLORIA SIGNIFICA PESO" }, { de: "LA PALABRA HEBREA" }] }, o);
+    dogru(c.uyarilar.some((u) => u.kod === "kapak_cevap"), JSON.stringify(c.uyarilar));
+    const d = oneriKontrol({ baslikDe: "Eve Was Never Made From a RIB. The Hebrew Word Means SIDE", kapaklar: [{ de: "RIB OR SIDE?" }, { de: "MOST CHRISTIANS MISS THIS" }] }, o);
+    dogru(!d.uyarilar.some((u) => u.kod === "kapak_cevap"), "soru bloğu serbest: " + JSON.stringify(d.uyarilar));
+  });
+
   await test("otorite bloğu profilden kurulur ve GRUP 1'i kapsar", () => {
     const blok = otoriteBloku({ bilinmiyor: false, kapaliKodlar: { A2: "önceki video A2" }, son: [{ baslik: "Doctor Warns: x", kod: "A2" }] }, K);
     dogru(/A2 — tekil Doctor çerçevesi/.test(blok) && /BU VİDEODA KAPALI/.test(blok) && /GRUP 1/.test(blok) && /A1 — .*HER ZAMAN YASAK/.test(blok), blok);

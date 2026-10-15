@@ -132,7 +132,35 @@ export function oneriKontrol(oneri, secenekler = {}) {
   for (const y of k.kapakYasaklari) {
     if (y.re.test(kapakMetni)) uyarilar.push({ seviye: "yasak", mesaj: `kapakta ${y.ad}` });
   }
+  for (const u of kapakCevapKontrol(baslik, kapaklar)) uyarilar.push(u);
   return { kalip, kapakKelime, uyarilar };
+}
+
+// ATLAMA TESTİ (kapak formülü "THE SKIP TEST", ölçüm 2026-10-15: "HE NEVER OWNED IT / EXCEPT ONE
+// GRAVE" kapağı videonun cevabını verdi; abone tıklaması %4,3, normal %7,2–8,2). Kapak bloğu
+// başlıktaki BÜYÜK HARFLİ vurgu kelimesini ya da "X means Y / X significa Y" cevabını SORU DEĞİL
+// CÜMLE olarak tekrar ediyorsa uyarı. Soru bloğu ("WHY A GOAT?") serbest: tuhaflığı adlandırır,
+// cevabı vermez. Uyarı seviyesinde kalır: kararı operatör/Claude verir.
+const VURGU_DISI = new Set(["THE", "AND", "FOR", "NOT", "WHY", "WHAT", "HOW", "WHO", "WHEN", "WHERE", "WHICH", "YOU", "YOUR", "THIS", "THAT",
+  "KJV", "NIV", "ESV", "NKJV", "GOD", "BIBLE", "PART", "DIOS", "QUE", "POR", "CON", "DEL", "LOS", "LAS", "UNA", "UNO", "ESTO", "ESTE", "ESTA"]);
+const kapakNormal = (s) => " " + String(s || "").toUpperCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " ";
+const soruMu = (s) => /[?¿]/.test(s) || /^(?:WHY|WHAT|HOW|WHO|WHEN|WHERE|WHICH|DID|DOES|IS|WAS|WERE|POR QUÉ|QUÉ|CÓMO|QUIÉN|CUÁNDO|DÓNDE|CUÁL)\b/i.test(String(s || "").trim());
+export function kapakCevapKontrol(baslik, kapaklar) {
+  const uyarilar = [];
+  const vurgu = (String(baslik || "").match(/\b[A-ZÁÉÍÓÚÑÜ]{3,}\b/g) || []).filter((w) => !VURGU_DISI.has(w));
+  const cevap = String(baslik || "").match(/\b(?:really means|means|significa|is the same word as|es la misma palabra que)\s+["“]?([^"”.:!?,]{2,40})/i);
+  const cevapNorm = cevap ? kapakNormal(cevap[1]) : null;
+  for (const kapak of kapaklar || []) {
+    if (!kapak || soruMu(kapak)) continue;
+    const norm = kapakNormal(kapak);
+    const vuran = vurgu.find((w) => norm.includes(" " + w + " "));
+    if (vuran) {
+      uyarilar.push({ seviye: "uyari", kod: "kapak_cevap", mesaj: `kapak_cevap: "${kapak}" başlığın vurgu kelimesini (${vuran}) soru değil cümle olarak veriyor — atlama testi: izlemeyecek biri cevabı öğreniyor mu?` });
+    } else if (cevapNorm && cevapNorm.trim() && norm.includes(cevapNorm)) {
+      uyarilar.push({ seviye: "uyari", kod: "kapak_cevap", mesaj: `kapak_cevap: "${kapak}" başlıktaki cevabı ("${cevap[1].trim()}") tekrar ediyor — atlama testi` });
+    }
+  }
+  return uyarilar;
 }
 
 // Prompta giden blok — içeriği tamamen profilden kurulur. Geçmiş bilinmiyorsa ya da profilde
