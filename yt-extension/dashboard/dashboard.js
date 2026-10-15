@@ -2021,6 +2021,7 @@ async function ayarlariYukle() {
   $("gorselOtomatik").checked = Number(fm.kelimeBasinaKare ?? FORMAT_VARSAYILAN.kelimeBasinaKare) > 0;
   $("kelimeMin").value = fm.kelimeMin || "";
   $("sesHizi").value = fm.sesHizi || "";
+  $("cikisSure").value = fm.cikisSure == null ? "" : fm.cikisSure;
   $("zoomSon").value = fm.zoomSon != null ? fm.zoomSon : FORMAT_VARSAYILAN.zoomSon;
   formatOzetGuncelle();
 }
@@ -2136,6 +2137,7 @@ $("saveSettings").addEventListener("click", async () => {
       kelimeBasinaKare: $("gorselOtomatik").checked ? (Number($("kelimeBasinaKare").value) || FORMAT_VARSAYILAN.kelimeBasinaKare) : 0,
       kelimeMin: Number($("kelimeMin").value) || FORMAT_VARSAYILAN.kelimeMin,
       sesHizi: Math.min(1.2, Math.max(0.7, Number($("sesHizi").value) || FORMAT_VARSAYILAN.sesHizi)),
+      cikisSure: $("cikisSure").value === "" ? FORMAT_VARSAYILAN.cikisSure : Math.min(40, Math.max(0, Number($("cikisSure").value) || 0)),
       zoomSon: Number($("zoomSon").value) || FORMAT_VARSAYILAN.zoomSon
     }
   };

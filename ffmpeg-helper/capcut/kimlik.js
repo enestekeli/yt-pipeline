@@ -61,6 +61,8 @@ const izeGirenAyar = (ayar) => {
     st.fontSize == null ? "" : String(st.fontSize),
     String(st.primaryColour || ""),
     st.kapali ? "kapali" : "",
+    // Çıkış bölümü draft'ı değiştiriyor (son sahne kesilir, çıkış klibi + ses izi eklenir).
+    a.cikis ? [Number(a.cikis.sure) || 0, a.cikis.sonParagrafBas == null ? "" : Number(a.cikis.sonParagrafBas), String(a.cikis.kanal || "")] : "",
     // Shorts alanları yalnız VARSA eklenir: eklenmesi yatay işlerin mevcut izini değiştirmesin
     // (değişirse hazır duran projeler sebepsiz yeniden üretilir).
     ...(a.dikey ? ["dikey"] : []),

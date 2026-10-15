@@ -58,7 +58,7 @@ export function medyaIzi(job) {
 // ve scene plan'ın kurgu zekâsı yalnızca bir motorda çalışırdı.
 //
 // DÖNÜŞ SÖZLEŞMESİ — HER DALDA AYNI ŞEKİL:
-//   { isId, proje, projeHazir, yenidenKuruldu, timingKaynak, timingRev, scenePlanRedSebebi, timingGirdi }
+//   { isId, proje, projeHazir, yenidenKuruldu, timingKaynak, timingRev, scenePlanRedSebebi, timingGirdi, cikis }
 // MP4 YOK: proje kuruldu demek iş bitti demek değil (bkz. dosya başı).
 //
 // Şeklin sabit olması şart: fonksiyonun bir dalı zengin, diğeri eksik obje döndürseydi
@@ -114,7 +114,8 @@ export async function projeKur(job, plan, projeBasligi = null) {
       timingKaynak: null,
       timingRev: null,
       scenePlanRedSebebi: null,
-      timingGirdi: null
+      timingGirdi: null,
+      cikis: null
     };
   }
   // SÜRÜM BİLİNMİYOR: akış durmuyor (kurulum yolunu okuyamamak şemanın bozulduğu anlamına
@@ -156,7 +157,8 @@ export async function projeKur(job, plan, projeBasligi = null) {
       timingKaynak: null,
       timingRev: null,
       scenePlanRedSebebi: null,
-      timingGirdi: null
+      timingGirdi: null,
+      cikis: null
     };
   }
 
@@ -192,7 +194,8 @@ export async function projeKur(job, plan, projeBasligi = null) {
     timingKaynak: sonuc.timingKaynak || null,
     timingRev: sonuc.timingRev || null,
     scenePlanRedSebebi: sonuc.scenePlanRedSebebi || null,
-    timingGirdi: sonuc.timingGirdi || null
+    timingGirdi: sonuc.timingGirdi || null,
+    cikis: sonuc.cikis || null
   };
 }
 

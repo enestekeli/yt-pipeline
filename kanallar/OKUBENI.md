@@ -123,6 +123,14 @@ birlikte okuyup `duzenle` ile hedefli değişiklik yapar, sonra devam eder. Gör
 `isler/<iş>/gorseller/` altına yazdırıp (`gorselleri_kaydet`) tek tek inceler, sorunluları sesten
 önce yeniletir. Ses kapısında GenAIPro kredisi senaryoya yetmiyorsa onaylamaz, durup haber verir.
 
+Bitiş ekranı çıkışı (2026-10-15, yalnız CapCut draft'ında): `ayarlar.json` → `format.cikisSure` (varsayılan 20,
+0 = kapalı; dashboard "Kanal & format" → Çıkış). Senaryonun son paragrafı (kapanış CTA'sı, ~50 kelime) kelime
+zamanlarında bulunur; çıkış oradan başlar (en geç ses sonundan 20 sn önce). Görüntü 1 sn'de bulanık ve %40
+karartılmış son kareye geçer, yazı yok, altyazı susar; `referans/cikis.png` (jpg/webp) varsa o kullanılır.
+Anlatım 20 sn'den kısa kalırsa kalan süre `referans/cikis-muzik.mp3` (m4a/wav) ile, o da yoksa düşük seviyeli
+ses kuyruğuyla dolar (sessizlik yok). Müzik varsa çıkış boyunca −16 dB fade ile çalar. Çıkış sesi ikinci ses
+izindedir; akış kaydında "çıkış 1792–1812 sn (son paragraf, kuyruk 8 sn, ses: muzik)" görünür.
+
 Ses hızı kanal bazlı: `ayarlar.json` → `format.sesHizi` (0.7–1.2, varsayılan 1.15; 1.0 ≈ 147 kelime/dk,
 referans kanallar ≈ 185). Dashboard "Kanal & format" → Ses hızı. GenAIPro ayar kaydı artık `speed/stability/
 similarity/style` gibi arayüzde alanı olmayan değerleri ezmez.

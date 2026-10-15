@@ -23,6 +23,7 @@ const taslak = require(path.join(KOK, "ffmpeg-helper", "capcut", "taslak.js"));
 const exportIzle = require(path.join(KOK, "ffmpeg-helper", "capcut", "export-izle.js"));
 const kimlik = require(path.join(KOK, "ffmpeg-helper", "capcut", "kimlik.js"));
 const altyaziModulu = require(path.join(KOK, "ffmpeg-helper", "capcut", "altyazi.js"));
+const cikisModulu = require(path.join(KOK, "ffmpeg-helper", "capcut", "cikis.js"));
 
 const gecici = () => fs.mkdtempSync(path.join(os.tmpdir(), "ytp-capcut-"));
 
@@ -53,6 +54,67 @@ export default async function calistir() {
   // Extension adaptörü ESM; chrome API'lerine yalnızca ÇAĞRI anında dokunuyor, bu yüzden
   // saf fonksiyonları (medyaIzi, capcutIsAnahtari) doğrudan içe aktarılabiliyor.
   const adapter = await import(pathToFileURL(path.join(KOK, "yt-extension", "adapters", "capcut.js")).href);
+
+  grup("capcut — çıkış bölümü (bitiş ekranı)");
+
+  await test("cikisPlani: son paragraf biliniyorsa oradan başlar, kısa kalırsa kuyruk; bilinmiyorsa son saniyeler", () => {
+    const a = cikisModulu.cikisPlani({ sesSn: 100, sure: 20, sonParagrafBas: 88 });
+    esit(a, { bas: 88, son: 108, sure: 20, kuyruk: 8, kaynak: "son_paragraf" });
+    const b = cikisModulu.cikisPlani({ sesSn: 100, sure: 20, sonParagrafBas: 70 });
+    esit(b, { bas: 80, son: 100, sure: 20, kuyruk: 0, kaynak: "son_paragraf" }, "paragraf 20 sn'den uzunsa çıkış yine son 20 sn");
+    const c = cikisModulu.cikisPlani({ sesSn: 100, sure: 20, sonParagrafBas: null });
+    esit(c, { bas: 80, son: 100, sure: 20, kuyruk: 0, kaynak: "son_saniyeler" });
+    esit(cikisModulu.cikisPlani({ sesSn: 12, sure: 20 }), null, "çok kısa video: çıkış yok");
+  });
+
+  await test("sahneleriKes: kesim noktasındaki sahne kısalır (zoom oranlanır), sonrakiler düşer; altyazı çıkışta susar", () => {
+    const sahneler = [{ sure: 10, zoom: { bas: 1, son: 1.4 } }, { sure: 10, zoom: { bas: 1, son: 1.2 } }, { sure: 10, zoom: null }];
+    const k = cikisModulu.sahneleriKes(sahneler, 15);
+    esit(k.sahneler.length, 2);
+    esit(k.sahneler[1].sure, 5);
+    esit(k.sahneler[1].zoom, { bas: 1, son: 1.1 }, "zoom bitişi kalan süreye oranlanmalı");
+    esit(k.kaynakIndeks, 1, "çıkış görseli kesim noktasındaki kareden");
+    const tam = cikisModulu.sahneleriKes(sahneler, 20);
+    esit(tam.sahneler.length, 2); esit(tam.sahneler[1].sure, 10); esit(tam.kaynakIndeks, 1);
+    esit(cikisModulu.altyazilariKes([{ bas: 0, son: 5, metin: "a" }, { bas: 13, son: 17, metin: "b" }, { bas: 16, son: 19, metin: "c" }], 15),
+      [{ bas: 0, son: 5, metin: "a" }, { bas: 13, son: 15, metin: "b" }]);
+  });
+
+  await test("projeUret: çıkış klibi sona eklenir (zoomsuz), son sahnenin geçişi çıkışa akar, çıkış sesi ikinci ses izinde", () => {
+    const d = gecici();
+    const plan = ornekPlan(d, { sahne: 2, altyazi: 1, sure: 4 });
+    const { gorsel, ses } = ornekMedya(d);
+    plan.cikis = { gorsel, bas: 8, sure: 20, gecis: 1, ses: { yol: ses, bas: 7.5, sure: 20.5 } };
+    const r = taslak.projeUret({ ad: "cikis", plan, capcutKok: d });
+    esit(r.sahne, 3, "2 sahne + çıkış klibi");
+    esit(Math.round(r.toplamSn), 28, "8 sn sahne + 20 sn çıkış");
+    const draft = draftOku(r);
+    const video = draft.tracks.find((t) => t.type === "video");
+    const sonSeg = video.segments[video.segments.length - 1];
+    esit(sonSeg.target_timerange.start, 8_000_000);
+    esit(sonSeg.target_timerange.duration, 20_000_000);
+    esit(sonSeg.common_keyframes.length, 0, "çıkış klibinde zoom yok");
+    const oncekiSeg = video.segments[video.segments.length - 2];
+    const gecisler = (oncekiSeg.extra_material_refs || []).map((id) => (draft.materials.transitions || []).find((m) => m.id === id)).filter(Boolean);
+    esit(gecisler.length, 1, "son gerçek sahneden çıkışa geçiş olmalı");
+    esit(gecisler[0].duration, 1_000_000, "geçiş 1 sn");
+    const sesIzleri = draft.tracks.filter((t) => t.type === "audio");
+    esit(sesIzleri.length, 2, "anlatım + çıkış sesi ayrı izlerde");
+    esit(sesIzleri[1].segments[0].target_timerange.start, 7_500_000);
+    esit(draft.duration, 28_000_000);
+  });
+
+  await test("planKur: uzun formda çıkış ayarı kanal süresiyle gider, son paragraf kelime zamanlarından bulunur; Shorts'ta yok", async () => {
+    const rp = await import(pathToFileURL(path.join(KOK, "yt-extension", "lib", "render-plan.js")).href);
+    const kz = [["First", 0], ["words", 0.4], ["here.", 0.8], ["Thank", 30], ["you", 30.3], ["for", 30.5], ["watching", 30.8], ["today.", 31.2]].map(([t, s]) => ({ text: t, start: s, end: s + 0.3 }));
+    const job = { id: "c1", channelId: "bible-study", gorsel_promptlar: ["a", "b"], altyazi_srt: "1\n00:00:00,000 --> 00:00:01,000\nFirst words here.\n\n2\n00:00:30,000 --> 00:00:32,000\nThank you for watching today.\n",
+      senaryo: "First words here.\n\nThank you for watching today.", kelime_zamanlari: kz, channelSnapshot: { format: {} } };
+    const plan = rp.planKur(job, { format: { cikisSure: 20 } });
+    esit(plan.ayar.cikis, { sure: 20, sonParagrafBas: 30, kanal: "bible-study" });
+    esit(rp.sonParagrafBaslangici({ senaryo: "Tek paragraf.", altyazi_srt: "" }), null, "zaman verisi yoksa null");
+    dogru(!rp.planKur({ ...job, tur: "shorts" }, { format: { cikisSure: 20 } }).ayar.cikis, "Shorts'ta çıkış yok");
+    dogru(!rp.planKur(job, { format: { cikisSure: 0 } }).ayar.cikis, "0 = kapalı");
+  });
 
   grup("capcut — medya kimliği (adapter)");
 
@@ -204,7 +266,7 @@ export default async function calistir() {
     // resume senaryosunda undefined görürdü — en zor fark edilen yol.
     esit(Object.keys(ilk).sort(), Object.keys(ikinci).sort(), "kurulum ve devam aynı sözleşmeyi döndürmeli");
     esit(Object.keys(ilk).sort(), [
-      "isId", "proje", "projeHazir", "scenePlanRedSebebi", "timingGirdi", "timingKaynak", "timingRev", "yenidenKuruldu"
+      "cikis", "isId", "proje", "projeHazir", "scenePlanRedSebebi", "timingGirdi", "timingKaynak", "timingRev", "yenidenKuruldu"
     ]);
     esit(e.ag.sayi(/\/olustur$/), 1, "draft yeniden yazılırsa operatör düzenlemeleri silinir ve "
       + "proje damgası tazelenip gerçek export bayat sayılır");

@@ -156,7 +156,8 @@ async function capcutAdimi(job, scenePlan, runtime) {
     job.render_asama = "export_bekliyor";
     await state.kaydet(job);
     if (r.yenidenKuruldu) {
-      await log.basari("FFMPEG_MONTAJ", `CapCut projesi hazır: ${r.proje} — CapCut'ta açıp Export'a bas (1080p/30fps)`, { jobId: job.id });
+      const cikisNotu = r.cikis ? ` · çıkış ${Math.round(r.cikis.bas)}–${Math.round(r.cikis.son)} sn (${r.cikis.kaynak === "son_paragraf" ? "son paragraf" : "son saniyeler"}, kuyruk ${Math.round(r.cikis.kuyruk)} sn, ses: ${r.cikis.ses})` : "";
+      await log.basari("FFMPEG_MONTAJ", `CapCut projesi hazır: ${r.proje} — CapCut'ta açıp Export'a bas (1080p/30fps)${cikisNotu}`, { jobId: job.id });
       await bildirim.kapiBildir(job);
     }
   }

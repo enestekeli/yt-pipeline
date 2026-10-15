@@ -344,6 +344,60 @@ const capcutSesYolu = (isId) => path.join(isKlasoru(isId), "ses.mp3");
 // Kimlik ve hazırlık izi hesapları HTTP katmanının dışında (capcut/kimlik.js): saf
 // fonksiyonlar oldukları için doğrudan test edilebiliyorlar.
 const capcutKimlik = require("./capcut/kimlik.js");
+const capcutCikis = require("./capcut/cikis.js");
+
+// Kısa ffmpeg çağrısı (çıkış görseli/sesi gibi tek dosyalık işler). Çıktı dosyası üretilmezse hata.
+function ffmpegBasit(args, cikti) {
+  return new Promise((resolve, reject) => {
+    const p = spawn(FFMPEG, ["-y", "-v", "error", ...args, cikti]);
+    let err = "";
+    p.stderr.on("data", (d) => (err += d));
+    p.on("error", reject);
+    p.on("close", (code) => (code === 0 && dosyaVar(cikti) ? resolve(cikti) : reject(new Error("ffmpeg " + code + ": " + err.slice(0, 300)))));
+  });
+}
+
+// Kanal referans klasöründe çıkış dosyası: cikis.(png|jpg|jpeg|webp) / cikis-muzik.(mp3|m4a|wav|aac).
+function kanalCikisDosyasi(kanalAd, adlar) {
+  if (!kanalAd) return null;
+  try {
+    const d = kanal.referansDizin(REPO_KOK, kanalAd);
+    for (const ad of adlar) { const y = path.join(d, ad); if (dosyaVar(y)) return y; }
+  } catch (e) { /* kanal yoksa referans da yok */ }
+  return null;
+}
+
+// ÇIKIŞ MEDYASI (bitiş ekranı, 2026-10-15). Görsel: kanalın referans/cikis.* dosyası varsa o
+// (tuvale ölçeklenir), yoksa kesim noktasındaki kare bulanıklaştırılıp (gblur) %40 karartılır
+// (luma ×0.6). Yazı yok; sol yarı ve sağ üst/alt bitiş ekranı öğelerine kalır. Ses: kanalın
+// referans/cikis-muzik.* dosyası varsa çıkış boyunca −16 dB ve fade ile; yoksa yalnız anlatım
+// sonrası kuyruk için düşük seviyeli oda tonu (sessizlik olmasın). Hepsi iş klasörüne yazılır.
+async function cikisMedyasiUret({ isId, kaynakGorsel, kanalAd, W, H, cp, sesSn }) {
+  const klasor = isKlasoru(isId);
+  const gorselCikti = path.join(klasor, "cikis.png");
+  const kanalGorsel = kanalCikisDosyasi(kanalAd, ["cikis.png", "cikis.jpg", "cikis.jpeg", "cikis.webp"]);
+  const olcek = "scale=" + W + ":" + H + ":force_original_aspect_ratio=increase:flags=lanczos,crop=" + W + ":" + H + ":x=(iw-ow)/2:y=(ih-oh)/2";
+  if (kanalGorsel) {
+    await ffmpegBasit(["-i", kanalGorsel, "-vf", olcek + ",format=rgb24", "-frames:v", "1", "-update", "1"], gorselCikti);
+  } else {
+    await ffmpegBasit(["-i", kaynakGorsel, "-vf", olcek + ",gblur=sigma=24,format=yuv420p,lutyuv=y=val*0.6,format=rgb24", "-frames:v", "1", "-update", "1"], gorselCikti);
+  }
+  let ses = null;
+  const sesCikti = path.join(klasor, "cikis-ses.mp3");
+  const muzik = kanalCikisDosyasi(kanalAd, ["cikis-muzik.mp3", "cikis-muzik.m4a", "cikis-muzik.wav", "cikis-muzik.aac"]);
+  if (muzik) {
+    const u = cp.sure;
+    await ffmpegBasit(["-i", muzik, "-t", String(u), "-af", "afade=t=in:d=1,afade=t=out:st=" + Math.max(0, u - 2).toFixed(3) + ":d=2,volume=-16dB", "-c:a", "libmp3lame", "-q:a", "4"], sesCikti);
+    ses = { yol: sesCikti, bas: cp.bas, sure: u, tur: "muzik" };
+  } else if (cp.kuyruk > 0.3) {
+    // Anlatım bitti, bitiş ekranı sürüyor: tam sessizlik yerine çok düşük oda tonu (−26 dB kahverengi gürültü).
+    const bas = Math.max(0, sesSn - 0.5);
+    const u = cp.son - bas;
+    await ffmpegBasit(["-f", "lavfi", "-i", "anoisesrc=color=brown:amplitude=0.05:d=" + u.toFixed(3), "-af", "afade=t=in:d=1,afade=t=out:st=" + Math.max(0, u - 1.5).toFixed(3) + ":d=1.5,volume=-26dB", "-c:a", "libmp3lame", "-q:a", "4"], sesCikti);
+    ses = { yol: sesCikti, bas, sure: u, tur: "kuyruk" };
+  }
+  return { gorsel: gorselCikti, ses, kanalGorsel: !!kanalGorsel, muzik: !!muzik };
+}
 const capcutIsIdUret = capcutKimlik.isIdUret;
 const capcutProjeAdi = capcutKimlik.projeAdi;
 const capcutSurum = require("./capcut/surum.js");
@@ -529,6 +583,20 @@ function ayarlariSinirla(ham) {
     a.kapanisKarti = km ? { metin: km, sure: Number.isFinite(ks) ? Math.min(5, Math.max(1, ks)) : 2.5 } : null;
   } else {
     a.kapanisKarti = null;
+  }
+  // Çıkış bölümü (bitiş ekranı): süre 5-40 sn, son paragraf başlangıcı (sn) ya da null, kanal adı
+  // (referans/cikis.* ve referans/cikis-muzik.* için). Yoksa çıkış eklenmez.
+  if (a.cikis && typeof a.cikis === "object") {
+    const cs = Number(a.cikis.sure);
+    const spb = Number(a.cikis.sonParagrafBas);
+    const kn = String(a.cikis.kanal || "");
+    a.cikis = {
+      sure: Number.isFinite(cs) ? Math.min(40, Math.max(5, cs)) : 20,
+      sonParagrafBas: Number.isFinite(spb) && spb >= 0 ? Math.round(spb * 1000) / 1000 : null,
+      kanal: /^[a-z0-9][a-z0-9._-]{0,64}$/.test(kn) && !kn.includes("..") ? kn : null,
+    };
+  } else {
+    a.cikis = null;
   }
   a.crf = sayiSinirla(a.crf, 0, 51, 23);
   const p  = String((a.altyaziStili && a.altyaziStili.preset)    || "");
@@ -1263,8 +1331,26 @@ const sunucu = http.createServer(async (req, res) => {
       const sesSn = await sesSuresiOlc(sesYol);
       if (!sesSn) throw new Error("ses süresi ölçülemedi");
       const timingBilgi = { kaynak: null, revizyon: TIMING_REV, scenePlanRedSebebi: null, girdiOzeti: null };
-      const sahneler = capcutSahneleri(meta.srt, meta.gorselSayisi, sesSn, meta.ayar, meta.scenePlan, timingBilgi);
-      const altyazilar = capcutAltyazilari(meta.srt, meta.ayar);
+      let sahneler = capcutSahneleri(meta.srt, meta.gorselSayisi, sesSn, meta.ayar, meta.scenePlan, timingBilgi);
+      let altyazilar = capcutAltyazilari(meta.srt, meta.ayar);
+      // Çıkış bölümü: sahneler kesim noktasında kesilir, altyazı çıkışta susar, çıkış medyası üretilir.
+      let cikis = null;
+      let cikisOzet = null;
+      if (meta.ayar.cikis) {
+        const cp = capcutCikis.cikisPlani({ sesSn, sure: meta.ayar.cikis.sure, sonParagrafBas: meta.ayar.cikis.sonParagrafBas });
+        if (cp) {
+          const kesim = capcutCikis.sahneleriKes(sahneler.map((x, i) => ({ ...x, indeks: i })), cp.bas);
+          const medya = await cikisMedyasiUret({ isId, kaynakGorsel: capcutGorselYolu(isId, Math.min(kesim.kaynakIndeks, meta.gorselSayisi - 1)),
+            kanalAd: meta.ayar.cikis.kanal, W: meta.ayar.genislik, H: meta.ayar.yukseklik, cp, sesSn });
+          sahneler = kesim.sahneler;
+          altyazilar = capcutCikis.altyazilariKes(altyazilar, cp.bas);
+          cikis = { gorsel: medya.gorsel, bas: cp.bas, sure: cp.sure, gecis: 1, ses: medya.ses };
+          cikisOzet = { bas: cp.bas, son: cp.son, kuyruk: cp.kuyruk, kaynak: cp.kaynak, gorsel: medya.kanalGorsel ? "kanal" : "son_kare", ses: medya.ses ? medya.ses.tur : "yok" };
+          console.log("[capcut] çıkış bölümü: " + cp.bas.toFixed(1) + "–" + cp.son.toFixed(1) + " sn (" + cp.kaynak + ", kuyruk " + cp.kuyruk.toFixed(1) + " sn, görsel " + cikisOzet.gorsel + ", ses " + cikisOzet.ses + ")");
+        } else {
+          console.log("[capcut] çıkış bölümü atlandı: video çok kısa");
+        }
+      }
 
       const plan = {
         canvas: { genislik: meta.ayar.genislik, yukseklik: meta.ayar.yukseklik, fps: meta.ayar.fps },
@@ -1275,8 +1361,9 @@ const sunucu = http.createServer(async (req, res) => {
           bas: Math.max(0, sesSn - meta.ayar.kapanisKarti.sure),
           son: sesSn,
         } } : {}),
-        sahneler: sahneler.map((x, i) => ({ gorsel: capcutGorselYolu(isId, i), sure: x.sure, zoom: x.zoom, gecis: x.gecis })),
+        sahneler: sahneler.map((x, i) => ({ gorsel: capcutGorselYolu(isId, x.indeks != null ? x.indeks : i), sure: x.sure, zoom: x.zoom, gecis: x.gecis })),
         ses: { yol: sesYol, sure: sesSn },
+        ...(cikis ? { cikis } : {}),
         altyazilar,
         // Stil sözleşmesi + preset'in FFmpeg varsayılanı birlikte gidiyor: boyut CapCut'a
         // birebir değil, "preset varsayılanına göre oran" olarak çevriliyor (birimler farklı).
@@ -1343,7 +1430,8 @@ const sunucu = http.createServer(async (req, res) => {
         timingKaynak: timingBilgi.kaynak || null,
         timingRev: timingBilgi.revizyon || TIMING_REV,
         scenePlanRedSebebi: timingBilgi.scenePlanRedSebebi || null,
-        timingGirdi: timingBilgi.girdiOzeti || null });
+        timingGirdi: timingBilgi.girdiOzeti || null,
+        cikis: cikisOzet });
       return;
     }
 

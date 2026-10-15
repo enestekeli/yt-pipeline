@@ -172,6 +172,12 @@ function planDogrula(plan) {
   if (!plan.ses || typeof plan.ses.yol !== "string" || !plan.ses.yol) h.push("ses yolu yok");
   else if (!fs.existsSync(plan.ses.yol)) h.push("ses bulunamadı (" + plan.ses.yol + ")");
   if (!(Number(plan.ses && plan.ses.sure) > 0)) h.push("ses süresi pozitif olmalı");
+  if (plan.cikis) {
+    const c = plan.cikis;
+    if (typeof c.gorsel !== "string" || !c.gorsel || !fs.existsSync(c.gorsel)) h.push("çıkış görseli bulunamadı (" + String(c && c.gorsel) + ")");
+    if (!(Number(c.sure) > 0)) h.push("çıkış süresi pozitif olmalı");
+    if (c.ses && (typeof c.ses.yol !== "string" || !fs.existsSync(c.ses.yol) || !(Number(c.ses.sure) > 0))) h.push("çıkış sesi bulunamadı/süresiz");
+  }
   for (const [i, c] of (plan.altyazilar || []).entries()) {
     if (!c || typeof c.metin !== "string" || !c.metin.trim()) h.push(`altyazı ${i}: metin boş`);
     if (!(Number(c && c.son) > Number(c && c.bas))) h.push(`altyazı ${i}: bitiş başlangıçtan büyük olmalı`);
@@ -204,10 +210,20 @@ function draftKur(plan, sablon) {
   // Görseller: süreler ardışık, boşluksuz. CapCut geçişi (is_overlap) segment sınırlarını
   // kaydırmıyor; komşu kliplerden kare çekerek kesme noktasında karıştırıyor. Bu yüzden
   // FFmpeg'deki xfade offset hesabı burada YOK — süreler doğrudan toplanıyor.
+  // ÇIKIŞ BÖLÜMÜ (bitiş ekranı): sahne listesinin sonuna zoomsuz bir fotoğraf klibi eklenir
+  // (bulanık/karartılmış son kare ya da kanalın çıkış görseli). Son gerçek sahnenin geçişi
+  // çıkışa akar (1 sn'de bulanıklaşma). Kesme (hangi sahne nerede biter) çağıranda yapıldı
+  // (capcut/cikis.js); burada yalnız klip eklenir.
+  const sahneListesi = plan.sahneler.map((s) => ({ ...s }));
+  if (plan.cikis) {
+    const son = sahneListesi[sahneListesi.length - 1];
+    if (son) son.gecis = { sure: Number(plan.cikis.gecis) || 1 };
+    sahneListesi.push({ gorsel: plan.cikis.gorsel, sure: Number(plan.cikis.sure), zoom: null, gecis: null, cikis: true });
+  }
   const videoSegs = [];
   let imlec = 0;
-  plan.sahneler.forEach((sahne, i) => {
-    const sonuncu = i === plan.sahneler.length - 1;
+  sahneListesi.forEach((sahne, i) => {
+    const sonuncu = i === sahneListesi.length - 1;
     const zoomVar = !!sahne.zoom;
     // HER sahne zoom KALIBINDAN klonlanıyor, zoomsuzda keyframe'ler siliniyor. Şablonun
     // keyframesiz kalıbını kullanmak cazip ama YANLIŞ: o kalıpta geçiş referansı yok
@@ -273,6 +289,24 @@ function draftKur(plan, sablon) {
   const sesUs = Math.min(us(plan.ses.sure), toplamUs);
   sesDemet.segment.target_timerange = { start: 0, duration: sesUs };
   sesDemet.segment.source_timerange = { start: 0, duration: sesUs };
+  // Çıkış sesi (müzik ya da ses kuyruğu): anlatımla ÇAKIŞABİLİR, o yüzden ikinci ses izinde.
+  // Seviye ve fade dosyaya yardımcıda basılmıştır; burada yalnız yerleştirilir.
+  let cikisSesSeg = null;
+  if (plan.cikis && plan.cikis.ses) {
+    const cd = demetKlonla(sablon.ses, indeks);
+    for (const { kategori, nesne } of cd.materyaller) {
+      if (kategori === "audios") {
+        nesne.path = duzYol(plan.cikis.ses.yol);
+        nesne.name = path.basename(plan.cikis.ses.yol);
+        nesne.duration = us(plan.cikis.ses.sure);
+      }
+      materyalEkle(kategori, nesne);
+    }
+    const cUs = Math.min(us(plan.cikis.ses.sure), Math.max(0, toplamUs - us(plan.cikis.ses.bas)));
+    cd.segment.target_timerange = { start: us(plan.cikis.ses.bas), duration: cUs };
+    cd.segment.source_timerange = { start: 0, duration: cUs };
+    cikisSesSeg = cd.segment;
+  }
 
   // Altyazılar. vurgu verilirse (active_word) metnin o aralığı sarıya döner: CapCut text
   // material'ı aralık bazlı stil listesi kabul ediyor — ASS'teki {\1c&H0000FFFF&} karşılığı.
@@ -419,6 +453,7 @@ function draftKur(plan, sablon) {
   draft.tracks = [izKur(sablon.izler.video, videoSegs)];
   if (textSegs.length) draft.tracks.push(izKur(sablon.izler.metin, textSegs));
   draft.tracks.push(izKur(sablon.izler.ses, [sesDemet.segment]));
+  if (cikisSesSeg) draft.tracks.push(izKur(sablon.izler.ses, [cikisSesSeg]));
 
   return { draft, toplamUs, videoSegs, textSegs, animasyonDusen, parlamaDusen, animasyonSecimi, istenenPreset, kullanilanPreset, stilUygulananlar };
 }

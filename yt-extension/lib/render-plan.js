@@ -12,6 +12,25 @@
 
 import { ALTYAZI_PRESETLERI, ALTYAZI_ANIMASYONLARI, ALTYAZI_MODLARI } from "./sozlesme.js";
 import { VARSAYILAN as FORMAT_VARSAYILAN } from "./format.js";
+import * as parsers from "./parsers.js";
+
+// Senaryonun SON paragrafının söylendiği saniye (çıkış bölümü bu paragrafa oturur). Paragraf
+// boş satırla ayrılır; ilk ~10 kelimesi çapa olarak kelime zamanlarında (yoksa cue'larda)
+// aranır. Bulunamazsa null: yardımcı çıkışı son `cikisSure` saniyeye koyar.
+export function sonParagrafBaslangici(job) {
+  const metin = String((job && (job.anlatim || job.senaryo)) || "").replace(/\r\n/g, "\n").trim();
+  if (!metin) return null;
+  const paragraflar = metin.split(/\n[ \t]*\n/).map((p) => p.trim()).filter(Boolean);
+  const son = paragraflar[paragraflar.length - 1];
+  if (!son) return null;
+  const capa = son.split(/\s+/).slice(0, 10).join(" ");
+  const cueler = parsers.srtCuelerAyistir(String((job && job.altyazi_srt) || ""));
+  const kz = Array.isArray(job.kelime_zamanlari) && job.kelime_zamanlari.length ? job.kelime_zamanlari : null;
+  if (!cueler.length && !kz) return null;
+  const r = parsers.capaSoylenmeZamanlari([capa], cueler, kz);
+  const t = r && r.zamanlar ? r.zamanlar[0] : null;
+  return Number.isFinite(t) ? Math.round(t * 1000) / 1000 : null;
+}
 
 // Aktif (kullanım dışı bırakılmamış) görsel indeksleri. Render'a giren kare sayısı budur;
 // gorsel_promptlar.length DEĞİL — haric edilenler montaja hiç girmiyor.
@@ -54,9 +73,14 @@ function ciktiAyari(job, ayarlar) {
       sure: Number(isFormat.shortsKapanisSure) || 2.5,
     },
   } : {};
+  const cikisSure = Number(fmt.cikisSure);
+  const cikis = !shorts && Number.isFinite(cikisSure) && cikisSure >= 5
+    ? { sure: cikisSure, sonParagrafBas: sonParagrafBaslangici(job), kanal: job.channelId || null }
+    : null;
   return {
     ...ff,
     ...shortsAyar,
+    ...(cikis ? { cikis } : {}),
     altyaziStili: {
       preset,
       animation: ALTYAZI_ANIMASYONLARI.includes(stil.animation) ? stil.animation : (preset === "classic" ? "none" : "fade"),
