@@ -9,9 +9,34 @@ import * as artifact from "../lib/artifact.js";
 import * as jobContext from "../lib/job-context.js";
 import * as stepRuntime from "../lib/step-runtime.js";
 
-export async function seslendir(job, runtime) {
+// Ses artifact'ı senaryo değişince bayatlar (INVALIDASYON_DAG: senaryo → ses).
+export const sesBayatMi = (job) => !!(job && job.artifacts && job.artifacts.ses && job.artifacts.ses.stale);
+
+// ERKEN SESLENDİRME (secenekler.erken): kalite kararı "devam" dedikten sonra, görsel promptları
+// ve Flow üretimi sürerken ses paralel hazırlanır (background.erkenSesYokla). Erken modda adım
+// iş DURUMUNU değiştirmez: bekleme job.ses_erken_sonraki ile ölçülür (job.sonrakiKontrol
+// Flow'un tik zincirini de bekletirdi), bitince job.ses_hazir = true yazılır. Görsel onayından
+// sonra gelen normal SESLENDIRME adımı hazır sesi görüp atlar; senaryo bu arada değiştiyse
+// (ses bayat) kredi harcayıp yeniden seslendirir — çapalar kelime zamanlarıyla eşleşmeli.
+export async function seslendir(job, runtime, secenekler = {}) {
   const { state, opBasla, opBitir, blobIndir, sonrakiDurum, zamanlama } =
     stepRuntime.gerekli(runtime, ["state", "opBasla", "opBitir", "blobIndir", "sonrakiDurum", "zamanlama"]);
+  const erken = !!secenekler.erken;
+  const bekleKur = (ms) => { if (erken) job.ses_erken_sonraki = Date.now() + ms; else job.sonrakiKontrol = Date.now() + ms; };
+  if (!erken && (job.ses_hazir || job.ses_task_id) && sesBayatMi(job)) {
+    // Senaryo, ses başladıktan/bittikten sonra değişti: eski ses kelime zamanlarıyla tutmaz.
+    await log.uyari("SESLENDIRME", "senaryo ses başladıktan sonra değişti (ses bayat) → yeniden seslendirme, GenAIPro kredisi bir kez daha harcanacak", { jobId: job.id });
+    delete job.ses_task_id; delete job.ses_parcalar; delete job.ses_url; delete job.altyazi_srt; delete job.altyazi_url;
+    delete job.kelime_zamanlari; delete job.altyazi_istendi; delete job.altyazi_son_istek; delete job.ses_bekleme_sonu; delete job.altyazi_bekleme_sonu;
+    delete job.ses_hazir; delete job.ses_bayat; delete job.aciklama_hazir; delete job.ses_erken_sonraki;
+    await state.kaydet(job);
+  } else if (!erken && job.ses_hazir) {
+    await log.bilgi("SESLENDIRME", "ses görsel üretimiyle paralel hazırlanmıştı — adım atlanıyor", { jobId: job.id });
+    delete job.ses_hazir; delete job.ses_erken_sonraki;
+    job.onayIstendi = false;
+    job.durum = sonrakiDurum(job, "ACIKLAMA_YAZILIYOR");
+    return;
+  }
   // Bütçeler TEK KAYNAKTAN (lib/step-runtime.js → ZAMANLAMA): render adımı da aynı
   // değerleri okuyor, birini değiştirmek diğerini sessizce ıskalamıyor.
   const SES_POLL_ARALIK_MS = zamanlama.sesPollAralikMs;
@@ -127,7 +152,7 @@ if (parcali) {
       job.ses_zaman_asimi = true;
       throw new Error(`SES_ZAMAN_ASIMI: parçalı ses üretimi ${Math.round(butce / 60000)} dakikada tamamlanmadı (${n - kalan.length}/${n} hazır) — task'lar korunuyor. ↻ AYNI görevleri beklemeye devam eder (kredi harcamaz).`);
     }
-    job.sonrakiKontrol = Date.now() + SES_POLL_ARALIK_MS;
+    bekleKur(SES_POLL_ARALIK_MS);
     await log.bilgi("SESLENDIRME", `parçalı ses: ${n - kalan.length}/${n} parça hazır, bekleniyor...`, { jobId: job.id });
     return;
   }
@@ -180,7 +205,7 @@ if (!s.hazir) {
     job.ses_zaman_asimi = true; // yenidenDene aynı task'ı beklemeye döner (kredi harcanmaz)
     throw new Error(`SES_ZAMAN_ASIMI: ses üretimi ${Math.round(SES_AZAMI_BEKLEME_MS / 60000)} dakikada tamamlanmadı — task korunuyor. ↻ AYNI görevi beklemeye devam eder (kredi harcamaz).`);
   }
-  job.sonrakiKontrol = Date.now() + SES_POLL_ARALIK_MS;
+  bekleKur(SES_POLL_ARALIK_MS);
   const kalanDk = Math.max(0, Math.round((job.ses_bekleme_sonu - Date.now()) / 60000));
   await log.bilgi("SESLENDIRME", `ses hazırlanıyor, bekleniyor... (${kalanDk} dk kaldı)`, { jobId: job.id });
   return; // durum SESLENDIRME'de kalır, sonraki tik tekrar bakar
@@ -195,7 +220,7 @@ if (!s.altyaziUrl && !s.vttMetin) {
   if (Date.now() <= job.altyazi_bekleme_sonu) {
     // Yoklamalar arasında gerçekten beklenmeli; yoksa 250 ms zincirlemesiyle bütçe
     // saniyeler içinde tükenir ve altyazıya hiç şans tanınmamış olur.
-    job.sonrakiKontrol = Date.now() + SES_POLL_ARALIK_MS;
+    bekleKur(SES_POLL_ARALIK_MS);
     const kalanDk = Math.max(0, Math.round((job.altyazi_bekleme_sonu - Date.now()) / 60000));
     await log.bilgi("SESLENDIRME", `ses hazır, altyazı bekleniyor (${kalanDk} dk kaldı)` + (s.tani ? ` — ${s.tani}` : ""), { jobId: job.id });
     return; // SESLENDIRME'de kal, sonraki tik tekrar baksın
@@ -255,6 +280,12 @@ if (s.vttMetin || s.srtMetin) {
 }
 artifact.uretildi(job, "ses", { senaryoRev: job.artifacts?.senaryo?.rev || 0 });
 if (job.altyazi_srt) artifact.uretildi(job, "altyazi", { senaryoRev: job.artifacts?.senaryo?.rev || 0 });
+if (erken) {
+  job.ses_hazir = true;
+  delete job.ses_erken_sonraki; delete job.ses_erken_hata; delete job.ses_erken_deneme;
+  await log.basari("SESLENDIRME", "ses görsel üretimiyle PARALEL hazırlandı — görsel onayından sonra beklenmeyecek", { jobId: job.id });
+  return;
+}
 job.onayIstendi = false;
 job.durum = sonrakiDurum(job, "ACIKLAMA_YAZILIYOR");
 return;
