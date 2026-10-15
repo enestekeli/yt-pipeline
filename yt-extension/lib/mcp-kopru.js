@@ -57,9 +57,6 @@ export function isOzeti(job) {
     test: job.test_modu ? true : undefined,
     gorsel: promptlar ? `${Math.min(Number(job.flow_index) || 0, promptlar)}/${promptlar}` : undefined,
     render: job.render_motoru ? `${job.render_motoru}${job.render_asama ? ":" + job.render_asama : ""}` : undefined,
-    // Erken ses: "hazir" → görsel onayı sesi beklemez, kredi kontrolü gereksiz; "bayat" → senaryo
-    // değişti, SESLENDIRME yeniden seslendirir (kredi); "suruyor" → paralel üretim sürüyor.
-    ses: job.ses_bayat ? "bayat" : job.ses_hazir ? "hazir" : job.ses_task_id && job.durum !== "SESLENDIRME" ? "suruyor" : undefined,
     final_video: job.final_video || undefined,
     guncellendi: job.guncellendi || null,
   };

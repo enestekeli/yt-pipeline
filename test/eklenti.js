@@ -175,9 +175,7 @@ function sahteAgKur() {
     ok: govde.httpOk !== false,
     status: govde.httpOk === false ? 500 : 200,
     async json() { return govde; },
-    async text() { return JSON.stringify(govde); },
-    // İkili indirme (ses/kare): govde.bayt verilirse o, yoksa JSON gövdesi blob olur.
-    async blob() { return new Blob([govde.bayt || JSON.stringify(govde)], { type: govde.tip || "application/octet-stream" }); },
+    async text() { return JSON.stringify(govde); }
   });
 
   const fetch = async (url, secenekler) => {

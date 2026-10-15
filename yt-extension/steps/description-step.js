@@ -5,24 +5,8 @@ import * as providerRuntime from "../lib/provider-runtime.js";
 import * as stepRuntime from "../lib/step-runtime.js";
 import * as parsers from "../lib/parsers.js";
 
-export const aciklamaBayatMi = (job) => !!(job && job.artifacts && job.artifacts.aciklama && job.artifacts.aciklama.stale);
-
-// secenekler.erken: ses erken hazırlandıysa açıklama da görsel üretimi sürerken yazılır
-// (background.erkenSesYokla); durum değişmez, job.aciklama_hazir yazılır. Normal adım hazır ve
-// bayat olmayan açıklamayı görüp atlar.
-export async function calistir(job, runtime, secenekler = {}) {
+export async function calistir(job, runtime) {
   const { adimiCalistir, sonrakiDurum } = stepRuntime.gerekli(runtime, ["adimiCalistir", "sonrakiDurum"]);
-  const erken = !!secenekler.erken;
-  if (!erken && job.aciklama_hazir) {
-    delete job.aciklama_hazir;
-    if (job.aciklama && !aciklamaBayatMi(job)) {
-      await log.bilgi("ACIKLAMA_YAZILIYOR", "açıklama görsel üretimiyle paralel yazılmıştı — adım atlanıyor", { jobId: job.id });
-      job.onayIstendi = false;
-      job.durum = sonrakiDurum(job, "ONAY_BEKLIYOR_VIDEO");
-      return;
-    }
-    await log.bilgi("ACIKLAMA_YAZILIYOR", "erken yazılan açıklama bayat (senaryo/altyazı değişti) → yeniden yazılıyor", { jobId: job.id });
-  }
 
   // Tek YouTube açıklaması + bölümlendirme. Bölüm zaman damgaları SRT'den çıkarılır, bu
   // yüzden adım seslendirmeden ÖNCE çalışamaz. Açıklama üretilemezse iş durmaz: video
@@ -61,7 +45,6 @@ export async function calistir(job, runtime, secenekler = {}) {
   } catch (e) {
     await log.uyari("ACIKLAMA_YAZILIYOR", "açıklama üretilemedi → elle yazılabilir, akış devam ediyor: " + String(e && e.message || e), { jobId: job.id });
   }
-  if (erken) { job.aciklama_hazir = true; return; }
   job.onayIstendi = false;
   job.durum = sonrakiDurum(job, "ONAY_BEKLIYOR_VIDEO");
 }

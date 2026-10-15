@@ -2024,7 +2024,6 @@ async function ayarlariYukle() {
   formatKareUst = fm.kareUst ?? null;
   $("montajMotoru").value = ayarlar.montajMotoru === "capcut" ? "capcut" : "ffmpeg";
   $("capcutUyumsuzsaFfmpeg").checked = ayarlar.capcutUyumsuzsaFfmpeg === true;
-  $("sesErken").checked = ayarlar.sesErken !== false;
   $("yardimciPort").value = (ayarlar.ffmpeg && ayarlar.ffmpeg.port) || 8765;
   $("gorselAdet").value = fm.gorselAdet || "";
   $("kelimeBasinaKare").value = fm.kelimeBasinaKare || FORMAT_VARSAYILAN.kelimeBasinaKare;
@@ -2129,7 +2128,6 @@ $("saveSettings").addEventListener("click", async () => {
     // yeni bir montaj turunda (↺) geçerli olur — montajTuruYenile() motoru düşürüyor.
     montajMotoru: $("montajMotoru").value === "capcut" ? "capcut" : "ffmpeg",
     capcutUyumsuzsaFfmpeg: $("capcutUyumsuzsaFfmpeg").checked,
-    sesErken: $("sesErken").checked,
     // Yardımcı portu: ayarlar.ffmpeg.port her yerde okunuyordu (helper-istemci.taban) ama
     // arayüzde alanı yoktu; ikinci kanalın yardımcısı 8766'da açılınca eklenti 8765'e takılıyordu.
     // Geçersiz değer varsayılana düşer, alan boş bırakılırsa da 8765.

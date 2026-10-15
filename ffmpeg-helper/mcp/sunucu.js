@@ -363,9 +363,7 @@ const ARACLAR = [
       const h = await secici(a.kanal);
       // Ses kapısı: kredi yetmezse seslendirme yarıda kalır ve kredi boşa gider — önce bak.
       const is = cevapOk(await komut(h, { tip: "mcpIs", id: a.is_id }), "onayla").is;
-      // Ses görsel üretimiyle paralel hazırlandıysa (is.ses === "hazir") onay kredi harcamaz; bayatsa
-      // (senaryo değişti) yeniden seslendirme gelecek, kredi yine kontrol edilir.
-      if (is.karar === "gorsel_onayi" && !a.kredi_ragmen && is.ses !== "hazir") {
+      if (is.karar === "gorsel_onayi" && !a.kredi_ragmen) {
         const k = await sesKredisiYeterMi(h, { ...is, senaryo_karakter: is.senaryo ? String(is.senaryo).length : 0 });
         if (!k.yeter) {
           return { onaylandi: false, kredi_engeli: k.sebep, kalan: k.kalan, gereken: k.ihtiyac,
@@ -588,7 +586,6 @@ const REHBER = `YT Pipeline: Chrome uzantısının video üretim akışını yö
    - tamam: final_video yolunu ve seçtiğin konu/başlıkları kısaca raporla.
 4. Her kararda kullanıcıya tek satırla ne seçtiğini ve neden seçtiğini yaz.
 onayla, durum değişene kadar (≤90 sn) bekleyip yeni durumu söyler; hemen ardından bekle çağırırken atla_karar ile az önce geçilen kararı ver.
-Ses görsel üretimiyle PARALEL hazırlanır (kalite kararından sonra). isler/is_detay "ses" alanı: hazir = görsel onayı sesi beklemez; bayat = senaryo ses başladıktan sonra değişti, görsel onayından sonra yeniden seslendirilir (kredi bir kez daha) — bu yüzden senaryo düzeltmelerini kalite kararından ÖNCE bitir.
 Kapak: görsel onayı geçildikten sonra (ses/montaj sırasında, Flow boşken) kapak_uret çağır; 3 kapağı Read ile incele (yazı okunaklı ve doğru, sahne pakete uygun), kötüyse zorla: true ile yeni set. Video bitince kapaklar iş klasöründe hazır olmalı.
 Uzantı uyuyorsa komutların ulaşması ~1 dk sürebilir; bu normal.`;
 

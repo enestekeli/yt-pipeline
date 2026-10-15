@@ -29,8 +29,6 @@ import * as workflowEngine from "./lib/workflow-engine.js";
 // yardımcılar (↻ farklı fikirler, storyboard x2 çoğaltma, ek görsel promptları).
 import * as topicStep from "./steps/topic-step.js";
 import * as renderStep from "./steps/render-step.js";
-import * as audioStep from "./steps/audio-step.js";
-import * as descriptionStep from "./steps/description-step.js";
 import * as visualStep from "./steps/visual-step.js";
 import * as stepRuntime from "./lib/step-runtime.js";
 import * as jobContext from "./lib/job-context.js";
@@ -1282,8 +1280,6 @@ function jobDuzenlemesiUygula(j, degisiklikler, secenekler = {}) {
 
   // Senaryo rev'ini güncelle (hash değişmişse rev artar).
   if (yazilan.includes("senaryo")) artifact.senaryoRevGuncelle(j);
-  // Erken ses başladıktan sonra senaryo değişti: işaret hemen düşsün (erkenSesYokla da koyar).
-  if (yazilan.includes("senaryo") && (j.ses_task_id || j.ses_hazir) && ERKEN_SES_DURUMLARI.has(j.durum)) j.ses_bayat = true;
 
   // gemini_notu elle düzenlendi — artifact rev/hash izle.
   if (yazilan.includes("gemini_notu")) artifact.duzenlendi(j, "gemini", j.gemini_notu);
@@ -1470,72 +1466,6 @@ async function exportKuyruguYokla(tumu) {
   }
 }
 
-// ERKEN SESLENDİRME. Ölçüm 2026-10-15: ses + altyazı 11 dk ve Flow'un 86-104 dakikalık görsel
-// üretimi bitene kadar hiç başlamıyordu. Kalite kararı "devam" dedikten sonra (senaryo kesin,
-// Claude'un duzenle düzeltmeleri bitmiş) ses Flow ile paralel hazırlanır; ses bitince başlık
-// seçilmiş ve SRT varsa açıklama da erken yazılır. Hiçbiri iş durumunu değiştirmez; görsel
-// onayından sonra gelen SESLENDIRME/ACIKLAMA adımları hazır çıktıyı görüp atlar.
-// Senaryo ses başladıktan sonra değişirse iş "ses bayat" işaretlenir (is_detay'da görünür);
-// erken yol yeniden başlamaz, kredi SESLENDIRME adımında senaryo kesinleşince bir kez daha gider.
-// Kapatmak: ayarlar.sesErken = false. Test işleri (yerel TTS) kapsam dışı.
-const ERKEN_SES_DURUMLARI = new Set(["BASLIK_VE_PAKET", "ONAY_BEKLIYOR_BASLIK", "GORSEL_PROMPT", "ONAY_BEKLIYOR_PROMPT",
-  "MEDYA_PLAN", "FLOW_URETIM", "ONAY_BEKLIYOR_GORSEL", "GORSEL_DEGISTIRME"]);
-async function erkenSesYokla(tumu) {
-  const ayar = await state.ayarlar();
-  if (ayar.sesErken === false) return;
-  for (const j of tumu || []) {
-    if (!ERKEN_SES_DURUMLARI.has(j.durum) || j.test_modu || j.ses_erken_kapali || !String(j.senaryo || "").trim()) continue;
-    if (calisiyor.has(j.id)) continue;
-    if (j.ses_erken_sonraki && Date.now() < Number(j.ses_erken_sonraki)) continue;
-    const bayat = audioStep.sesBayatMi(j);
-    if ((j.ses_task_id || j.ses_hazir) && bayat) {
-      if (!j.ses_bayat) {
-        j.ses_bayat = true;
-        await state.kaydet(j);
-        await log.uyari("SESLENDIRME", "senaryo erken ses başladıktan sonra değişti — ses BAYAT; görsel onayından sonra senaryo kesinleşince yeniden seslendirilecek (kredi bir kez daha)", { jobId: j.id });
-      }
-      continue;
-    }
-    calisiyor.add(j.id);
-    try {
-      if (j.ses_hazir) {
-        // Açıklama: başlık seçilmiş ve SRT varsa; bayatsa yeniden (ucuz, kredi yok).
-        if (j.baslik && j.altyazi_srt && (!j.aciklama_hazir || descriptionStep.aciklamaBayatMi(j))) {
-          delete j.aciklama_hazir;
-          await descriptionStep.calistir(j, adimRuntime, { erken: true });
-          j.guncellendi = new Date().toISOString();
-          await state.kaydet(j);
-        }
-        continue;
-      }
-      await audioStep.seslendir(j, adimRuntime, { erken: true });
-      j.guncellendi = new Date().toISOString();
-      await state.kaydet(j);
-    } catch (e) {
-      const mesaj = String((e && e.message) || e);
-      const sinif = orkestra.hataSinifla(mesaj);
-      // İşlem kirası tik'in hata yoluyla aynı kuralla temizlenir: belirsiz sonuçta (istek gitti,
-      // cevap yok → kredi harcanmış olabilir) kira kalır, sonraki tikte opDogrula işi durdurup
-      // operatörü çağırır; diğer hatalarda silinir, yoksa açık kira işi boşuna HATA'ya düşürüyordu.
-      if (sinif !== orkestra.SINIF.BELIRSIZ) delete j.op;
-      j.ses_erken_deneme = (Number(j.ses_erken_deneme) || 0) + 1;
-      j.ses_erken_hata = orkestra.hataMetni(mesaj);
-      if (sinif === orkestra.SINIF.BELIRSIZ || j.ses_erken_deneme >= 3) {
-        // Belirsiz sonuçta otomatik tekrar kredi yakabilir; 3 denemede de erken yol kapanır,
-        // normal SESLENDIRME adımı (görsel onayından sonra) işi devralır.
-        j.ses_erken_kapali = true;
-        await log.uyari("SESLENDIRME", "erken seslendirme durduruldu, görsel onayından sonra normal yoldan denenecek: " + j.ses_erken_hata, { jobId: j.id });
-      } else {
-        j.ses_erken_sonraki = Date.now() + 60000 * j.ses_erken_deneme;
-        await log.uyari("SESLENDIRME", `erken seslendirme hatası (deneme ${j.ses_erken_deneme}/3, ${j.ses_erken_deneme} dk sonra tekrar): ` + j.ses_erken_hata, { jobId: j.id });
-      }
-      await state.kaydet(j);
-    } finally {
-      calisiyor.delete(j.id);
-    }
-  }
-}
-
 // "İşi bitir": kalan adımlar atlanır, iş TAMAM olur. final_video YOKSA analytics/growth kaydı
 // zaten düşmez (ikisi de final_video şartı arıyor); dashboard "elle bitirildi" diye gösterir.
 async function isiBitir(job, kim) {
@@ -1619,8 +1549,6 @@ async function tik() {
     catch (e) { await log.uyari("DUZENLEME", "diskten düzenleme okunamadı: " + String((e && e.message) || e)); }
     // CapCut export bekleyen işler kuyruğu tutmaz (atilBekliyor) ama export'ları yine izlenmeli.
     await exportKuyruguYokla(tumu);
-    // Ses (ve ardından açıklama) görsel üretimiyle paralel; iş durumuna dokunmaz.
-    await erkenSesYokla(tumu);
     // "İşi bitir" bir adım sürerken istendiyse bayrak bırakılmıştı; hiçbir adım işi tutmuyorken
     // (tik başı) uygulanır. Liste yerinde güncellenir ki aktif iş seçimi bitmişi atlasın.
     for (const j of tumu) if (j.bitir_istendi && j.durum !== "TAMAM") await isiBitir(j, "operatör");

@@ -123,14 +123,6 @@ birlikte okuyup `duzenle` ile hedefli değişiklik yapar, sonra devam eder. Gör
 `isler/<iş>/gorseller/` altına yazdırıp (`gorselleri_kaydet`) tek tek inceler, sorunluları sesten
 önce yeniletir. Ses kapısında GenAIPro kredisi senaryoya yetmiyorsa onaylamaz, durup haber verir.
 
-Seslendirme görsel üretimiyle PARALEL (2026-10-15): kalite kararı "devam" dedikten sonra, görsel
-promptları ve Flow sürerken ses arka planda hazırlanır; ses bitince başlık seçilmiş ve SRT varsa açıklama
-da erken yazılır. Görsel onayından sonra SESLENDIRME/ACIKLAMA adımları hazır çıktıyı görüp atlar (video
-başına ~11 dk). Senaryo ses başladıktan sonra `duzenle` ile değişirse iş "ses bayat" işaretlenir
-(`isler`/`is_detay` → `ses: "bayat"`), erken yol yeniden başlamaz; görsel onayından sonra senaryo
-kesinleşince bir kez daha seslendirilir (kredi). Bu yüzden senaryo düzeltmelerini kalite kararından
-ÖNCE bitir. Kapatmak: dashboard Ayarlar → "Sesi görsellerle paralel başlat". Test işleri kapsam dışı.
-
 Ses hızı kanal bazlı: `ayarlar.json` → `format.sesHizi` (0.7–1.2, varsayılan 1.15; 1.0 ≈ 147 kelime/dk,
 referans kanallar ≈ 185). Dashboard "Kanal & format" → Ses hızı. GenAIPro ayar kaydı artık `speed/stability/
 similarity/style` gibi arayüzde alanı olmayan değerleri ezmez.
