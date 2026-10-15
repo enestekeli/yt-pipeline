@@ -12,6 +12,9 @@ import {
   mikroSrtToNormalSrt,
   yapisikKelimeleriAyir,
   aciklamaTutarlilik,
+  metniParcala,
+  srtBirlestir,
+  kelimeZamanlariKaydir,
   baslikOnerileriAyristir,
   gorselCapaListesiAyristir,
   scenePlanDogrula,
@@ -408,6 +411,33 @@ KAPAK1_EN: Cover one
     esit(aciklamaTutarlilik("Lo dijo once veces.", "Lo dijo dos veces.", "Spanish (neutral Latin American)").sayilar, [11]);
     esit(aciklamaTutarlilik("Elf Jünger.", "Zwölf Jünger.", "Almanca").sayilar, [11]);
     esit(aciklamaTutarlilik("", senaryo), { sayilar: [], ayetler: [] });
+  });
+
+  await test("metniParcala: paragraf sınırından ≤ azami parçalar; dev paragraf cümleden bölünür; metin kaybolmaz", () => {
+    const p = Array.from({ length: 12 }, (_, i) => (`Paragraf ${i + 1}. ` + "Kelime kelime kelime. ".repeat(30)).trim()).join("\n\n");
+    const parcalar = metniParcala(p, 2000);
+    dogru(parcalar.length >= 4, "parça sayısı: " + parcalar.length);
+    dogru(parcalar.every((x) => x.length <= 2000), "hiçbir parça sınırı aşmamalı");
+    esit(parcalar.join("\n\n"), p, "birleşince metin aynı olmalı");
+    dogru(parcalar.every((x) => /^Paragraf \d+\./.test(x)), "parçalar paragraf başından başlamalı");
+    const dev = "Cümle bir. ".repeat(400).trim();
+    const d = metniParcala(dev, 1000);
+    dogru(d.length > 1 && d.every((x) => x.length <= 1000 && /\.$/.test(x)), "dev paragraf cümle sınırından bölünmeli");
+    esit(d.join(" "), dev);
+    esit(metniParcala("kısa", 9000), ["kısa"]);
+    esit(metniParcala("", 9000), []);
+  });
+
+  await test("srtBirlestir ve kelimeZamanlariKaydir: ofsetle kaydırır, yeniden numaralar", () => {
+    const a = "1\n00:00:00,000 --> 00:00:01,000\nbir\n\n2\n00:00:01,000 --> 00:00:02,500\niki\n\n";
+    const b = "1\n00:00:00,000 --> 00:00:00,800\nüç\n\n";
+    const c = srtCuelerAyistir(srtBirlestir([{ srt: a, offset: 0 }, { srt: b, offset: 2.731 }]));
+    esit(c.length, 3);
+    esit(c[2].metin, "üç");
+    esit(c[2].start, 2.731);
+    esit(c[2].end, 3.531);
+    dogru(srtBirlestir([{ srt: a }, { srt: b, offset: 2.731 }]).startsWith("1\n00:00:00,000"), "numaralar 1'den");
+    esit(kelimeZamanlariKaydir([{ text: "x", start: 0.5, end: 0.9 }], 10), [{ text: "x", start: 10.5, end: 10.9 }]);
   });
 
   await test("mikro-SRT normal phrase SRT'ye birleştirilir", () => {

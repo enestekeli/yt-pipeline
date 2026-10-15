@@ -1635,9 +1635,54 @@ const sunucu = http.createServer(async (req, res) => {
       cevap(res, 200, { ok: true, token: TOKEN });
       return;
     }
-    if (url.startsWith("/montaj/") || url.startsWith("/capcut/") || url.startsWith("/tts")) {
+    if (url.startsWith("/montaj/") || url.startsWith("/capcut/") || url.startsWith("/tts") || url.startsWith("/ses/")) {
       if (req.headers.origin && !origin) { cevap(res, 403, { ok: false, hata: "origin reddedildi" }); return; }
       if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
+    }
+
+    // --- Parçalı seslendirme (eleven_v4: istek başına 10.000 karakter) -------------
+    // Parçalar ayrı ayrı yüklenir, ffmpeg concat ile tek mp3 yapılır; her parçanın ffprobe
+    // SÜRESİ döner ki altyazı ve kelime zamanları tam ofsetle kaydırılsın (VTT'nin son cue'su
+    // sesin sonu değildir; kuyruk sessizliği parça başına 0,2–0,5 sn kayma yapardı).
+    if (req.method === "POST" && url.split("?")[0] === "/ses/parca") {
+      const q = new URL(req.url, "http://x").searchParams;
+      const id = String(q.get("id") || ""), sira = Number(q.get("sira"));
+      if (!/^[A-Za-z0-9_-]{4,64}$/.test(id) || !Number.isInteger(sira) || sira < 0 || sira > 99) throw new Error("ses parça: id/sıra geçersiz");
+      const dizin = path.join(YUKLEME_DIR, "ses-parca", id);
+      fs.mkdirSync(dizin, { recursive: true });
+      const boyut = await akisiDosyayaYaz(req, path.join(dizin, String(sira).padStart(2, "0") + ".mp3"));
+      cevap(res, 200, { ok: true, boyut });
+      return;
+    }
+    if (req.method === "POST" && url === "/ses/birlestir") {
+      const veri = await jsonOku(req);
+      const id = String(veri.id || ""), adet = Number(veri.adet);
+      if (!/^[A-Za-z0-9_-]{4,64}$/.test(id) || !Number.isInteger(adet) || adet < 1 || adet > 100) throw new Error("ses birleştir: id/adet geçersiz");
+      const dizin = path.join(YUKLEME_DIR, "ses-parca", id);
+      const parcalar = Array.from({ length: adet }, (_, i) => path.join(dizin, String(i).padStart(2, "0") + ".mp3"));
+      const eksik = parcalar.filter((p) => !fs.existsSync(p));
+      if (eksik.length) throw new Error("ses birleştir: eksik parça " + eksik.map((p) => path.basename(p)).join(", "));
+      const sureler = [];
+      for (const p of parcalar) {
+        const j = await ffprobeJson(p);
+        const d = Number(j && j.format && j.format.duration);
+        if (!(d > 0)) throw new Error("ses birleştir: süre okunamadı " + path.basename(p));
+        sureler.push(d);
+      }
+      const liste = path.join(dizin, "liste.txt");
+      fs.writeFileSync(liste, parcalar.map((p) => "file '" + p.replace(/\\/g, "/").replace(/'/g, "'\\''") + "'").join("\n") + "\n", "utf8");
+      const cikti = path.join(dizin, "birlesik.mp3");
+      await new Promise((resolve, reject) => {
+        const c = spawn(FFMPEG, ["-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", liste, "-c", "copy", cikti]);
+        let err = "";
+        c.stderr.on("data", (d) => (err += d));
+        c.on("error", reject);
+        c.on("close", (code) => (code === 0 ? resolve() : reject(new Error("ffmpeg concat " + code + ": " + err.slice(0, 200)))));
+      });
+      const toplam = await ffprobeJson(cikti);
+      cevap(res, 200, { ok: true, sesB64: fs.readFileSync(cikti).toString("base64"), sureler, toplam: Number(toplam && toplam.format && toplam.format.duration) || null });
+      try { fs.rmSync(dizin, { recursive: true, force: true }); } catch (e) {}
+      return;
     }
 
     // --- Yerel test seslendirmesi ---------------------------------------

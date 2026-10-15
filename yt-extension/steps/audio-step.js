@@ -50,6 +50,8 @@ if (job.test_modu) {
 
 // 1) İş henüz başlatılmadıysa: önce KREDİ KONTROLÜ, sonra başlat ve task_id'yi HEMEN kaydet.
 //    Böylece sonraki bir hata tekrar denemeye yol açsa bile aynı iş beklenir, kredi 2. kez gitmez.
+const sesAyar = await ses.ayar();
+const parcali = Array.isArray(job.ses_parcalar) && job.ses_parcalar.length > 0;
 if (!job.ses_task_id) {
   const gereken = (job.anlatim || "").length;
   try {
@@ -62,15 +64,98 @@ if (!job.ses_task_id) {
     if (/yetersiz/i.test(String(e))) throw e; // kredi yoksa dur, boşa deneme yapma
     await log.uyari("SESLENDIRME", "kredi okunamadı, yine de denenecek: " + String(e && e.message || e), { jobId: job.id });
   }
+  // Hız KANAL profilinden (format.sesHizi); ölçüm 2026-10-15: 1.0'da ~147 kelime/dk, referanslar ~185.
+  const fmt = await claude.formatOku(await jobContext.olustur(job));
+  const hiz = Number(fmt.sesHizi) || undefined;
+  // PARÇALI (eleven_v4 hazırlığı, ayarla açılır): bölme BİR KEZ yapılıp işe yazılır; sonra her
+  // parça ayrı task olarak başlatılır ve her task_id hemen kaydedilir (yarıda kalırsa kalan
+  // parçalar sonraki tikte başlatılır, başlayanlar için kredi ikinci kez gitmez).
+  if (!parcali && ses.parcalaGerekli(sesAyar, job.anlatim)) {
+    const sinir = ses.parcaSiniri(sesAyar);
+    job.ses_parcalar = parsers.metniParcala(job.anlatim, sinir).map((p) => ({ metin: p, karakter: p.length }));
+    await state.kaydet(job);
+    await log.bilgi("SESLENDIRME", `uzun metin ${job.ses_parcalar.length} parçaya bölündü (parça ≤ ${sinir} karakter, model ${sesAyar.modelId || "?"})`, { jobId: job.id });
+  }
+  if (Array.isArray(job.ses_parcalar) && job.ses_parcalar.length) {
+    const n = job.ses_parcalar.length;
+    for (let i = 0; i < n; i++) {
+      const p = job.ses_parcalar[i];
+      if (p.taskId) continue;
+      await opBasla(job, "SESLENDIRME");
+      p.taskId = await ses.baslat(p.metin, { hiz });
+      delete p.metin; // metin işte zaten var; parça kopyasını taşıma
+      await opBitir(job);
+      await state.kaydet(job);
+      await log.basari("SESLENDIRME", `parça ${i + 1}/${n} başladı (task ${p.taskId}), ${p.karakter} karakter${hiz ? `, hız ${hiz}` : ""}`, { jobId: job.id });
+    }
+    job.ses_task_id = job.ses_parcalar[0].taskId;
+    await state.kaydet(job);
+    return;
+  }
   await opBasla(job, "SESLENDIRME"); // KREDİ harcanmak üzere — worker ölürse iz kalsın
-  job.ses_task_id = await ses.baslat(job.anlatim);
+  job.ses_task_id = await ses.baslat(job.anlatim, { hiz });
   await opBitir(job);
   await state.kaydet(job); // KRİTİK: task_id'yi kaybetme
-  await log.basari("SESLENDIRME", `üretim başladı (task ${job.ses_task_id}), ${gereken} karakter`, { jobId: job.id });
+  await log.basari("SESLENDIRME", `üretim başladı (task ${job.ses_task_id}), ${gereken} karakter${hiz ? `, hız ${hiz}` : ""}`, { jobId: job.id });
   return; // sonraki tik sonucu bekleyecek
 }
 
 // 2) Var olan işi bekle — bu adım kredi HARCAMAZ, güvenle tekrarlanabilir.
+let s;
+if (parcali) {
+  // Her parça kendi task'ıyla beklenir; hepsi ses + VTT verince yardımcıda birleştirilir.
+  const n = job.ses_parcalar.length;
+  for (const p of job.ses_parcalar) {
+    if (p.hazir) continue;
+    const tekrar = !!p.altyazi_istendi && (Date.now() - Number(p.altyazi_son_istek || 0)) >= ALTYAZI_TEKRAR_ARALIK_MS;
+    if (tekrar || !p.altyazi_istendi) p.altyazi_son_istek = Date.now();
+    const r = await ses.bekle(p.taskId, p.altyazi_istendi, tekrar, "active_word");
+    if (r.altyaziIstendi) p.altyazi_istendi = true;
+    if (r.hazir && r.url && r.vttMetin) { p.url = r.url; p.vtt = r.vttMetin; p.kelimeZamanlari = r.kelimeZamanlari || null; p.hazir = true; }
+    else if (r.hazir) p.sesHazir = true;
+  }
+  await state.kaydet(job);
+  const kalan = job.ses_parcalar.filter((p) => !p.hazir);
+  if (kalan.length) {
+    const hepsiSes = kalan.every((p) => p.sesHazir);
+    const anahtar = hepsiSes ? "altyazi_bekleme_sonu" : "ses_bekleme_sonu";
+    const butce = hepsiSes ? ALTYAZI_AZAMI_BEKLEME_MS : SES_AZAMI_BEKLEME_MS;
+    if (!job[anahtar]) job[anahtar] = Date.now() + butce;
+    if (Date.now() > job[anahtar]) {
+      delete job[anahtar];
+      if (hepsiSes) throw new Error(`SES_ALTYAZI_YOK: parçalı ses hazır ama ${kalan.length} parçanın altyazısı ${Math.round(butce / 60000)} dakikada dönmedi — task'lar korunuyor; ↻ aynı task'lardan tekrar dener`);
+      job.ses_zaman_asimi = true;
+      throw new Error(`SES_ZAMAN_ASIMI: parçalı ses üretimi ${Math.round(butce / 60000)} dakikada tamamlanmadı (${n - kalan.length}/${n} hazır) — task'lar korunuyor. ↻ AYNI görevleri beklemeye devam eder (kredi harcamaz).`);
+    }
+    job.sonrakiKontrol = Date.now() + SES_POLL_ARALIK_MS;
+    await log.bilgi("SESLENDIRME", `parçalı ses: ${n - kalan.length}/${n} parça hazır, bekleniyor...`, { jobId: job.id });
+    return;
+  }
+  delete job.ses_bekleme_sonu;
+  delete job.altyazi_bekleme_sonu;
+  // Birleştirme: parçalar yardımcıya yüklenir, ffmpeg concat + ffprobe süreleri döner; SRT ve
+  // kelime zamanları ölçülen sürelerle kaydırılır. Yükleme/birleştirme hatası SESLENDIRME'de kalır
+  // ve aynı task'larla tekrarlanır (kredi harcanmaz).
+  for (let i = 0; i < n; i++) {
+    const blob = await blobIndir(job.ses_parcalar[i].url, `ses parça ${i + 1}`);
+    await ffmpeg.sesParcaYukle(job.id, i, blob);
+  }
+  const b = await ffmpeg.sesBirlestir(job.id, n);
+  const srtler = [];
+  let kz = [];
+  let kzTam = true;
+  let ofset = 0;
+  for (let i = 0; i < n; i++) {
+    const p = job.ses_parcalar[i];
+    srtler.push({ srt: parsers.vttToSrt(p.vtt), offset: ofset });
+    if (Array.isArray(p.kelimeZamanlari) && p.kelimeZamanlari.length) kz = kz.concat(parsers.kelimeZamanlariKaydir(p.kelimeZamanlari, ofset));
+    else kzTam = false;
+    ofset += Number(b.sureler[i]) || 0;
+  }
+  s = { url: "birlesik:" + job.id, altyaziUrl: null, vttMetin: null, srtMetin: parsers.srtBirlestir(srtler),
+    kelimeZamanlari: kzTam && kz.length ? kz : null, sesBlob: b.blob, alignmentTani: null };
+  await log.basari("SESLENDIRME", `${n} parça birleştirildi: ${b.sureler.map((x) => Math.round(x)).join(" + ")} sn = ${Math.round(b.toplam || ofset)} sn`, { jobId: job.id });
+} else {
 // Altyazı export'unun yeniden POST edilip edilmeyeceğine BURADA, duvar saatine göre
 // karar verilir; adapter'daki "poll sayacı % 4" yoklama aralığına bağlıydı.
 const altyaziTekrar = !!job.altyazi_istendi &&
@@ -79,7 +164,7 @@ if (altyaziTekrar || !job.altyazi_istendi) job.altyazi_son_istek = Date.now();
 // Her zaman active_word (mikro-SRT) iste: aynı task destekliyor, kelime zamanlamaları
 // çıkarılıyor, mikroSrtToNormalSrt ile doğal gruplara (max 42 karakter / 7 sn / cümle sonu)
 // bölünüyor. Bu, GenAIPro'nun kendi phrase gruplama mantığından bağımsız ve daha tutarlı.
-const s = await ses.bekle(job.ses_task_id, job.altyazi_istendi, altyaziTekrar, "active_word");
+s = await ses.bekle(job.ses_task_id, job.altyazi_istendi, altyaziTekrar, "active_word");
 if (s.altyaziIstendi) job.altyazi_istendi = true;
 if (!s.hazir) {
   // ses.bekle() BLOKLAMIYOR (tek sorgu). Bu yüzden burada açıkça beklemek şart, yoksa
@@ -120,9 +205,10 @@ if (!s.altyaziUrl && !s.vttMetin) {
 }
 delete job.altyazi_bekleme_sonu;
 await log.basari("SESLENDIRME", "ses hazır" + (s.altyaziUrl ? " + altyazı" : " (altyazı yok)"), { jobId: job.id });
+}
 // MP3 zorunludur. İndirme/saklama başarısızsa SESLENDIRME durumunda kal ve aynı task'ı
 // yeniden kontrol et; ikinci kez kredi harcanmaz, sessiz montaja kesinlikle geçilmez.
-const sesBlob = await blobIndir(s.url, "ses");
+const sesBlob = s.sesBlob || await blobIndir(s.url, "ses");
 await gorseldb.sesEkle(job.id, sesBlob);
 job.ses_url = s.url;
 job.altyazi_url = s.altyaziUrl || null;
@@ -135,8 +221,8 @@ if (s.kelimeZamanlari) {
 }
 // altyazı: VTT sayfa bağlamında çekildi (s.vttMetin) → SRT'ye çevir.
 // CDN URL'lerini background fetch edemeyebilir; sayfa bağlamı her URL'e erişir.
-if (s.vttMetin) {
-  let srt = parsers.vttToSrt(s.vttMetin);
+if (s.vttMetin || s.srtMetin) {
+  let srt = s.srtMetin || parsers.vttToSrt(s.vttMetin);
   // Yapışık kelimeler ("them.And", "Judahhas") senaryoya göre ayrılır; çapa eşleşmesi ve
   // altyazı metni temiz kalsın.
   const ayirma = parsers.yapisikKelimeleriAyir(srt, job.anlatim || job.senaryo);

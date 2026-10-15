@@ -123,6 +123,17 @@ birlikte okuyup `duzenle` ile hedefli değişiklik yapar, sonra devam eder. Gör
 `isler/<iş>/gorseller/` altına yazdırıp (`gorselleri_kaydet`) tek tek inceler, sorunluları sesten
 önce yeniletir. Ses kapısında GenAIPro kredisi senaryoya yetmiyorsa onaylamaz, durup haber verir.
 
+Ses hızı kanal bazlı: `ayarlar.json` → `format.sesHizi` (0.7–1.2, varsayılan 1.15; 1.0 ≈ 147 kelime/dk,
+referans kanallar ≈ 185). Dashboard "Kanal & format" → Ses hızı. GenAIPro ayar kaydı artık `speed/stability/
+similarity/style` gibi arayüzde alanı olmayan değerleri ezmez.
+
+eleven_v4 hazırlığı (varsayılan KAPALI): v4'te istek başına 10.000 karakter sınırı var. Dashboard GenAIPro
+→ "Uzun metni parçala (v4 denemesi)" açıkken 9.000 karakteri aşan metin paragraf sınırından parçalanır,
+her parça ayrı task olur (her task_id hemen kaydedilir, yarıda kalırsa kalanlar sonraki tikte başlar),
+sesler yardımcıda ffmpeg ile birleştirilir ve altyazı/kelime zamanları ffprobe ile ölçülen parça
+süreleriyle kaydırılır. Önce v4'ün Labs'ta uzun metni kendi bölüp bölmediği test edilmeli; bölüyorsa
+bu kutu hiç açılmaz.
+
 Altyazı: kanal altyazıyı videoya yakmıyorsa (SRT YouTube'a ayrı yüklenir) `ayarlar.json` →
 `format.altyaziVarsayilan: {"kapali": true}`. Stil seçilmemiş her video onayında bu uygulanır;
 montaj onayına dönüp stili değiştirmek CapCut projesini yeni turda yeniden kurar.

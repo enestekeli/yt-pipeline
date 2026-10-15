@@ -310,12 +310,14 @@
             <label>GenAIPro API key<input id="ttsApiKey" type="password" placeholder="sk_gap_..."></label>
             <label>Voice ID<input id="ttsVoiceId" type="text"></label>
             <label>TTS model<input id="ttsModel" type="text" placeholder="eleven_multilingual_v2"></label>
+            <label class="check-row" title="eleven_v4 denemesi: istek başına 10.000 karakter sınırı var. Açıkken 9.000 karakteri aşan metin paragraf sınırından parçalara bölünür, sesler yardımcıda birleştirilir, altyazı ve kelime zamanları ölçülen sürelerle kaydırılır."><input id="ttsParcala" type="checkbox"> Uzun metni parçala (v4 denemesi)</label>
             <label>YouTube kanal URL<input id="kanalUrl" type="text" placeholder="youtube.com/@KanalAdi"></label>
             <label class="wide">YouTube Analytics access token<input id="ytAnalyticsAccessToken" type="password" placeholder="Geçici Bearer token; varsa refresh bilgisi gerekmez"></label>
             <label>YouTube Analytics client ID<input id="ytAnalyticsClientId" type="text" placeholder="Google OAuth client ID"></label>
             <label>YouTube Analytics client secret<input id="ytAnalyticsClientSecret" type="password" placeholder="Google OAuth client secret"></label>
             <label class="wide">YouTube Analytics refresh token<input id="ytAnalyticsRefreshToken" type="password" placeholder="Kalıcı bağlantı için refresh token"></label>
             <label>Metin uzunluğu<input id="kelimeMin" type="number" min="500" max="8000" placeholder="3400"></label>
+            <label title="GenAIPro konuşma hızı, bu kanal için (0.7–1.2). Ölçüm: 1.0 ≈ 147 kelime/dk, referans kanallar ≈ 185.">Ses hızı<input id="sesHizi" type="number" min="0.7" max="1.2" step="0.05" placeholder="1.15"></label>
             <label>Sabit görsel sayısı<input id="gorselAdet" type="number" min="5" max="120" placeholder="45"></label>
             <label>Otomatik kelime/kare<input id="kelimeBasinaKare" type="number" min="1" placeholder="45"></label>
             <label title="Her görselde zoom bitiş değeri (1.0 = %100, 1.1 = %110). Boş bırakılırsa dinamik: kısa karede az, uzun karede çok zoom.">Zoom bitiş<input id="zoomSon" type="number" min="1.0" max="2.0" step="0.05" placeholder="1.1"></label>

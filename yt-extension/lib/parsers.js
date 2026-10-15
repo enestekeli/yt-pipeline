@@ -1182,3 +1182,46 @@ export function aciklamaTutarlilik(aciklama, senaryo, dil = "") {
   const ayetler = [...ayetAl(a)].filter((x) => !senaryoAyetler.has(x));
   return { sayilar, ayetler };
 }
+
+// --- Parçalı seslendirme yardımcıları (eleven_v4: istek başına 10.000 karakter) -------------
+// Metin paragraf sınırından, sınırı aşan tek paragraf cümle sınırından bölünür. Her parça
+// ≤ azami karakter; parçalar birleştirilince metin (boşluk normalizasyonu dışında) aynıdır.
+export function metniParcala(metin, azami = 9000) {
+  const m = String(metin || "").replace(/\r\n/g, "\n").trim();
+  if (!m) return [];
+  if (m.length <= azami) return [m];
+  const birimler = [];
+  for (const p of m.split(/\n[ \t]*\n/).map((x) => x.trim()).filter(Boolean)) {
+    if (p.length <= azami) { birimler.push(p); continue; }
+    let cur = "";
+    for (const c of p.split(/(?<=[.!?…]["”')\]]?)\s+/)) {
+      if (cur && cur.length + 1 + c.length > azami) { birimler.push(cur); cur = c; }
+      else cur = cur ? cur + " " + c : c;
+    }
+    if (cur) birimler.push(cur);
+  }
+  const parcalar = [];
+  let cur = "";
+  for (const b of birimler) {
+    if (cur && cur.length + 2 + b.length > azami) { parcalar.push(cur); cur = b; }
+    else cur = cur ? cur + "\n\n" + b : b;
+  }
+  if (cur) parcalar.push(cur);
+  return parcalar;
+}
+
+// parcalar: [{ srt, offset }] — her parçanın cue'ları offset (sn) kadar kaydırılıp tek SRT'de
+// yeniden numaralanır. Offset VTT sonundan değil, birleştirilen sesin ffprobe süresinden gelir.
+export function srtBirlestir(parcalar) {
+  const cueler = [];
+  for (const p of parcalar || []) {
+    const o = Number(p && p.offset) || 0;
+    for (const c of srtCuelerAyistir(p && p.srt)) cueler.push({ start: Number((c.start + o).toFixed(3)), end: Number((c.end + o).toFixed(3)), metin: c.metin });
+  }
+  return srtYaz(cueler);
+}
+
+export function kelimeZamanlariKaydir(liste, ofsetSn) {
+  const o = Number(ofsetSn) || 0;
+  return (liste || []).map((k) => ({ ...k, start: Number((k.start + o).toFixed(3)), end: Number((k.end + o).toFixed(3)) }));
+}

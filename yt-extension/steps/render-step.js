@@ -305,7 +305,7 @@ export async function montajla(job, runtime) {
     }
     // altyazi_srt boşsa GenAIPro'dan tekrar dene (ses yeniden indirilmez, sadece subtitle endpoint).
     // altyaziGetir tek sorgu yapar (bloke etmez); hazır değilse süre bütçeli retry (altyazi_kurtarma_sonu).
-    if ((!job.altyazi_srt || !job.altyazi_srt.trim()) && job.ses_task_id) {
+    if ((!job.altyazi_srt || !job.altyazi_srt.trim()) && job.ses_task_id && !job.ses_parcalar) {
       try {
         const r = await ses.altyaziGetir(job.ses_task_id);
         if (r.vttMetin) {

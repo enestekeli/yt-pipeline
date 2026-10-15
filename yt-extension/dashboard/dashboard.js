@@ -2012,6 +2012,7 @@ async function ayarlariYukle() {
   $("ttsApiKey").value = t.apiKey || "";
   $("ttsVoiceId").value = t.voiceId || "";
   $("ttsModel").value = t.modelId || "";
+  $("ttsParcala").checked = t.parcala === true;
   const y = ayarlar.youtube || {};
   $("kanalUrl").value = y.kanalUrl || "";
   const ya = ayarlar.youtubeAnalytics || {};
@@ -2028,6 +2029,7 @@ async function ayarlariYukle() {
   $("kelimeBasinaKare").value = fm.kelimeBasinaKare || FORMAT_VARSAYILAN.kelimeBasinaKare;
   $("gorselOtomatik").checked = Number(fm.kelimeBasinaKare ?? FORMAT_VARSAYILAN.kelimeBasinaKare) > 0;
   $("kelimeMin").value = fm.kelimeMin || "";
+  $("sesHizi").value = fm.sesHizi || "";
   $("zoomSon").value = fm.zoomSon != null ? fm.zoomSon : FORMAT_VARSAYILAN.zoomSon;
   formatOzetGuncelle();
 }
@@ -2115,6 +2117,9 @@ $("saveSettings").addEventListener("click", async () => {
   let flowProje;
   try { flowProje = flowProjeCoz($("flowProjeUrl").value); }
   catch (e) { toast(e.message, true); return; }
+  // genaipro nesnesi alan bazlı birleştirmede BÜTÜN olarak değişiyor: speed/stability/similarity/style
+  // gibi arayüzde alanı olmayan değerler her kayıtta siliniyordu (2026-10-15). Mevcut nesne korunur.
+  const { ayarlar: mevcut = {} } = await chrome.storage.local.get("ayarlar");
   // Bu ekran yalnızca KENDİ alanlarını gönderir; background alan bazlı birleştirir ve
   // dokunulmayan her şeyi (özellikle ayarlar.promptlar) korur. Nesneyi burada sıfırdan kurmak
   // Prompt Merkezi'ndeki tüm şablonları siliyordu.
@@ -2129,7 +2134,7 @@ $("saveSettings").addEventListener("click", async () => {
     ffmpeg: { port: (() => { const p = parseInt($("yardimciPort").value, 10); return p >= 1024 && p <= 65535 ? p : 8765; })() },
     claude: { projectUrl: $("claudeProjeUrl").value.trim(), projectUuid: projeUuidCikar($("claudeProjeUrl").value.trim()), model: $("claudeModel").value.trim() || "claude-sonnet-5" },
     flow: { ...flowProje, referansMediaId: $("flowReferansId").value.trim() },
-    genaipro: { apiKey: $("ttsApiKey").value.trim(), voiceId: $("ttsVoiceId").value.trim(), modelId: $("ttsModel").value.trim() || "eleven_multilingual_v2" },
+    genaipro: { ...(mevcut.genaipro || {}), apiKey: $("ttsApiKey").value.trim(), voiceId: $("ttsVoiceId").value.trim(), modelId: $("ttsModel").value.trim() || "eleven_multilingual_v2", parcala: $("ttsParcala").checked },
     youtube: { kanalUrl: $("kanalUrl").value.trim() },
     youtubeAnalytics: {
       accessToken: $("ytAnalyticsAccessToken").value.trim(),
@@ -2141,6 +2146,7 @@ $("saveSettings").addEventListener("click", async () => {
       gorselAdet: Number($("gorselAdet").value) || FORMAT_VARSAYILAN.gorselAdet,
       kelimeBasinaKare: $("gorselOtomatik").checked ? (Number($("kelimeBasinaKare").value) || FORMAT_VARSAYILAN.kelimeBasinaKare) : 0,
       kelimeMin: Number($("kelimeMin").value) || FORMAT_VARSAYILAN.kelimeMin,
+      sesHizi: Math.min(1.2, Math.max(0.7, Number($("sesHizi").value) || FORMAT_VARSAYILAN.sesHizi)),
       zoomSon: Number($("zoomSon").value) || FORMAT_VARSAYILAN.zoomSon
     }
   };

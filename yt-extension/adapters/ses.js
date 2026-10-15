@@ -58,13 +58,14 @@ export async function kredi() {
 // AŞAMA 1 — üretim işini BAŞLAT, task_id döndür. Kredi burada harcanır.
 // Orkestratör task_id'yi HEMEN kaydeder; böylece bir hata olursa aynı iş beklenir,
 // ikinci kez kredi harcanmaz.
-export async function baslat(metin) {
+// secenekler.hiz: kanal profilinden gelen konuşma hızı (format.sesHizi); yoksa genel ayar, o da yoksa 1.0.
+export async function baslat(metin, secenekler = {}) {
   const c = await cfg();
   if (!c.apiKey) throw new Error("oturum: GenAIPro API key girilmedi (ayarlardan gir)");
   if (!c.voiceId) throw new Error("GenAIPro sesi seçilmedi (voice_id)");
   const model = c.modelId || "eleven_multilingual_v2";
   const ayar = {
-    speed: clamp(c.speed, 0.7, 1.2, 1.0),
+    speed: clamp(secenekler.hiz != null && secenekler.hiz !== "" ? secenekler.hiz : c.speed, 0.7, 1.2, 1.0),
     stability: clamp(c.stability, 0, 1, 0.5),
     similarity: clamp(c.similarity, 0, 1, 0.75),
     style: clamp(c.style, 0, 1, 0),
@@ -81,6 +82,15 @@ export async function baslat(metin) {
   if (!r.ok) throw new Error(r.hata);
   return r.taskId;
 }
+
+export async function ayar() { return cfg(); }
+
+// PARÇALI ÜRETİM (eleven_v4 hazırlığı). v4'te istek başına 10.000 karakter sınırı var; bizim
+// metinler ~24.000. Ayar açıkken (genaipro.parcala) sınırı aşan metin paragraf sınırından
+// parçalanır (parsers.metniParcala), her parça ayrı task olur; sesler yardımcıda birleştirilir
+// (bkz. audio-step). Varsayılan KAPALI: v4'ün Labs'ta kendi bölüp bölmediği ölçülene kadar.
+export function parcaSiniri(c) { return Math.max(1000, Math.min(10000, Number(c && c.parcaKarakter) || 9000)); }
+export function parcalaGerekli(c, metin) { return !!(c && c.parcala === true) && String(metin || "").length > parcaSiniri(c); }
 
 // AŞAMA 2 — var olan işi bekle (kredi harcanmaz, tekrar tekrar çağrılabilir).
 // altyaziIstendi: altyazı üretimi daha önce tetiklendiyse true geçilir; aksi halde her

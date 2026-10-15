@@ -23,6 +23,9 @@ export const VARSAYILAN = {
   // Flow çarpanı: her prompt kaç kez üretilsin. 2 = iki varyant üret, operatör birini eler.
   // Test işlerinde bu ayara bakılmaz; çarpan her zaman 1'dir.
   flowCarpan: 2,
+  // GenAIPro konuşma hızı (0.7–1.2). Ölçüm 2026-10-15: 1.0'da ~147 kelime/dk, referans kanallar ~185.
+  // Kanal bazlı: ayarlar.json → format.sesHizi.
+  sesHizi: 1.15,
   // Kanal-spesifik açıklama sonu metni. Varsayılan boş kalır ki yeni kurulumda eski bir
   // kanalın disclaimer metni başka kanala sızmasın.
   sorumlulukReddi: "",

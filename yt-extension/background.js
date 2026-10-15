@@ -1642,6 +1642,7 @@ async function tik() {
         if (orkestra.sesTaskiOlduMu(mesaj)) {
           // Task'ın kullanılamaz olduğu KANITLI: izi şimdi temizle ki ↻ takılmasın.
           delete job.ses_task_id;
+          delete job.ses_parcalar;
           delete job.ses_bekleme_sonu;
           delete job.altyazi_istendi; delete job.altyazi_son_istek;
           delete job.altyazi_bekleme_sonu;

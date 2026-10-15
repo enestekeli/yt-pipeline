@@ -219,6 +219,21 @@ export async function montajla(jobId, gen, altyaziSrt, ekAyar, beklenenGorselSay
 // pipeline'ın ayrıştırıcıları değişmeden çalışıyor.
 //
 // Zaman aşımı geniş: 4000 kelimelik uzun-form metin birkaç dakika sürebiliyor.
+// Parçalı seslendirme (eleven_v4 hazırlığı): parçalar yardımcıya yüklenir, tek mp3 + ölçülen süreler döner.
+export async function sesParcaYukle(id, sira, blob) {
+  const c = await cfg();
+  return istemciBlobYukle(c, `/ses/parca?id=${encodeURIComponent(id)}&sira=${Number(sira)}`, blob, 120000, "ses");
+}
+export async function sesBirlestir(id, adet) {
+  const c = await cfg();
+  const r = await istemciApi(c, "/ses/birlestir", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, adet }) }, 5 * 60 * 1000, "ses");
+  if (!r || !r.ok || !r.sesB64 || !Array.isArray(r.sureler)) throw new Error("ffmpeg: ses birleştirme eksik döndü");
+  const ham = atob(r.sesB64);
+  const bayt = new Uint8Array(ham.length);
+  for (let i = 0; i < ham.length; i++) bayt[i] = ham.charCodeAt(i);
+  return { blob: new Blob([bayt], { type: "audio/mpeg" }), sureler: r.sureler.map(Number), toplam: r.toplam };
+}
+
 export async function yerelSes(metin, sesAdi) {
   const c = await cfg();
   const r = await api(c, "/tts", {
