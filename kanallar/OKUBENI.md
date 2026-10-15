@@ -115,7 +115,7 @@ Gerekenler:
   yazar; MCP sunucusu yardımcıyı bununla bulur. İki kanal açıksa Claude hangisi olduğunu sorar ya da
   `kanal` parametresiyle seçer.
 - Chrome'da uzantı açık. Dashboard açık olmak zorunda değil; uzantı uyuyorsa komut ~1 dk içinde ulaşır.
-- Montaj motoru **FFmpeg**. CapCut'ta Export'a bir insanın basması gerekir; Claude orada durup haber verir.
+- Montaj motoru **CapCut** (tek motor; FFmpeg render yolu 2026-10-15'te kaldırıldı). Export'a bir insanın basması gerekir; Claude orada durup haber verir.
 - Bilgisayar uyumamalı ve Claude Code oturumu açık kalmalı (video saatler sürebilir).
 
 Kalite raporunda Claude senaryoyu sağlayıcıya baştan yazdırmaz: raporu kanalın analiz dersleriyle
@@ -140,14 +140,14 @@ montaj onayına dönüp stili değiştirmek CapCut projesini yeni turda yeniden 
 
 CapCut draft zamanlaması: çapası olan işlerde kareler artık çapa cümlesinin SÖYLENDİĞİ SANİYEDE
 başlar (sahne planı v2; satır başına yapışma ve 4,5 sn alt sınır yok, kareler arası en az 1 sn).
-Bu, FFmpeg ve CapCut'ta aynı. Eski draft'lar için: Claude `draft_zamanlama` ile karelerin çapa cümlesine
+Eski draft'lar için: Claude `draft_zamanlama` ile karelerin çapa cümlesine
 göre kaymasını ölçer, 2,5 sn'den fazla kayanları çapaya çeker (proje CapCut'ta kapalıyken), sonra
 Export'u sana bırakır. Elle: `node ffmpeg-helper/capcut/zamanlama.js <draft klasörü> <iş klasörü> [--uygula]`.
 
 CapCut güncellenirse: kurulu sürüm şablonla tutmayınca iş **HATA ile durur** ("sürüm uyumsuz",
 çözüm adımları hata metninde: `sablon` projesini CapCut'ta açıp kaydet → `node ffmpeg-helper/capcut/sablon-cikar.js`
 → `yeniden_dene`). Hata metni masaüstü kısayolu eski bir sürüm klasörünü gösteriyorsa onu da söyler.
-Eskisi gibi sessizce FFmpeg'e düşmesi isteniyorsa dashboard Ayarlar → "CapCut uyumsuzsa FFmpeg ile bitir".
+FFmpeg yedek yolu yok; ffmpeg/ffprobe yardımcıda yalnız ses ölçümü ve parçalı ses birleştirme için kullanılır.
 
 Konu bulmada YouTube sayfa taraması düşerse (çerez duvarı, arayüz değişikliği) uzantı kanalın RSS
 beslemesinden son 15 videoyu alıp önbellekle birleştirir; akış kaydında "RSS yedeği" yazar. RSS kanal

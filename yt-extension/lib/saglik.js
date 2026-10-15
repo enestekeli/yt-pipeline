@@ -42,7 +42,7 @@ const SAGLAYICILAR = [
   { anahtar: "claude", ad: "Claude", adim: "seçili Claude adımları", calistir: () => claude.saglik() },
   { anahtar: "flow", ad: "Flow", adim: "görsel üretimi (KREDİLİ)", calistir: () => flow.saglik() },
   { anahtar: "ses", ad: "GenAIPro", adim: "seslendirme · altyazı (KREDİLİ)", calistir: () => ses.saglik() },
-  { anahtar: "ffmpeg", ad: "FFmpeg yardımcısı", adim: "montaj", calistir: () => ffmpegSaglik() },
+  { anahtar: "ffmpeg", ad: "Yardımcı (ffmpeg/ffprobe)", adim: "CapCut draft · ses ölçümü", calistir: () => ffmpegSaglik() },
   { anahtar: "youtube-analytics", ad: "YouTube Analytics", adim: "Growth Record metrikleri", calistir: () => youtubeAnalytics.saglik() },
 ];
 

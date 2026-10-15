@@ -494,7 +494,7 @@ export default async function calistir() {
     dogru(!bg.includes("async function montajMotoru("), "motor seçimi background'da kalmamalı");
     dogru(step.includes("export function timingReviewKarari(job"), "render step timing policy kararını taşımalı");
     dogru(step.includes("async function capcutAdimi(job, scenePlan"), "render step CapCut döngüsünü taşımalı");
-    dogru(step.includes("export const FFMPEG_FILTRE_REV"), "render semantiği sürümü render step'te tanımlanmalı");
+    dogru(!/ffmpeg\.montajla\(/.test(step) && !step.includes("export const FFMPEG_FILTRE_REV"), "FFmpeg render yolu render step'te kalmamalı (tek motor CapCut, 2026-10-15)");
     dogru(step.includes("artifact.renderGirdileriGuncelMi(job)"), "render step tazelik kapısını korumalı");
     dogru(step.includes('artifact.uretildi(job, "mp4"'), "render step mp4 artifact izini yazmalı");
   });
@@ -849,7 +849,7 @@ Video aciklamasi.
   await test("girdi gelmemiş iş atıl, gelmiş iş atıl değil", () => {
     esit(atilBekliyor({ durum: "ONAY_BEKLIYOR_KONU" }), true);
     esit(atilBekliyor({ durum: "FFMPEG_MONTAJ", render_motoru: "capcut", render_asama: "export_bekliyor" }), true, "CapCut export beklemesi kuyruğu tutmamalı");
-    esit(atilBekliyor({ durum: "FFMPEG_MONTAJ", render_motoru: "ffmpeg", render_asama: "render" }), false);
+    esit(atilBekliyor({ durum: "FFMPEG_MONTAJ", render_motoru: "capcut", render_asama: "medya_yukleniyor" }), false);
     esit(atilBekliyor({ durum: "ONAY_BEKLIYOR_KONU", secilen_konu: { baslik: "x" } }), false);
     esit(atilBekliyor({ durum: "ONAY_BEKLIYOR_BASLIK", secilen_basliklar: ["a", "b"] }), true, "eksik seçim ilerletmemeli");
     esit(atilBekliyor({ durum: "ONAY_BEKLIYOR_BASLIK", secilen_basliklar: ["a", "b", "c"] }), false);
@@ -1056,12 +1056,10 @@ Video aciklamasi.
     // Bayrak kill'den ÖNCE yazılmazsa /tamamla patladığında tik bunu sıradan hata sanıp
     // render'ı baştan başlatır — iptal hiç işe yaramaz.
     const h = bg.slice(bg.indexOf('msg.tip === "renderIptal"'), bg.indexOf('msg.tip === "adimaDon"'));
-    dogru(h.indexOf("render_iptal = true") < h.indexOf("ffmpeg.iptal("), "bayrak öldürmeden ÖNCE kaydedilmeli");
-    dogru(h.includes("delete j.render_iptal"), "helper'a ulaşılamazsa bayrak geri alınmalı");
-    // Helper'daki ffmpeg süreçlerini öldürmek zincirin SON halkası: render henüz başlamadıysa
-    // (hazırlama/yükleme) öldürülecek süreç yok ama işin durması yine gerekir.
-    dogru(h.indexOf("ffmpeg.iptalIsaretle(") < h.indexOf("ffmpeg.iptal("), "RAM işareti helper isteğinden ÖNCE bırakılmalı");
-    dogru(h.includes("ffmpeg.iptalIsaretiniSil("), "geri alınan iptalde RAM işareti de silinmeli");
+    // Tek motor CapCut (2026-10-15): öldürülecek ffmpeg süreci yok; bayrak yazılır, sonraki tik
+    // tüketip işi altyazı seçimine döndürür.
+    dogru(h.indexOf("render_iptal = true") < h.indexOf("state.kaydet(j)"), "bayrak cevaptan ÖNCE kaydedilmeli");
+    dogru(!h.includes("ffmpeg.iptal("), "FFmpeg süreç öldürme çağrısı kalmamalı");
   });
 
   await test("FLOW_URETIM: oran limiti worker'ı bloke ederek beklemez", () => {
@@ -1089,9 +1087,9 @@ Video aciklamasi.
   });
 
   await test("FFMPEG_MONTAJ: scene plan reddedilirse otomatik TAMAM olmaz", () => {
-    const blok = RENDER.slice(RENDER.indexOf("export async function montajla"));
+    const blok = RENDER.slice(RENDER.indexOf("async function capcutAdimi"));
     dogru(blok.includes("r.scenePlanRedSebebi"), "scene plan ret sebebi okunmalı");
-    dogru(blok.includes('job.durum = timingKarari.review ? "ONAY_BEKLIYOR_VIDEO" : "TAMAM"'),
+    dogru(blok.includes('job.durum = finalTimingKarari.review ? "ONAY_BEKLIYOR_VIDEO" : "TAMAM"'),
       "ret veya kanal policy review isterse video review kapısında kalmalı");
     dogru(blok.includes("video_health"), "degrade kalite bilgisi job'a yazılmalı");
 

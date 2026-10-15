@@ -269,7 +269,7 @@
           <article class="detail-card render-card">
             <span class="kicker">ÇIKIŞ</span>
             <h3 id="renderStat">Montaj bekleniyor</h3>
-            <p id="renderPreview">FFmpeg ilerlemesi ve MP4 yolu burada görünecek.</p>
+            <p id="renderPreview">CapCut projesi ve export durumu burada görünecek.</p>
             <div class="render-progress" id="renderProgress" hidden>
               <div class="render-bar"><div id="renderBarFill"></div></div>
             </div>
@@ -322,16 +322,12 @@
             <label>Otomatik kelime/kare<input id="kelimeBasinaKare" type="number" min="1" placeholder="45"></label>
             <label title="Her görselde zoom bitiş değeri (1.0 = %100, 1.1 = %110). Boş bırakılırsa dinamik: kısa karede az, uzun karede çok zoom.">Zoom bitiş<input id="zoomSon" type="number" min="1.0" max="2.0" step="0.05" placeholder="1.1"></label>
             <label class="check-row"><input id="gorselOtomatik" type="checkbox"> Görsel sayısını sisteme bırak</label>
-            <label>Montaj motoru<select id="montajMotoru">
-              <option value="ffmpeg">FFmpeg — otomatik, gözetimsiz biter</option>
-              <option value="capcut">CapCut — hızlı, Export'a SEN basarsın</option>
-            </select></label>
-            <label class="check-row" title="CapCut güncellenip şablonla sürümü tutmayınca iş varsayılan olarak hata ile DURUR (şablon yenilenip yeniden denenir). Bu açıkken iş sessizce FFmpeg ile bitirilir."><input id="capcutUyumsuzsaFfmpeg" type="checkbox"> CapCut uyumsuzsa FFmpeg ile bitir</label>
+
             <label title="Bu eklentinin bağlandığı yerel yardımcının portu. Aynı bilgisayarda iki kanal çalışıyorsa her kanalın yardımcısı ayrı portta açılır (ör. 8765 ve 8766).">Yardımcı portu<input id="yardimciPort" type="number" min="1024" max="65535" step="1" placeholder="8765"></label>
           </div>
           <div class="tool-row">
             <button id="yardimciBaslatBtn" title="Ayarlardaki porttaki yardımcı kapalıysa o kanalın baslat-helper.bat'ını yeni bir pencerede açar. Bir kez ffmpeg-helper/native-host/kur-native-host.bat çalıştırılmış olmalı.">Yardımcıyı başlat</button>
-            <button id="ffmpegKontrolBtn">FFmpeg helper kontrol</button>
+            <button id="ffmpegKontrolBtn">Yardımcı kontrol</button>
             <button id="krediBtn">Kredi sorgula</button>
             <button id="onerileriTemizleBtn" title="Yeni bir kanala geçerken: eski kanalın önerilmiş konu listesini sıfırlar">Konu geçmişini sıfırla</button>
             <span id="toolStatus">—</span>

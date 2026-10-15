@@ -1495,7 +1495,7 @@ export default async function calistir() {
     const yatay = rp.planKur({ ...job, tur: undefined }, {});
     dogru(!yatay.ayar.dikey && !yatay.ayar.kapanisKarti);
     const rs = fs.readFileSync(path.join(KOK, "yt-extension", "steps", "render-step.js"), "utf8");
-    dogru(rs.includes('if (job.tur === "shorts") { job.render_motoru = "capcut"; return "capcut"; }'));
-    dogru(rs.indexOf('r.uyumsuz && job.tur === "shorts"') < rs.indexOf("if (r.uyumsuz) {"), "Shorts yatay FFmpeg yedeğine düşmez");
+    dogru(/if \(job\.render_motoru !== "capcut"\) job\.render_motoru = "capcut";/.test(rs), "tek motor: her iş CapCut'a sabitlenir");
+    dogru(/CAPCUT_ENGEL/.test(rs) && !/render_motoru = "ffmpeg"/.test(rs), "uyumsuz sürümde FFmpeg yedeği yok, iş CAPCUT_ENGEL ile durur");
   });
 }

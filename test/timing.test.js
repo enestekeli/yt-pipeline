@@ -9,8 +9,7 @@ import { test, grup, esit, dogru } from "./yardimci.js";
 const buDosya = path.dirname(fileURLToPath(import.meta.url));
 const req = createRequire(import.meta.url);
 const { _test } = req(path.join(buDosya, "..", "ffmpeg-helper", "server.js"));
-const { srtParse, noktalamaSkoru, kandidatKesimler, kelimeSay, timingPlani, scenePlanSureleri, scenePlanGecerli, srtSceneTiming, TIMING_REV,
-        sesFiltresi, linearMumkunMu, SES_HEDEF_LUFS, SES_TEPE_DBTP, SES_LRA } = _test;
+const { srtParse, noktalamaSkoru, kandidatKesimler, kelimeSay, timingPlani, scenePlanSureleri, scenePlanGecerli, srtSceneTiming, TIMING_REV } = _test;
 
 function zamanFmt(sn) {
   const s = Math.floor(sn), ms = Math.round((sn - s) * 1000);
@@ -445,50 +444,5 @@ export default async function calistir() {
       esit(sonuc.kaynak, "speech_aware_fallback", "fallback kaynağı semantik olmalı");
       esit(sonuc.timingRev, TIMING_REV, "fallback revizyonu ayrı taşınmalı");
     }
-  });
-
-  grup("ses mastering — loudnorm filtresi");
-
-  // Gerçek kanal sesinden alınan ölçüm (v0.31.43 doğrulaması).
-  const GERCEK = { I: -19.58, TP: -1.18, LRA: 4.40, esik: -30.15, ofset: 1.22 };
-
-  await test("ölçüm yoksa filtre kurulmaz (mastering atlanır, render sürer)", () => {
-    esit(sesFiltresi(null), null);
-    esit(linearMumkunMu(null), false);
-  });
-
-  await test("filtre ölçülen değerlerin HEPSİNİ ikinci geçişe taşır", () => {
-    const f = sesFiltresi(GERCEK);
-    for (const [ad, deger] of [["measured_I", GERCEK.I], ["measured_TP", GERCEK.TP],
-                               ["measured_LRA", GERCEK.LRA], ["measured_thresh", GERCEK.esik],
-                               ["offset", GERCEK.ofset]]) {
-      dogru(f.includes(`${ad}=${deger}`), `${ad} filtreye girmeli: ${f}`);
-    }
-    // Biri eksik kalırsa ffmpeg iki geçişi reddedip tek geçişe düşer — sessiz kalite kaybı.
-    dogru(f.includes(`I=${SES_HEDEF_LUFS}`), "hedef LUFS filtrede olmali");
-    dogru(f.includes(`TP=${SES_TEPE_DBTP}`), "hedef TP filtrede olmali");
-  });
-
-  await test("gerçek kanal sesinde linear İMKÂNSIZ → dynamic beklenir", () => {
-    // measured_TP -1.18; -14'e çıkmak +5.58 dB istiyor, tepe +4.4 dBTP olurdu.
-    // FFmpeg bu durumda linear=true'yu yok sayıp dynamic'e döner. Canlı ölçümle
-    // doğrulandı ("Normalization Type: Dynamic"); bu test o gerçeği sabitler.
-    esit(linearMumkunMu(GERCEK), false);
-  });
-
-  await test("tepe payı varsa linear mümkün", () => {
-    // Aynı yükseklik ama tepe çok aşağıda: kazanç tepeyi sınırın altında bırakır.
-    esit(linearMumkunMu({ I: -19.58, TP: -12, LRA: 4.40, esik: -30, ofset: 0 }), true);
-  });
-
-  await test("kaynak LRA hedefi aşarsa linear mümkün değil", () => {
-    // Tepe payı bol ama dinamik aralık geniş → FFmpeg yine dynamic'e düşer.
-    esit(linearMumkunMu({ I: -30, TP: -25, LRA: SES_LRA + 3, esik: -40, ofset: 0 }), false);
-  });
-
-  await test("sınır durumu: tam eşitlikte linear kabul edilir", () => {
-    // kazanç = hedef - I; tepe tam olarak hedef TP'ye oturuyor.
-    const I = -20, kazanc = SES_HEDEF_LUFS - I;
-    esit(linearMumkunMu({ I, TP: SES_TEPE_DBTP - kazanc, LRA: SES_LRA, esik: -30, ofset: 0 }), true);
   });
 }

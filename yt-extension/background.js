@@ -6,7 +6,6 @@ import * as log from "./lib/log.js";
 import * as claude from "./adapters/claude.js";
 import * as flow from "./adapters/flow.js";
 import * as ses from "./adapters/ses.js";
-import * as ffmpeg from "./adapters/ffmpeg.js";
 import * as capcut from "./adapters/capcut.js";
 import * as youtubeAnalytics from "./adapters/youtube-analytics.js";
 import { analyticsTaramaZamaniGeldiMi } from "./lib/growth-analytics.js";
@@ -713,8 +712,8 @@ function mesajIsle(msg, sendResponse) {
       const j = await state.bul(msg.id);
       if (!j) { cevapla({ ok: false, hata: "iş bulunamadı" }); return; }
       if (j.durum === "TAMAM" || j.durum === "IPTAL") { cevapla({ ok: false, hata: "iş zaten bitmiş" }); return; }
-      if (MONTAJ_DURUMLARI.includes(j.durum) && j.render_motoru !== "capcut" && j.render_asama !== "export_bekliyor") {
-        cevapla({ ok: false, hata: "FFmpeg render sürüyor — önce \"Render'ı durdur\" de, sonra bitir" }); return;
+      if (MONTAJ_DURUMLARI.includes(j.durum) && j.render_asama && !["export_bekliyor", "tamam"].includes(j.render_asama)) {
+        cevapla({ ok: false, hata: "CapCut projesi kuruluyor (medya yükleniyor) — önce \"Render'ı durdur\" de, sonra bitir" }); return;
       }
       if (calisiyor.has(j.id)) {
         // Bir adım şu an bu işi elinde tutuyor (Flow grubu, ses yoklaması): doğrudan yazarsak
@@ -952,31 +951,10 @@ function mesajIsle(msg, sendResponse) {
       if (!MONTAJ_DURUMLARI.includes(j.durum)) { cevapla({ ok: false, hata: "render sürmüyor" }); return; }
       j.render_iptal = true;
       await state.kaydet(j);
-      // RAM işareti: kalıcı bayrak sadece saniyede bir okunuyor, bu ise hazırlama/yükleme
-      // zincirindeki bir sonraki iptal noktasında ANINDA yakalanır. Helper'daki ffmpeg
-      // süreçlerini öldürmek zincirin yalnızca SON halkası: render henüz başlamadıysa
-      // (görseller yükleniyorsa) öldürülecek süreç yoktur ama işi durdurmak yine gerekir.
-      ffmpeg.iptalIsaretle(j.id);
-      // CapCut yolunda öldürülecek ffmpeg süreci YOK: iş operatörün Export'una bakıyor.
-      // Helper'a iptal sormak gereksiz ve cevabı hataysa aşağıdaki geri alma bayrağı
-      // siliyordu — operatör "durdur"a basıyor, hiçbir şey olmuyordu.
-      if (j.render_motoru === "capcut") {
-        await log.uyari("FFMPEG_MONTAJ", "CapCut export beklemesi durduruldu → altyazı seçimine dönülüyor", { jobId: j.id });
-        cevapla({ ok: true });
-        return;
-      }
-      try {
-        await ffmpeg.iptal(j.id);
-        await log.uyari("FFMPEG_MONTAJ", "render durdurma isteği gönderildi (hazırlama/yükleme/render zincirinin tamamı)", { jobId: j.id });
-        cevapla({ ok: true });
-      } catch (e) {
-        // Helper'a ulaşılamadı: bayrağı geri al, yoksa render normal bitse bile iş
-        // "iptal edildi" sanılıp ONAY_BEKLIYOR_VIDEO'ya düşerdi.
-        delete j.render_iptal;
-        await state.kaydet(j);
-        ffmpeg.iptalIsaretiniSil(j.id);
-        cevapla({ ok: false, hata: String((e && e.message) || e) });
-      }
+      // Tek motor CapCut: öldürülecek ffmpeg süreci yok, iş operatörün Export'una bakıyordu.
+      // Bayrak sonraki tikte tüketilir, iş altyazı seçimine döner (medya korunur).
+      await log.uyari("FFMPEG_MONTAJ", "CapCut export beklemesi durduruldu → altyazı seçimine dönülüyor", { jobId: j.id });
+      cevapla({ ok: true });
     } else if (msg.tip === "shortsYaz") {
       // SHORTS — 1. aşama: yalnız METİN. Kredi harcamaz (LLM). Taslaklar uzun videonun işine
       // yazılır; alt işler (dikey görsel, ses, render) sonraki aşamada bu taslaklardan açılır.
@@ -1495,7 +1473,6 @@ async function iptalTuket(job, t0) {
   // TAKILI KALIYORDU: iş ONAY_BEKLIYOR_VIDEO'ya dönüyor ama operatör yeniden onayladığında
   // montaj zinciri ilk iptal noktasında kendini durduruyor, render bir daha hiç başlamıyordu.
   // tazeBakis bayrağı tabanında taşıdığı için silme gerçekten yazılır.
-  ffmpeg.iptalIsaretiniSil(tazeBakis.id);
   delete tazeBakis.render_iptal;
   delete tazeBakis.op;
   delete tazeBakis.render_izni;
@@ -1512,7 +1489,6 @@ async function iptalTuket(job, t0) {
   await state.kaydet(tazeBakis);
   // Elimizdeki nesneyi de kaydedilen hâle çek: tik'in geri kalanı bu nesneye bakıyor.
   Object.assign(job, tazeBakis);
-  await ffmpeg.ilerlemeTemizle();
   await log.bilgi("FFMPEG_MONTAJ", "render operatörce durduruldu → altyazı seçimine dönüldü (medya korunuyor)", { jobId: job.id, sure: Date.now() - t0 });
   return true;
   }

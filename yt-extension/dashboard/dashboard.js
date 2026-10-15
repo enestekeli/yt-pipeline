@@ -57,7 +57,7 @@ const STATUS = {
   GORSEL_PROMPT: ["Sahneler yazılıyor", "Storyboard promptları hazırlanıyor"], ONAY_BEKLIYOR_PROMPT: ["Prompt onayı", "Flow üretimi için onay bekliyor"],
   MEDYA_PLAN: ["Medya planı", "Sahne başına kaynak kararlaştırılıyor"],
   FLOW_URETIM: ["Görseller üretiliyor", "Flow kareleri sırayla hazırlıyor"], ONAY_BEKLIYOR_GORSEL: ["Görsel onayı", "Storyboard revizyonu bekliyor"], SESLENDIRME: ["Seslendiriliyor", "Anlatım ve altyazı hazırlanıyor"],
-  ONAY_BEKLIYOR_VIDEO: ["Montaj onayı", "Storyboard son kontrolü bekliyor"], FFMPEG_MONTAJ: ["Render alınıyor", "FFmpeg videoyu kuruyor"],
+  ONAY_BEKLIYOR_VIDEO: ["Montaj onayı", "Storyboard son kontrolü bekliyor"], FFMPEG_MONTAJ: ["Montaj", "CapCut projesi kuruluyor"],
   GORSEL_DEGISTIRME: ["Görsel yenileniyor", "Flow tek kare üretiyor (kredi harcar)"],
   EK_GORSEL_YAZILIYOR: ["Sahneler ekleniyor", "Claude yeni görsel promptları yazıyor"],
   TAMAM: ["Yayın hazır", "MP4 başarıyla oluşturuldu"], HATA: ["Akış durdu", "Müdahale gerekiyor"], IPTAL: ["İptal", "İş durduruldu"]
@@ -83,7 +83,7 @@ function durumMetni(job) {
   const temel = STATUS[job.durum] || [job.durum, "Akış devam ediyor"];
   if (job.durum !== "FFMPEG_MONTAJ") return temel;
   if (job.render_motoru === "capcut") return CAPCUT_ASAMA_METNI[job.render_asama] || ["CapCut montajı", "Proje hazırlanıyor"];
-  return ["Render alınıyor", "FFmpeg videoyu kuruyor"];
+  return ["Montaj", "CapCut projesi kuruluyor"];
 }
 
 const $ = (id) => document.getElementById(id);
@@ -745,12 +745,7 @@ async function renderDetails(job, montajDurum) {
   if (job.durum === "TAMAM") {
     $("renderStat").textContent = "MP4 hazır";
     $("renderPreview").textContent = job.final_video || "Video başarıyla tamamlandı.";
-  } else if (m) {
-    $("renderStat").textContent = m.asama === "render" ? `FFmpeg render — %${m.yuzde ?? 0}` : `${m.gonderilen || 0}/${m.toplam || 0} parça gönderildi`;
-    $("renderPreview").textContent = m.asama === "render" ? "Tüm medya yardımcıya ulaştı; son MP4 işleniyor." : "Görseller yerel render yardımcısına aktarılıyor.";
-  } else if (job.render_motoru === "capcut" && job.render_asama && job.render_asama !== "tamam") {
-    // montajDurum yalnızca FFmpeg ilerlemesini taşıyor; CapCut'ta bu kart "Montaj bekleniyor"
-    // diyerek hiçbir şey olmuyormuş izlenimi veriyordu.
+  } else if (job.render_asama && job.render_asama !== "tamam") {
     const [ust, alt] = CAPCUT_ASAMA_METNI[job.render_asama] || ["CapCut montajı", "Proje hazırlanıyor"];
     $("renderStat").textContent = ust;
     $("renderPreview").textContent = job.capcut_proje ? alt + " — " + job.capcut_proje : alt;
@@ -1550,13 +1545,11 @@ function renderJobActions(job) {
   // Ses/altyazı yokken basılırsa iş başlık/konu aşamasından doğrudan montaj onayına atlıyordu.
   $("remountJob").disabled = !(renderSuruyor || altyaziyaDonulebilir(job));
   $("remountJob").title = $("remountJob").disabled ? "Ses ve altyazı üretildikten sonra açılır" : "";
-  $("remountJob").textContent = renderSuruyor ? "Render'ı durdur + altyazı seç" : "Altyazı seç + render al";
+  $("remountJob").textContent = renderSuruyor ? "Montajı durdur + altyazı seç" : "Altyazı seç + CapCut projesi kur";
   // Silme her durumda açık: HATA'daki iş eskiden ne buradan ne "Biteni temizle"den silinebiliyordu.
   $("cancelJob").disabled = false;
-  const ffmpegRenderSuruyor = renderSuruyor && job.render_motoru !== "capcut" && job.render_asama !== "export_bekliyor";
-  $("finishJob").disabled = ["TAMAM", "IPTAL"].includes(job.durum) || ffmpegRenderSuruyor;
-  $("finishJob").title = ffmpegRenderSuruyor ? "FFmpeg render sürerken bitirilemez — önce render'ı durdur"
-    : "İş bitmemiş olsa da TAMAM sayar: kalan adımlar atlanır, görseller/ses/metinler korunur";
+  $("finishJob").disabled = ["TAMAM", "IPTAL"].includes(job.durum);
+  $("finishJob").title = "İş bitmemiş olsa da TAMAM sayar: kalan adımlar atlanır, görseller/ses/metinler korunur";
   // "10 sahne ekle" iş FLOW_URETIM'e geçirir; başlık/prompt onayı beklenirken basılırsa o
   // kapıları atlayıp onaysız kredi harcıyordu. Yalnız görseller üretildikten sonra görünür.
   $("addScenes").hidden = !ekSahneEklenebilir(job);
@@ -1621,7 +1614,7 @@ async function saglikCalistir() {
     { ad: "Claude", adim: "seçili Claude adımları", bekliyor: true },
     { ad: "Flow", adim: "görsel üretimi (KREDİLİ)", bekliyor: true },
     { ad: "GenAIPro", adim: "seslendirme · altyazı (KREDİLİ)", bekliyor: true },
-    { ad: "FFmpeg yardımcısı", adim: "montaj", bekliyor: true },
+    { ad: "Yardımcı (ffmpeg/ffprobe)", adim: "CapCut draft · ses ölçümü", bekliyor: true },
     { ad: "YouTube Analytics", adim: "Growth Record metrikleri", bekliyor: true },
   ], true);
   try {
@@ -1938,13 +1931,13 @@ $("remountJob").addEventListener("click", async () => {
   if (!selectedId) return;
   const job = jobs.find((j) => j.id === selectedId);
   if (!job) return;
-  // Render sürüyorsa önce onu kes: görsel/ses korunur, kredi harcanmaz, yalnızca ffmpeg ölür.
+  // Montaj sürüyorsa önce onu kes: görsel/ses korunur, kredi harcanmaz.
   if (MONTAJ_DURUMLARI.includes(job.durum)) {
     // export_bekliyor'da süren bir render YOK: iş CapCut'ta Export'a basmanı bekliyor.
     // "Süren render durdurulacak" demek operatörü yanıltıyordu.
     const mesaj = job.render_asama === "export_bekliyor"
       ? "CapCut export beklemesi bırakılacak ve altyazı seçimine dönülecek.\nYeni montaj turunda proje güncel şablonla yeniden kurulur.\nGörseller ve ses korunur, kredi harcanmaz. Devam?"
-      : "Süren render durdurulacak ve altyazı seçimine dönülecek.\nGörseller ve ses korunur, kredi harcanmaz. Devam?";
+      : "CapCut proje hazırlığı durdurulacak ve altyazı seçimine dönülecek.\nGörseller ve ses korunur, kredi harcanmaz. Devam?";
     if (!confirm(mesaj)) return;
     await action({ tip: "renderIptal", id: selectedId }, "Render durduruluyor — altyazı seçimine dönülüyor.");
     return;
@@ -2022,8 +2015,6 @@ async function ayarlariYukle() {
   $("ytAnalyticsRefreshToken").value = ya.refreshToken || "";
   const fm = ayarlar.format || {};
   formatKareUst = fm.kareUst ?? null;
-  $("montajMotoru").value = ayarlar.montajMotoru === "capcut" ? "capcut" : "ffmpeg";
-  $("capcutUyumsuzsaFfmpeg").checked = ayarlar.capcutUyumsuzsaFfmpeg === true;
   $("yardimciPort").value = (ayarlar.ffmpeg && ayarlar.ffmpeg.port) || 8765;
   $("gorselAdet").value = fm.gorselAdet || "";
   $("kelimeBasinaKare").value = fm.kelimeBasinaKare || FORMAT_VARSAYILAN.kelimeBasinaKare;
@@ -2126,8 +2117,6 @@ $("saveSettings").addEventListener("click", async () => {
   const yama = {
     // Motor SÜREN işe uygulanmaz: iş üzerinde sabitlenmiş durumda. Değişiklik ancak
     // yeni bir montaj turunda (↺) geçerli olur — montajTuruYenile() motoru düşürüyor.
-    montajMotoru: $("montajMotoru").value === "capcut" ? "capcut" : "ffmpeg",
-    capcutUyumsuzsaFfmpeg: $("capcutUyumsuzsaFfmpeg").checked,
     // Yardımcı portu: ayarlar.ffmpeg.port her yerde okunuyordu (helper-istemci.taban) ama
     // arayüzde alanı yoktu; ikinci kanalın yardımcısı 8766'da açılınca eklenti 8765'e takılıyordu.
     // Geçersiz değer varsayılana düşer, alan boş bırakılırsa da 8765.
@@ -2279,14 +2268,14 @@ $("onerileriTemizleBtn")?.addEventListener("click", async () => {
   $("toolStatus").textContent = r && r.ok ? `Konu geçmişi sıfırlandı (${r.adet} başlık).` : "Sıfırlanamadı.";
 });
 $("ffmpegKontrolBtn").addEventListener("click", async () => {
-  $("toolStatus").textContent = "FFmpeg helper kontrol ediliyor...";
+  $("toolStatus").textContent = "Yardımcı kontrol ediliyor...";
   const { ayarlar = {} } = await chrome.storage.local.get("ayarlar");
   const port = (ayarlar.ffmpeg && ayarlar.ffmpeg.port) || 8765;
   try {
     const r = await fetch("http://127.0.0.1:" + port + "/health", { method: "GET" });
     const j = await r.json();
-    $("toolStatus").textContent = j.ok && j.ffmpeg ? "FFmpeg helper çalışıyor." : "Helper açık ama FFmpeg bulunamadı.";
-  } catch (e) { $("toolStatus").textContent = "FFmpeg helper kapalı."; }
+    $("toolStatus").textContent = j.ok && j.ffmpeg ? "Yardımcı çalışıyor (ffmpeg/ffprobe bulundu)." : "Yardımcı açık ama ffmpeg bulunamadı.";
+  } catch (e) { $("toolStatus").textContent = "Yardımcı kapalı."; }
 });
 // Eklenti yerel program başlatamaz; Chrome'un yerel mesajlaşma sunucusu (ffmpeg-helper/native-host)
 // portun başlatıcısını açar. Sunucu kurulu değilse Chrome "host not found" der: kurulum yolu yazılır.

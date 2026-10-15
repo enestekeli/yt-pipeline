@@ -8,7 +8,7 @@ Tarayıcı üzerinde çalışan, YouTube videosu üretim hattını uçtan uca y�
 
 ## 1. Amaç ve İlkeler
 
-**Amaç:** Konu ver → senaryo yazılsın → kalite kontrolünden geçsin → başlık ve görsel promptları çıksın → Flow görselleri üretsin → GenAIPro seslendirsin → FFmpeg ya da CapCut montajlasın.
+**Amaç:** Konu ver → senaryo yazılsın → kalite kontrolünden geçsin → başlık ve görsel promptları çıksın → Flow görselleri üretsin → GenAIPro seslendirsin → CapCut montajlasın (tek motor; FFmpeg render yolu 2026-10-15'te kaldırıldı).
 
 **Tasarım ilkeleri:**
 
@@ -51,7 +51,7 @@ Dashboard (dashboard/index.html) → konu girilir
 │  SESLENDIRME → ACIKLAMA_YAZILIYOR → ONAY_BEKLIYOR_VIDEO ◄── operatör        │
 │                              │                                              │
 │                              ▼                                              │
-│  FFMPEG_MONTAJ  (motor: ffmpeg | capcut — bkz. §9)                          │
+│  FFMPEG_MONTAJ  (motor: capcut — bkz. §9)                                   │
 │                              │                                              │
 │                              ▼                                              │
 │                            TAMAM                                            │
@@ -99,7 +99,7 @@ yt-extension/
 │   ├── ses.js              # GenAIPro TTS + altyazı (VTT→SRT, kelime zamanları)
 │   ├── youtube.js          # Kanal başlıkları (konu tekrarını önlemek için)
 │   ├── helper-istemci.js   # Yerel yardımcı ortak istemcisi (port, token, 401, timeout)
-│   ├── ffmpeg.js           # FFmpeg montaj motoru — extension tarafı
+│   ├── ffmpeg.js           # Yardımcı ses işleri (yerel test TTS, parçalı ses birleştirme)
 │   └── capcut.js           # CapCut Desktop montaj motoru — extension tarafı
 ├── steps/                  # Üretim adımları: iş mantığı background'dan ÇIKARILMIŞ hâli
 │   ├── registry.js         # StepRegistry: adım kataloğu + eski durum → adım eşlemesi
@@ -111,7 +111,7 @@ yt-extension/
 │   ├── media-step.js       # MEDYA_PLAN, FLOW_URETIM, görsel onay kapısı
 │   ├── audio-step.js       # Yerel/ücretli TTS, task kalıcılığı, altyazı yoklama
 │   ├── description-step.js # YouTube açıklaması + bölümler
-│   └── render-step.js      # Video onay kapısı, sahne planı, FFmpeg/CapCut motorları
+│   └── render-step.js      # Video onay kapısı, sahne planı, CapCut motoru
 ├── referans/               # Gömülü stil referansı: stil-referansi.png (bkz. §12.1)
 └── dashboard/              # ANA ARAYÜZ: kontrol, ayarlar, promptlar, iş içeriği, sağlık
 

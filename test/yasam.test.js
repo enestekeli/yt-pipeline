@@ -61,12 +61,8 @@ function helperYollari(ag, ekler = {}) {
   }, ekler);
   ag.yolla(/\/session$/, { ok: true, token: "tk" });
   ag.yolla(/\/health$/, { ok: true, ffmpeg: true });
-  ag.yolla(/\/montaj\/hazirla$/, { ok: true, isId: IS_ID, gorseller: [], ses: false });
   ag.yolla(/\/gorsel\/\d+$/, (u, s) => y.gorsel(u, s));
   ag.yolla(/\/ses$/, { ok: true });
-  ag.yolla(/\/ilerleme$/, { ok: true, yuzde: 50 });
-  ag.yolla(/\/iptal$/, { ok: true });
-  ag.yolla(/\/tamamla$/, (u, s) => y.tamamla(u, s));
   return y;
 }
 
@@ -143,141 +139,6 @@ export default async function calistir() {
     for (const tip of ILERLETEN_MESAJLAR) {
       dogru(MESAJ_TIPLERI.includes(tip), "sözleşmede olmayan ilerletici mesaj: " + tip);
     }
-  });
-
-  grup("yaşam döngüsü — worker ölümü");
-
-  await test("worker ölse bile alarm akışı devralır (RAM'de zincir yok)", async () => {
-    // Operatör onayladı, worker onay ile render arasında öldü: RAM'de ne zincir zamanlayıcısı
-    // ne de "bu iş işleniyor" izi kaldı. Tüm durum depoda olduğundan sonraki alarm işi
-    // baştan sona götürebilmeli.
-    const job = montajJobu("job_worker", 2);
-    job.elleOnay = true; // onay verilmiş, kaydedilmiş; sonrası worker'la birlikte gitti
-    await e.sifirla({ duraksatildi: false, jobs: [job] });
-    await medyaYaz("job_worker", 2);
-    helperYollari(e.ag);
-
-    await e.alarmAtes();
-    await kosulBekle("video hazır", async () => (await e.durum("job_worker")) === "TAMAM", 6000);
-    const bitmis = await e.job("job_worker");
-    dogru(String(bitmis.final_video || "").includes("video.mp4"), "final video yazılmalı");
-    dogru(!bitmis.render_izni, "render izni tüketilmeli");
-    esit(await e.oku("montajDurum"), undefined, "montaj ilerlemesi temizlenmeli");
-  });
-
-  grup("render iptali — zincirin tamamı");
-
-  await test("YÜKLEME sırasında iptal: kalan dosyalar gönderilmez, render hiç başlamaz", async () => {
-    // Eski davranış: helper iş kimliği (isId) ancak yükleme bittikten sonra yayınlanıyordu.
-    // Operatör yükleme sırasında "durdur" derse iptal() öldürecek iş bulamıyor, arayüze
-    // BAŞARILI dönüyordu; yükleme ve render ise sessizce devam ediyordu.
-    const job = montajJobu("job_iptal_yukleme", 6);
-    job.elleOnay = true;
-    await e.sifirla({ duraksatildi: false, jobs: [job] });
-    await medyaYaz("job_iptal_yukleme", 6);
-
-    let kapiyiAc;
-    const kapi = new Promise((r) => { kapiyiAc = r; });
-    helperYollari(e.ag, { gorsel: async () => { await kapi; return { ok: true }; } });
-
-    await e.mesaj({ tip: "tik" });
-    // İlk grup yüklemede takılı kalsın (eşzamanlılık 4).
-    await kosulBekle("yükleme başladı", async () => e.ag.sayi(/\/gorsel\/\d+$/) >= 4);
-    esit(await e.durum("job_iptal_yukleme"), "FFMPEG_MONTAJ", "iptal anında montaj sürüyor olmalı");
-
-    const cevap = await e.mesaj({ tip: "renderIptal", id: "job_iptal_yukleme" });
-    dogru(cevap.ok, "iptal kabul edilmeli: " + JSON.stringify(cevap));
-    // isId yüklemeden ÖNCE yayınlandığı için helper'a gerçekten haber gidebilmeli.
-    dogru(e.ag.sayi(new RegExp("/montaj/" + IS_ID + "/iptal$")) >= 1, "helper'a iptal isteği gitmeli");
-
-    kapiyiAc();
-    await kosulBekle("iş altyazı seçimine döndü", async () => (await e.durum("job_iptal_yukleme")) === "ONAY_BEKLIYOR_VIDEO");
-    esit(e.ag.sayi(/\/gorsel\/\d+$/), 4, "iptalden sonra yeni dosya yüklenmemeli");
-    esit(e.ag.sayi(/\/tamamla$/), 0, "render hiç başlamamalı");
-
-    const j = await e.job("job_iptal_yukleme");
-    dogru(!j.render_iptal, "iptal bayrağı tüketilmeli");
-    dogru(!j.render_izni, "iptalden sonra render izni kalmamalı");
-    esit(j.elleOnay, false, "onay geri alınmalı — iş operatörü beklemeli");
-    esit(j.deneme, 0, "iptal HATA sayılmamalı");
-    esit(await e.oku("montajDurum"), undefined, "montaj ilerlemesi temizlenmeli");
-  });
-
-  await test("RENDER başladıktan sonra iptal: süreç öldürülür, iş altyazı seçimine döner", async () => {
-    const job = montajJobu("job_iptal_render", 2);
-    job.elleOnay = true;
-    await e.sifirla({ duraksatildi: false, jobs: [job] });
-    await medyaYaz("job_iptal_render", 2);
-
-    let tamamlaCevabi;
-    const renderBitti = new Promise((r) => { tamamlaCevabi = r; });
-    helperYollari(e.ag, { tamamla: async () => renderBitti });
-    // Helper gerçek hayatta iptalde ffmpeg'i öldürür ve /tamamla hata döner.
-    e.ag.yollar.unshift({
-      desen: new RegExp("/montaj/" + IS_ID + "/iptal$"),
-      cevap: async () => { tamamlaCevabi({ ok: false, httpOk: false, hata: "render iptal edildi" }); return { ok: true }; }
-    });
-
-    await e.mesaj({ tip: "tik" });
-    await kosulBekle("render başladı", async () => e.ag.sayi(/\/tamamla$/) >= 1);
-
-    const cevap = await e.mesaj({ tip: "renderIptal", id: "job_iptal_render" });
-    dogru(cevap.ok, "iptal kabul edilmeli: " + JSON.stringify(cevap));
-
-    await kosulBekle("iş altyazı seçimine döndü", async () => (await e.durum("job_iptal_render")) === "ONAY_BEKLIYOR_VIDEO");
-    const j = await e.job("job_iptal_render");
-    esit(j.final_video, null, "iptal edilen render video üretmemeli");
-    esit(j.deneme, 0, "iptal tekrar deneme sayacını işletmemeli");
-    dogru(!j.hata, "iptal HATA olarak kaydedilmemeli");
-  });
-
-  await test("iptalden sonra iş KENDİLİĞİNDEN yeniden başlamaz (1 dakika sonraki alarm)", async () => {
-    // İptalin en sinsi hatası: iş durdu görünüyor, sonraki alarm onu yeniden montaja sokuyor.
-    const job = montajJobu("job_iptal_sonrasi", 2);
-    job.elleOnay = true;
-    await e.sifirla({ duraksatildi: false, jobs: [job] });
-    await medyaYaz("job_iptal_sonrasi", 2);
-
-    let kapiyiAc;
-    const kapi = new Promise((r) => { kapiyiAc = r; });
-    helperYollari(e.ag, { gorsel: async () => { await kapi; return { ok: true }; } });
-
-    await e.mesaj({ tip: "tik" });
-    await kosulBekle("yükleme başladı", async () => e.ag.sayi(/\/gorsel\/\d+$/) >= 1);
-    await e.mesaj({ tip: "renderIptal", id: "job_iptal_sonrasi" });
-    kapiyiAc();
-    await kosulBekle("iptal tamamlandı", async () => (await e.durum("job_iptal_sonrasi")) === "ONAY_BEKLIYOR_VIDEO");
-
-    // Bir dakika sonraki alarm — üstelik sistem duraklatılmış DEĞİL.
-    e.ag.istekler.length = 0;
-    await e.alarmAtes();
-    await bekle(400);
-    esit(await e.durum("job_iptal_sonrasi"), "ONAY_BEKLIYOR_VIDEO", "iş onay kapısında beklemeli");
-    esit(e.ag.sayi(/\/montaj\/hazirla$/), 0, "yeni montaj hazırlanmamalı");
-    esit(e.ag.sayi(/\/tamamla$/), 0, "render başlamamalı");
-  });
-
-  await test("iptalden sonra operatör yeniden onaylayınca render NORMAL çalışır", async () => {
-    // İptal işareti tüketilmezse aynı iş bir daha hiç render alamaz — sessiz kilitlenme.
-    const job = montajJobu("job_iptal_sonra_onay", 2);
-    job.elleOnay = true;
-    await e.sifirla({ duraksatildi: false, jobs: [job] });
-    await medyaYaz("job_iptal_sonra_onay", 2);
-
-    let kapiyiAc;
-    const kapi = new Promise((r) => { kapiyiAc = r; });
-    const y = helperYollari(e.ag, { gorsel: async () => { await kapi; return { ok: true }; } });
-
-    await e.mesaj({ tip: "tik" });
-    await kosulBekle("yükleme başladı", async () => e.ag.sayi(/\/gorsel\/\d+$/) >= 1);
-    await e.mesaj({ tip: "renderIptal", id: "job_iptal_sonra_onay" });
-    kapiyiAc();
-    await kosulBekle("iptal tamamlandı", async () => (await e.durum("job_iptal_sonra_onay")) === "ONAY_BEKLIYOR_VIDEO");
-
-    y.gorsel = async () => ({ ok: true }); // bu kez yükleme takılmıyor
-    const cevap = await e.mesaj({ tip: "onayVer", id: "job_iptal_sonra_onay" });
-    dogru(cevap.ok, "yeniden onay kabul edilmeli: " + JSON.stringify(cevap));
-    await kosulBekle("video hazır", async () => (await e.durum("job_iptal_sonra_onay")) === "TAMAM", 6000);
   });
 
   grup("CapCut motoru — durum makinesi");
@@ -406,34 +267,6 @@ export default async function calistir() {
     esit(k.say.olustur, 2, "yeni tur için proje yeniden kurulmalı");
   });
 
-  await test("↺ sonrası motor ayardan YENİDEN seçilir", async () => {
-    // Süren iş motor değiştirmemeli, ama ↺ diyen operatör ayarı değiştirdiyse onu görmeli.
-    // render_motoru düşmezse commit'in kendi sözleşmesi ("motor ancak yeni turda seçilir")
-    // koda uymuyordu: seçim fiilen uygulanmıyordu.
-    const k = await capcutKur();
-    helperYollari(e.ag);                       // FFmpeg yolu da cevaplasın
-    await e.mesaj({ tip: "tik" });
-    await kosulBekle("capcut sabitlendi", async () => (await e.job("job_capcut"))?.render_motoru === "capcut");
-    await chrome.storage.local.set({ ayarlar: { montajMotoru: "ffmpeg", ffmpeg: { port: 8765 } } });
-    // Alan depoda görünür görünmez tik BİTMİŞ olmuyor; süren tik varken ↺ bilerek reddediliyor
-    // (yoksa tik kendi kopyasını kaydedip yeni turu ezerdi). Operatörün "biraz sonra tekrar
-    // dene" davranışını taklit et.
-    let cevap = null;
-    await kosulBekle("↺ kabul edildi", async () => {
-      cevap = await e.mesaj({ tip: "montajaDon", id: "job_capcut" });
-      return cevap.ok;
-    }, 4000);
-    // Sayaç ↺ KABUL EDİLDİKTEN sonra alınıyor: reddedilen denemeler sırasında süren tik
-    // eski projeyi yoklamaya devam ediyor olabilir — sınanan şey yeni turun ne yaptığı.
-    const oncekiDurumSorgu = e.ag.sayi(/\/capcut\/.*\/durum$/);
-    await kosulBekle("ffmpeg ile tamamlandı", async () => (await e.durum("job_capcut")) === "TAMAM", 6000);
-
-    const j = await e.job("job_capcut");
-    esit(j.render_motoru, "ffmpeg", "yeni tur ayardaki motoru kullanmalı");
-    dogru(String(j.final_video).includes("video.mp4"), "FFmpeg çıktısı yazılmalı");
-    esit(e.ag.sayi(/\/capcut\/.*\/durum$/), oncekiDurumSorgu, "yeni turda CapCut yoklanmamalı");
-  });
-
   await test("CapCut sürümü uyumsuzsa iş MEDYA YÜKLENMEDEN HATA ile durur ve çözüm adımlarını söyler", async () => {
     // 2026-10-14: CapCut 9.6'ya geçince iş sessizce FFmpeg'e düştü, CapCut draft'ı hiç oluşmadı
     // ve operatör logdan fark etti. Operatör CapCut seçtiyse FFmpeg çıktısı yanlış video;
@@ -448,33 +281,10 @@ export default async function calistir() {
     await e.mesaj({ tip: "tik" });
     await kosulBekle("iş hata ile durdu", async () => (await e.durum("job_capcut")) === "HATA");
     const h = await e.job("job_capcut");
-    dogru(/sürüm uyumsuz/.test(h.hata) && /sablon-cikar\.js/.test(h.hata) && /capcutUyumsuzsaFfmpeg|FFmpeg ile bitir/.test(h.hata), "hata çözüm adımlarını söylemeli: " + h.hata);
+    dogru(/sürüm uyumsuz/.test(h.hata) && /sablon-cikar\.js/.test(h.hata) && !/FFmpeg/.test(h.hata), "hata çözüm adımlarını söylemeli, FFmpeg yedeğinden söz etmemeli: " + h.hata);
     esit(h.render_motoru, "capcut", "motor değişmemeli");
     esit(e.ag.sayi(/\/capcut\/.*\/gorsel\/\d+$/), 0, "uyumsuzluk MEDYA YÜKLENMEDEN yakalanmalı");
     esit(e.ag.sayi(/\/capcut\/.*\/olustur$/), 0, "açılmayacak draft üretilmemeli");
-  });
-
-  await test("ayar açıkken (capcutUyumsuzsaFfmpeg) uyumsuz sürümde MEDYA YÜKLENMEDEN FFmpeg'e düşülür", async () => {
-    await capcutKur();
-    await chrome.storage.local.set({ ayarlar: { ...((await chrome.storage.local.get("ayarlar")).ayarlar || {}), capcutUyumsuzsaFfmpeg: true } });
-    // capcutKur kendi /hazirla stub'ını kurdu ve İLK eşleşen kazanıyor; uyumsuz cevabı
-    // görünür kılmak için yollar sıfırlanıp yeniden kuruluyor.
-    e.ag.temizle();
-    helperYollari(e.ag);
-    e.ag.yolla(/\/capcut\/hazirla$/, () => ({
-      ok: true, isId: "d".repeat(32), projeAdi: "ytp_x", gorseller: [false, false], ses: false,
-      uyum: { ok: false, kurulu: "9.4.0", beklenen: "9.3.0", mesaj: "şema değişmiş olabilir" },
-    }));
-    await e.mesaj({ tip: "tik" });
-    await kosulBekle("motor ffmpeg'e düştü", async () => (await e.job("job_capcut"))?.render_motoru === "ffmpeg");
-    await e.alarmAtes();                       // fallback sonrası akış FFmpeg yolundan devam eder
-    await kosulBekle("ffmpeg ile tamamlandı", async () => (await e.durum("job_capcut")) === "TAMAM", 6000);
-
-    const j = await e.job("job_capcut");
-    esit(j.render_motoru, "ffmpeg", "uyumsuz sürümde CapCut kullanılmamalı");
-    esit(e.ag.sayi(/\/capcut\/.*\/gorsel\/\d+$/), 0, "uyumsuzluk MEDYA YÜKLENMEDEN yakalanmalı");
-    esit(e.ag.sayi(/\/capcut\/.*\/olustur$/), 0, "açılmayacak draft üretilmemeli");
-    dogru(!j.capcut_is_id, "CapCut kimliği taşınmamalı");
   });
 
   await test("export beklerken DURDUR: bayrak takılı kalmaz, eski proje taşınmaz", async () => {
@@ -498,19 +308,6 @@ export default async function calistir() {
     dogru(!j.render_asama, "aşama sıfırlanmalı");
     esit(j.montaj_revizyon, 1, "yeni tur");
     dogru(eskiId && j.capcut_proje !== eskiId, "eski proje kimliği kalmamalı");
-  });
-
-  await test("motor iş üzerinde SABİTLENİR — ayar sonradan değişse bile", async () => {
-    // Süren iş motor değiştirirse medya yardımcıya başka kimlikle yüklenmiş olur ve
-    // üretilmiş proje/çıktı sahipsiz kalır.
-    const k = await capcutKur();
-    await e.mesaj({ tip: "tik" });
-    await kosulBekle("motor sabitlendi", async () => (await e.job("job_capcut"))?.render_motoru === "capcut");
-    await chrome.storage.local.set({ ayarlar: { montajMotoru: "ffmpeg", ffmpeg: { port: 8765 } } });
-    await e.alarmAtes();
-    await bekle(200);
-    esit((await e.job("job_capcut")).render_motoru, "capcut", "süren iş motor değiştirmemeli");
-    esit(e.ag.sayi(/\/montaj\/hazirla$/), 0, "FFmpeg yoluna hiç girilmemeli");
   });
 
   grup("yaşam döngüsü — altyazı stili ve montaj turu");
@@ -579,7 +376,7 @@ export default async function calistir() {
     dogru(!(await e.mesaj({ tip: "jobBitir", id: "job_bitir" })).ok, "bitmiş iş yeniden bitirilemez");
   });
 
-  await test("'İşi bitir' bayrağı adım sürerken bırakıldıysa sonraki tik uygular; FFmpeg render sürerken reddedilir", async () => {
+  await test("'İşi bitir' bayrağı adım sürerken bırakıldıysa sonraki tik uygular; CapCut medya yüklenirken reddedilir", async () => {
     const job = montajJobu("job_bitir_bayrak");
     job.durum = "SESLENDIRME"; job.bitir_istendi = true;
     await e.sifirla({ duraksatildi: false, jobs: [job] });
@@ -588,10 +385,10 @@ export default async function calistir() {
     dogru(!(await e.job("job_bitir_bayrak")).bitir_istendi, "bayrak tüketilmeli");
 
     const render = montajJobu("job_bitir_render");
-    render.durum = "FFMPEG_MONTAJ"; render.render_motoru = "ffmpeg"; render.render_asama = "render";
+    render.durum = "FFMPEG_MONTAJ"; render.render_motoru = "capcut"; render.render_asama = "medya_yukleniyor";
     await e.sifirla({ duraksatildi: true, jobs: [render] });
     const c = await e.mesaj({ tip: "jobBitir", id: "job_bitir_render" });
-    dogru(!c.ok && /render/i.test(c.hata), "FFmpeg render sürerken bitirme reddedilmeli: " + JSON.stringify(c));
+    dogru(!c.ok && /kuruluyor|yükleniyor/i.test(c.hata), "CapCut medya yüklenirken bitirme reddedilmeli: " + JSON.stringify(c));
     const cc = montajJobu("job_bitir_capcut");
     cc.durum = "FFMPEG_MONTAJ"; cc.render_motoru = "capcut"; cc.render_asama = "export_bekliyor";
     await e.sifirla({ duraksatildi: true, jobs: [cc] });

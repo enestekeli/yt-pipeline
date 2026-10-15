@@ -22,7 +22,6 @@ import { MONTAJ_MOTORLARI, VARSAYILAN_MONTAJ_MOTORU } from "../lib/sozlesme.js";
 // Render semantiği sürümü. Aynı SRT/ayar/medya girdileriyle farklı MP4 üretecek
 // FFmpeg filtre veya ASS compiler davranışı değişirse artır (girdi değişmese bile).
 // Örnekler: highlight rengi, gap davranışı, xfade parametresi, font size vb.
-export const FFMPEG_FILTRE_REV = 18; // 18: mikro-SRT + active_word/phrase render ayrımı, font/margin değişiklikleri
 
 // Sahne planı için LLM'e tanınan toplam süre (çapa yolu tutunca hiç kullanılmaz).
 const SAHNE_PLANI_ZAMAN_ASIMI_MS = 90000;
@@ -31,14 +30,10 @@ const SAHNE_PLANI_ZAMAN_ASIMI_MS = 90000;
 // medya yardımcıya motorun kendi kimliğiyle yüklendi, proje/çıktı ona göre üretiliyor.
 // Motor ancak montaj yeniden kurulduğunda (↺ / montaj_revizyon artınca) yeniden seçilir.
 export async function montajMotoru(job, state) {
-  // Shorts CapCut'ta kurulur (operatör kararı): dikey tuval, kapanış kartı ve altyazı konumu
-  // CapCut taslağında uygulanıyor; FFmpeg yolu bunları bilmez. Ayar ne derse desin sabit.
-  if (job.tur === "shorts") { job.render_motoru = "capcut"; return "capcut"; }
-  if (MONTAJ_MOTORLARI.includes(job.render_motoru)) return job.render_motoru;
-  const a = await state.ayarlar();
-  const secilen = MONTAJ_MOTORLARI.includes(a.montajMotoru) ? a.montajMotoru : VARSAYILAN_MONTAJ_MOTORU;
-  job.render_motoru = secilen;
-  return secilen;
+  // Tek motor. Alan yine yazılıyor: dashboard/MCP "capcut:export_bekliyor" gibi okuyor ve
+  // eski işlerde alan boş olabilir.
+  if (job.render_motoru !== "capcut") job.render_motoru = "capcut";
+  return "capcut";
 }
 
 // render_asama UI etiketi değil: worker ölüp iş yeniden ele alındığında "neredeydik"
@@ -133,31 +128,13 @@ async function capcutAdimi(job, scenePlan, runtime) {
     await asamaYaz(job, "medya_yukleniyor", state);
     const projeBasligi = await projeAdiBasligi(job, runtime);
     const r = await capcut.projeKur(job, await planiKur(), projeBasligi);
-    if (r.uyumsuz && job.tur === "shorts") {
-      // FFmpeg dikey tuvali ve kapanış kartını bilmiyor: Shorts için sessiz yatay yedek yok.
-      throw new Error("capcut: Shorts CapCut gerektiriyor ama sürüm uyumsuz — " + r.uyumsuz.mesaj);
-    }
     if (r.uyumsuz) {
-      // CapCut güncellenmiş ve şablon eski şemadan çıkarılmış. Üretilecek draft açılmayabilir.
-      // VARSAYILAN: DUR. Eskiden sessizce FFmpeg'e düşüyordu; 2026-10-14'te CapCut 9.6'ya
-      // geçince iş kimse fark etmeden FFmpeg render'ına girdi ve CapCut draft'ı hiç oluşmadı.
-      // Operatör CapCut istediyse FFmpeg çıktısı "biten video" değil, yanlış video. Düşme
-      // yalnız ayarla (capcutUyumsuzsaFfmpeg) açılır; o zaman da akış kaydına düşer.
-      const ayarlar = await state.ayarlar();
-      if (!ayarlar.capcutUyumsuzsaFfmpeg) {
-        // CAPCUT_ENGEL: yeniden denemek sürümü değiştirmez; genel hata gibi 3 tur beklemek yerine hemen HATA.
-        throw new Error("capcut: CAPCUT_ENGEL: sürüm uyumsuz — " + r.uyumsuz.mesaj
-          + " ÇÖZÜM: 1) CapCut'ta 'sablon' projesini aç, küçük bir değişiklik yapıp kaydet, CapCut'ı tamamen kapat; "
-          + "2) node ffmpeg-helper/capcut/sablon-cikar.js çalıştır; 3) işi yeniden dene. "
-          + "FFmpeg'e düşmesini istiyorsan Ayarlar'dan 'CapCut uyumsuzsa FFmpeg ile bitir' seçeneğini aç.");
-      }
-      job.render_motoru = "ffmpeg";
-      delete job.render_asama;
-      delete job.capcut_is_id;
-      delete job.capcut_proje;
-      await log.uyari("FFMPEG_MONTAJ", "CapCut devre dışı → FFmpeg ile devam: " + r.uyumsuz.mesaj, { jobId: job.id });
-      await state.kaydet(job);
-      return;
+      // CapCut güncellenmiş ve şablon eski şemadan çıkarılmış: üretilecek draft açılmayabilir.
+      // Yedek FFmpeg yolu yok (2026-10-15'te kaldırıldı): iş CAPCUT_ENGEL ile durur, yeniden
+      // deneme sürümü değiştirmez. Çözüm adımları hata metninde.
+      throw new Error("capcut: CAPCUT_ENGEL: sürüm uyumsuz — " + r.uyumsuz.mesaj
+        + " ÇÖZÜM: 1) CapCut'ta 'sablon' projesini aç, küçük bir değişiklik yapıp kaydet, CapCut'ı tamamen kapat; "
+        + "2) node ffmpeg-helper/capcut/sablon-cikar.js çalıştır; 3) işi yeniden dene.");
     }
     job.capcut_is_id = r.isId;
     job.capcut_proje = r.proje;
@@ -254,8 +231,7 @@ export async function videoOnayi(job, runtime) {
     }
 }
 
-// FFMPEG_MONTAJ: altyazı kurtarma → tazelik kapısı → sahne planı → motor seçimi.
-// Yerel ffmpeg yardımcısı: görseller + zoom + altyazı + ses → MP4 (tek adım, arka planda, sağlam).
+// FFMPEG_MONTAJ: altyazı kurtarma → tazelik kapısı → sahne planı → CapCut projesi.
 export async function montajla(job, runtime) {
   const { state, adimiCalistir, blobIndir, zamanlama } =
     stepRuntime.gerekli(runtime, ["state", "adimiCalistir", "blobIndir", "zamanlama"]);
@@ -431,69 +407,8 @@ export async function montajla(job, runtime) {
         }
       }
     }
-    // --- MOTOR AYRIMI --------------------------------------------------
-    // Durum adı FFMPEG_MONTAJ kalıyor (şema göçü riski almıyoruz); ayrım job alanlarında.
-    const motor = await montajMotoru(job, state);
-    if (motor === "capcut") {
-      await capcutAdimi(job, scenePlan, runtime);
-      return;
-    }
+    // Tek motor: CapCut projesi kurulur, export operatörde (bkz. capcutAdimi).
+    await montajMotoru(job, state);
+    await capcutAdimi(job, scenePlan, runtime);
 
-    await log.bilgi("FFMPEG_MONTAJ", "yerel ffmpeg ile montaj başladı (görseller yardımcıya gönderiliyor)", { jobId: job.id });
-    await asamaYaz(job, "render", state);
-    const renderAnahtari = renderPlan.renderAnahtari(job, "ffmpeg", FFMPEG_FILTRE_REV);
-    const ekAyar = {
-      altyaziStili:    job.altyazi_stili || ((job.channelSnapshot && job.channelSnapshot.format) || {}).altyaziVarsayilan || { preset: "classic", animation: "none", mode: "phrase" },
-      kelimeZamanlari: job.kelime_zamanlari || null,
-    };
-    const r = await ffmpeg.montajla(job.id, job.image_generation ?? null, job.altyazi_srt, ekAyar, (job.gorsel_promptlar || []).length, job.gorsel_haric || [], renderAnahtari, scenePlan);
-    if (!r || typeof r.dosya !== "string" || !/\.mp4$/i.test(r.dosya)) throw new Error("ffmpeg: geçerli MP4 dönmedi");
-    // SESSİZ FALLBACK DÜŞÜŞÜ ARTIK YOK.
-    // Helper sahne planını KENDİ doğrulayıcısıyla reddedebiliyor ve eskiden bunu yalnızca
-    // kendi konsoluna yazıyordu: uzantı işi TAMAM'a çekiyor, senkronsuz video yayına hazır
-    // sayılıyordu ve sebep hiçbir yere kaydedilmiyordu. Çıktı biçimsel olarak doğru
-    // olduğu için hiçbir kontrol bunu yakalayamazdı — yalnızca videoyu izleyen fark eder.
-    job.timing_kaynak = r.timingKaynak || null;
-    job.timing_rev = r.timingRev || null;
-    job.scene_plan_red_sebebi = r.scenePlanRedSebebi || null;
-    job.scene_plan_timing_girdi = r.timingGirdi || null;
-    const timingKarari = timingReviewKarari(job, r.timingKaynak, r.scenePlanRedSebebi);
-    if (r.scenePlanRedSebebi) {
-      await log.hata("FFMPEG_MONTAJ",
-        `SAHNE PLANI REDDEDİLDİ → görseller altyazıyla SENKRON DEĞİL. Sebep: ${r.scenePlanRedSebebi}`
-        + (r.timingGirdi ? ` | girdi: ${r.timingGirdi}` : ""),
-        { jobId: job.id });
-      // ÖNBELLEK KENDİ KENDİNİ İYİLEŞTİRSİN.
-      // İz yalnızca srt+prompt+çapa'dan hesaplanıyor; helper'ın reddi bu girdilerin
-      // hiçbirini değiştirmediği için plan sonsuza kadar önbellekte kalıyor ve HER
-      // render aynı sebeple düşüyordu. Reddedilen plan saklanmaya değmez: atılır, bir
-      // sonraki tur taze kurar. (Aynı tuzak biçim bozukluğu için kapatılmıştı ama
-      // helper reddi için açık kalmıştı.)
-      delete job.scene_plan;
-      job.scene_plan_hatasi = r.scenePlanRedSebebi;
-    }
-    if (timingKarari.review) {
-      job.video_health = { timing: "degraded", reason: timingKarari.sebep, source: r.timingKaynak || null, revision: r.timingRev || null };
-    } else {
-      delete job.video_health;
-      if (!r.scenePlanRedSebebi) delete job.scene_plan_hatasi;
-      if (r.timingKaynak === "semantic_scene_plan") {
-        await log.bilgi("FFMPEG_MONTAJ", "zamanlama: sahne planı kullanıldı (görseller altyazıyla senkron)", { jobId: job.id });
-      }
-    }
-    job.final_video = "ffmpeg. Çıktı: " + r.dosya;
-    job.montaj_ozet = "ffmpeg montaj" + (timingKarari.review ? " · ⚠️ SENKRON REVIEW" : "");
-    const toplamSureF = job.olusturuldu ? Date.now() - new Date(job.olusturuldu).getTime() : 0;
-    if (timingKarari.review) {
-      await log.uyari("FFMPEG_MONTAJ", "MP4 üretildi ama kanal timing policy nedeniyle video review kapısında tutuluyor: " + r.dosya, { jobId: job.id, sure: toplamSureF });
-    } else {
-      await log.basari("FFMPEG_MONTAJ", "video hazır: " + r.dosya + " (" + Math.round((r.sure_ms || 0) / 1000) + " sn render)", { jobId: job.id, sure: toplamSureF });
-    }
-    artifact.uretildi(job, "mp4", { motor: "ffmpeg", audioRev: job.artifacts?.ses?.rev || 0, renderRev: FFMPEG_FILTRE_REV, timingKaynak: r.timingKaynak || null, timingRev: r.timingRev || null });
-    delete job.render_izni;
-    job.render_asama = "tamam";
-    job.durum = timingKarari.review ? "ONAY_BEKLIYOR_VIDEO" : "TAMAM";
-    await state.kaydet(job);
-    await ffmpeg.ilerlemeTemizle();
-    // Medya SİLİNMİYOR (re-montaj/↺ için korunuyor; elle "Biteni temizle" ile silinir).
 }

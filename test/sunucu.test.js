@@ -193,15 +193,6 @@ export default async function calistir() {
     dogru(yuv !== rgb, "renk uzayı değişimi izde görünmeli");
   });
 
-  await test("render zinciri görseli KARE BAŞINA yeniden decode etmez", () => {
-    // Eskiden her girdi `-loop 1 -t X` ile besleniyordu: aynı JPEG her kare için yeniden
-    // decode ediliyor ve lanczos ölçek her kare tekrar çalışıyordu. Artık tek kare okunup
-    // `loop` filtresiyle çoğaltılıyor — çıktı bit düzeyinde aynı, render ~1.9x hızlı.
-    const govde = KAYNAK.slice(KAYNAK.indexOf("async function montajYap"), KAYNAK.indexOf("async function renderla"));
-    dogru(/loop=loop=/.test(govde), "kare çoğaltma loop filtresiyle yapılmalı");
-    dogru(!/"-loop", "1"/.test(govde), "girdi tarafında -loop 1 kalmamalı (kare başına decode)");
-  });
-
   grup("helper — render parmak izi");
 
   await test("aynı girdi aynı izi üretir", () => {
@@ -336,8 +327,7 @@ export default async function calistir() {
     const minler = [...kaynak.matchAll(/function (?:scenePlanRedSebebi|timingPlani)\([^)]*minKlip = ([0-9.]+)\)/g)].map((m) => Number(m[1]));
     dogru(minler.length >= 2, "helper'da MIN_KLIP tanimlari bulunamadi");
     dogru(/const MIN_KLIP = minKlip;[\s\S]*const MIN_KLIP = minKlip;/.test(kaynak), "iki helper yolu da parametreyi kullanmalı");
-    dogru(kaynak.includes("timingPlani(meta.srt, gorselSayisi, sesSn, istenenGecisSn, meta.scenePlan || null, timingBilgi, ayar.minKlip)")
-      && kaynak.includes("timingPlani(srt, gorselSayisi, sesSn, gecisHedef, scenePlan || null, bilgi, a.minKlip)"), "FFmpeg ve CapCut yolu ayardaki alt sınırı geçirmeli");
+    dogru(kaynak.includes("timingPlani(srt, gorselSayisi, sesSn, gecisHedef, scenePlan || null, bilgi, a.minKlip)"), "CapCut yolu ayardaki alt sınırı geçirmeli");
     for (const m of minler) {
       esit(m, SCENE_MIN_KLIP, "helper MIN_KLIP ile parsers.SCENE_MIN_KLIP ayni olmali");
     }

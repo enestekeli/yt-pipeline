@@ -73,17 +73,15 @@ export const MONTAJ_DURUMLARI = ["FFMPEG_MONTAJ"];
 
 // --- Render motorları -------------------------------------------------------
 //
-// İki motor, iki farklı çalışma modu:
-//   ffmpeg → tamamen otomatik, deterministik, iptal edilebilir, worker ölümüne dayanıklı.
-//            Gece kuyruğu ve toplu üretim bu yolda.
-//   capcut → aynı iş ~8 kat hızlı (5 dk video: 238,7 sn → 30 sn, ölçüldü) ve zengin kurgu
-//            dili açıyor; karşılığında operatör Export'a basmak zorunda, yani UNATTENDED
-//            DEĞİL. Çıktı da deterministik değil: operatör timeline'a dokunabilir.
+// TEK MOTOR: CapCut (2026-10-15). FFmpeg montaj yolu kaldırıldı: fiilen kullanılmıyordu,
+// yalnız yedek olarak duruyordu ve CapCut güncellemesinde sessizce oraya düşmek yanlış video
+// üretiyordu. CapCut kullanılamazsa iş CAPCUT_ENGEL ile durur; ffmpeg/ffprobe yardımcıda
+// ölçüm ve ses birleştirme için kalır. Operatör Export'a basmak zorunda (UNATTENDED DEĞİL).
 //
-// Durum adı (FFMPEG_MONTAJ) BİLEREK değişmiyor: şema göçü riski almadan motor ayrımı job
-// alanlarıyla yapılıyor. İleride büyük durum temizliğinde VIDEO_MONTAJ'a geçilir.
-export const MONTAJ_MOTORLARI = ["ffmpeg", "capcut"];
-export const VARSAYILAN_MONTAJ_MOTORU = "ffmpeg";
+// Durum adı (FFMPEG_MONTAJ) BİLEREK değişmiyor: şema göçü riski alınmıyor; render_motoru
+// alanı her işte "capcut".
+export const MONTAJ_MOTORLARI = ["capcut"];
+export const VARSAYILAN_MONTAJ_MOTORU = "capcut";
 
 // render_asama: UI etiketi DEĞİL, restart sonrası karar veren gerçek lifecycle durumu.
 // Worker ölüp iş yeniden ele alındığında "neredeydik" sorusunu bu alan cevaplıyor.
@@ -91,7 +89,6 @@ export const VARSAYILAN_MONTAJ_MOTORU = "ffmpeg";
 // ara adımlar tek tik içinde geçiliyor ve hiç yazılmıyor — listede durmaları, restart
 // sonrası karşılaşılabilecek bir durum varmış izlenimi verirdi.
 export const RENDER_ASAMALARI = {
-  ffmpeg: ["render", "tamam"],
   // capcut: proje kurulduktan sonra top operatörde — export_bekliyor uzun sürebilir.
   capcut: ["hazirlik", "medya_yukleniyor", "export_bekliyor", "cikti_yaziliyor", "tamam"],
 };
