@@ -1477,6 +1477,126 @@ const sunucu = http.createServer(async (req, res) => {
 
     // FFmpeg montaj rotaları (/montaj/*) 2026-10-15'te kaldırıldı: tek motor CapCut.
 
+    // --- Kanal profilleri ---
+    // Ayarların ASIL KAYNAĞI disk; chrome.storage yalnızca son başarılı okumanın önbelleği.
+    // Bu uçlar olmadan uzantı önbellekle çalışmaya devam eder (ayarsız kalmaz), o turda
+    // iş arşivine kayıt düşmez.
+    if (req.method === "GET" && url === "/kanal") {
+      if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
+      cevap(res, 200, { ok: true, kanallar: kanal.liste(REPO_KOK), kok: kanal.kok(REPO_KOK) });
+      return;
+    }
+
+    m = url.match(/^\/kanal\/([a-z0-9][a-z0-9._-]{0,64})$/);
+    if (req.method === "GET" && m) {
+      if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
+      // Okuma hatası (elle düzenlenmiş bozuk JSON) SESSİZCE boş ayar dönmemeli: uzantı
+      // bunu "ayarlarım silinmiş" sanıp önbelleği ezerdi. 422 ile hata metnini geçiriyoruz.
+      let ayarlar;
+      try { ayarlar = kanal.oku(REPO_KOK, m[1]); }
+      catch (e) { cevap(res, 422, { ok: false, hata: "kanal profili okunamadı: " + e.message }); return; }
+      cevap(res, 200, { ok: true, kanal: m[1], ayarlar, dizin: kanal.kanalDizin(REPO_KOK, m[1]) });
+      return;
+    }
+
+    m = url.match(/^\/kanal\/([a-z0-9][a-z0-9._-]{0,64})$/);
+    if (req.method === "POST" && m) {
+      if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
+      const veri = await jsonOku(req);
+      kanal.yaz(REPO_KOK, m[1], veri.ayarlar || {});
+      cevap(res, 200, { ok: true, dizin: kanal.kanalDizin(REPO_KOK, m[1]) });
+      return;
+    }
+
+    // İş arşivi: "hangi kanaldan ne girdi ne çıktı". Aşama sırasını bilen taraf uzantı
+    // olduğu için dosya adını o veriyor (01-konu.json, 02-senaryo.txt ...).
+    m = url.match(/^\/kanal\/([a-z0-9][a-z0-9._-]{0,64})\/is$/);
+    if (req.method === "POST" && m) {
+      if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
+      const veri = await jsonOku(req);
+      const yol = kanal.isYaz(REPO_KOK, m[1], veri.is, veri.dosya, veri.icerik);
+      cevap(res, 200, { ok: true, yol });
+      return;
+    }
+
+    // Görsel onayı için kareler iş klasörüne (Claude Code görsün diye; bkz. kanal.isGorselYolu).
+    m = url.match(/^\/kanal\/([a-z0-9][a-z0-9._-]{0,64})\/is-gorsel$/);
+    if (req.method === "POST" && m) {
+      if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
+      const q = new URL(req.url, "http://x").searchParams;
+      const hedef = kanal.isGorselYolu(REPO_KOK, m[1], q.get("is"), q.get("ad"));
+      fs.mkdirSync(path.dirname(hedef), { recursive: true });
+      await akisiDosyayaYaz(req, hedef);
+      cevap(res, 200, { ok: true, yol: hedef });
+      return;
+    }
+
+    // Konu seçilince geçici "<tarih>_is" klasörü sabit ada taşınır (bkz. kanal.isKlasoruTasi).
+    m = url.match(/^\/kanal\/([a-z0-9][a-z0-9._-]{0,64})\/is-tasi$/);
+    if (req.method === "POST" && m) {
+      if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
+      const veri = await jsonOku(req);
+      cevap(res, 200, { ok: true, ...kanal.isKlasoruTasi(REPO_KOK, m[1], veri.eski, veri.yeni) });
+      return;
+    }
+
+    // Claude Code'un iş klasörlerine bıraktığı düzenleme dosyaları (bkz. kanal.js).
+    m = url.match(/^\/kanal\/([a-z0-9][a-z0-9._-]{0,64})\/duzenlemeler$/);
+    if (req.method === "GET" && m) {
+      if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
+      cevap(res, 200, { ok: true, duzenlemeler: kanal.duzenlemeleriListele(REPO_KOK, m[1]) });
+      return;
+    }
+    m = url.match(/^\/kanal\/([a-z0-9][a-z0-9._-]{0,64})\/duzenleme-sonuc$/);
+    if (req.method === "POST" && m) {
+      if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
+      const veri = await jsonOku(req);
+      const ad = kanal.duzenlemeSonucuYaz(REPO_KOK, m[1], veri.is, veri.durum, veri.mesaj, veri.mtimeMs);
+      cevap(res, 200, { ok: true, ad });
+      return;
+    }
+
+    // Aktif kanalın stil referansı. Görsel kanal varlığı extension içine gömülmez; kanal
+    // değişince promptlar ve referans görsel aynı klasörden gelir.
+    m = url.match(/^\/kanal\/([a-z0-9][a-z0-9._-]{0,64})\/referans\/([a-zA-Z0-9][a-zA-Z0-9._-]{0,80})$/);
+    if (req.method === "GET" && m) {
+      if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
+      const ref = kanal.referansOku(REPO_KOK, m[1], m[2]);
+      if (!ref) { cevap(res, 200, { ok: true, var: false }); return; }
+      cevap(res, 200, { ok: true, var: true, ...ref });
+      return;
+    }
+
+    m = url.match(/^\/montaj\/([a-f0-9]{32})\/ilerleme$/);
+    if (req.method === "GET" && m) {
+      if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
+      const prog = renderIlerlemesi.get(m[1]);
+      cevap(res, 200, { ok: true, aktif: !!prog, yuzde: prog ? prog.yuzde : null, sn: prog ? prog.sn : null });
+      return;
+    }
+
+    m = url.match(/^\/montaj\/([a-f0-9]{32})\/iptal$/);
+    if (req.method === "POST" && m) {
+      if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
+      const isId = m[1];
+      if (!aktifRenderlar.has(isId)) { cevap(res, 200, { ok: true, aktifDegildi: true }); return; }
+      // Önce bayrak, sonra kill: ffmpegCalistir kill'i iptal olarak yorumlayabilsin.
+      iptalIstenenler.add(isId);
+      const surecler = aktifSurecler.get(isId);
+      let oldurulen = 0;
+      if (surecler) for (const p of surecler) { try { p.kill("SIGKILL"); oldurulen++; } catch (e) {} }
+      console.log("[iptal] render durduruldu: " + isId + " (" + oldurulen + " ffmpeg süreci)");
+      cevap(res, 200, { ok: true, oldurulen });
+      return;
+    }
+
+    m = url.match(/^\/montaj\/([a-f0-9]{32})\/tamamla$/);
+    if (req.method === "POST" && m) {
+      const sonuc = await renderla(m[1]);
+      cevap(res, 200, { ok: true, ...sonuc });
+      return;
+    }
+
     if (await mcpKopruModul.rota(req, res, url, {
       kopru: mcpKopru, mcpAnahtar: MCP_ANAHTAR, jsonOku, cevap,
       uzantiYetkili: (q) => !(q.headers.origin && !origin) && tokenGecerli(q),

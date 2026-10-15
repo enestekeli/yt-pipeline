@@ -193,6 +193,12 @@ export default async function calistir() {
     dogru(yuv !== rgb, "renk uzayı değişimi izde görünmeli");
   });
 
+  await test("kanal profili rotaları server.js'te duruyor (2026-10-15: FFmpeg temizliği sessizce silmişti)", () => {
+    for (const rota of ['url === "/kanal"', 'url.match(/^\/kanal\/([a-z0-9][a-z0-9._-]{0,64})$/)', '/is$/)', '/is-gorsel$/)', '/is-tasi$/)', '/duzenlemeler$/)', '/duzenleme-sonuc$/)', 'referans\/([a-zA-Z0-9]']) {
+      dogru(kaynak.includes(rota), "kanal rotası yok: " + rota);
+    }
+  });
+
   grup("helper — render parmak izi");
 
   await test("aynı girdi aynı izi üretir", () => {
