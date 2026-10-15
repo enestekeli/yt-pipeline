@@ -891,6 +891,7 @@ UZUN VİDEO METNİ:
 
 ACIKLAMA KURALLARI:
 - İlk 2 cümle merak uyandırsın (arama sonucunda ve "daha fazla göster" öncesinde görünen kısım burası).
+- İlk cümle, bu konuyu arayan birinin yazacağı ifadeyi doğal biçimde taşısın: hikâyenin, kişinin ya da nesnenin halk arasındaki adı ({dil}; ör. "coat of many colors", "Samson and Delilah", "the woman at the well", "el arca de Noé"). Başlıkta geçmese bile burada geçsin; YouTube araması ilk cümleyi okur (ölçüm 2026-10-01: arama tıklama oranı kanalın en yükseği, ama başlıklar aranan ifadeyi taşımadığı için arama gösterimi yüzde 0,4).
 - Sonra videonun içeriğini gerçekten anlatan 6-8 cümlelik doyurucu bir özet. Videoda ne işlendiğini, izleyicinin ne öğreneceğini somut şekilde yaz. Boş, genel geçer cümle kurma.
 - Sonunda izleyiciyi yoruma ve abone olmaya davet et.
 - Emoji kullanma. Tire ve uzun çizgi kullanma.
