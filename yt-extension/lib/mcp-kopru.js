@@ -17,7 +17,7 @@ export const MCP_IZINLI_MESAJLAR = Object.freeze([
   "mcpGorselKaydet", "konuEkle", "tik", "konuSec", "konuYenile", "baslikSec", "onayVer", "geminiOnayla", "geminiDuzelt",
   "mcpDuzenle", "gorselDegistir", "gorselKullanimi", "gorselPromptEkle", "gorselCapaYenile",
   "yenidenDene", "adimaDon", "renderIptal", "artifactYenile", "artifactKurtar", "saglikKontrol", "kredi",
-  "flowKurtarmaAdayi", "kapakUret", "shortsYaz",
+  "flowKurtarmaAdayi", "kapakUret", "mcpKapakKaydet", "shortsYaz",
 ]);
 
 // Köprünün kendi cevapladığı okuma komutları (mesaj işleyicisine gitmez).
@@ -99,6 +99,7 @@ export function isDetayi(job) {
   if (Array.isArray(job.gorsel_haric) && job.gorsel_haric.length) d.render_disi_kareler = job.gorsel_haric.map((i) => Number(i) + 1);
   if (job.aciklama) d.aciklama = job.aciklama;
   if (job.aciklama_uyarisi) d.aciklama_uyarisi = job.aciklama_uyarisi;
+  if (job.kapak_uretim && job.kapak_uretim.durum) d.kapak = { durum: job.kapak_uretim.durum, uretim: job.kapak_uretim.uretimNo || null, hata: job.kapak_uretim.hata || undefined };
   if (job.altyazi_stili) d.altyazi_stili = job.altyazi_stili;
   if (job.video_health) d.video_health = job.video_health;
   if (job.flow_belirsiz) d.flow_belirsiz = true;

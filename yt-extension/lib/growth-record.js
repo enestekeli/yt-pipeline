@@ -78,7 +78,9 @@ function srtCueMetinleri(srt) {
 
 function ctaTimestamps(job) {
   const cueListesi = srtCueMetinleri(job && job.altyazi_srt);
-  const pattern = /\b(comment|subscribe|like|type|write|share|follow|tell me|let me know)\b/i;
+  // Ölçüldü 2026-10-15 (Havva işi): "like" tek başına "like a vessel on a wheel" gibi benzetmeleri
+  // yakalıyordu, 19 kayıttan 15'i CTA değildi. Yalnız gerçek çağrı kalıpları (EN/ES/DE).
+  const pattern = /\b(subscribe|subscribed|suscr[ií]b\w*|abonnier\w*|(?:leave|drop|write|post) (?:a |your )?comment|in the comments?|comments? (?:below|section)|tell (?:me|us) (?:in|below|what)|let (?:me|us) know|share (?:it|this|the video)|comparte|compártelo|en los comentarios|comenta|kommentar\w*|teil\w* (?:es|das|dieses)|hit (?:the )?(?:bell|like)|like button|thumbs up|give (?:it|this) a (?:like|thumbs)|type \S+ (?:in|below))\b/i;
   return cueListesi
     .filter((cue) => Number.isFinite(cue.start) && pattern.test(cue.text))
     .slice(0, 20)

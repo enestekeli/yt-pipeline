@@ -80,14 +80,23 @@ export default async function growthRecordTestleri() {
         "2",
         "00:00:10,500 --> 00:00:13,000",
         "Before we continue, type 3 in the comments.",
+        "",
+        "3",
+        "00:00:20,000 --> 00:00:23,000",
+        "The man is shaped, like a vessel on a wheel.",
+        "",
+        "4",
+        "00:00:30,000 --> 00:00:33,000",
+        "If you like this kind of study, share it with a friend.",
       ].join("\n"),
     };
 
     const r = growthRecordOlustur(job, "2026-09-12T12:00:00.000Z");
 
     esit(r.creative.topic, "Selected topic");
-    esit(r.creative.ctaTimestamps.length, 1);
+    esit(r.creative.ctaTimestamps.length, 2, "benzetme 'like a vessel' CTA sayılmamalı; 'share it' sayılmalı");
     esit(r.creative.ctaTimestamps[0].start, 10.5);
+    esit(r.creative.ctaTimestamps[1].start, 30);
     dogru(r.creative.ctaTimestamps[0].text.includes("type 3"), "CTA metni saklanmali");
     esit(r.experiment.status, null);
   });

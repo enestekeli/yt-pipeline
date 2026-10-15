@@ -273,11 +273,31 @@ function isYaz(repoKok, kanal, is, dosya, icerik) {
 // Görsel onayında Claude Code'un kareleri GÖREBİLMESİ için uzantı onları buraya yazar
 // (isler/<iş>/gorseller/kare-012.jpg). Ses kredisi harcanmadan önce yanlış yazı/sembol
 // yakalansın diye. Dönen yol MUTLAK: Claude dosyayı doğrudan okuyacak.
-const GORSEL_AD = /^kare-\d{3,4}\.(jpg|png|webp)$/;
+const GORSEL_AD = /^(?:kare-\d{3,4}|kapak-[A-Z]-\d{1,3})\.(jpg|png|webp)$/;
 function isGorselYolu(repoKok, kanal, is, ad) {
   const isAd = adDogrula(is, "iş");
   if (!GORSEL_AD.test(String(ad || ""))) throw new Error("görsel adı geçersiz: " + String(ad).slice(0, 40));
   return path.join(islerDizin(repoKok, adDogrula(kanal, "kanal")), isAd, "gorseller", ad);
+}
+
+// Konu seçilmeden önce yazılan dosyalar (01a-konu-onerileri) "<tarih>_is" klasörüne düşüyor;
+// konu belli olup klasör adı sabitlenince uzantı buradan taşıma ister. Ölçüldü 2026-10-15:
+// 31 işin 7'si yetim "_is" klasörüydü. Hedef yoksa klasör olduğu gibi yeniden adlandırılır;
+// varsa hedefte OLMAYAN dosyalar taşınır (hedeftekiler daha yeni), kaynak boşalınca silinir.
+function isKlasoruTasi(repoKok, kanal, eski, yeni) {
+  const d = islerDizin(repoKok, adDogrula(kanal, "kanal"));
+  const eskiYol = path.join(d, adDogrula(eski, "iş")), yeniYol = path.join(d, adDogrula(yeni, "iş"));
+  if (eski === yeni || !fs.existsSync(eskiYol)) return { tasindi: false, dosya: 0 };
+  if (!fs.existsSync(yeniYol)) { fs.renameSync(eskiYol, yeniYol); return { tasindi: true, dosya: -1 }; }
+  let n = 0;
+  for (const ad of fs.readdirSync(eskiYol)) {
+    const hedef = path.join(yeniYol, ad);
+    if (fs.existsSync(hedef)) continue;
+    fs.renameSync(path.join(eskiYol, ad), hedef);
+    n++;
+  }
+  try { if (!fs.readdirSync(eskiYol).length) fs.rmdirSync(eskiYol); } catch (e) { /* dolu kaldıysa dursun */ }
+  return { tasindi: true, dosya: n };
 }
 
 // --- Diskten düzenleme (Claude Code → uzantı) ---
@@ -357,4 +377,4 @@ function referansOku(repoKok, ad, dosya = "stil-referansi.png") {
   };
 }
 
-module.exports = { slug, liste, oku, yaz, isYaz, isGorselYolu, referansOku, duzenlemeleriListele, duzenlemeSonucuYaz, kok, kanalDizin, referansDizin, evidenceDizin, policiesDizin, adDogrula };
+module.exports = { slug, liste, oku, yaz, isYaz, isGorselYolu, isKlasoruTasi, referansOku, duzenlemeleriListele, duzenlemeSonucuYaz, kok, kanalDizin, referansDizin, evidenceDizin, policiesDizin, adDogrula };

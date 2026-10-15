@@ -197,6 +197,21 @@ export async function isGorseliYaz(kanal, isKlasoru, ad, blob) {
   return j.yol;
 }
 
+// Konu seçilmeden yazılan dosyalar "<tarih>_is" klasöründeydi; ad sabitlenince oraya taşınır.
+// Hata arşivi durdurmaz: taşınamazsa yetim klasör kalır, tam döküm yine yeni klasöre yazılır.
+export async function isKlasoruTasi(eski, yeni, kanal = null) {
+  try {
+    const kanalAd = String(kanal || (await aktifKanal()) || "").trim();
+    if (!kanalAd || eski === yeni) return null;
+    const c = await cfg();
+    return await istek(c, "/kanal/" + encodeURIComponent(kanalAd) + "/is-tasi", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ eski, yeni }) });
+  } catch (e) {
+    await log.uyari("ARSIV", `geçici iş klasörü taşınamadı (${eski} → ${yeni}): ${(e && e.message) || e}`);
+    return null;
+  }
+}
+
 // state.degisimGozle(arsivle) ile bağlanır. Bağlantı background.js'te kurulur çünkü
 // state.js bu modülü import EDEMEZ (helper-istemci üzerinden döngü oluşurdu).
 export async function arsivle(kayit, degisenler) {
@@ -213,6 +228,10 @@ export async function arsivle(kayit, degisenler) {
     && growthAlanlari.some((alan) => degisenler.includes(alan));
   if (!yazilacak.length && !growthYaz) return;
   const klasor = isKlasorAdi(kayit);
+  if (tamDokum && kayit.olusturuldu) {
+    const gecici = isKlasorAdi({ olusturuldu: kayit.olusturuldu }); // "<tarih>_is"
+    if (gecici !== klasor) await isKlasoruTasi(gecici, klasor, kayit.channelId || null);
+  }
   for (const alan of yazilacak) {
     const { dosya, bicim } = ARSIV[alan];
     await isKaydet(klasor, dosya, bicim(kayit[alan]), kayit.channelId || null);

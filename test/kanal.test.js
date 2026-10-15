@@ -265,6 +265,29 @@ export default async function kanalTestleri() {
     esit(kanal.slug("Dr. Ernest Clyde"), "dr-ernest-clyde");
   });
 
+  test("isKlasoruTasi: geçici _is klasörü sabit ada taşınır; hedef varsa yalnız eksik dosyalar gider", () => {
+    const kok = gecici();
+    const d = path.join(kok, "kanallar", "k1", "isler");
+    fs.mkdirSync(path.join(d, "2026-10-15_is"), { recursive: true });
+    fs.writeFileSync(path.join(d, "2026-10-15_is", "01a-konu-onerileri.txt"), "fikirler");
+    // Hedef yok → klasör olduğu gibi yeniden adlandırılır.
+    esit(kanal.isKlasoruTasi(kok, "k1", "2026-10-15_is", "2026-10-15_keci").tasindi, true);
+    dogru(!fs.existsSync(path.join(d, "2026-10-15_is")) && fs.existsSync(path.join(d, "2026-10-15_keci", "01a-konu-onerileri.txt")));
+    // Hedef var → hedefteki dosya korunur, eksik olan taşınır, kaynak silinir.
+    fs.mkdirSync(path.join(d, "2026-10-16_is"));
+    fs.writeFileSync(path.join(d, "2026-10-16_is", "01a-konu-onerileri.txt"), "eski");
+    fs.writeFileSync(path.join(d, "2026-10-16_is", "meta.json"), "{}");
+    fs.mkdirSync(path.join(d, "2026-10-16_lot"));
+    fs.writeFileSync(path.join(d, "2026-10-16_lot", "01a-konu-onerileri.txt"), "yeni");
+    const r = kanal.isKlasoruTasi(kok, "k1", "2026-10-16_is", "2026-10-16_lot");
+    esit(r, { tasindi: true, dosya: 1 });
+    esit(fs.readFileSync(path.join(d, "2026-10-16_lot", "01a-konu-onerileri.txt"), "utf8"), "yeni", "hedefteki dosya ezilmemeli");
+    dogru(fs.existsSync(path.join(d, "2026-10-16_lot", "meta.json")) && !fs.existsSync(path.join(d, "2026-10-16_is")));
+    esit(kanal.isKlasoruTasi(kok, "k1", "yok_is", "2026-10-16_lot").tasindi, false);
+    let hata = null; try { kanal.isKlasoruTasi(kok, "k1", "../kacis", "x"); } catch (e) { hata = e.message; }
+    dogru(/geçersiz/.test(hata || ""), "klasör dışına çıkılamaz");
+  });
+
   test("boş girdi kullanılabilir bir ada düşer", () => {
     esit(kanal.slug(""), "kanal");
     esit(kanal.slug("!!!"), "kanal");

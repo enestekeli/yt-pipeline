@@ -2084,6 +2084,15 @@ const sunucu = http.createServer(async (req, res) => {
       return;
     }
 
+    // Konu seçilince geçici "<tarih>_is" klasörü sabit ada taşınır (bkz. kanal.isKlasoruTasi).
+    m = url.match(/^\/kanal\/([a-z0-9][a-z0-9._-]{0,64})\/is-tasi$/);
+    if (req.method === "POST" && m) {
+      if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
+      const veri = await jsonOku(req);
+      cevap(res, 200, { ok: true, ...kanal.isKlasoruTasi(REPO_KOK, m[1], veri.eski, veri.yeni) });
+      return;
+    }
+
     // Claude Code'un iş klasörlerine bıraktığı düzenleme dosyaları (bkz. kanal.js).
     m = url.match(/^\/kanal\/([a-z0-9][a-z0-9._-]{0,64})\/duzenlemeler$/);
     if (req.method === "GET" && m) {

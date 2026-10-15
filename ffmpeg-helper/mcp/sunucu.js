@@ -514,6 +514,41 @@ const ARACLAR = [
     },
   },
   {
+    name: "kapak_uret",
+    description: "Seçili A/B/C başlık paketleri için kapak görsellerini Flow'da üretir (Flow KREDİSİ harcar), bitince iş klasörüne kapak-A-1.jpg / kapak-B-1.jpg / kapak-C-1.jpg yazar ve yolları döner. Flow kare üretirken çalışmaz (ses/montaj sırasında ya da görsel onayından sonra çağır). Üretilmiş kapakları yeniden üretmeden diske yazmak için sadece_kaydet: true. Kapak kötüyse zorla: true ile yeni set.",
+    inputSchema: { type: "object", properties: { ...IS,
+      sadece_kaydet: { type: "boolean", description: "Üretme; var olan kapakları iş klasörüne yaz." },
+      zorla: { type: "boolean", description: "Önceki üretim belirsiz/tamam olsa da yeni set üret (kredi harcar)." },
+      ...KANAL }, required: ["is_id"] },
+    async calistir(a) {
+      const h = await secici(a.kanal);
+      const kaydet = async () => {
+        const c = cevapOk(await komut(h, { tip: "mcpKapakKaydet", id: a.is_id }, 5 * 60 * 1000), "kapak_uret");
+        return { durum: c.durum, dosyalar: (c.dosyalar || []).map((d) => ({ paket: d.paket, yol: d.yol })), hatalar: (c.hatalar || []).length ? c.hatalar : undefined,
+          not: "Her kapağı Read ile aç: yazı doğru ve okunaklı mı, sahne paketin kapak sahnesine uyuyor mu. Kötüyse zorla: true ile yeniden üret." };
+      };
+      if (a.sadece_kaydet) return kaydet();
+      const b = await komut(h, { tip: "kapakUret", id: a.is_id, zorla: !!a.zorla });
+      if (!b || !b.ok) {
+        if (b && b.belirsiz) return { uretildi: false, belirsiz: true, hata: b.hata, not: "Flow projesine bakılmalı; yine de üretmek için zorla: true." };
+        throw new Error("kapak_uret: " + ((b && b.hata) || "kapak üretimi başlatılamadı"));
+      }
+      // Üretim + indirme arka planda; durum tamam/hata olana kadar beklenir (≤4 dk).
+      let son = null;
+      for (let d = 0; d < 48; d++) {
+        await uyu(5000);
+        const s = cevapOk(await komut(h, { tip: "mcpIs", id: a.is_id }), "kapak_uret").is;
+        son = s.kapak || null;
+        if (son && (son.durum === "tamam" || son.durum === "hata")) break;
+      }
+      if (!son || son.durum !== "tamam") {
+        return { uretildi: son ? son.durum !== "hata" : false, durum: son ? son.durum : null, hata: son && son.hata ? son.hata : undefined,
+          not: son && son.durum === "hata" ? "Üretim başarısız; akış kaydına bak, zorla: true ile tekrar." : "Henüz bitmedi; biraz sonra sadece_kaydet: true ile yazdır." };
+      }
+      return { uretildi: true, ...(await kaydet()) };
+    },
+  },
+  {
     name: "kredi",
     description: "GenAIPro'da kalan seslendirme kredisini sorar. Seslendirme senaryonun karakter sayısı kadar harcar.",
     inputSchema: { type: "object", properties: { ...KANAL } },
@@ -551,6 +586,7 @@ const REHBER = `YT Pipeline: Chrome uzantısının video üretim akışını yö
    - tamam: final_video yolunu ve seçtiğin konu/başlıkları kısaca raporla.
 4. Her kararda kullanıcıya tek satırla ne seçtiğini ve neden seçtiğini yaz.
 onayla, durum değişene kadar (≤90 sn) bekleyip yeni durumu söyler; hemen ardından bekle çağırırken atla_karar ile az önce geçilen kararı ver.
+Kapak: görsel onayı geçildikten sonra (ses/montaj sırasında, Flow boşken) kapak_uret çağır; 3 kapağı Read ile incele (yazı okunaklı ve doğru, sahne pakete uygun), kötüyse zorla: true ile yeni set. Video bitince kapaklar iş klasöründe hazır olmalı.
 Uzantı uyuyorsa komutların ulaşması ~1 dk sürebilir; bu normal.`;
 
 // Claude Code sunucu talimatını 2048 karakterde KESİYOR (mcp-logs: "instructions truncated");

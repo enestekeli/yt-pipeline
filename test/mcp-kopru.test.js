@@ -224,6 +224,23 @@ export default async function calistir() {
     }
   });
 
+  await test("kapak_uret: üretimi başlatır, tamam olunca kapakları yazdırır; sadece_kaydet üretmez", async () => {
+    let durum = "uretiliyor";
+    const o = await sahteOrtam((m) => m.tip === "kapakUret" ? (durum = "tamam", { ok: true, basladi: true })
+      : m.tip === "mcpIs" ? { ok: true, is: { id: "j", durum: "SESLENDIRME", karar: null, kapak: { durum } } }
+      : m.tip === "mcpKapakKaydet" ? { ok: true, durum, dosyalar: [{ paket: "A", yol: "x/kapak-A-1.jpg" }, { paket: "B", yol: "x/kapak-B-1.jpg" }] } : { ok: true });
+    try {
+      const r = await o.arac("kapak_uret", { is_id: "j" });
+      dogru(!r.hata, r.metin);
+      esit(r.json.uretildi, true);
+      esit(r.json.dosyalar.map((d) => d.paket), ["A", "B"]);
+      esit(o.gelen.filter((m) => m.tip === "kapakUret").length, 1);
+      const k = await o.arac("kapak_uret", { is_id: "j", sadece_kaydet: true });
+      esit(o.gelen.filter((m) => m.tip === "kapakUret").length, 1, "sadece_kaydet üretim başlatmamalı");
+      esit(k.json.dosyalar.length, 2);
+    } finally { await o.kapat(); }
+  });
+
   await test("isler sadece_aktif: bitmiş işler elenir, sayılar döner", async () => {
     const o = await sahteOrtam((m) => m.tip === "mcpIsler" ? { ok: true, isler: [
       { id: "a", durum: "TAMAM" }, { id: "b", durum: "FLOW_URETIM" }, { id: "c", durum: "IPTAL" }, { id: "d", durum: "HATA" }] } : { ok: true });
@@ -254,6 +271,7 @@ export default async function calistir() {
     dogru(/"duzelt" KULLANMA/.test(mcp.REHBER));
     dogru(/gorselleri_kaydet/.test(mcp.REHBER) && /kredi_engeli/.test(mcp.REHBER));
     dogru(/atla_karar/.test(mcp.REHBER) && /bayat_isaretleme/.test(mcp.REHBER) && /a_basligi/.test(mcp.REHBER));
+    dogru(/kapak_uret/.test(mcp.REHBER), "rehber kapak üretimini anlatmalı");
     // Claude Code talimatı 2048 karakterde kesiyor: kısa talimat sığmalı ve rehberi işaret etmeli.
     dogru(mcp.TALIMAT.length < 2000, "talimat " + mcp.TALIMAT.length + " karakter");
     dogru(/rehber/.test(mcp.TALIMAT));

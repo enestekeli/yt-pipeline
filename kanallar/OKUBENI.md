@@ -143,7 +143,10 @@ beslemesinden son 15 videoyu alıp önbellekle birleştirir; akış kaydında "R
 kimliği ister: ayardaki adres `@tanıtıcı` ise kimlik bir kez kanal sayfasından okunur; okunamazsa
 adresi `https://www.youtube.com/channel/UC…` biçiminde gir.
 
-İş listesini takip ederken `isler` aracına `sadece_aktif: true` ver; bitmiş işler gelmez. Açıklama
+İş listesini takip ederken `isler` aracına `sadece_aktif: true` ver; bitmiş işler gelmez. Kapaklar:
+görsel onayı geçildikten sonra Flow boşken `kapak_uret` üç kapağı üretip `isler/<iş>/gorseller/kapak-A-1.jpg`
+(B, C) olarak yazar; Claude inceler, kötüyse `zorla: true` ile yeni set ister. Konu seçilince geçici
+`<tarih>_is` klasörü sabit iş klasörüne taşınır (yetim klasör kalmaz). Açıklama
 üretildikten sonra içindeki sayılar ve bölüm:ayet başvuruları senaryoyla karşılaştırılır; çelişki
 varsa akış kaydına uyarı düşer ve `is_detay` içinde `aciklama_uyarisi` görünür (`duzenle` ile düzelt).
 

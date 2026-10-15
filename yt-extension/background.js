@@ -819,6 +819,30 @@ function mesajIsle(msg, sendResponse) {
       const eksik = (istenen ? [...istenen] : (j.gorsel_promptlar || []).map((_, i) => i)).filter((i) => !varOlan.has(i)).map((i) => i + 1);
       cevapla({ ok: dosyalar.length > 0 || !hatalar.length, dosyalar, eksik, hatalar: hatalar.slice(0, 20),
         hata: !dosyalar.length && hatalar.length ? hatalar[0] : undefined });
+    } else if (msg.tip === "mcpKapakKaydet") {
+      // Claude üretilen kapakları GÖRSÜN: depodaki kapak kayıtları iş klasörüne kapak-<paket>-<üretim>.jpg
+      // olarak yazılır (A/B/C = başlık paketi sırası). Kredi harcamaz, yalnız okur.
+      const j = await state.bul(msg.id);
+      if (!j) { cevapla({ ok: false, hata: "iş bulunamadı" }); return; }
+      const kanalAd = state.jobKanalId(j) || await kanalIstemci.aktifKanal();
+      if (!kanalAd) { cevapla({ ok: false, hata: "kanal seçilmemiş; kapaklar iş klasörüne yazılamaz" }); return; }
+      const klasor = kanalIstemci.isKlasorAdi(j);
+      const kayitlar = (await gorseldb.kapaklar(j.id)).filter((k) => k.blob);
+      const sonUretim = kayitlar.reduce((m, k) => Math.max(m, Number((k.meta && k.meta.uretim) || Math.floor(Number(k.sira) / 100) || 0)), 0);
+      const dosyalar = [];
+      const hatalar = [];
+      for (const k of kayitlar) {
+        const uretim = Number((k.meta && k.meta.uretim) || Math.floor(Number(k.sira) / 100) || 0);
+        if (!msg.tumu && uretim !== sonUretim) continue;
+        const paket = Number((k.meta && k.meta.paket) ?? (Number(k.sira) % 100));
+        try {
+          const blob = await mcpKopru.kareyiKucult(k.blob, Math.min(2048, Math.max(256, Number(msg.genislik) || 1280)));
+          const ad = `kapak-${"ABC"[paket] || "X"}-${uretim}.jpg`;
+          dosyalar.push({ paket: "ABC"[paket] || String(paket + 1), uretim, yol: await kanalIstemci.isGorseliYaz(kanalAd, klasor, ad, blob) });
+        } catch (e) { hatalar.push(`kapak ${"ABC"[paket] || paket + 1}: ${(e && e.message) || e}`); }
+      }
+      cevapla({ ok: dosyalar.length > 0 || !hatalar.length, dosyalar, hatalar: hatalar.slice(0, 10),
+        durum: (j.kapak_uretim && j.kapak_uretim.durum) || null, hata: !dosyalar.length ? (hatalar[0] || "henüz üretilmiş kapak yok") : undefined });
     } else if (msg.tip === "mcpDuzenle") {
       const j = await state.bul(msg.id);
       if (!j) { cevapla({ ok: false, hata: "iş bulunamadı" }); return; }
