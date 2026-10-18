@@ -3,6 +3,7 @@
 // Ayrıntı: memory/genaipro-tts-api.md
 
 import * as state from "../lib/state.js";
+import * as log from "../lib/log.js";
 
 const HAZIRLIK_TIMEOUT = 12000;
 const GENAI_PRO_URL_PATTERNS = ["https://genaipro.io/*", "https://*.genaipro.io/*"];
@@ -46,11 +47,7 @@ export async function saglik() {
 export async function kredi() {
   const c = await cfg();
   if (!c.apiKey) throw new Error("oturum: GenAIPro API key girilmedi (ayarlardan gir)");
-  const tabId = await genaiproTabHazirla();
-  const [enj] = await chrome.scripting.executeScript({
-    target: { tabId }, world: "MAIN", args: [c.apiKey], func: sayfadaKredi
-  });
-  const r = enj?.result;
+  const r = await genaiproCalistir(sayfadaKredi, [c.apiKey], c.apiKey);
   if (!r || !r.ok) throw new Error(r ? r.hata : "genaipro: kredi okunamadı");
   return r.kalan;
 }
@@ -71,13 +68,7 @@ export async function baslat(metin, secenekler = {}) {
     style: clamp(c.style, 0, 1, 0),
     use_speaker_boost: c.speakerBoost !== false
   };
-  const tabId = await genaiproTabHazirla();
-  const [enj] = await chrome.scripting.executeScript({
-    target: { tabId }, world: "MAIN",
-    args: [metin, c.apiKey, c.voiceId, model, ayar],
-    func: sayfadaSesBaslat
-  });
-  const r = enj?.result;
+  const r = await genaiproCalistir(sayfadaSesBaslat, [metin, c.apiKey, c.voiceId, model, ayar], c.apiKey);
   if (!r) throw new Error("genaipro: enjeksiyon sonucu boş");
   if (!r.ok) throw new Error(r.hata);
   return r.taskId;
@@ -102,11 +93,7 @@ export async function bekle(taskId, altyaziIstendi = false, tekrarIste = false, 
   const c = await cfg();
   if (!c.apiKey) throw new Error("oturum: GenAIPro API key girilmedi (ayarlardan gir)");
   const mod = altyaziMod === "active_word" ? "active_word" : "phrase";
-  const tabId = await genaiproTabHazirla();
-  const [enj] = await chrome.scripting.executeScript({
-    target: { tabId }, world: "MAIN", args: [taskId, c.apiKey, !!altyaziIstendi, !!tekrarIste, mod], func: sayfadaSesBekle
-  });
-  const r = enj?.result;
+  const r = await genaiproCalistir(sayfadaSesBekle, [taskId, c.apiKey, !!altyaziIstendi, !!tekrarIste, mod], c.apiKey);
   if (!r) throw new Error("genaipro: enjeksiyon sonucu boş");
   if (!r.ok) throw new Error(r.hata);
   return { url: r.url, altyaziUrl: r.altyaziUrl || null, vttMetin: r.vttMetin || null, hazir: r.hazir, altyaziIstendi: !!r.altyaziIstendi, tani: r.tani || null, kelimeZamanlari: r.kelimeZamanlari || null, alignmentTani: r.alignmentTani || null };
@@ -118,11 +105,7 @@ export async function bekle(taskId, altyaziIstendi = false, tekrarIste = false, 
 export async function altyaziGetir(taskId) {
   const c = await cfg();
   if (!c.apiKey) throw new Error("oturum: GenAIPro API key girilmedi");
-  const tabId = await genaiproTabHazirla();
-  const [enj] = await chrome.scripting.executeScript({
-    target: { tabId }, world: "MAIN", args: [taskId, c.apiKey], func: sayfadaSadecAltyazi
-  });
-  const r = enj?.result;
+  const r = await genaiproCalistir(sayfadaSadecAltyazi, [taskId, c.apiKey], c.apiKey);
   if (!r) throw new Error("genaipro: enjeksiyon sonucu boş");
   if (!r.ok) throw new Error(r.hata);
   return { altyaziUrl: r.altyaziUrl, vttMetin: r.vttMetin, tani: r.tani || null }; // null = üretilmedi / zaman aşımı
@@ -173,6 +156,53 @@ function apiKeyTemizle(deger, apiKey) {
   return temizle(deger);
 }
 
+// DOĞRUDAN API (2026-10-18). Resmi API Bearer anahtarıyla çalışıyor ve genaipro.io Cloudflare
+// kapısı koymuyor (anahtarsız istek 401 JSON döndü, HTML değil). Uzantının host_permissions'ı
+// genaipro.io'yu kapsadığı için istekler service worker'dan DOĞRUDAN atılır; sekme gerekmez,
+// "sekme uyuyor" hatası biter. Doğrudan mod ilk KREDİ okumasında (GET, kredi harcamaz, idempotent)
+// doğrulanır; ağ/CORS hatası verirse worker ömrü boyunca eski sekme yoluna düşülür — kredi
+// harcayan POST hiçbir zaman doğrulanmamış bir yoldan gitmez (ağ hatası "belirsiz" sayılırdı).
+const API_TABAN = "https://genaipro.io";
+let dogrudanMod = null; // null = ölçülmedi, true = çalışıyor, false = sekmeye düş
+const agHatasiMi = (m) => /Failed to fetch|NetworkError|CORS|net::|TypeError|Load failed/i.test(String(m || ""));
+
+async function sekmedeCalistir(func, args) {
+  const tabId = await genaiproTabHazirla();
+  const [enj] = await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", args, func });
+  return enj?.result;
+}
+
+async function dogrudanModuOlc(apiKey) {
+  if (dogrudanMod !== null) return dogrudanMod;
+  try {
+    const r = await sayfadaKredi(apiKey, API_TABAN);
+    if (r && r.ok) { dogrudanMod = true; return true; }
+    if (r && !agHatasiMi(r.hata)) { dogrudanMod = true; return true; } // API cevap verdi (ör. anahtar hatası): yol açık
+    dogrudanMod = false;
+    await log.uyari("GENAIPRO", "doğrudan API çağrısı ağ/CORS hatası verdi, genaipro.io sekmesi yoluna düşülüyor: " + String(r && r.hata));
+  } catch (e) {
+    dogrudanMod = false;
+    await log.uyari("GENAIPRO", "doğrudan API çağrısı başarısız, sekme yoluna düşülüyor: " + String((e && e.message) || e));
+  }
+  return dogrudanMod;
+}
+
+// Tek giriş noktası: doğrudan mod açıksa worker'dan, değilse sekmeden. Sekme yolunda "bekliyor:"
+// (uyuyan sekme) hatası iki kez daha denenir; sekme hazırlığı uyuyan sekmeyi yeniden yüklüyor.
+async function genaiproCalistir(func, args, apiKey) {
+  if (await dogrudanModuOlc(apiKey)) return func(...args, API_TABAN);
+  let sonHata = null;
+  for (let deneme = 0; deneme < 3; deneme++) {
+    try { return await sekmedeCalistir(func, args); }
+    catch (e) {
+      sonHata = e;
+      if (!/^bekliyor:/.test(String((e && e.message) || e))) throw e;
+      await new Promise((r) => setTimeout(r, 4000));
+    }
+  }
+  throw sonHata;
+}
+
 // Sekme "complete" olana kadar bekler. Zaman aşımında sekme HÂLÂ yükleniyorsa bu bir oturum
 // hatası değil: Chrome sekmeyi uyutmuş ya da sayfa yavaş. Eskiden "oturum: genaipro sekmesi
 // yüklenmedi (giriş yok?)" diyordu ve sağlık kontrolü ES kanalında kredi okunabilirken
@@ -204,7 +234,7 @@ async function genaiproTabHazirla() {
   const uygun = mevcut.find((t) => t && t.id && GENAI_PRO_URL_RE.test(String(t.url || "")));
   if (uygun) {
     // Uyutulmuş (discarded) ya da hâlâ yüklenen sekmede script çalışmaz; önce uyandır.
-    if (uygun.discarded || uygun.status !== "complete") await sekmeTamamlanmasiniBekle(uygun.id);
+    if (uygun.discarded === true || (uygun.status && uygun.status !== "complete")) await sekmeTamamlanmasiniBekle(uygun.id);
     return uygun.id;
   }
   const yeni = await chrome.tabs.create({ url: "https://genaipro.io/labs", active: false });
@@ -219,10 +249,10 @@ async function genaiproTabHazirla() {
 // --- Sayfa bağlamında (MAIN world). Tarayıcı isteği olduğu için WAF geçer. ---
 
 // Kalan krediyi oku.
-function sayfadaKredi(apiKey) {
+function sayfadaKredi(apiKey, taban = "") {
   return (async () => {
     try {
-      const r = await fetch("/api/v1/labs/credits", { headers: { "Authorization": "Bearer " + apiKey } });
+      const r = await fetch(taban + "/api/v1/labs/credits", { headers: { "Authorization": "Bearer " + apiKey } });
       if (r.status === 401 || r.status === 403) return { ok: false, hata: "oturum: GenAIPro API key geçersiz (" + r.status + ")" };
       if (!r.ok) return { ok: false, hata: "genaipro kredi " + r.status };
       const j = await r.json();
@@ -243,7 +273,7 @@ function sayfadaKredi(apiKey) {
 }
 
 // Üretimi başlat → task_id. (KREDİ BURADA HARCANIR — bir kez çağrılmalı.)
-function sayfadaSesBaslat(metin, apiKey, voiceId, model, ayar) {
+function sayfadaSesBaslat(metin, apiKey, voiceId, model, ayar, taban = "") {
   return (async () => {
     try {
       const h = { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" };
@@ -253,7 +283,7 @@ function sayfadaSesBaslat(metin, apiKey, voiceId, model, ayar) {
       // FLOW_BELIRSIZ ile aynı desen: otomatik tekrar kesilir, operatör çağrılır.
       let cr;
       try {
-        cr = await fetch("/api/v1/labs/task", { method: "POST", headers: h, body: JSON.stringify(govde) });
+        cr = await fetch(taban + "/api/v1/labs/task", { method: "POST", headers: h, body: JSON.stringify(govde) });
       } catch (agHatasi) {
         return { ok: false, hata: "SES_BELIRSIZ: seslendirme isteği gönderildi ama cevap alınamadı (" + String((agHatasi && agHatasi.message) || agHatasi) + ") — GenAIPro'da görev oluşmuş ve kredi harcanmış olabilir, kontrol etmeden yeniden deneme" };
       }
@@ -279,11 +309,11 @@ function sayfadaSesBaslat(metin, apiKey, voiceId, model, ayar) {
 // TEK SORGU — bloke etmez. Altyazı yoksa üretimi tetikler ve hemen döner;
 // çağıran sonraki alarm tikinde tekrar dener (bkz. background.js FFMPEG_MONTAJ altyazi_kurtarma_sonu).
 // VTT'yi sayfa bağlamında fetch etmek CORS/host_permissions sorununu önler.
-export function sayfadaSadecAltyazi(taskId, apiKey) {
+export function sayfadaSadecAltyazi(taskId, apiKey, taban = "") {
   return (async () => {
     try {
       const h = { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" };
-      const res = await fetch("/api/v1/labs/task/" + taskId, { headers: h });
+      const res = await fetch(taban + "/api/v1/labs/task/" + taskId, { headers: h });
       if (!res.ok) return { ok: true, altyaziUrl: null, vttMetin: null, tani: "task sorgusu HTTP " + res.status };
       const t = await res.json();
       const bulunan = altyaziBul(t);
@@ -318,7 +348,7 @@ export function sayfadaSadecAltyazi(taskId, apiKey) {
         + " | task: " + ozet(t).slice(0, 400)
         + " | result: " + ozet(t.result).slice(0, 400);
       try {
-        const pr = await fetch("/api/v1/labs/task/subtitle/" + taskId, { method: "POST", headers: h, body: JSON.stringify(altyaziGovdesi()) });
+        const pr = await fetch(taban + "/api/v1/labs/task/subtitle/" + taskId, { method: "POST", headers: h, body: JSON.stringify(altyaziGovdesi()) });
         const govde = await pr.text().catch(() => "");
         if (!pr.ok) {
           tani = "subtitle POST reddedildi: HTTP " + pr.status + " " + govde.slice(0, 200);
@@ -401,11 +431,11 @@ export function sayfadaSadecAltyazi(taskId, apiKey) {
 // değilse çağıran bir sonraki tikte tekrar bakar. Kredi harcamaz, sınırsız tekrarlanabilir.
 // export yalnızca test içindir: bu fonksiyon sayfa bağlamına KAYNAK OLARAK gönderiliyor,
 // dolayısıyla modül kapsamından hiçbir şeye erişemez — dışarı açmak davranışını değiştirmez.
-export function sayfadaSesBekle(taskId, apiKey, altyaziIstendi, tekrarIste, altyaziMod) {
+export function sayfadaSesBekle(taskId, apiKey, altyaziIstendi, tekrarIste, altyaziMod, taban = "") {
   return (async () => {
     try {
       const h = { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" };
-      const gr = await fetch("/api/v1/labs/task/" + taskId, { headers: h });
+      const gr = await fetch(taban + "/api/v1/labs/task/" + taskId, { headers: h });
       if (!gr.ok) {
         // SES_TASK_GECERSIZ: bu task artık kullanılamaz. Aynı id'yi sorgulamayı sürdürmek
         // sonsuza dek aynı hatayı verir; orkestratör bu işareti görüp izi temizler (bkz. tik()).
@@ -440,7 +470,7 @@ export function sayfadaSesBekle(taskId, apiKey, altyaziIstendi, tekrarIste, alty
         // Karar artık ÇAĞIRANDA ve duvar saatine göre veriliyor. Eskiden burada "poll sayacı % 4"
         // vardı; yoklama aralığı değişince tetikleme sıklığı da sessizce değişiyordu.
         try {
-          const pr = await fetch("/api/v1/labs/task/subtitle/" + taskId, { method: "POST", headers: h, body: JSON.stringify(altyaziGovdesi()) });
+          const pr = await fetch(taban + "/api/v1/labs/task/subtitle/" + taskId, { method: "POST", headers: h, body: JSON.stringify(altyaziGovdesi()) });
           const govde = await pr.text().catch(() => "");
           if (pr.ok) {
             istendi = true;
@@ -799,7 +829,7 @@ function zamanSn(ts) {
 }
 
 // export — sayfa bağlamına kaynak olarak gönderilir, modül kapsamına erişemez.
-export function sayfadaKelimeSubtitleTestYeniTask(apiKey, voiceId, model, ayar) {
+export function sayfadaKelimeSubtitleTestYeniTask(apiKey, voiceId, model, ayar, taban = "") {
   return (async () => {
     const h = { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" };
     const createBody = Object.assign({
@@ -811,7 +841,7 @@ export function sayfadaKelimeSubtitleTestYeniTask(apiKey, voiceId, model, ayar) 
     try {
       let cr;
       try {
-        cr = await fetch("/api/v1/labs/task", { method: "POST", headers: h, body: JSON.stringify(createBody) });
+        cr = await fetch(taban + "/api/v1/labs/task", { method: "POST", headers: h, body: JSON.stringify(createBody) });
       } catch (e) {
         return { ok: false, hata: "SES_BELIRSIZ: probe create cevabı alınamadı; GenAIPro'da task oluşmuş olabilir, otomatik tekrar yapma" };
       }
@@ -830,7 +860,7 @@ export function sayfadaKelimeSubtitleTestYeniTask(apiKey, voiceId, model, ayar) 
 
       let task = null;
       for (let i = 0; i < 20; i++) {
-        const gr = await fetch("/api/v1/labs/task/" + taskId, { headers: h });
+        const gr = await fetch(taban + "/api/v1/labs/task/" + taskId, { headers: h });
         if (gr.ok) {
           task = await gr.json().catch(() => null);
           const sesUrl = task && (
@@ -848,7 +878,7 @@ export function sayfadaKelimeSubtitleTestYeniTask(apiKey, voiceId, model, ayar) 
       );
       if (!task || task.status !== "completed" || !sesUrl) return { ok: false, taskId, hata: "probe task kısa poll süresinde tamamlanmadı" };
 
-      const pr = await fetch("/api/v1/labs/task/subtitle/" + taskId, {
+      const pr = await fetch(taban + "/api/v1/labs/task/subtitle/" + taskId, {
         method: "POST", headers: h,
         body: JSON.stringify({ max_characters_per_line: 42, max_lines_per_cue: 2, max_seconds_per_cue: 7 })
       });
@@ -864,7 +894,7 @@ export function sayfadaKelimeSubtitleTestYeniTask(apiKey, voiceId, model, ayar) 
       let afterJson = null;
       for (let i = 0; i < 20; i++) {
         afterSubtitlePolls = i + 1;
-        const ar = await fetch("/api/v1/labs/task/" + taskId, { headers: h });
+        const ar = await fetch(taban + "/api/v1/labs/task/" + taskId, { headers: h });
         const afterRaw = await ar.text().catch(() => "");
         afterSubtitleTask = subtitleProbeOzeti(afterRaw, ar.status);
         afterJson = null;
@@ -884,7 +914,7 @@ export function sayfadaKelimeSubtitleTestYeniTask(apiKey, voiceId, model, ayar) 
     } catch (e) { return { ok: false, hata: String(e && e.message || e) }; }
 
     async function yeniTaskSubtitleCueProbe(ad, subtitleBody) {
-      const cr = await fetch("/api/v1/labs/task", { method: "POST", headers: h, body: JSON.stringify(createBody) });
+      const cr = await fetch(taban + "/api/v1/labs/task", { method: "POST", headers: h, body: JSON.stringify(createBody) });
       const createText = await cr.text().catch(() => "");
       if (!cr.ok) return { ok: false, ad, hata: "create HTTP " + cr.status + ": " + createText.slice(0, 180) };
       let tid = null;
@@ -898,7 +928,7 @@ export function sayfadaKelimeSubtitleTestYeniTask(apiKey, voiceId, model, ayar) 
 
       let t = null;
       for (let i = 0; i < 20; i++) {
-        const gr = await fetch("/api/v1/labs/task/" + tid, { headers: h });
+        const gr = await fetch(taban + "/api/v1/labs/task/" + tid, { headers: h });
         if (gr.ok) {
           t = await gr.json().catch(() => null);
           const sesUrl = t && (
@@ -911,13 +941,13 @@ export function sayfadaKelimeSubtitleTestYeniTask(apiKey, voiceId, model, ayar) 
         await new Promise((r) => setTimeout(r, 1500));
       }
 
-      const pr = await fetch("/api/v1/labs/task/subtitle/" + tid, { method: "POST", headers: h, body: JSON.stringify(subtitleBody) });
+      const pr = await fetch(taban + "/api/v1/labs/task/subtitle/" + tid, { method: "POST", headers: h, body: JSON.stringify(subtitleBody) });
       const postRaw = await pr.text().catch(() => "");
       const postProbe = subtitleProbeOzeti(postRaw, pr.status);
       let after = null, polls = 0;
       for (let i = 0; i < 20; i++) {
         polls = i + 1;
-        const ar = await fetch("/api/v1/labs/task/" + tid, { headers: h });
+        const ar = await fetch(taban + "/api/v1/labs/task/" + tid, { headers: h });
         const raw = await ar.text().catch(() => "");
         try { after = JSON.parse(raw); } catch (e) { after = null; }
         const status = String(after && after.status || "");

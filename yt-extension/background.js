@@ -28,6 +28,7 @@ import * as workflowEngine from "./lib/workflow-engine.js";
 // yardımcılar (↻ farklı fikirler, storyboard x2 çoğaltma, ek görsel promptları).
 import * as topicStep from "./steps/topic-step.js";
 import * as renderStep from "./steps/render-step.js";
+import * as promptZenginlestir from "./lib/prompt-zenginlestir.js";
 import * as visualStep from "./steps/visual-step.js";
 import * as stepRuntime from "./lib/step-runtime.js";
 import * as jobContext from "./lib/job-context.js";
@@ -346,6 +347,10 @@ function mesajIsle(msg, sendResponse) {
   };
   (async () => {
     if (msg.tip === "konuEkle") {
+      // Kanal profili (ayarlar.json + promptlar) yeni iş AÇILIRKEN diskten tazelenir: eskiden yalnız
+      // kurulum/başlangıçta ve dashboard "Yenile" ile okunuyordu, prompt değişince yeni işler eski
+      // profili kullanıyordu (2026-10-18). Okunamazsa önbellek sürer, uyarı düşer.
+      await kanalProfiliniTazele();
       const job = await state.jobEkle(msg.konu, { testModu: !!msg.testModu });
       cevapla({ ok: true, id: job.id });
       ilerlet();
@@ -1875,7 +1880,7 @@ async function adimIlerlet(job) {
       const carpan = visualStep.promptCarpani(job);
       await log.bilgi("EK_GORSEL_YAZILIYOR", `Claude'dan ${adet} ek sahne isteniyor`, { jobId: job.id });
       const r = await claude.ekGorselPromptYaz(job.senaryo, job.gorsel_promptlar, adet, job.claudeOturum, carpan);
-      const eklenecekPromptlar = visualStep.flowPromptlariniCogalt(r.promptlar, carpan);
+      const eklenecekPromptlar = visualStep.flowPromptlariniCogalt(promptZenginlestir.promptlariZenginlestir(r.promptlar).promptlar, carpan);
       const eklenecekCapalar = visualStep.flowCapalariniCogalt(r.capalar || [], carpan);
       job.gorsel_promptlar = (job.gorsel_promptlar || []).concat(eklenecekPromptlar);
       if (eklenecekCapalar.length === eklenecekPromptlar.length) {

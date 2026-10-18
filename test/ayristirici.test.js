@@ -406,6 +406,10 @@ KAPAK1_EN: Cover one
     esit(r.sayilar, [4], "'four' senaryoda yok; 2, 20 ve 37 var");
     esit(r.ayetler, ["1:22"]);
     esit(aciklamaTutarlilik("Two words. Genesis 37:26.", senaryo), { sayilar: [], ayetler: [] });
+    // Senaryo ayeti yazıyla söyler ("chapter 13, verse 5"); açıklama "13:5" yazar → uyarı YOK (2026-10-18 yanlış alarm).
+    const sozlu = "Open your Bible to Judges, chapter 13, verse 5. Then verse 24. Genesis chapter 6 verses 5 to 8. Lucas, capítulo 15, versículo 22.";
+    esit(aciklamaTutarlilik("See Judges 13:5, Genesis 6:5 and 6:8, Luke 15:22.", sozlu).ayetler, []);
+    esit(aciklamaTutarlilik("See Judges 13:7.", sozlu).ayetler, ["13:7"], "söylenmeyen ayet yine yakalanmalı");
     // Sayı kelimeleri kanal diline göre: İngilizce "once" (bir kez) İspanyolca 11 değildir.
     esit(aciklamaTutarlilik("He said it once.", senaryo, "English").sayilar, []);
     esit(aciklamaTutarlilik("Lo dijo once veces.", "Lo dijo dos veces.", "Spanish (neutral Latin American)").sayilar, [11]);

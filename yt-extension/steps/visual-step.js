@@ -12,6 +12,7 @@ import * as stepRuntime from "../lib/step-runtime.js";
 import * as scriptStep from "./script-step.js";
 import * as claude from "../adapters/claude.js";
 import { gorselRuntimeTemizle } from "../lib/rewind.js";
+import { promptlariZenginlestir } from "../lib/prompt-zenginlestir.js";
 
 export const FLOW_PROMPT_CARPAN = 2;
 
@@ -90,7 +91,10 @@ export async function promptlariHazirla(job, runtime) {
   // Çarpanı burada AYARDAN okuyup işe sabitliyoruz; sonraki adımlar pinli değeri okur.
   const carpan = job.test_modu ? 1 : Math.max(1, Number(fmtGorsel.flowCarpan) || FLOW_PROMPT_CARPAN);
   job.flow_prompt_carpan = carpan;
-  job.gorsel_promptlar = flowPromptlariniCogalt(r.promptlar, carpan);
+  // Deterministik ekler (tek şerit, az öğeli şema, okunmaz yazı, fotoğraf kelimesi): bkz. lib/prompt-zenginlestir.js
+  const zengin = promptlariZenginlestir(r.promptlar);
+  if (zengin.degisen) await log.bilgi("GORSEL_PROMPT", `${zengin.degisen} prompta otomatik kural eklendi (şerit/şema/okunmaz yazı/fotoğraf)`, { jobId: job.id });
+  job.gorsel_promptlar = flowPromptlariniCogalt(zengin.promptlar, carpan);
   // Çapalar promptlarla AYNI çoğaltmadan geçmeli: x2 uygulanınca indeksler kayar.
   job.gorsel_capalar = flowCapalariniCogalt(r.capalar || [], carpan);
   // Aynı çapa iki ardışık karede: ikincisi zamanlamada bulunamaz, tahminle yerleşir. Kural prompta

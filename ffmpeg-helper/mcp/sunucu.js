@@ -550,7 +550,7 @@ const ARACLAR = [
   },
   {
     name: "kredi",
-    description: "GenAIPro'da kalan seslendirme kredisini sorar. Seslendirme senaryonun karakter sayısı kadar harcar.",
+    description: "GenAIPro'da kalan seslendirme kredisini sorar (doğrudan API; sekme gerekmez). Seslendirme senaryonun karakter sayısı kadar harcar.",
     inputSchema: { type: "object", properties: { ...KANAL } },
     async calistir(a) {
       const h = await secici(a.kanal);
@@ -586,6 +586,7 @@ const REHBER = `YT Pipeline: Chrome uzantısının video üretim akışını yö
    - tamam: final_video yolunu ve seçtiğin konu/başlıkları kısaca raporla.
 4. Her kararda kullanıcıya tek satırla ne seçtiğini ve neden seçtiğini yaz.
 onayla, durum değişene kadar (≤90 sn) bekleyip yeni durumu söyler; hemen ardından bekle çağırırken atla_karar ile az önce geçilen kararı ver.
+Flow bir kareyi reddederse iş HATA'da durur; isler/is_detay "flow_red" {kare, sebep} verir. duzenle gorsel_promptlar {"<kare>": "..."} ile promptu yumuşat (reddedilen öğeyi çıkar), sonra yeniden_dene; önceki kareler korunur, kredi yalnız o kare için gider.
 Kapak: görsel onayı geçildikten sonra (ses/montaj sırasında, Flow boşken) kapak_uret çağır; 3 kapağı Read ile incele (yazı okunaklı ve doğru, sahne pakete uygun), kötüyse zorla: true ile yeni set. Video bitince kapaklar iş klasöründe hazır olmalı.
 Uzantı uyuyorsa komutların ulaşması ~1 dk sürebilir; bu normal.`;
 
@@ -607,8 +608,27 @@ ARACLAR.unshift({
 
 function yaz(mesaj) { process.stdout.write(JSON.stringify(mesaj) + "\n"); }
 
+// Yalnız vekil (eşsiz surrogate) kod birimleri: JSON.stringify bunları "\udc90" diye kaçırıyor ve
+// istemci çıktıyı UTF-8 dosyaya yazamıyor (2026-10-18, İbranice içeren promptlarda görüldü).
+// Metinde U+FFFD'ye çevrilir; JSON çıktısında kaçış dizisi düzeyinde temizlenir.
+function vekilTemizle(s) {
+  let out = "";
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    if (c >= 0xd800 && c <= 0xdbff) {
+      const d = i + 1 < s.length ? s.charCodeAt(i + 1) : 0;
+      if (d >= 0xdc00 && d <= 0xdfff) { out += s[i] + s[i + 1]; i++; } else out += "\ufffd";
+    } else if (c >= 0xdc00 && c <= 0xdfff) {
+      out += "\ufffd";
+    } else out += s[i];
+  }
+  return out;
+}
 function metin(deger) {
-  return typeof deger === "string" ? deger : JSON.stringify(deger, null, 1);
+  if (typeof deger === "string") return vekilTemizle(deger);
+  return JSON.stringify(deger, null, 1)
+    .replace(/\\u(d[89ab][0-9a-f]{2})(?!\\ud[c-f][0-9a-f]{2})/gi, "\\ufffd")
+    .replace(/(?<!\\ud[89ab][0-9a-f]{2})\\u(d[c-f][0-9a-f]{2})/gi, "\\ufffd");
 }
 
 async function isle(m) {
@@ -690,4 +710,5 @@ async function satirIsle(satir) {
 
 module.exports = { ARACLAR, isle, TALIMAT, REHBER, yardimciSec, komut, araligiCoz, detaySuz,
   _seciciKur: (fn) => { secici = fn || yardimciSec; },
+  _metin: metin,
   _onayBeklemeAyarla: (aralikMs, tur) => { onayBekleme = { aralikMs: Number(aralikMs) || 5000, tur: Number(tur) || 18 }; } };

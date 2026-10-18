@@ -67,6 +67,7 @@ if (!job.ses_task_id) {
   // Hız KANAL profilinden (format.sesHizi); ölçüm 2026-10-15: 1.0'da ~147 kelime/dk, referanslar ~185.
   const fmt = await claude.formatOku(await jobContext.olustur(job));
   const hiz = Number(fmt.sesHizi) || undefined;
+  const model = sesAyar.modelId || "eleven_multilingual_v2";
   // PARÇALI (eleven_v4 hazırlığı, ayarla açılır): bölme BİR KEZ yapılıp işe yazılır; sonra her
   // parça ayrı task olarak başlatılır ve her task_id hemen kaydedilir (yarıda kalırsa kalan
   // parçalar sonraki tikte başlatılır, başlayanlar için kredi ikinci kez gitmez).
@@ -86,7 +87,7 @@ if (!job.ses_task_id) {
       delete p.metin; // metin işte zaten var; parça kopyasını taşıma
       await opBitir(job);
       await state.kaydet(job);
-      await log.basari("SESLENDIRME", `parça ${i + 1}/${n} başladı (task ${p.taskId}), ${p.karakter} karakter${hiz ? `, hız ${hiz}` : ""}`, { jobId: job.id });
+      await log.basari("SESLENDIRME", `parça ${i + 1}/${n} başladı (task ${p.taskId}), ${p.karakter} karakter, model ${model}${hiz ? `, hız ${hiz}` : ""}`, { jobId: job.id });
     }
     job.ses_task_id = job.ses_parcalar[0].taskId;
     await state.kaydet(job);
@@ -96,7 +97,8 @@ if (!job.ses_task_id) {
   job.ses_task_id = await ses.baslat(job.anlatim, { hiz });
   await opBitir(job);
   await state.kaydet(job); // KRİTİK: task_id'yi kaybetme
-  await log.basari("SESLENDIRME", `üretim başladı (task ${job.ses_task_id}), ${gereken} karakter${hiz ? `, hız ${hiz}` : ""}`, { jobId: job.id });
+  job.ses_model = model;
+  await log.basari("SESLENDIRME", `üretim başladı (task ${job.ses_task_id}), ${gereken} karakter, model ${model}${hiz ? `, hız ${hiz}` : ""}`, { jobId: job.id });
   return; // sonraki tik sonucu bekleyecek
 }
 

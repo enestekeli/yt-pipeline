@@ -162,7 +162,12 @@ beslemesinden son 15 videoyu alıp önbellekle birleştirir; akış kaydında "R
 kimliği ister: ayardaki adres `@tanıtıcı` ise kimlik bir kez kanal sayfasından okunur; okunamazsa
 adresi `https://www.youtube.com/channel/UC…` biçiminde gir.
 
-İş listesini takip ederken `isler` aracına `sadece_aktif: true` ver; bitmiş işler gelmez. Kapaklar:
+İş listesini takip ederken `isler` aracına `sadece_aktif: true` ver; bitmiş işler gelmez. Flow bir kareyi reddederse iş HATA'da durur ve `isler`/`is_detay` çıktısında `flow_red: {kare, sebep}` görünür;
+`duzenle` ile o promptu yumuşatıp `yeniden_dene` (önceki kareler korunur). Görsel promptlarına üretimden sonra
+otomatik ekler girer (lib/prompt-zenginlestir.js): (E) tek şerit kuralı, (G) yalnız tarif edilen öğeler, yazı riskli
+nesnelerde "faint unreadable lines", "photograph/photo" → "small framed portrait". GenAIPro çağrıları artık doğrudan
+API ile (sekme gerekmez; ağ hatasında sekme yoluna düşer). Yeni iş açılırken kanal profili diskten tazelenir.
+Kapaklar:
 görsel onayı geçildikten sonra Flow boşken `kapak_uret` üç kapağı üretip `isler/<iş>/gorseller/kapak-A-1.jpg`
 (B, C) olarak yazar; Claude inceler, kötüyse `zorla: true` ile yeni set ister. Konu seçilince geçici
 `<tarih>_is` klasörü sabit iş klasörüne taşınır (yetim klasör kalmaz). Açıklama

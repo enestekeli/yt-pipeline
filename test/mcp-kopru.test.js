@@ -241,6 +241,16 @@ export default async function calistir() {
     } finally { await o.kapat(); }
   });
 
+  await test("MCP çıktısında yalnız vekil kod birimleri U+FFFD olur (UTF-8'e yazılabilir)", () => {
+    const bozuk = "Hebrew \u05d0 ok, lone \udc90 here, pair \ud83d\ude00 kept";
+    const m = mcp._metin(bozuk);
+    dogru(!m.includes("\udc90") && m.includes("\ufffd") && m.includes("\ud83d\ude00") && m.includes("\u05d0"), JSON.stringify(m));
+    const j = mcp._metin({ p: bozuk });
+    dogru(!j.includes("\\udc90"), "kaçış dizisi olarak yalnız vekil kalmamalı: " + j);
+    const geri = JSON.parse(j).p;
+    dogru(geri.includes("\ufffd") && geri.includes("\ud83d\ude00") && !geri.includes("\udc90"), "JSON geçerli ve temiz kalmalı: " + JSON.stringify(geri));
+  });
+
   await test("isler sadece_aktif: bitmiş işler elenir, sayılar döner", async () => {
     const o = await sahteOrtam((m) => m.tip === "mcpIsler" ? { ok: true, isler: [
       { id: "a", durum: "TAMAM" }, { id: "b", durum: "FLOW_URETIM" }, { id: "c", durum: "IPTAL" }, { id: "d", durum: "HATA" }] } : { ok: true });

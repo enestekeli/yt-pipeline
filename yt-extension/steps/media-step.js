@@ -70,10 +70,27 @@ export async function flowUret(job, runtime) {
       + ` · kare başına stil referansı seçiliyor`, { jobId: job.id });
     job.flow_son_istek = Date.now();
     await opBasla(job, "FLOW_URETIM");
-    const urller = await flow.uretCoklu(grup, ctx, {
-      rpaIslemId: `media:${job.id}:${job.image_generation ?? "ilk"}:${idx}`,
-      referansDosyalari,
-    });
+    let urller;
+    try {
+      urller = await flow.uretCoklu(grup, ctx, {
+        rpaIslemId: `media:${job.id}:${job.image_generation ?? "ilk"}:${idx}`,
+        referansDosyalari,
+      });
+    } catch (e) {
+      // Flow reddi: hangi kare ve neden, işe ve hata metnine açıkça yazılır (isler/is_detay "flow_red").
+      // Eskiden yalnız prompt alıntısı vardı; MCP tarafı kareyi listeden arıyordu (2026-10-18).
+      if (e && Number.isInteger(e.kareIndeks)) {
+        const kare = idx + e.kareIndeks + 1;
+        job.flow_red = { kare, sebep: String(e.redSebebi || "").slice(0, 200), zaman: Date.now() };
+        const e2 = new Error(String(e.message).replace("flow: FLOW_ENGEL: ", `flow: FLOW_ENGEL: kare ${kare} reddedildi — `)
+          + ` → duzenle ile ${kare}. promptu yumuşat (reddedilen öğeyi çıkar: çocuk, kan, gerçek kişi, silah vb.), sonra yeniden_dene`);
+        await opBitir(job);
+        await state.kaydet(job);
+        throw e2;
+      }
+      throw e;
+    }
+    delete job.flow_red;
     if (!urller.length) throw new Error("flow: üretim URL'si dönmedi");
     bekleyen = { idx, urller };
     job.flow_bekleyen = bekleyen;

@@ -54,6 +54,9 @@ export function isOzeti(job) {
     karar: kararNoktasi(job),
     hata: job.hata || null,
     hata_durum: job.durum === "HATA" ? job.hata_durum || null : undefined,
+    // Flow'un reddettiği kare ve sebebi: duzenle ile promptu yumuşatıp yeniden_dene.
+    flow_red: job.flow_red ? { kare: job.flow_red.kare, sebep: job.flow_red.sebep } : undefined,
+    ses_model: job.ses_model || undefined,
     test: job.test_modu ? true : undefined,
     gorsel: promptlar ? `${Math.min(Number(job.flow_index) || 0, promptlar)}/${promptlar}` : undefined,
     render: job.render_motoru ? `${job.render_motoru}${job.render_asama ? ":" + job.render_asama : ""}` : undefined,

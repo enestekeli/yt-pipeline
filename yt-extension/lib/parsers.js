@@ -1178,7 +1178,13 @@ export function aciklamaTutarlilik(aciklama, senaryo, dil = "") {
   const sayilar = [...sayiKumesi(a, dil)].filter((n) => !senaryoSayilar.has(n)).sort((x, y) => x - y);
   // Bölüm:ayet başvuruları ("37:26", "1:22", "22:31-32"). Aralıklar başlangıç ayetiyle aranır.
   const ayetAl = (m) => new Set((m.match(/\b\d{1,3}:\d{1,3}\b/g) || []));
+  // Senaryo ayetleri SESLENDİRME için yazıyla söyler ("chapter 13, verse 5", "capítulo 13, versículo 5",
+  // "Kapitel 13, Vers 5", "13, verse 5"); bunlar da "13:5" sayılır (2026-10-18: her işte yanlış alarm).
   const senaryoAyetler = ayetAl(s);
+  for (const m of s.matchAll(/\b(?:chapter|cap[ií]tulo|kapitel|cap\.)?\s*(\d{1,3})\s*,?\s*(?:and\s+)?(?:verses?|vers[ií]culos?|vers|v\.)\s+(\d{1,3})(?:\s*(?:to|-|–|and|a|y|bis|und)\s*(\d{1,3}))?/gi)) {
+    senaryoAyetler.add(m[1] + ":" + m[2]);
+    if (m[3]) senaryoAyetler.add(m[1] + ":" + m[3]);
+  }
   const ayetler = [...ayetAl(a)].filter((x) => !senaryoAyetler.has(x));
   return { sayilar, ayetler };
 }

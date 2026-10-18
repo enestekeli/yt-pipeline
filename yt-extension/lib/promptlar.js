@@ -1023,6 +1023,7 @@ Output only the numbered prompts, nothing else.{geminiNotu}`
 6. TEKRAR: Aynı cümle, fikir ya da anlatım gereksizce tekrar ediyor mu? Hangi bölümler?
 7. MANTIK: Kendi içinde çelişen, tutarsız ya da saçma bir yer var mı?
 8. AÇILIŞ GÜCÜ: İlk paragraf izleyiciyi tutacak kadar somut ve merak uyandırıcı mı?
+10. TANRI'YA KORKU/KAYGI İSNADI: "God feared", "God was afraid", "God worried" gibi ifadeler var mı? Metin "lest…" diyorsa doğrusu "God guarded against / would not allow". Bulunursa KRİTİK (izleyici 2026-10-17'de Gideon videosunda yakaladı).
 9. GÖRSEL POTANSİYELİ: Görselleştirilmesi en güçlü 3 sahne hangileri?
 
 Metni yeniden yazma, sadece rapor ver. Raporun EN SONUNA şunu ekle — başka hiçbir şey yazma:

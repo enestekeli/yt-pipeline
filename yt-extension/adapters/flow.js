@@ -155,6 +155,13 @@ function redHatasi(prompt, neden) {
     + " — reddedilen prompt: «" + prompt.slice(0, 90) + (prompt.length > 90 ? "…" : "")
     + "»; promptu değiştirip yeniden dene";
 }
+// Hata nesnesi gruptaki kare indeksini taşır; media-step bunu işin kare numarasına çevirir.
+function redHata(prompt, neden, i) {
+  const e = new Error(redHatasi(prompt, neden));
+  e.kareIndeks = i;
+  e.redSebebi = neden;
+  return e;
+}
 
 const baslikNormal = (s) => String(s || "").toLowerCase().replace(/\s+/g, " ").trim();
 // Kutucuk açıklaması promptu gösteriyor mu? Açıklama kısaltılmış (160 karakter) ya da önüne ek
@@ -642,7 +649,7 @@ async function flowRpaCoklu(tabId, cfg, promptlar, ctx, secenekler, enBoy) {
       // promptu değiştirince kurtarma ekranına uğramadan yeniden denensin. Aynı prompt aynı
       // cevabı alır; o yüzden otomatik tekrar yok, hangi promptun reddedildiği söylenir.
       try { await kaydet("hazir", i); } catch {}
-      throw new Error(redHatasi(promptlar[i], String(r.hata).replace(/^FLOW_RED:\s*/, "")));
+      throw redHata(promptlar[i], String(r.hata).replace(/^FLOW_RED:\s*/, ""), i);
     }
     if (!r.ok) {
       throw new Error("flow: FLOW_BELIRSIZ: "
@@ -786,7 +793,7 @@ async function flowRpaCoklu(tabId, cfg, promptlar, ctx, secenekler, enBoy) {
     if (red) {
       for (const g of gonderilen) if (g.i < red.i && alinan.has(g.i)) urller.push(alinan.get(g.i));
       await kaydet("hazir", urller.length);
-      throw new Error(redHatasi(promptlar[red.i], "Flow bu görseli üretmedi" + (red.why ? " (" + red.why + ")" : "")));
+      throw redHata(promptlar[red.i], "Flow bu görseli üretmedi" + (red.why ? " (" + red.why + ")" : ""), red.i);
     }
     for (const g of gonderilen) {
       if (alinan.has(g.i)) urller.push(alinan.get(g.i));
