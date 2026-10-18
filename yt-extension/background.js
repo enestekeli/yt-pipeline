@@ -1430,17 +1430,30 @@ async function opDogrula(job) {
 // bastığında HİÇBİR ŞEY OLMUYORDU. Artık tik'in başında da yoklanıyor.
 // Export bekleyen her CapCut işinin çıktısını yoklar (kendi yoklama aralığıyla). Aktif iş seçiminden
 // ÖNCE çalışır: export'u alınmış iş TAMAM olunca listeden düşer, sıradaki iş o tikte başlar.
+//
+// Durum FFMPEG_MONTAJ YA DA ONAY_BEKLIYOR_VIDEO olabilir: kuyruğu açmak için (yeni iş sıraya
+// düşmesin diye) export bekleyen iş adimaDon ile ONAY_BEKLIYOR_VIDEO'ya park ediliyor; proje ve
+// capcut_is_id park edilirken korunuyor. Yalnız FFMPEG_MONTAJ yoklanınca park edilmiş işin
+// export'u HİÇ yakalanmıyordu (2026-10-18: iki export 2,5 saat masaüstünde durdu, helper
+// doğrudan sorulunca "hazir" diyordu). Park edilmiş işin yoklanması için yeniden onay gerekmiyor;
+// onay, projeyi yeniden kurma riski taşıyordu.
+const EXPORT_YOKLANAN_DURUMLAR = new Set(["FFMPEG_MONTAJ", "ONAY_BEKLIYOR_VIDEO"]);
 async function exportKuyruguYokla(tumu) {
   for (const j of tumu || []) {
-    if (j.durum !== "FFMPEG_MONTAJ" || j.render_asama !== "export_bekliyor" || !j.capcut_is_id) continue;
+    if (!EXPORT_YOKLANAN_DURUMLAR.has(j.durum) || j.render_asama !== "export_bekliyor" || !j.capcut_is_id) continue;
     if (calisiyor.has(j.id) || (j.sonrakiKontrol && Date.now() < Number(j.sonrakiKontrol))) continue;
-    if ((await montajMotoru(j, state)) !== "capcut") continue;
+    if ((await renderStep.montajMotoru(j, state)) !== "capcut") continue;
     calisiyor.add(j.id);
+    const oncekiDurum = j.durum;
     try {
       await renderStep.capcutExportYokla(j, adimRuntime);
       j.guncellendi = new Date().toISOString();
       await state.kaydet(j);
-      if (j.durum !== "FFMPEG_MONTAJ") await bildirim.kapiBildir(j);
+      // Park edilmiş iş zaten onay durumunda: yalnız durum DEĞİŞİNCE bildir, her yoklamada değil.
+      if (j.durum !== oncekiDurum) {
+        await log.basari(oncekiDurum, `→ ${j.durum}`, { jobId: j.id });
+        await bildirim.kapiBildir(j);
+      }
     } catch (e) {
       await log.uyari("FFMPEG_MONTAJ", "export yoklaması: " + String((e && e.message) || e), { jobId: j.id });
     } finally {
@@ -1529,7 +1542,10 @@ async function tik() {
     try { await diskDuzenlemeleriniUygula(tumu); }
     catch (e) { await log.uyari("DUZENLEME", "diskten düzenleme okunamadı: " + String((e && e.message) || e)); }
     // CapCut export bekleyen işler kuyruğu tutmaz (atilBekliyor) ama export'ları yine izlenmeli.
-    await exportKuyruguYokla(tumu);
+    // Kendi try'ında: yoklama patlarsa (2026-10-18: FFmpeg temizliğinde silinen montajMotoru'na
+    // çıplak başvuru ReferenceError veriyordu) tik'in geri kalanı — aktif iş, onaylar — ölmesin.
+    try { await exportKuyruguYokla(tumu); }
+    catch (e) { await log.uyari("FFMPEG_MONTAJ", "export kuyruğu yoklaması: " + String((e && e.message) || e)); }
     // "İşi bitir" bir adım sürerken istendiyse bayrak bırakılmıştı; hiçbir adım işi tutmuyorken
     // (tik başı) uygulanır. Liste yerinde güncellenir ki aktif iş seçimi bitmişi atlasın.
     for (const j of tumu) if (j.bitir_istendi && j.durum !== "TAMAM") await isiBitir(j, "operatör");

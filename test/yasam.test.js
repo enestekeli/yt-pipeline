@@ -232,6 +232,33 @@ export default async function calistir() {
     esit(j.artifacts.mp4.source.operatorDuzenleyebilir, true);
   });
 
+  await test("kuyruk açmak için ONAY_BEKLIYOR_VIDEO'ya park edilen iş: export yeniden onaysız yakalanır", async () => {
+    // Gerçek turda çıkan hata (2026-10-18): export bekleyen iş yeni video sıraya düşmesin diye
+    // adimaDon ile ONAY_BEKLIYOR_VIDEO'ya park ediliyor (proje ve capcut_is_id korunuyor).
+    // Yoklama yalnız FFMPEG_MONTAJ'a bakıyordu; iki export 2,5 saat masaüstünde durdu.
+    const k = await capcutKur();
+    await e.mesaj({ tip: "tik" });
+    await kosulBekle("proje kuruldu", async () => (await e.job("job_capcut"))?.render_asama === "export_bekliyor");
+    const c = await e.mesaj({ tip: "adimaDon", id: "job_capcut", hedef: "ONAY_BEKLIYOR_VIDEO" });
+    dogru(c.ok, "park etme kabul edilmeli: " + JSON.stringify(c));
+    let j = await e.job("job_capcut");
+    esit(j.durum, "ONAY_BEKLIYOR_VIDEO");
+    esit(j.render_asama, "export_bekliyor", "park edilirken proje korunmalı");
+    dogru(!!j.capcut_is_id, "park edilirken capcut_is_id korunmalı");
+
+    await e.alarmAtes();
+    await bekle(200);
+    esit((await e.durum("job_capcut")), "ONAY_BEKLIYOR_VIDEO", "export yokken park edilmiş iş yerinde kalmalı");
+
+    k.ayarla({ durum: "hazir", dosya: "C:/Users/x/Desktop/ytp_" + k.IS_ID + ".mp4" });
+    await e.alarmAtes();
+    await kosulBekle("park edilmiş işin export'u yakalandı", async () => (await e.durum("job_capcut")) === "TAMAM");
+    j = await e.job("job_capcut");
+    esit(j.render_asama, "tamam");
+    dogru(String(j.final_video).includes(".mp4"), "çıktı yolu yazılmalı");
+    esit(e.ag.sayi(/\/capcut\/.*\/olustur$/), 1, "park edilmiş iş yeniden onaylanmadan yakalanmalı, proje yeniden kurulmamalı");
+  });
+
   await test("proje geçersizleşirse yeniden kurulur", async () => {
     const k = await capcutKur();
     await e.mesaj({ tip: "tik" });
