@@ -893,7 +893,14 @@ function mesajIsle(msg, sendResponse) {
       const dan = String(msg.dan || "");
       const hedefDurum = ARTIFACT_YENILE_DURUM[dan];
       if (!hedefDurum) { cevapla({ ok: false, hata: "bilinmeyen artifact: " + dan }); return; }
-      if (calisiyor.has(j.id)) { cevapla({ ok: false, hata: "akış şu an meşgul; bitince tekrar dene" }); return; }
+      if (calisiyor.has(j.id) || montajMesgul(j)) { cevapla({ ok: false, hata: "akış şu an meşgul; bitince tekrar dene" }); return; }
+      // Hedef bu işin akışında yoksa (araştırmasız kanalda "research", Shorts alt işinde senaryo)
+      // durum atanır, sonraki tik "tanınmayan durum" ile HATA'ya çeker; yenidenDene aynı duruma
+      // dönüp yine HATA verir. adimaDon ile aynı kapı.
+      if (!hedefAkistaMi(j, hedefDurum)) {
+        cevapla({ ok: false, hata: "bu iş akışında o adım yok: " + dan + " (" + hedefDurum + ")" });
+        return;
+      }
 
       // Artifact-özel sıfırlama.
       if (dan === "ses") {
@@ -1170,8 +1177,7 @@ function mesajIsle(msg, sendResponse) {
       // Hedef bu işin akışında yoksa (Shorts alt işi için SENARYO, araştırmasız kanalda ARASTIRMA)
       // durum atanır, sonraki tik "tanınmayan durum" ile HATA'ya çeker ve yenidenDene aynı
       // duruma dönüp yine HATA verirdi.
-      const esleme = legacyState.durumEslemesi(hedef);
-      if (esleme && !workflowEngine.adimWorkflowtaMi(workflowEngine.workflowCoz(j), esleme.adim)) {
+      if (!hedefAkistaMi(j, hedef)) {
         cevapla({ ok: false, hata: "bu iş akışında o adım yok: " + hedef });
         return;
       }
@@ -1530,6 +1536,16 @@ async function isiBitir(job, kim) {
 // Belirsiz Flow sonucunun RPA kayıt anahtarı: toplu üretimde flow_index'ten, tek kare
 // yenilemesinde yenilenen kareden. Tek kare yolu eskiden kayıt tutmuyordu; zaman aşımında
 // yenidenDene kapısız körlemesine Flow'a gidiyordu.
+// Geri sarma hedefi (adimaDon / artifactYenile) işin iş akışında mı? Adıma eşlenmeyen durumlar
+// (onay kapıları, HATA) ve akışı çözülemeyen iş (bayat profil önbelleği) engellenmez: kapı yanlış
+// alarmla operatörün elini bağlamasın, asıl hata adım çalışınca görünür.
+function hedefAkistaMi(j, hedefDurum) {
+  const esleme = legacyState.durumEslemesi(hedefDurum);
+  if (!esleme) return true;
+  try { return workflowEngine.adimWorkflowtaMi(workflowEngine.workflowCoz(j), esleme.adim); }
+  catch (e) { return true; }
+}
+
 function flowBelirsizIslemId(j) {
   const idx = j.hata_durum === "GORSEL_DEGISTIRME" && Number.isInteger(Number(j.gorsel_degistir_idx))
     ? Number(j.gorsel_degistir_idx) : (j.flow_index || 0);

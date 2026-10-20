@@ -353,6 +353,32 @@ export async function regresyonlar() {
     esit((await state.bul("yaris")).flow_index, 12, "göç yazımı alanı ezmemeli");
   });
 
+  await test("kaydet artifacts'ı alt alan bazında birleştirir: eşzamanlı stale işareti adımın kaydıyla ezilmez", async () => {
+    // Adım (tik) iş kopyasını okur, dakikalarca çalışır; bu arada operatör senaryoyu düzenler ve
+    // ses/mp4 stale işaretlenir. Adım bitip kendi kopyasını kaydedince işaretler kayboluyordu.
+    chromeKur({ jobs: [{ id: "art", durum: "GORSEL_PROMPT", schemaVersion: 6,
+      artifacts: { ses: { rev: 1, stale: false }, mp4: { rev: 1, stale: false }, images: { "0": { rev: 1 }, "1": { rev: 1 } } } }] });
+    const state = await import("../yt-extension/lib/state.js?art1");
+    const adim = await state.bul("art");                 // tik'in kopyası
+    const duzenleme = await state.bul("art");            // mesaj işleyicisinin kopyası
+    duzenleme.artifacts.ses.stale = true;
+    duzenleme.artifacts.mp4.stale = true;
+    await state.kaydet(duzenleme);
+    adim.artifacts.gorselPromptlar = { rev: 2, stale: false };   // adımın ürettiği
+    adim.artifacts.images["1"] = { rev: 2 };
+    await state.kaydet(adim);
+    const son = await state.bul("art");
+    esit(son.artifacts.ses.stale, true, "eşzamanlı stale işareti korunmalı");
+    esit(son.artifacts.mp4.stale, true);
+    esit(son.artifacts.gorselPromptlar, { rev: 2, stale: false }, "adımın yazdığı artifact girmeli");
+    esit(son.artifacts.images, { "0": { rev: 1 }, "1": { rev: 2 } }, "görsel alt alanı da ayrı birleşmeli");
+    // Silme de alt alan bazında: kopya bir görseli kaldırırsa yalnız o gider.
+    const k = await state.bul("art");
+    delete k.artifacts.images["0"];
+    await state.kaydet(k);
+    esit(Object.keys((await state.bul("art")).artifacts.images), ["1"]);
+  });
+
   grup("state — şema göçü 5→6 (medya stratejisi)");
 
   await test("sürüm 5 kayıt medya_stratejisi ve medya_plan alır", async () => {

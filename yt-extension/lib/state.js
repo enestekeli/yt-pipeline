@@ -360,6 +360,27 @@ function bildir(kayit, degisenler) {
   }
 }
 
+// İç içe birleştirilen alanlar ve derinlikleri. `artifacts` = { ses: {...}, images: { "3": {...} } }:
+// bütün olarak yazılırsa, adım sürerken başka yerden işaretlenen alt alanlar (ör. senaryo
+// düzenlemesi ses/gemini/mp4'ü stale yapar) adımın kaydıyla eziliyordu. Derinlik 2: artifacts.ses
+// ve artifacts.images.3 ayrı ayrı birleşir; daha derini bütün yazılır.
+const DERIN_ALANLAR = { artifacts: 2 };
+
+// taban → gelen farkını hedefe uygular; düz nesnelerde derinlik kadar iner.
+function farkUygula(hedef, taban, gelen, derinlik) {
+  for (const anahtar of new Set([...Object.keys(taban), ...Object.keys(gelen)])) {
+    const once = taban[anahtar];
+    const simdi = gelen[anahtar];
+    if (esit(once, simdi)) continue;
+    if (!Object.prototype.hasOwnProperty.call(gelen, anahtar)) { delete hedef[anahtar]; continue; }
+    if (derinlik > 0 && duzNesne(once) && duzNesne(simdi) && duzNesne(hedef[anahtar])) {
+      farkUygula(hedef[anahtar], once, simdi, derinlik - 1);
+      continue;
+    }
+    hedef[anahtar] = kopyala(simdi);
+  }
+}
+
 export async function kaydet(job) {
   if (!job || !job.id) throw new Error("state: kaydedilecek job/id yok");
   let bildirim = null;
@@ -388,8 +409,13 @@ export async function kaydet(job) {
         const once = taban[anahtar];
         const simdi = gelen[anahtar];
         if (esit(once, simdi)) continue;
-        if (Object.prototype.hasOwnProperty.call(gelen, anahtar)) sonuc[anahtar] = kopyala(simdi);
-        else delete sonuc[anahtar];
+        if (!Object.prototype.hasOwnProperty.call(gelen, anahtar)) { delete sonuc[anahtar]; continue; }
+        const derinlik = DERIN_ALANLAR[anahtar] || 0;
+        if (derinlik && duzNesne(once) && duzNesne(simdi) && duzNesne(sonuc[anahtar])) {
+          farkUygula(sonuc[anahtar], once, simdi, derinlik - 1);
+          continue;
+        }
+        sonuc[anahtar] = kopyala(simdi);
       }
       jobs[i] = sonuc;
     }

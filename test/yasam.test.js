@@ -390,6 +390,24 @@ export default async function calistir() {
     dogru(!j.baslik_ozel, "tüketilmeli");
   });
 
+  await test("artifactYenile ve adimaDon iş akışında olmayan adıma geri sarmaz", async () => {
+    // Shorts alt işinin akışında kalite (GEMINI_KONTROL) yok: durum atanır, sonraki tik "tanınmayan
+    // durum" ile HATA'ya çekerdi ve yenidenDene aynı duruma dönüp yine HATA verirdi.
+    const job = montajJobu("job_akis_disi");
+    job.durum = "ONAY_BEKLIYOR_VIDEO";
+    job.channelId = "kanal-x";
+    job.channelSnapshot = { workflow: { id: "shorts", adimlar: ["visual", "media", "audio", "render"] } };
+    await e.sifirla({ duraksatildi: true, jobs: [job] });
+    const c = await e.mesaj({ tip: "artifactYenile", id: "job_akis_disi", dan: "gemini" });
+    dogru(!c.ok && /akışında o adım yok/.test(c.hata), JSON.stringify(c));
+    const d = await e.mesaj({ tip: "adimaDon", id: "job_akis_disi", hedef: "SENARYO_YAZILIYOR" });
+    dogru(!d.ok && /akışında o adım yok/.test(d.hata), JSON.stringify(d));
+    esit(await e.durum("job_akis_disi"), "ONAY_BEKLIYOR_VIDEO", "durum değişmemeli");
+    const ok = await e.mesaj({ tip: "artifactYenile", id: "job_akis_disi", dan: "ses" });
+    dogru(ok.ok, "akıştaki adım (audio) kapıdan geçmeli: " + JSON.stringify(ok));
+    esit(await e.durum("job_akis_disi"), "SESLENDIRME");
+  });
+
   grup("yaşam döngüsü — işi bitir");
 
   await test("'İşi bitir': onay bekleyen iş TAMAM olur, medya korunur, elle bitirildiği kayıtlı", async () => {
