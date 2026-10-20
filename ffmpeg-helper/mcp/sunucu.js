@@ -425,21 +425,32 @@ const ARACLAR = [
   },
   {
     name: "gorsel_degistir",
-    description: "Kareleri (mevcut promptlarıyla) Flow'da yeniden üretir — KREDİ. Tek kare: sira; birden çok: siralar \"17-36,40\". Varsayılan bekle: true — kareler SIRAYLA üretilir, her biri bitene kadar beklenir; Flow reddi ya da hata gelince durur ve kalanları raporlar.",
+    description: "Kareleri (mevcut promptlarıyla) Flow'da yeniden üretir — KREDİ. Tek kare: sira; birden çok: siralar \"17-36,40\". Varsayılan bekle: true — kareler SIRAYLA üretilir, her biri bitene kadar beklenir; Flow reddi ya da hata gelince durur ve kalanları raporlar. Birden çok karede Flow'un 'olağan dışı etkinlik' reddine karşı ARA VERİR: kareler arası 20–40 sn, her 4 karede bir 60–100 sn (rastgele). Uzun sürer; ara_ver: false ile kapatılır.",
     inputSchema: { type: "object", properties: { ...IS,
       sira: { type: "integer", description: "Tek kare (1'den başlar)." },
       siralar: { type: "string", description: "Birden çok kare, aralık: \"17-36,40\"." },
       bekle: { type: "boolean", description: "Her karenin bitmesini bekle (varsayılan true). false: yalnız ilk kare kuyruğa alınır." },
+      ara_ver: { type: "boolean", description: "Kareler arası rastgele bekleme (varsayılan true; 2026-10-21 ES hesabı arka arkaya gönderimde iki kez ret aldı, 4'erli + 60–100 sn aralıkla almadı)." },
+      grup_boyu: { type: "integer", description: "Kaç karede bir uzun ara verilir (varsayılan 4)." },
       ...KANAL }, required: ["is_id"] },
     async calistir(a) {
       const h = await secici(a.kanal);
       const indeksler = a.siralar ? araligiCoz(a.siralar) : (a.sira != null ? [sira(a.sira)] : []);
       if (!indeksler.length) throw new Error("sira ya da siralar gerekli");
       const bekle = a.bekle !== false;
+      const araVer = a.ara_ver !== false && indeksler.length > 1;
+      const grupBoyu = Math.max(1, Math.min(20, Number(a.grup_boyu) || 4));
+      const rastgele = (alt, ust) => Math.round((alt + Math.random() * (ust - alt)) * 1000);
       const yenilenen = [], kalan = [];
-      let hata = null;
+      let hata = null, toplamAra = 0;
       for (let k = 0; k < indeksler.length; k++) {
         const idx = indeksler[k];
+        // Ara: önceki kare bittikten sonra, sıradaki gönderilmeden önce. Her grupBoyu karede uzun ara.
+        if (araVer && k > 0) {
+          const ms = k % grupBoyu === 0 ? rastgele(60, 100) : rastgele(20, 40);
+          toplamAra += ms;
+          await uyu(ms);
+        }
         // Kuyruğa alma: önceki kare bitene kadar uzantı "meşgul" der; 3 dk boyunca 10 sn'de bir denenir.
         let kabul = null;
         for (let d = 0; d < 18; d++) {
@@ -466,6 +477,7 @@ const ARACLAR = [
         yenilenen.push(idx + 1);
       }
       return { yenilenen, kalan: kalan.length ? kalan : undefined, hata: hata || undefined,
+        ara_sn: araVer ? Math.round(toplamAra / 1000) : undefined,
         not: hata ? (/olağan|unusual|UNUSUAL|reddet/i.test(hata) ? "Flow reddi: hesap/limit sorunu — kalan kareleri daha sonra tekrar dene, kullanıcıya söyle." : "Kalanlar için sebebi giderip tekrar çağır.")
           : "Hepsi yenilendi; gorselleri_kaydet ile kontrol et." };
     },
@@ -527,10 +539,14 @@ const ARACLAR = [
       const rapor = zamanlama.denetle({ draftDir, isKlasoru, haric: is.render_disi_indeksler || [],
         esik: Number.isFinite(Number(a.esik)) && a.esik != null ? Math.max(0, Number(a.esik)) : 0, yaz: !!a.uygula });
       const liste = rapor.degisiklikler;
+      const dz = rapor.duzeltilemeyen || [];
+      const dzNot = dz.length ? ` Eşiği aşan ${dz.length} sınır kıpırdatılamıyor: ` + dz.slice(0, 5).map((x) => `kare ${x.kare} (${x.kayma_sn > 0 ? "+" : ""}${x.kayma_sn} sn, ${x.sebep})`).join("; ") + "." : "";
+      const cikisNot = (rapor.cikista_kalan_kareler || []).length ? ` Çıkışta kalan kareler (bitiş ekranının arkasında, draft'ta yok): ${rapor.cikista_kalan_kareler.join(", ")}.` : "";
       return { ...rapor, degisiklikler: liste.slice(0, 40), kisaltildi: liste.length > 40 ? liste.length - 40 : undefined,
         draft: draftDir, uygulandi: !!a.uygula && liste.length > 0,
-        not: a.uygula ? (liste.length ? "Draft yazıldı. Kullanıcı projeyi CapCut'ta açıp (açıksa kapatıp yeniden açıp) kontrol etmeli." : "Düzeltilecek sınır yok.")
-          : (liste.length ? "Yalnız rapor. Düzeltmek için uygula: true (proje CapCut'ta kapalıyken)." : "Kayma eşiğin altında; düzeltme gerekmez.") };
+        not: (a.uygula ? (liste.length ? "Draft yazıldı. Kullanıcı projeyi CapCut'ta açıp (açıksa kapatıp yeniden açıp) kontrol etmeli." : "Düzeltilecek sınır yok.")
+          : (liste.length ? "Yalnız rapor. Düzeltmek için uygula: true (proje CapCut'ta kapalıyken)."
+            : (rapor.esigi_asan ? "Düzeltilebilecek sınır yok." : "Kayma eşiğin altında; düzeltme gerekmez."))) + dzNot + cikisNot };
     },
   },
   {

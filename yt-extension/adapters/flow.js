@@ -256,6 +256,29 @@ export function sahneReferansi(p, format) {
 // referansı kullanılır (eski davranış). Verilirse — kapak gibi FARKLI stildeki üretimler — yalnız o
 // dosya kullanılır; boş/null ise referanssız üretilir. Kapak, video karelerinin tebeşir/çizim stil
 // referansıyla üretilirse kapak stili (kanalın ayrı kapak kararı) ezilir.
+// Flow "olağan dışı etkinlik" retleri kanal bazında gün gün sayılır (son 14 gün). Akış kaydına
+// "bu kanalda bugün N., son 7 günde M" düşer: hesabın ne kadar zorlandığı görünsün, bekleme
+// ayarı (gorsel_degistir ara_ver) buna göre ayarlansın.
+const RET_ANAHTAR = "flowOlagandisiRet";
+export async function olagandisiSay(ctx, simdi = new Date()) {
+  const kanal = String((ctx && ctx.channelId) || "kanalsiz");
+  try {
+    const kayit = (await chrome.storage.local.get(RET_ANAHTAR))[RET_ANAHTAR] || {};
+    const k = kayit[kanal] && typeof kayit[kanal] === "object" ? kayit[kanal] : {};
+    const gun = simdi.toISOString().slice(0, 10);
+    k[gun] = (Number(k[gun]) || 0) + 1;
+    const sinir = new Date(simdi.getTime() - 14 * 86400000).toISOString().slice(0, 10);
+    for (const g of Object.keys(k)) if (g < sinir) delete k[g];
+    kayit[kanal] = k;
+    await chrome.storage.local.set({ [RET_ANAHTAR]: kayit });
+    const yedi = new Date(simdi.getTime() - 6 * 86400000).toISOString().slice(0, 10);
+    return { kanal, bugun: k[gun], son7: Object.entries(k).filter(([g]) => g >= yedi).reduce((t, [, n]) => t + n, 0) };
+  } catch (e) {
+    return { kanal, bugun: null, son7: null };
+  }
+}
+const retNotu = (r) => (r && r.bugun != null ? ` (bu kanalda bugün ${r.bugun}. ret, son 7 günde ${r.son7})` : "");
+
 export async function uretCoklu(promptlar, ctx = null, secenekler = {}) {
   promptlar = (promptlar || []).map(promptuFlowIcinTemizle).filter(Boolean);
 
@@ -682,8 +705,9 @@ async function flowRpaCoklu(tabId, cfg, promptlar, ctx, secenekler, enBoy) {
         const hata = String(e?.message || e);
         if (!/UNUSUAL_ACTIVITY|ola[ğg]an d[ıi]ş[ıi]\s+etkinlik|unusual activit/i.test(hata)) throw e;
         olağandisiSayisi++;
+        const ret = await olagandisiSay(ctx);
         if (olağandisiSayisi === 1) {
-          await log.uyari("FLOW_URETIM", `Flow olağandışı etkinlik reddi verdi; ${i + 1}. görsel için 30 saniye beklenip yeniden denenecek`);
+          await log.uyari("FLOW_URETIM", `Flow olağandışı etkinlik reddi verdi${retNotu(ret)}; ${i + 1}. görsel için 30 saniye beklenip yeniden denenecek`);
           await new Promise((resolve) => setTimeout(resolve, 30_000));
         } else if (olağandisiSayisi === 2) {
           await log.uyari("FLOW_URETIM", `Flow ${i + 1}. görseli yeniden reddetti; sayfa yenilenip bir kez daha denenecek`);
@@ -800,6 +824,8 @@ async function flowRpaCoklu(tabId, cfg, promptlar, ctx, secenekler, enBoy) {
     };
     for (const red of reddedilenler) {
       if (!olagandisi(red.why)) continue;
+      const ret = await olagandisiSay(ctx);
+      await log.uyari("FLOW_URETIM", `Flow ${red.i + 1}. görseli grupta olağandışı etkinlik diye reddetti${retNotu(ret)}; tek başına yeniden denenecek`);
       await onekiKaydet(red.i);
       if (red.i !== urller.length) {
         throw new Error("flow: FLOW_BELIRSIZ: gruptaki ret (" + (red.i + 1) + ". görsel) kayıt sırasına oturmadı; projeyi kontrol et");

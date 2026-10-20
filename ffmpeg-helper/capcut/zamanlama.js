@@ -149,6 +149,22 @@ function denetle({ draftDir, isKlasoru, haric = [], esik = 0, minSure = 1.0, yaz
   const degisen = satirlar.map((s, k) => ({ kare: s.kare, eski: +s.baslangic.toFixed(2), yeni: +sinirlar[k].toFixed(2), capa: s.capa == null ? null : +s.capa.toFixed(2) }))
     .filter((x) => Math.abs(x.yeni - x.eski) > 0.01);
   const kaymalar = satirlar.filter((s) => s.kayma != null).map((s) => Math.abs(s.kayma));
+  // Eşiği aşıp DÜZELTİLEMEYEN sınırlar sebebiyle: rapor "1 sınır eşiği aşıyor, değişecek 0" diyip
+  // "düzeltme gerekmez" notu veriyordu (2026-10-21, ES alma). İlk karenin başı 0'da sabit; diğerleri
+  // komşu karelere en az minSure bırakmak zorunda.
+  const duzeltilemeyen = [];
+  satirlar.forEach((s, k) => {
+    if (s.capa == null || Math.abs(s.kayma) <= esik) return;
+    if (k === 0) { duzeltilemeyen.push({ kare: s.kare, kayma_sn: +s.kayma.toFixed(2), sebep: "ilk kare: başlangıcı videonun başında sabit" }); return; }
+    if (Math.abs(sinirlar[k] - s.capa) > 0.01) {
+      duzeltilemeyen.push({ kare: s.kare, kayma_sn: +s.kayma.toFixed(2), yeni_kayma_sn: +(sinirlar[k] - s.capa).toFixed(2),
+        sebep: `komşu karelere en az ${minSure} sn kalmalı; çapaya tam oturamadı` });
+    }
+  });
+  // Çıkışta kalan kareler: render'a giren ama draft'ta segmenti olmayan kareler (bitiş ekranı çıkışı
+  // son sahneleri keser; 2026-10-21 ES Higuera: 175 kare, draft 173 sahne).
+  const draftaGiren = new Set(satirlar.map((s) => s.img));
+  const cikistaKalan = aktif.map((asil, img) => ({ asil, img })).filter((x) => !draftaGiren.has(x.img)).map((x) => x.asil + 1);
   const rapor = {
     kare: satirlar.length,
     zaman_kaynagi: kelimeZamanlari ? "kelime" : "cue",
@@ -156,6 +172,8 @@ function denetle({ draftDir, isKlasoru, haric = [], esik = 0, minSure = 1.0, yaz
     esigi_asan: satirlar.filter((s) => s.kayma != null && Math.abs(s.kayma) > esik).length,
     en_buyuk_kayma_sn: kaymalar.length ? +Math.max(...kaymalar).toFixed(2) : 0,
     degisecek_sinir: degisen.length,
+    duzeltilemeyen,
+    cikista_kalan_kareler: cikistaKalan,
     degisiklikler: degisen,
   };
   if (yaz && degisen.length) rapor.yazilan_dosya = uygula(draftDir, satirlar, sinirlar, son);

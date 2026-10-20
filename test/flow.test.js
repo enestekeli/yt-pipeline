@@ -1,6 +1,6 @@
 import { test, grup, esit, dogru, patlar, chromeKur } from "./yardimci.js";
 import { flowProjeCoz, flowUrlCoz } from "../yt-extension/lib/flow-url.js";
-import { flowTabHazirla, tamYuklenmeyiBekle, saglik, uretCoklu, flowRpaBosSonucuOnayla, flowRpaKurtarmaAdayi, flowRpaUretileniBagla, OTURUM_UCLARI, yetkiHatasi, _labsBaglamiYokAyarla, promptuFlowIcinTemizle, sahneHarfi, sahneReferansi, flowTamBoyutUrl, flowGorselIndir, _pencereBeklemeAyarla, _rpaSekmeYenilemeAyarla, _rpaEszamanliAyarla, flowKareleriEslestir, flowMedyaUrl, flowMedyaKimligi } from "../yt-extension/adapters/flow.js";
+import { flowTabHazirla, tamYuklenmeyiBekle, saglik, uretCoklu, flowRpaBosSonucuOnayla, flowRpaKurtarmaAdayi, flowRpaUretileniBagla, OTURUM_UCLARI, yetkiHatasi, _labsBaglamiYokAyarla, promptuFlowIcinTemizle, sahneHarfi, sahneReferansi, flowTamBoyutUrl, flowGorselIndir, _pencereBeklemeAyarla, _rpaSekmeYenilemeAyarla, _rpaEszamanliAyarla, flowKareleriEslestir, flowMedyaUrl, flowMedyaKimligi, olagandisiSay } from "../yt-extension/adapters/flow.js";
 import { sayfadaFlowRpc } from "../yt-extension/adapters/flow-rpc.js";
 import { sayfadaFlowRpa, sayfadaFlowGorselAl, sayfadaFlowMedyaAdresi } from "../yt-extension/adapters/flow-rpa.js";
 import { hataSinifla, SINIF } from "../yt-extension/lib/orkestra.js";
@@ -1807,5 +1807,16 @@ export default async function calistir() {
       globalThis.location = onceki.location;
       globalThis.getComputedStyle = onceki.getComputedStyle;
     }
+  });
+
+  await test("Flow olağan dışı etkinlik retleri kanal bazında gün gün sayılır, 14 günden eskisi silinir", async () => {
+    chromeKur();
+    const g1 = new Date("2026-10-21T10:00:00Z"), g2 = new Date("2026-10-22T10:00:00Z");
+    esit(await olagandisiSay({ channelId: "bajo" }, g1), { kanal: "bajo", bugun: 1, son7: 1 });
+    esit(await olagandisiSay({ channelId: "bajo" }, g1), { kanal: "bajo", bugun: 2, son7: 2 });
+    esit(await olagandisiSay({ channelId: "bible" }, g1), { kanal: "bible", bugun: 1, son7: 1 }, "kanallar ayrı sayılır");
+    esit(await olagandisiSay({ channelId: "bajo" }, g2), { kanal: "bajo", bugun: 1, son7: 3 });
+    const r = await olagandisiSay({ channelId: "bajo" }, new Date("2026-11-20T10:00:00Z"));
+    esit(r, { kanal: "bajo", bugun: 1, son7: 1 }, "eski günler silinmeli");
   });
 }

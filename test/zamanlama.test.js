@@ -68,6 +68,29 @@ export default async function calistir() {
     esit(ilk.tracks[0].segments[1].target_timerange.start, 4.5e6, "yedek İLK hali korumalı");
   });
 
+  await test("rapor düzeltilemeyen sınırı sebebiyle ve çıkışta kalan kareleri söyler", () => {
+    // 2026-10-21 ES alma: "esigi_asan 1, degisecek_sinir 0" + "düzeltme gerekmez" çelişkisi.
+    // Kare 1'in çapası 0,59'da (ilk kare 0'da sabit); kare 3'ün çapası 4,9'da ama kare 2 4,5'te
+    // başlıyor ve en az 1 sn kalmalı → 5,5'e kadar çekilebilir. 5. kare draft'ta yok (çıkış).
+    const kok = fs.mkdtempSync(path.join(os.tmpdir(), "ytp-draft-"));
+    const draftDir = path.join(kok, "draft"); const isKlasoru = path.join(kok, "is");
+    fs.mkdirSync(draftDir); fs.mkdirSync(isKlasoru);
+    draftKur(draftDir);
+    const srt = [
+      "1\n00:00:00,590 --> 00:00:04,500\nthe city wakes up",
+      "2\n00:00:04,500 --> 00:00:04,900\ntwo men pull",
+      "3\n00:00:04,900 --> 00:00:13,500\nshe turns her head",
+      "4\n00:00:13,500 --> 00:00:18,000\nand becomes a pillar of salt",
+    ].join("\n\n") + "\n";
+    fs.writeFileSync(path.join(isKlasoru, "05-altyazi.srt"), srt);
+    fs.writeFileSync(path.join(isKlasoru, "04-gorsel-capalar.txt"), CAPALAR + "5. Lot looks back\n");
+    const r = z.denetle({ draftDir, isKlasoru, esik: 0 });
+    esit(r.duzeltilemeyen.map((x) => x.kare), [1, 3], JSON.stringify(r.duzeltilemeyen));
+    dogru(/ilk kare/.test(r.duzeltilemeyen[0].sebep) && /en az 1 sn/.test(r.duzeltilemeyen[1].sebep), JSON.stringify(r.duzeltilemeyen));
+    esit(r.duzeltilemeyen[1].yeni_kayma_sn, 0.6);
+    esit(r.cikista_kalan_kareler, [5]);
+  });
+
   await test("eşik altı kayma değişmez, her kare en az en kısa süre kalır", () => {
     const satirlar = [
       { baslangic: 0, sure: 4.5, capa: 0, kayma: 0 },
