@@ -48,6 +48,8 @@ function rapor() {
     console.log("     Seçenek A — sına: `kurulum.js kanarya` ile küçük bir proje üret, CapCut'ta aç.");
     console.log("                 Sorunsuz açılıyorsa `kurulum.js onayla` de, guard sussun.");
     console.log("     Seçenek B — şablonu bu makinede yeniden çıkar (aşağıdaki tarife göre).");
+    console.log("     Seçenek C — OTOMATİK: eski şemayla kurulmuş herhangi bir projeyi CapCut'ta açıp kapat;");
+    console.log("                 yardımcı bir sonraki hazırlıkta şablonu kendiliğinden yamalar (capcut/sema-yama.js).");
   }
 
   console.log("\nEFEKT PAKETLERİ");

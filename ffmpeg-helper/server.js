@@ -401,6 +401,7 @@ async function cikisMedyasiUret({ isId, kaynakGorsel, kanalAd, W, H, cp, sesSn }
 const capcutIsIdUret = capcutKimlik.isIdUret;
 const capcutProjeAdi = capcutKimlik.projeAdi;
 const capcutSurum = require("./capcut/surum.js");
+const capcutSemaYama = require("./capcut/sema-yama.js");
 const capcutStil = require("./capcut/stil.js");
 const capcutKatalog = require("./capcut/katalog.js");
 const capcutHazirlikIzi = capcutKimlik.hazirlikIzi;
@@ -1286,8 +1287,27 @@ const sunucu = http.createServer(async (req, res) => {
       const gorseller = Array.from({ length: gorselSayisi }, (_, i) => medyaGuvenilir && dosyaVar(capcutGorselYolu(isId, i)));
       // Uyum HAZIRLIĞIN BAŞINDA bildiriliyor: çağıran medyayı yüklemeden önce FFmpeg'e
       // düşebilsin. Sonradan öğrenmek, açılmayan bir draft için tüm medyayı taşımak demek.
-      const uyum = capcutSurum.uyumDurumu();
-      if (!uyum.ok) console.log("[capcut] SÜRÜM UYUMSUZ — " + uyum.mesaj);
+      let uyum = capcutSurum.uyumDurumu();
+      // Sürüm atladıysa şablon UI'sız yamalanır (CapCut'ın yeniden yazdığı bir projeden kural
+      // türetilir, bkz. capcut/sema-yama.js); uyumluysa ama yama doğrulanmadıysa doğrulama.
+      const bakim = capcutSemaYama.otomatikBakim({ uyum, capcutKok: process.env.CAPCUT_KOK || undefined });
+      if (bakim.yapildi) {
+        capcutTaslak.sablonOnbellegiSifirla();
+        uyum = capcutSurum.uyumDurumu();
+        const r = bakim.sonuc;
+        console.log("[capcut] şablon otomatik yamalandı: " + r.eskiSurum + " → " + r.yeniSurum + " · kaynak " + r.kaynak
+          + " · " + r.kural + " kural, " + r.uygulanan + " alan · yedek " + r.yedek
+          + (r.kapsanmayan.length ? " · kapsanmayan: " + r.kapsanmayan.join(", ") : "")
+          + " · doğrulama: yamalı şablonla kurulan ilk proje CapCut'ta açılınca");
+      } else if (bakim.dogrulandi) {
+        console.log("[capcut] şablon yaması CapCut'ça doğrulandı (" + bakim.sonuc.kaynak + ")");
+      } else if (bakim.sebep && !uyum.ok) {
+        console.log("[capcut] otomatik yama yapılamadı: " + bakim.sebep);
+      }
+      if (!uyum.ok) {
+        uyum = { ...uyum, mesaj: uyum.mesaj + (bakim.ipucu || "") + (bakim.sebep ? " (otomatik yama: " + bakim.sebep + ")" : "") };
+        console.log("[capcut] SÜRÜM UYUMSUZ — " + uyum.mesaj);
+      }
       cevap(res, 200, { ok: true, isId, projeAdi: meta.projeAdi, uyum, gorseller, ses: medyaGuvenilir && dosyaVar(capcutSesYolu(isId)),
         devam: karar.devam, projeHazir: !!meta.projeUretildi });
       return;

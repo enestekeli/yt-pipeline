@@ -25,6 +25,7 @@ const crypto = require("crypto");
 
 const SABLON_DIZIN = path.join(__dirname, "sablon");
 const KULLANICI_BELIRTECI = "%KULLANICI_KOK%";
+const KAYNAK_KOPYA = "draft_content.ytp.json";   // sema-yama.js ile aynı ad
 const VARSAYILAN_CAPCUT_KOK = path.join(os.homedir(), "AppData", "Local", "CapCut", "User Data", "Projects", "com.lveditor.draft");
 
 const uuid = () => crypto.randomUUID().toUpperCase();
@@ -39,6 +40,8 @@ function belirtecCoz(metin) {
 }
 
 let sablonOnbellek = null;
+// Şablon diskte değişince (otomatik yama) çalışan yardımcı eskisini kullanmasın.
+function sablonOnbellegiSifirla() { sablonOnbellek = null; }
 function sablonOku() {
   if (sablonOnbellek) return sablonOnbellek;
   const icerik = path.join(SABLON_DIZIN, "draft_content.json");
@@ -502,6 +505,10 @@ function projeYaz(ad, draft, toplamUs, capcutKok) {
   fs.writeFileSync(path.join(timelineKlasor, "draft_content.json"), govde, "utf8");
   fs.writeFileSync(path.join(klasor, "template-2.tmp"), govde, "utf8");
   fs.writeFileSync(path.join(timelineKlasor, "template-2.tmp"), govde, "utf8");
+  // Dokunulmamış kopya: CapCut açınca draft_content.json'u (ve template-2.tmp'yi) yeniden
+  // yazıyor; sürüm atladığında "bizim hâl ↔ CapCut'ın hâli" çifti şablon yamasının kaynağı
+  // (bkz. sema-yama.js). CapCut bu dosyayı tanımadığı için ona dokunmuyor.
+  fs.writeFileSync(path.join(klasor, KAYNAK_KOPYA), govde, "utf8");
 
   const simdiUs = Date.now() * 1000;
   fs.writeFileSync(path.join(klasor, "Timelines", "project.json"), JSON.stringify({
@@ -605,4 +612,4 @@ function projeUret({ ad, plan, capcutKok }) {
   };
 }
 
-module.exports = { projeUret, planDogrula, sablonOku, sablonSurumu, VARSAYILAN_CAPCUT_KOK };
+module.exports = { projeUret, planDogrula, sablonOku, sablonSurumu, sablonOnbellegiSifirla, VARSAYILAN_CAPCUT_KOK, KAYNAK_KOPYA };

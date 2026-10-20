@@ -68,6 +68,66 @@ function yollariBelirtecle(metin) {
     .split(ev).join(KULLANICI_BELIRTECI);
 }
 
+// Proje kabuğunun yan dosyaları. İçerikleri projeye özgü değil; CapCut'ın açılışta beklediği
+// dosyalar. draft_cover.jpg ve key_value.json BİLEREK alınmıyor: biri kullanıcının görseli,
+// diğeri kullanılan materyallerin adlarını taşıyor.
+// template-2.tmp BİLEREK yok: draft_content.json'un birebir kopyası, üretimde oluşturuluyor.
+// sema-yama.js de kullanıyor: CapCut'ın yeniden yazdığı projeden yan dosyaları aynı kurallarla alır.
+const YAN_DOSYALAR = ["draft_agency_config.json", "draft_biz_config.json", "draft_settings",
+                      "attachment_pc_common.json", "performance_opt_info.json", "draft.extra",
+                      "draft_virtual_store.json", "attachment_editing.json"];
+const TIMELINE_YAN_DOSYALAR = ["attachment_pc_common.json", "attachment_editing.json", "draft.extra"];
+
+function yanDosyalariAktar(KAYNAK, HEDEF) {
+  const alinan = [];
+  fs.mkdirSync(HEDEF, { recursive: true });
+  for (const d of YAN_DOSYALAR) {
+    const kaynak = path.join(KAYNAK, d);
+    if (!fs.existsSync(kaynak)) continue;
+    if (d === "draft_agency_config.json") {
+      // Bu dosya kullanıcının kaynak fotoğraflarının yollarını listeliyor → boşalt.
+      const cfg = JSON.parse(fs.readFileSync(kaynak, "utf8"));
+      cfg.marterials = [];
+      fs.writeFileSync(path.join(HEDEF, d), JSON.stringify(cfg), "utf8");
+    } else if (d === "draft.extra") {
+      fs.copyFileSync(kaynak, path.join(HEDEF, d)); // ikili, yol içermiyor
+    } else {
+      fs.writeFileSync(path.join(HEDEF, d), yollariBelirtecle(fs.readFileSync(kaynak, "utf8")), "utf8");
+    }
+    alinan.push(d);
+  }
+
+  // Zaman çizelgesi klasörünün yan dosyaları (CapCut 9.x çok çizelgeli yapı).
+  const kaynakTl = path.join(KAYNAK, "Timelines");
+  const tlId = fs.existsSync(kaynakTl) ? fs.readdirSync(kaynakTl).find((x) => fs.statSync(path.join(kaynakTl, x)).isDirectory()) : null;
+  if (tlId) {
+    const hedefTl = path.join(HEDEF, "timeline");
+    fs.mkdirSync(hedefTl, { recursive: true });
+    for (const d of TIMELINE_YAN_DOSYALAR) {
+      const kaynak = path.join(kaynakTl, tlId, d);
+      if (!fs.existsSync(kaynak)) continue;
+      if (d === "draft.extra") fs.copyFileSync(kaynak, path.join(hedefTl, d));
+      else fs.writeFileSync(path.join(hedefTl, d), yollariBelirtecle(fs.readFileSync(kaynak, "utf8")), "utf8");
+    }
+  }
+  return alinan;
+}
+
+// draft_meta_info iskeleti: kimlik/yol/zaman alanları boş, materyal listeleri boş.
+function metaIskeleti(meta) {
+  const m = JSON.parse(JSON.stringify(meta));
+  m.draft_id = "";
+  m.draft_name = "";
+  m.draft_fold_path = "";
+  m.draft_root_path = "";
+  m.draft_cover = "";
+  m.tm_draft_create = 0;
+  m.tm_draft_modified = 0;
+  m.tm_duration = 0;
+  m.draft_materials = (m.draft_materials || []).map((b) => ({ ...b, value: [] }));
+  return m;
+}
+
 function klasoruBosalt(dizin) {
   if (!fs.existsSync(dizin)) return;
   for (const ad of fs.readdirSync(dizin)) {
@@ -124,57 +184,12 @@ function main() {
   fs.writeFileSync(path.join(HEDEF, "draft_content.json"),
     yollariBelirtecle(JSON.stringify(kisiselVeriyiTemizle(draft), null, 1)), "utf8");
 
-  // Proje kabuğunun yan dosyaları. İçerikleri projeye özgü değil; CapCut'ın açılışta beklediği
-  // dosyalar. draft_cover.jpg ve key_value.json BİLEREK alınmıyor: biri kullanıcının görseli,
-  // diğeri kullanılan materyallerin adlarını taşıyor.
-  // template-2.tmp BİLEREK yok: draft_content.json'un birebir kopyası, üretimde oluşturuluyor.
-  const yanDosyalar = ["draft_agency_config.json", "draft_biz_config.json", "draft_settings",
-                       "attachment_pc_common.json", "performance_opt_info.json", "draft.extra",
-                       "draft_virtual_store.json", "attachment_editing.json"];
-  const alinan = [];
-  for (const d of yanDosyalar) {
-    const kaynak = path.join(KAYNAK, d);
-    if (!fs.existsSync(kaynak)) continue;
-    if (d === "draft_agency_config.json") {
-      // Bu dosya kullanıcının kaynak fotoğraflarının yollarını listeliyor → boşalt.
-      const cfg = JSON.parse(fs.readFileSync(kaynak, "utf8"));
-      cfg.marterials = [];
-      fs.writeFileSync(path.join(HEDEF, d), JSON.stringify(cfg), "utf8");
-    } else if (d === "draft.extra") {
-      fs.copyFileSync(kaynak, path.join(HEDEF, d)); // ikili, yol içermiyor
-    } else {
-      fs.writeFileSync(path.join(HEDEF, d), yollariBelirtecle(fs.readFileSync(kaynak, "utf8")), "utf8");
-    }
-    alinan.push(d);
-  }
-
-  // Zaman çizelgesi klasörünün yan dosyaları (CapCut 9.x çok çizelgeli yapı).
-  const kaynakTl = path.join(KAYNAK, "Timelines");
-  const tlId = fs.existsSync(kaynakTl) ? fs.readdirSync(kaynakTl).find((x) => fs.statSync(path.join(kaynakTl, x)).isDirectory()) : null;
-  if (tlId) {
-    const hedefTl = path.join(HEDEF, "timeline");
-    fs.mkdirSync(hedefTl, { recursive: true });
-    for (const d of ["attachment_pc_common.json", "attachment_editing.json", "draft.extra"]) {
-      const kaynak = path.join(kaynakTl, tlId, d);
-      if (!fs.existsSync(kaynak)) continue;
-      if (d === "draft.extra") fs.copyFileSync(kaynak, path.join(hedefTl, d));
-      else fs.writeFileSync(path.join(hedefTl, d), yollariBelirtecle(fs.readFileSync(kaynak, "utf8")), "utf8");
-    }
-  }
+  const alinan = yanDosyalariAktar(KAYNAK, HEDEF);
 
   // draft_meta_info: kimlik/yol/zaman alanları üretimde yeniden yazılıyor; burada iskelet olarak
   // saklanıyor ki CapCut'ın beklediği alan kümesi elde kalsın.
   const meta = JSON.parse(fs.readFileSync(path.join(KAYNAK, "draft_meta_info.json"), "utf8"));
-  meta.draft_id = "";
-  meta.draft_name = "";
-  meta.draft_fold_path = "";
-  meta.draft_root_path = "";
-  meta.draft_cover = "";
-  meta.tm_draft_create = 0;
-  meta.tm_draft_modified = 0;
-  meta.tm_duration = 0;
-  meta.draft_materials = (meta.draft_materials || []).map((b) => ({ ...b, value: [] }));
-  fs.writeFileSync(path.join(HEDEF, "draft_meta_info.json"), JSON.stringify(meta, null, 1), "utf8");
+  fs.writeFileSync(path.join(HEDEF, "draft_meta_info.json"), JSON.stringify(metaIskeleti(meta), null, 1), "utf8");
 
   fs.writeFileSync(path.join(HEDEF, "SURUM.json"), JSON.stringify({
     capcut_surum: surum,
@@ -207,4 +222,7 @@ function main() {
   console.log("  kişisel veri denetimi: temiz");
 }
 
-main();
+// Modül olarak da kullanılıyor (sema-yama.js); doğrudan çalıştırılınca şablonu çıkarır.
+if (require.main === module) main();
+
+module.exports = { kisiselVeriyiTemizle, yollariBelirtecle, yanDosyalariAktar, metaIskeleti, KULLANICI_BELIRTECI };

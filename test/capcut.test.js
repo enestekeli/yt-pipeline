@@ -1030,6 +1030,178 @@ export default async function calistir() {
     finally { if (eski !== undefined) process.env.CAPCUT_SURUM = eski; fs.rmSync(d, { recursive: true, force: true }); }
   });
 
+  grup("CapCut şema yaması — şablon UI'sız yeni sürüme taşınır");
+
+  const semaYama = require(path.join(KOK, "ffmpeg-helper", "capcut", "sema-yama.js"));
+  const SABLON_GERCEK = path.join(KOK, "ffmpeg-helper", "capcut", "sablon");
+  const kopyala = (k, h) => { fs.mkdirSync(h, { recursive: true }); for (const ad of fs.readdirSync(k)) { const a = path.join(k, ad), b = path.join(h, ad); if (fs.statSync(a).isDirectory()) kopyala(a, b); else fs.copyFileSync(a, b); } };
+  const sablonDraft = () => JSON.parse(fs.readFileSync(path.join(SABLON_GERCEK, "draft_content.json"), "utf8"));
+  const mtimeAyarla = (yol, ms) => fs.utimesSync(yol, new Date(ms), new Date(ms));
+  // Sahte CapCut projesi: orijinal (bizim yazdığımız) + CapCut'ın yeniden yazdığı güncel hâl.
+  const sahteProje = (kok, ad, { orijinal, guncel, orijinalAd = "draft_content.json.bak", t = Date.now() }) => {
+    const d = path.join(kok, ad);
+    fs.mkdirSync(path.join(d, "Timelines", "TL1"), { recursive: true });
+    fs.writeFileSync(path.join(d, orijinalAd), JSON.stringify(orijinal), "utf8");
+    mtimeAyarla(path.join(d, orijinalAd), t - 60000);
+    fs.writeFileSync(path.join(d, "draft_content.json"), JSON.stringify(guncel), "utf8");
+    mtimeAyarla(path.join(d, "draft_content.json"), t);
+    for (const y of ["attachment_pc_common.json", "attachment_editing.json", "draft_settings", "draft_meta_info.json"]) {
+      const kaynak = path.join(SABLON_GERCEK, y);
+      if (fs.existsSync(kaynak)) { fs.copyFileSync(kaynak, path.join(d, y)); fs.copyFileSync(kaynak, path.join(d, "Timelines", "TL1", y)); }
+    }
+    return d;
+  };
+
+  await test("şema yaması: yalnız eklenen/silinen anahtar kuralları türetilir; sabit, uuid, kısmi, güvensiz ayrımı", () => {
+    const eski = {
+      version: 360000, new_version: "185.0.0",
+      last_modified_platform: { app_version: "9.5.0", device_id: "aaaa", os: "windows" },
+      materials: { videos: [{ id: "A", path: "x" }, { id: "B", path: "y" }], audios: [{ id: "C", eski_alan: 1 }], loudnesses: [{ id: "L1" }] },
+      tracks: [{ segments: [{ id: "S1", extra_material_refs: ["L1"] }, { id: "S2", extra_material_refs: ["L1"] }] }],
+    };
+    const yeni = JSON.parse(JSON.stringify(eski));
+    yeni.new_version = "189.0.0";
+    yeni.last_modified_platform = { app_version: "9.6.0", device_id: "bbbb", os: "windows" };
+    yeni.materials.ai_generate_holders = [];
+    for (const v of yeni.materials.videos) v.is_video_copilot_aigc_content = false;
+    delete yeni.materials.audios[0].eski_alan;
+    yeni.materials.audios[0].aigc_audio_type = "none";
+    yeni.materials.loudnesses[0].id = "L9";                       // CapCut her kayıtta yeniler → değer değişimi, kural değil
+    yeni.tracks[0].segments[0].extra_material_refs = ["L9"];
+    yeni.tracks[0].segments[1].extra_material_refs = ["L9"];
+    yeni.tracks[0].segments[0].render_id = "0F3A5C1B-1111-4AAA-8BBB-0123456789AB";   // farklı uuid'ler → uuid kuralı
+    yeni.tracks[0].segments[1].render_id = "1F3A5C1B-2222-4AAA-8BBB-0123456789AB";
+    yeni.tracks[0].segments[0].sadece_birinde = 1;                 // kısmi → atlanır
+
+    const yama = semaYama.yamaTuret(eski, yeni);
+    const kural = (yol) => yama.kurallar.find((k) => k.yol === yol);
+    esit(JSON.stringify(kural("materials").ekle.ai_generate_holders), JSON.stringify({ sabit: [] }));
+    esit(JSON.stringify(kural("materials.videos[]").ekle.is_video_copilot_aigc_content), JSON.stringify({ sabit: false }));
+    esit(JSON.stringify(kural("materials.audios[]").ekle.aigc_audio_type), JSON.stringify({ sabit: "none" }));
+    esit(JSON.stringify(kural("materials.audios[]").sil), JSON.stringify(["eski_alan"]));
+    esit(JSON.stringify(kural("tracks[].segments[]").ekle.render_id), JSON.stringify({ uuid: true }));
+    dogru(!kural("materials.loudnesses[]"), "değer değişimi kural üretmemeli");
+    dogru(!kural("tracks[].segments[]").ekle.extra_material_refs, "değişen diziler kural değil");
+    dogru(yama.atlanan.some((a) => a.alan === "sadece_birinde"), "kısmi ekleme atlanmalı: " + JSON.stringify(yama.atlanan));
+    esit(yama.guvensiz.length, 0);
+    esit(yama.surum.new_version, "189.0.0"); esit(yama.surum.app_version, "9.6.0");
+    dogru(!("device_id" in yama.platform), "makine kimliği taşınmamalı");
+
+    // Şablona uygula: var olan anahtara dokunmaz, uuid'ler yeni ve birbirinden farklı.
+    const sablon = { new_version: "185.0.0", last_modified_platform: { app_version: "9.5.0", device_id: "0000" },
+      materials: { videos: [{ id: "V", is_video_copilot_aigc_content: true }], audios: [{ id: "A", eski_alan: 7 }] },
+      tracks: [{ segments: [{ id: "T1" }, { id: "T2" }] }] };
+    const r = semaYama.yamaUygula(sablon, yama);
+    esit(r.draft.materials.videos[0].is_video_copilot_aigc_content, true, "var olan değer korunmalı");
+    esit(r.draft.materials.audios[0].aigc_audio_type, "none");
+    dogru(!("eski_alan" in r.draft.materials.audios[0]), "silinen alan kalkmalı");
+    esit(JSON.stringify(r.draft.materials.ai_generate_holders), "[]");
+    const [u1, u2] = r.draft.tracks[0].segments.map((s) => s.render_id);
+    dogru(/^[0-9A-F-]{36}$/.test(u1) && u1 !== u2, "uuid'ler üretilmeli ve farklı olmalı");
+    esit(r.draft.new_version, "189.0.0"); esit(r.draft.last_modified_platform.app_version, "9.6.0");
+    esit(r.draft.last_modified_platform.device_id, "0000", "şablonun kimliği korunmalı");
+    dogru(r.surumDegisti && r.uygulanan >= 5);
+    esit(r.eslesmeyen.length, 0);
+
+    // Güvensiz: sabit olmayan, uuid olmayan ekleme → yama üretilmez.
+    const yeni2 = JSON.parse(JSON.stringify(eski));
+    yeni2.materials.videos[0].hash = "abc"; yeni2.materials.videos[1].hash = "def";
+    dogru(semaYama.yamaTuret(eski, yeni2).guvensiz.some((g) => g.alan === "hash"), "değişken değerli ekleme güvensiz");
+  });
+
+  await test("şema yaması gerçek veri: 9.5 şablonundan 9.6 kuralları türer, uygulanınca anahtar kümesi birebir", () => {
+    // test/veri/capcut-sablon-9.5.json: 9.5.0 ile çıkarılmış şablon (git 246f659^); sablon/ 9.6.0.
+    const eski = JSON.parse(fs.readFileSync(path.join(KOK, "test", "veri", "capcut-sablon-9.5.json"), "utf8"));
+    const yeni = sablonDraft();
+    const yama = semaYama.yamaTuret(eski, yeni);
+    esit(yama.guvensiz.length, 0, "9.5→9.6 geçişi güvensiz kural içermemeli: " + JSON.stringify(yama.guvensiz));
+    const videoKurali = yama.kurallar.find((k) => k.yol === "materials.videos[]");
+    dogru(videoKurali && "is_video_copilot_aigc_content" in videoKurali.ekle, "ölçülen 9.6 alanı kuralda olmalı");
+    esit(yama.surum.new_version, yeni.new_version);
+    const r = semaYama.yamaUygula(eski, yama);
+    const ka = semaYama.anahtarKumesi(r.draft), kb = semaYama.anahtarKumesi(yeni);
+    const eksik = [...kb].filter((k) => !ka.has(k)), fazla = [...ka].filter((k) => !kb.has(k));
+    esit(eksik.length + fazla.length, 0, "eksik: " + eksik.join(",") + " fazla: " + fazla.join(","));
+  });
+
+  await test("şema yaması uçtan uca: göç → guard susar → CapCut doğrular → ikinci tur", () => {
+    const kok = gecici();                                  // sahte CapCut proje klasörü
+    const sablonDizin = path.join(gecici(), "sablon");
+    const yedekDizin = path.join(gecici(), "yedek");
+    kopyala(SABLON_GERCEK, sablonDizin);
+    const surumOnce = JSON.parse(fs.readFileSync(path.join(sablonDizin, "SURUM.json"), "utf8"));
+
+    // Kaynak çift yokken açık sebep (ve ipucu çağıranda).
+    const yok = semaYama.sablonuYamala({ capcutKok: kok, sablonDizin, yedekDizin, kurulu: "9.7.0.5000" });
+    dogru(!yok.ok && /kaynak çift yok/.test(yok.sebep), JSON.stringify(yok));
+
+    // 1) GÖÇ: bizim 9.6 draft'ımızı CapCut 9.7 yeniden yazmış (yeni alan + sürüm damgası).
+    const orijinal = sablonDraft();
+    const guncel = JSON.parse(JSON.stringify(orijinal));
+    guncel.new_version = "191.0.0";
+    guncel.last_modified_platform.app_version = "9.7.0";
+    for (const v of guncel.materials.videos) v.yeni_97_alani = { a: 1 };
+    guncel.materials.yeni_97_listesi = [];
+    sahteProje(kok, "p1", { orijinal, guncel, t: Date.now() - 5000 });
+    const goc = semaYama.sablonuYamala({ capcutKok: kok, sablonDizin, yedekDizin, kurulu: "9.7.0.5000" });
+    dogru(goc.ok && goc.degisiklik && goc.tur === "goc", JSON.stringify(goc));
+    esit(goc.kaynak, "p1");
+    const yamali = JSON.parse(fs.readFileSync(path.join(sablonDizin, "draft_content.json"), "utf8"));
+    esit(yamali.new_version, "191.0.0");
+    dogru(yamali.materials.videos.every((v) => v.yeni_97_alani && v.yeni_97_alani.a === 1), "yeni alan tüm video materyallerine girmeli");
+    esit(JSON.stringify(yamali.materials.yeni_97_listesi), "[]");
+    esit(yamali.materials.videos.length, orijinal.materials.videos.length, "şablonun kalıpları korunmalı");
+    const surumSonra = JSON.parse(fs.readFileSync(path.join(sablonDizin, "SURUM.json"), "utf8"));
+    esit(surumSonra.capcut_surum, "9.7.0"); esit(surumSonra.draft_new_version, "191.0.0");
+    esit(surumSonra.yama.eski_surum, surumOnce.capcut_surum); esit(surumSonra.yama.dogrulandi, false);
+    dogru(fs.existsSync(path.join(goc.yedek, "draft_content.json")), "eski şablon yedeklenmeli");
+    dogru(!fs.readFileSync(path.join(sablonDizin, "draft_content.json"), "utf8").includes(os.homedir()), "kişisel yol kalmamalı");
+    const surum = require(path.join(KOK, "ffmpeg-helper", "capcut", "surum.js"));
+    dogru(surum.uyumDurumu({ sablon: surumSonra, kurulu: "9.7.0.5000" }).ok, "yamadan sonra guard susmalı");
+
+    // 2) DOĞRULAMA: yamalı şablondan kurulan proje CapCut'ta açılmış, yeniden yazılan hâl aynı.
+    sahteProje(kok, "p2", { orijinal: yamali, guncel: yamali, orijinalAd: semaYama.KAYNAK_KOPYA, t: Date.now() - 2000 });
+    const dogrulama = semaYama.sablonuYamala({ capcutKok: kok, sablonDizin, yedekDizin, kurulu: "9.7.0.5000" });
+    dogru(dogrulama.ok && !dogrulama.degisiklik && dogrulama.dogrulandi && dogrulama.tur === "dogrulama", JSON.stringify(dogrulama));
+    esit(JSON.parse(fs.readFileSync(path.join(sablonDizin, "SURUM.json"), "utf8")).yama.dogrulandi, true);
+
+    // 3) İKİNCİ TUR: CapCut doğrulamada bir alan daha eklediyse aynı makineyle uygulanır.
+    const guncel2 = JSON.parse(JSON.stringify(yamali));
+    for (const t of guncel2.materials.texts) t.ikinci_tur = 0;
+    sahteProje(kok, "p3", { orijinal: yamali, guncel: guncel2, orijinalAd: semaYama.KAYNAK_KOPYA, t: Date.now() });
+    const tur2 = semaYama.sablonuYamala({ capcutKok: kok, sablonDizin, yedekDizin, kurulu: "9.7.0.5000" });
+    dogru(tur2.ok && tur2.degisiklik && tur2.tur === "dogrulama", JSON.stringify(tur2));
+    const son = JSON.parse(fs.readFileSync(path.join(sablonDizin, "draft_content.json"), "utf8"));
+    dogru(son.materials.texts.every((t) => t.ikinci_tur === 0), "ikinci tur alanı girmeli");
+
+    // Güvensiz kaynak: değişken değerli ekleme → yama yapılmaz, şablon dokunulmaz.
+    const sonMetin = fs.readFileSync(path.join(sablonDizin, "draft_content.json"), "utf8");
+    const guncel3 = JSON.parse(JSON.stringify(son));
+    guncel3.materials.videos.forEach((v, i) => { v.sayac = i; });
+    sahteProje(kok, "p4", { orijinal: son, guncel: guncel3, orijinalAd: semaYama.KAYNAK_KOPYA, t: Date.now() + 1000 });
+    const red = semaYama.sablonuYamala({ capcutKok: kok, sablonDizin, yedekDizin, kurulu: "9.7.0.5000" });
+    dogru(!red.ok && /güvensiz/.test(red.sebep), JSON.stringify(red));
+    esit(fs.readFileSync(path.join(sablonDizin, "draft_content.json"), "utf8"), sonMetin, "güvensiz yama şablona dokunmamalı");
+  });
+
+  await test("otomatik bakım: uyumluysa ve yama yoksa dokunmaz; uyumsuzda ipucu taşır", () => {
+    const sablonDizin = path.join(gecici(), "sablon");
+    kopyala(SABLON_GERCEK, sablonDizin);
+    const bos = gecici();
+    esit(semaYama.otomatikBakim({ uyum: { ok: true, bilinmiyor: false, kurulu: "9.6.0.1" }, capcutKok: bos, sablonDizin }).yapildi, false);
+    const b = semaYama.otomatikBakim({ uyum: { ok: false, bilinmiyor: false, kurulu: "9.7.0.1" }, capcutKok: bos, sablonDizin });
+    dogru(!b.yapildi && /OTOMATİK YAMA/.test(b.ipucu) && /kaynak çift yok/.test(b.sebep), JSON.stringify(b));
+    esit(semaYama.otomatikBakim({ uyum: { ok: true, bilinmiyor: true, kurulu: null } }).yapildi, false);
+  });
+
+  await test("üretilen projede dokunulmamış kopya durur (yama kaynağı)", () => {
+    const d = gecici();
+    const r = taslak.projeUret({ ad: "kopya", plan: ornekPlan(d), capcutKok: d });
+    const kopya = path.join(r.klasor, taslak.KAYNAK_KOPYA);
+    dogru(fs.existsSync(kopya), "draft_content.ytp.json yazılmalı");
+    esit(fs.readFileSync(kopya, "utf8"), fs.readFileSync(path.join(r.klasor, "draft_content.json"), "utf8"), "birebir kopya");
+  });
+
   await test("medya kirası: CapCut klasörü 48 saatlik temizlikte SİLİNMEZ", () => {
     // CapCut draft'ı görsellere MUTLAK YOLLA bakıyor. Klasör silinirse operatörün elindeki
     // proje sessizce bozulur ve sebebi anlaşılmaz. FFmpeg yolunda böyle bir bağ yok.
