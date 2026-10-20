@@ -68,7 +68,14 @@ export async function baslat(metin, secenekler = {}) {
     style: clamp(c.style, 0, 1, 0),
     use_speaker_boost: c.speakerBoost !== false
   };
-  const r = await genaiproCalistir(sayfadaSesBaslat, [metin, c.apiKey, c.voiceId, model, ayar], c.apiKey);
+  let r = await genaiproCalistir(sayfadaSesBaslat, [metin, c.apiKey, c.voiceId, model, ayar], c.apiKey);
+  // Doğrudan yol kredi GET'inde açık görünüp seslendirme POST'unda WAF'a takılabiliyor; 403'te
+  // görev oluşmadığı için bir kez sekme yolundan tekrar güvenli.
+  if (r && r.waf && dogrudanMod === true) {
+    dogrudanMod = false;
+    await log.uyari("GENAIPRO", "doğrudan API seslendirme isteği WAF 403 aldı; genaipro.io sekmesi yoluna düşülüp bir kez daha deneniyor");
+    r = await genaiproCalistir(sayfadaSesBaslat, [metin, c.apiKey, c.voiceId, model, ayar], c.apiKey);
+  }
   if (!r) throw new Error("genaipro: enjeksiyon sonucu boş");
   if (!r.ok) throw new Error(r.hata);
   return r.taskId;
@@ -285,7 +292,7 @@ function sayfadaKredi(apiKey, taban = "") {
 }
 
 // Üretimi başlat → task_id. (KREDİ BURADA HARCANIR — bir kez çağrılmalı.)
-function sayfadaSesBaslat(metin, apiKey, voiceId, model, ayar, taban = "") {
+export function sayfadaSesBaslat(metin, apiKey, voiceId, model, ayar, taban = "") {
   return (async () => {
     try {
       const h = { "Authorization": "Bearer " + apiKey, "Content-Type": "application/json" };
@@ -299,7 +306,21 @@ function sayfadaSesBaslat(metin, apiKey, voiceId, model, ayar, taban = "") {
       } catch (agHatasi) {
         return { ok: false, hata: "SES_BELIRSIZ: seslendirme isteği gönderildi ama cevap alınamadı (" + String((agHatasi && agHatasi.message) || agHatasi) + ") — GenAIPro'da görev oluşmuş ve kredi harcanmış olabilir, kontrol etmeden yeniden deneme" };
       }
-      if (cr.status === 401 || cr.status === 403) return { ok: false, hata: "oturum: GenAIPro API key geçersiz (" + cr.status + ")" };
+      // 401/403'te görev OLUŞMAZ (kredi gitmez), yani tekrar güvenli. Ama sebep üç şey olabilir
+      // ve hepsini "anahtar geçersiz" demek yanlış teşhise götürüyordu (2026-10-21: kredi GET aynı
+      // anahtarla geçerken seslendirme POST 403 aldı): WAF/Cloudflare (HTML gövde → bu yol
+      // kapalı, sekme yoluna dön), API 403 JSON (model/ses izni → gövde kayda), 401 (anahtar).
+      if (cr.status === 401 || cr.status === 403) {
+        let govdeMetni = "";
+        try { govdeMetni = (await cr.text()).slice(0, 300); } catch (e) { /* gövde isteğe bağlı */ }
+        const tip = String((cr.headers && typeof cr.headers.get === "function" && cr.headers.get("content-type")) || "");
+        const html = /html/i.test(tip) || /^\s*<(!doctype|html)/i.test(govdeMetni) || /cloudflare|attention required|just a moment/i.test(govdeMetni);
+        if (cr.status === 403 && html) {
+          return { ok: false, waf: true, hata: "WAF 403 (HTML cevap): seslendirme isteği bu yoldan engellendi — sekme yoluna düşülüyor" };
+        }
+        if (cr.status === 401) return { ok: false, hata: "oturum: GenAIPro API key reddedildi (401): " + govdeMetni.replace(/\s+/g, " ") };
+        return { ok: false, hata: "genaipro create 403 (anahtar değil: model/ses izni ya da hesap kısıtı olabilir): " + (govdeMetni.replace(/\s+/g, " ") || "gövde boş") };
+      }
       // 5xx: istek sunucuya ULAŞTI. Görev oluşmuş olabilir → yine belirsiz.
       if (cr.status >= 500) return { ok: false, hata: "SES_BELIRSIZ: GenAIPro " + cr.status + " döndü — görev oluşmuş olabilir, kontrol etmeden yeniden deneme" };
       if (!cr.ok) return { ok: false, hata: "genaipro create " + cr.status + ": " + (await cr.text()).slice(0, 160) };

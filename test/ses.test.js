@@ -6,7 +6,7 @@
 // ↻ yeniden dene de task izini temizlemediği için operatörün elinde çıkış yolu kalmıyordu.
 
 import { test, grup, esit, dogru, chromeKur } from "./yardimci.js";
-import { sayfadaSesBekle, sayfadaSadecAltyazi, subtitleProbeOzeti, kelimeSubtitleTestYeniTask } from "../yt-extension/adapters/ses.js";
+import { sayfadaSesBekle, sayfadaSadecAltyazi, subtitleProbeOzeti, kelimeSubtitleTestYeniTask, sayfadaSesBaslat } from "../yt-extension/adapters/ses.js";
 
 // GenAIPro uçlarını taklit eden minik fetch stub'ı.
 function fetchKur(yanitlar) {
@@ -92,6 +92,20 @@ export default async function calistir() {
     // tetiklenmiyor, iş 12 tur boşuna sorgulayıp duruyordu. 4 turda bir yeniden denenir.
     await sayfadaSesBekle("task_abcdef123456", "key", true, 4);
     esit(tetik, 2, "4. turda export yeniden tetiklenmeli");
+  });
+
+  await test("seslendirme 403: WAF (HTML) sekme yoluna düşürür, API 403 gövdesiyle görünür, 401 oturum", async () => {
+    // 2026-10-21: kredi GET aynı anahtarla geçerken POST 403 alıyordu ve her 403 "anahtar geçersiz"
+    // yazılıyordu; görev oluşmadığı hâlde teşhis yanlıştı, gövde kaydedilmiyordu.
+    globalThis.fetch = async () => ({ ok: false, status: 403, headers: { get: () => "text/html" }, async text() { return "<!DOCTYPE html><title>Just a moment...</title>"; }, async json() { return {}; } });
+    const waf = await sayfadaSesBaslat("m", "key", "v", "eleven_v4", {}, "https://genaipro.io");
+    dogru(!waf.ok && waf.waf && /WAF 403/.test(waf.hata), JSON.stringify(waf));
+    globalThis.fetch = async () => ({ ok: false, status: 403, headers: { get: () => "application/json" }, async text() { return JSON.stringify({ detail: "model not allowed" }); }, async json() { return {}; } });
+    const izin = await sayfadaSesBaslat("m", "key", "v", "eleven_v4", {});
+    dogru(!izin.ok && !izin.waf && /model not allowed/.test(izin.hata) && !/oturum/.test(izin.hata), JSON.stringify(izin));
+    globalThis.fetch = async () => ({ ok: false, status: 401, headers: { get: () => "application/json" }, async text() { return "{}"; }, async json() { return {}; } });
+    const anahtar = await sayfadaSesBaslat("m", "key", "v", "eleven_v4", {});
+    dogru(!anahtar.ok && /^oturum:/.test(anahtar.hata), JSON.stringify(anahtar));
   });
 
   await test("active_word seçilirse mikro-SRT parametreleri kullanılır", async () => {
