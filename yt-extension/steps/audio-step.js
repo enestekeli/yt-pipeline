@@ -8,6 +8,7 @@ import * as parsers from "../lib/parsers.js";
 import * as artifact from "../lib/artifact.js";
 import * as jobContext from "../lib/job-context.js";
 import * as stepRuntime from "../lib/step-runtime.js";
+import { ifadeUyarisiYaz } from "../lib/ifade-tarama.js";
 
 export async function seslendir(job, runtime) {
   const { state, opBasla, opBitir, blobIndir, sonrakiDurum, zamanlama } =
@@ -53,6 +54,9 @@ if (job.test_modu) {
 const sesAyar = await ses.ayar();
 const parcali = Array.isArray(job.ses_parcalar) && job.ses_parcalar.length > 0;
 if (!job.ses_task_id) {
+  // Kanal ifade kuralları seslendirmeden önce bir kez daha: kalite adımından sonra yapılan
+  // düzenlemeler de taransın. Uyarıdır, kredi harcamayı durdurmaz (onay kapısı zaten geçildi).
+  if (!job.ses_parcalar) await ifadeUyarisiYaz(job, await jobContext.olustur(job), "SESLENDIRME", log);
   const gereken = (job.anlatim || "").length;
   try {
     const kalan = await ses.kredi();

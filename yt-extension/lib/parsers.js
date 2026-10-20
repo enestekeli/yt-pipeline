@@ -381,13 +381,23 @@ export function shortsAyristir(metin) {
   return sonuc;
 }
 
-// BÖLÜM ZAMANLARINI KONUŞMANIN BAŞINA OTURT (2026-10-20 ölçümü: "02:10 Jonah's ship" yazılmış,
-// Yunus 02:17'de başlıyordu; model bölümü bir önceki paragrafın SONUNA, yani kendisine verilen
-// cue'nun başına koyuyor). Senaryo paragraf ve cümle başlarının söylendiği saniyeler kelime
-// zamanlarından (yoksa cue'lardan) bulunur; her bölüm, modelin verdiği zamanın hemen önünden
-// başlayıp ileriye doğru ilk paragraf başına (25 sn içinde), o yoksa ilk cümle başına (12 sn
-// içinde) çekilir. İlk bölüm 00:00 kalır, sıra bozulmaz. SAF.
+// BÖLÜM ZAMANLARINI KONUŞMANIN BAŞINA OTURT.
+// Model bölüm damgasını zaman çizelgesindeki bir cue'nun başından veriyor; bu çoğu zaman bölümün
+// ait olduğu paragrafın İÇİNDE, birkaç saniye ileride. İlk sürüm (2026-10-21 sabah) damgayı her
+// zaman İLERİDEKİ paragraf başına çekiyordu: iki videoda 12 bölümün 6'sı bir sonraki paragrafa
+// atladı. Ölçüm (aynı iki video, içerik Claude'un elle düzelttiği 12 damga): doğru başlangıç her
+// zaman bir paragraf başı ve çoğu bir GEÇİŞ paragrafı ("Now come back to the mountain.", "So what
+// does this mean for you right now?", "Ahora vuelve al versículo 7."). Başlık eşleşmesi denendi ve
+// bırakıldı: başlık sonraki paragrafın içeriğini anlatıyor, bölüm ise ondan önceki geçişte başlıyor.
+// Kural:
+//   1. Damgadan en çok 15 sn önce başlayan geçiş paragrafı varsa en sonuncusu.
+//   2. Yoksa damganın DÜŞTÜĞÜ paragrafın başı (45 sn'den eski değil).
+//   3. O da yoksa damganın düştüğü cümlenin başı (12 sn içinde).
+// Kanal çağrısı paragrafı ("send it to someone", "suscríbete") bölüm başı olmaz. İlk bölüm 00:00
+// kalır; sıra bozulacaksa modelin damgası kalır. SAF.
 const BOLUM_SATIRI = /^(\d{1,2}):(\d{2})(?::(\d{2}))?\s+(.+)$/;
+const GECIS_PARAGRAFI = /^(?:and |but |so |y |pero )?(?:now\b|so what\b|so here\b|turn back\b|come back\b|let us\b|let's\b|go back\b|back to\b|here is where\b|ahora\b|volvamos\b|vuelve\b|vuelvamos\b|regresemos\b|vamos a\b|mira\b|aquí es donde\b|y aquí\b|entonces\b|jetzt\b|kehren wir\b)/i;
+const KANAL_CAGRISI_PARAGRAFI = /send it to someone|share it with|subscribe|take a second|env[ií]a(?:sela|lo)|comp[aá]rte(?:lo)?|suscr[ií]bete|t[oó]mate un segundo/i;
 function bolumZamaniCoz(m) {
   return m[3] !== undefined ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) : Number(m[1]) * 60 + Number(m[2]);
 }
@@ -399,9 +409,11 @@ function bolumZamaniYaz(sn, saatli) {
 }
 
 export function bolumleriOtur(bolumler, senaryo, cueler, kelimeZamanlari = null, secenekler = {}) {
-  const paragrafPencere = Number(secenekler.paragrafPencere) || 25;
+  const geriPencere = Number(secenekler.geriPencere) || 45;
+  const gecisPencere = Number(secenekler.gecisPencere) || 15;
   const cumlePencere = Number(secenekler.cumlePencere) || 12;
-  const geriPay = Number(secenekler.geriPay) || 3;
+  // Damga tam saniye (aşağı yuvarlı): 05:51 damgası 05:51.9'da başlayan paragrafı kapsar.
+  const pay = 1;
   const satirlar = String(bolumler || "").split("\n").map((x) => x.trim()).filter(Boolean);
   const bos = { bolumler: satirlar.join("\n"), duzeltme: 0, kaydirmalar: [] };
   if (satirlar.length < 2) return bos;
@@ -411,16 +423,22 @@ export function bolumleriOtur(bolumler, senaryo, cueler, kelimeZamanlari = null,
   const kz = kelimeZamanlariDogrula(kelimeZamanlari) ? kelimeZamanlari : null;
   if (!cues.length && !kz) return bos;
 
-  // Çapalar: her cümlenin ilk 8 kelimesi; paragrafın ilk cümlesi "paragraf başı".
-  const capalar = [], paragrafBasi = [];
+  // Çapalar: her cümlenin ilk 8 kelimesi. Paragrafın ilk cümlesi paragraf başı.
+  const capalar = [], bilgi = [];
   for (const p of metin.split(/\n[ \t]*\n/).map((x) => x.trim()).filter(Boolean)) {
-    const cumleler = p.split(/(?<=[.!?…]["”')\]]?)\s+/).map((c) => c.trim()).filter((c) => c.split(/\s+/).length >= 3);
-    cumleler.forEach((c, i) => { capalar.push(c.split(/\s+/).slice(0, 8).join(" ")); paragrafBasi.push(i === 0); });
+    const cumleler = p.split(/(?<=[.!?…]["”')\]]?)\s+/).map((c) => c.trim()).filter(Boolean);
+    const cagri = KANAL_CAGRISI_PARAGRAFI.test(p);
+    cumleler.forEach((c, ci) => {
+      if (c.split(/\s+/).length < 2) return;
+      capalar.push(c.split(/\s+/).slice(0, 8).join(" "));
+      bilgi.push({ paragraf: ci === 0, gecis: ci === 0 && GECIS_PARAGRAFI.test(c), cagri });
+    });
   }
   if (!capalar.length) return bos;
   const { zamanlar } = capaSoylenmeZamanlari(capalar, cues, kz);
-  const adaylar = zamanlar.map((t, i) => ({ t, paragraf: paragrafBasi[i] })).filter((a) => Number.isFinite(a.t));
-  if (!adaylar.length) return bos;
+  const noktalar = zamanlar.map((t, i) => ({ t, ...bilgi[i] })).filter((x) => Number.isFinite(x.t));
+  if (!noktalar.length) return bos;
+  const sonuncu = (f) => noktalar.filter(f).sort((a, b) => b.t - a.t)[0] || null;
 
   const saatli = satirlar.some((x) => /^\d{1,2}:\d{2}:\d{2}\s/.test(x));
   const kaydirmalar = [];
@@ -430,16 +448,16 @@ export function bolumleriOtur(bolumler, senaryo, cueler, kelimeZamanlari = null,
     if (!m) return satir;
     const t = bolumZamaniCoz(m);
     if (i === 0 || t === 0) { oncekiSn = t; return satir; }
-    const ileri = (pencere, yalnizParagraf) => adaylar
-      .filter((a) => (!yalnizParagraf || a.paragraf) && a.t >= t - geriPay && a.t <= t + pencere)
-      .sort((x, y) => x.t - y.t)[0];
-    const secilen = ileri(paragrafPencere, true) || ileri(cumlePencere, false);
-    let yeniSn = t;
-    if (secilen && Math.abs(secilen.t - t) >= 0.5) yeniSn = secilen.t;
+    const sonrasi = (x) => Math.floor(x.t) > Math.floor(oncekiSn);
+    let secilen = sonuncu((x) => x.gecis && !x.cagri && x.t < t + pay && x.t >= t - gecisPencere && sonrasi(x));
+    let neden = "geçiş";
+    if (!secilen) { secilen = sonuncu((x) => x.paragraf && !x.cagri && x.t < t + pay && x.t >= t - geriPencere && sonrasi(x)); neden = "paragraf"; }
+    if (!secilen) { secilen = sonuncu((x) => !x.cagri && x.t < t + pay && x.t >= t - cumlePencere && sonrasi(x)); neden = "cümle"; }
+    let yeniSn = secilen ? secilen.t : t;
     if (Math.floor(yeniSn) <= Math.floor(oncekiSn)) yeniSn = t;   // sıra bozulmasın
     oncekiSn = yeniSn;
     if (Math.floor(yeniSn) === Math.floor(t)) return satir;
-    kaydirmalar.push({ bolum: m[4], eski: bolumZamaniYaz(t, saatli), yeni: bolumZamaniYaz(yeniSn, saatli), fark: Math.round((yeniSn - t) * 10) / 10 });
+    kaydirmalar.push({ bolum: m[4], eski: bolumZamaniYaz(t, saatli), yeni: bolumZamaniYaz(yeniSn, saatli), fark: Math.round((yeniSn - t) * 10) / 10, neden });
     return bolumZamaniYaz(yeniSn, saatli) + " " + m[4];
   });
   return { bolumler: yeniSatirlar.join("\n"), duzeltme: kaydirmalar.length, kaydirmalar };

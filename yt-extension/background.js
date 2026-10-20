@@ -1945,7 +1945,7 @@ async function adimIlerlet(job) {
       const carpan = visualStep.promptCarpani(job);
       await log.bilgi("EK_GORSEL_YAZILIYOR", `Claude'dan ${adet} ek sahne isteniyor`, { jobId: job.id });
       const r = await claude.ekGorselPromptYaz(job.senaryo, job.gorsel_promptlar, adet, job.claudeOturum, carpan);
-      const eklenecekPromptlar = visualStep.flowPromptlariniCogalt(promptZenginlestir.promptlariZenginlestir(r.promptlar).promptlar, carpan);
+      const eklenecekPromptlar = visualStep.flowPromptlariniCogalt(promptZenginlestir.promptlariZenginlestir(r.promptlar, { baglam: job.gorsel_promptlar || [] }).promptlar, carpan);
       const eklenecekCapalar = visualStep.flowCapalariniCogalt(r.capalar || [], carpan);
       job.gorsel_promptlar = (job.gorsel_promptlar || []).concat(eklenecekPromptlar);
       if (eklenecekCapalar.length === eklenecekPromptlar.length) {

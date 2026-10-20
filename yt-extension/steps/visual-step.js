@@ -93,7 +93,7 @@ export async function promptlariHazirla(job, runtime) {
   job.flow_prompt_carpan = carpan;
   // Deterministik ekler (tek şerit, az öğeli şema, okunmaz yazı, fotoğraf kelimesi): bkz. lib/prompt-zenginlestir.js
   const zengin = promptlariZenginlestir(r.promptlar);
-  if (zengin.degisen) await log.bilgi("GORSEL_PROMPT", `${zengin.degisen} prompta otomatik kural eklendi (şerit/şema/okunmaz yazı/fotoğraf/Kudüs/İsa yaşı)`, { jobId: job.id });
+  if (zengin.degisen) await log.bilgi("GORSEL_PROMPT", `${zengin.degisen} prompta otomatik kural eklendi (şerit/şema/okunmaz yazı/fotoğraf/Kudüs/sandalet/kıyafet/gemi/balık/karakter kartı)`, { jobId: job.id });
   // Şerit yazısı uzunluğu düzeltilemez (metin senaryodan): operatör/Claude prompt onayında kısaltsın.
   if (zengin.uyarilar && zengin.uyarilar.length) await log.uyari("GORSEL_PROMPT", "şerit yazısı uzun — Flow kelime sırasını bozuyor, prompt onayında kısalt: " + zengin.uyarilar.join(" · "), { jobId: job.id });
   job.gorsel_promptlar = flowPromptlariniCogalt(zengin.promptlar, carpan);

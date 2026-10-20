@@ -416,19 +416,29 @@ KAPAK1_EN: Cover one
     esit(aciklamaTutarlilik("Lo dijo once veces.", "Lo dijo dos veces.", "Spanish (neutral Latin American)").sayilar, [11]);
   });
 
-  await test("bölüm zamanları paragraf başına çekilir; ilk bölüm ve sıra korunur; yakında aday yoksa dokunulmaz", () => {
-    const senaryo = "Mark tells the storm on the lake. Jesus sleeps in the stern of the boat.\n\nJonah ran down to Joppa to flee. He boarded a ship bound for Tarshish.\n\nThe lesson is simple and old.";
-    const kelimeler = senaryo.replace(/\n+/g, " ").split(/\s+/);
-    // Her kelime 0.5 sn; "Jonah" 15. kelime → 7.5 sn (00:07), "The lesson" 29. kelime → 14.5 sn (00:14).
-    const kz = kelimeler.map((w, i) => ({ text: w, start: i * 0.5, end: i * 0.5 + 0.45 }));
-    const r = bolumleriOtur("00:00 The storm\n00:04 Jonah's ship\n00:12 The lesson", senaryo, [], kz);
-    esit(r.bolumler, "00:00 The storm\n00:07 Jonah's ship\n00:14 The lesson");
-    esit(r.duzeltme, 2);
-    esit(r.kaydirmalar[0].fark, 3.5);
-    // Yakında aday yoksa (60 sn ötede) dokunulmaz; sıra bozulacaksa model zamanı kalır.
+  await test("bölüm zamanı damganın düştüğü paragrafın başına GERİ çekilir; geçiş paragrafı öncelikli, kanal çağrısı atlanır, sıra korunur", () => {
+    // 2026-10-21 ölçümü: ilk sürüm damgayı ileri, bir sonraki paragrafa atlatıyordu (12 bölümün 6'sı).
+    const senaryo = [
+      "Mark tells the storm on the lake. Jesus sleeps in the stern of the boat.",   // 0.0 sn
+      "If this detail is new to you, send it to someone today.",                     // 7.5 sn (kanal çağrısı)
+      "Now come back to Joppa. Jonah ran down to the port.",                         // 13.5 sn (geçiş)
+      "He boarded a ship bound for Tarshish and paid the fare.",                     // 19.0 sn
+      "The lesson is simple and old.",                                               // 24.5 sn
+    ].join("\n\n");
+    const kz = senaryo.replace(/\n+/g, " ").split(/\s+/).map((w, i) => ({ text: w, start: i * 0.5, end: i * 0.5 + 0.45 }));
+    // Damga 00:21 (Tarshish paragrafının içinde) → 15 sn içindeki geçiş paragrafı 00:13.
+    // Damga 00:26: geçiş paragrafını önceki bölüm aldı → kendi paragrafı 00:24.
+    const r = bolumleriOtur("00:00 The storm\n00:21 Jonah's ship\n00:26 The lesson", senaryo, [], kz);
+    esit(r.bolumler, "00:00 The storm\n00:13 Jonah's ship\n00:24 The lesson");
+    esit(r.kaydirmalar.map((k) => k.neden), ["geçiş", "paragraf"]);
+    // Doğru damga yerinde kalır (paragraf 13.5'te, damga 00:13).
+    esit(bolumleriOtur("00:00 A\n00:13 B", senaryo, [], kz).duzeltme, 0);
+    // Kanal çağrısı paragrafı bölüm başı olmaz.
+    dogru(!/00:07/.test(bolumleriOtur("00:00 A\n00:09 B", senaryo, [], kz).bolumler), "kanal çağrısı paragrafına oturmamalı");
+    // Uzakta aday yoksa ya da veri yoksa dokunulmaz.
     esit(bolumleriOtur("00:00 A\n01:30 B", senaryo, [], kz).bolumler, "00:00 A\n01:30 B");
     esit(bolumleriOtur("00:00 A", senaryo, [], kz).duzeltme, 0);
-    esit(bolumleriOtur("00:00 A\n00:04 B", "", [], kz).duzeltme, 0);
+    esit(bolumleriOtur("00:00 A\n00:21 B", "", [], kz).duzeltme, 0);
     esit(aciklamaTutarlilik("Elf Jünger.", "Zwölf Jünger.", "Almanca").sayilar, [11]);
     esit(aciklamaTutarlilik("", senaryo), { sayilar: [], ayetler: [] });
   });

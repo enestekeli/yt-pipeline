@@ -9,6 +9,8 @@ import * as providerRuntime from "../lib/provider-runtime.js";
 import * as stepRuntime from "../lib/step-runtime.js";
 import * as content from "../lib/content-intelligence.js";
 import { essesliTara, essesliOzeti } from "../lib/essesli.js";
+import * as jobContext from "../lib/job-context.js";
+import { ifadeUyarisiYaz } from "../lib/ifade-tarama.js";
 
 const adapterAl = providerRuntime.adapterAl;
 
@@ -54,8 +56,10 @@ export async function calistir(job, runtime) {
   job.gemini_notu = kaliteRaporu;
   // Eşsesli kelimeler (bow/tear/wind…): TTS yanlış okuyabilir; cümleler işaretlenir, iş durmaz
   // (2026-10-20: izleyici "bow"un üç okunuşunu bildirdi). Dil kanal biçiminden.
+  let ctx = null;
+  try { ctx = await jobContext.olustur(job); } catch (e) { ctx = null; }
   try {
-    const dil = String((job.channelSnapshot && job.channelSnapshot.format && job.channelSnapshot.format.dil) || "");
+    const dil = String((ctx && ctx.format && ctx.format.dil) || (job.channelSnapshot && job.channelSnapshot.format && job.channelSnapshot.format.dil) || "");
     const essesli = essesliOzeti(essesliTara(job.senaryo, dil));
     if (essesli.length) {
       job.essesli_uyarisi = essesli;
@@ -64,6 +68,8 @@ export async function calistir(job, runtime) {
       delete job.essesli_uyarisi;
     }
   } catch (e) { /* uyarı isteğe bağlı */ }
+  // Kanal ifade kuralları (yasak köprü cümlesi ilk 3 dk, imza en çok 1, "3. dk sonra" imzalar).
+  await ifadeUyarisiYaz(job, ctx, "GEMINI_KONTROL", log);
   const karar = kararAyristir(job.gemini_notu);
   job.gemini_karar = karar;
   const sayilar = isaretSayilari(job.gemini_notu);
