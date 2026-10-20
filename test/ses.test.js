@@ -99,7 +99,11 @@ export default async function calistir() {
     // yazılıyordu; görev oluşmadığı hâlde teşhis yanlıştı, gövde kaydedilmiyordu.
     globalThis.fetch = async () => ({ ok: false, status: 403, headers: { get: () => "text/html" }, async text() { return "<!DOCTYPE html><title>Just a moment...</title>"; }, async json() { return {}; } });
     const waf = await sayfadaSesBaslat("m", "key", "v", "eleven_v4", {}, "https://genaipro.io");
-    dogru(!waf.ok && waf.waf && /WAF 403/.test(waf.hata), JSON.stringify(waf));
+    dogru(!waf.ok && waf.waf && /HTML\/WAF/.test(waf.hata) && !/SES_BELIRSIZ/.test(waf.hata), JSON.stringify(waf));
+    // 2026-10-20'den beri gerçek cevap: boş gövdeli 403. Görev oluşmadı → belirsiz DEĞİL.
+    globalThis.fetch = async () => ({ ok: false, status: 403, headers: { get: () => "" }, async text() { return ""; }, async json() { return {}; } });
+    const bos = await sayfadaSesBaslat("m", "key", "v", "eleven_v4", {});
+    dogru(!bos.ok && bos.waf && /boş gövde/.test(bos.hata) && !/SES_BELIRSIZ|^oturum:/.test(bos.hata), JSON.stringify(bos));
     globalThis.fetch = async () => ({ ok: false, status: 403, headers: { get: () => "application/json" }, async text() { return JSON.stringify({ detail: "model not allowed" }); }, async json() { return {}; } });
     const izin = await sayfadaSesBaslat("m", "key", "v", "eleven_v4", {});
     dogru(!izin.ok && !izin.waf && /model not allowed/.test(izin.hata) && !/oturum/.test(izin.hata), JSON.stringify(izin));

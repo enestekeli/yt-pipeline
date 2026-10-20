@@ -68,14 +68,8 @@ export async function baslat(metin, secenekler = {}) {
     style: clamp(c.style, 0, 1, 0),
     use_speaker_boost: c.speakerBoost !== false
   };
-  let r = await genaiproCalistir(sayfadaSesBaslat, [metin, c.apiKey, c.voiceId, model, ayar], c.apiKey);
-  // Doğrudan yol kredi GET'inde açık görünüp seslendirme POST'unda WAF'a takılabiliyor; 403'te
-  // görev oluşmadığı için bir kez sekme yolundan tekrar güvenli.
-  if (r && r.waf && dogrudanMod === true) {
-    dogrudanMod = false;
-    await log.uyari("GENAIPRO", "doğrudan API seslendirme isteği WAF 403 aldı; genaipro.io sekmesi yoluna düşülüp bir kez daha deneniyor");
-    r = await genaiproCalistir(sayfadaSesBaslat, [metin, c.apiKey, c.voiceId, model, ayar], c.apiKey);
-  }
+  // Sekme yolu zorunlu (SEKME_ZORUNLU): worker'dan giden POST 403 alıyor.
+  const r = await genaiproCalistir(sayfadaSesBaslat, [metin, c.apiKey, c.voiceId, model, ayar], c.apiKey);
   if (!r) throw new Error("genaipro: enjeksiyon sonucu boş");
   if (!r.ok) throw new Error(r.hata);
   return r.taskId;
@@ -194,10 +188,19 @@ async function dogrudanModuOlc(apiKey) {
   return dogrudanMod;
 }
 
-// Tek giriş noktası: doğrudan mod açıksa worker'dan, değilse sekmeden. Sekme yolunda "bekliyor:"
-// (uyuyan sekme) hatası iki kez daha denenir; sekme hazırlığı uyuyan sekmeyi yeniden yüklüyor.
+// Görev oluşturan / görevle konuşan çağrılar HER ZAMAN genaipro.io sekmesinden (MAIN world) gider.
+// Ölçüm (2026-10-20 20:58'den beri): service worker'dan giden POST /api/v1/labs/task boş gövdeli 403
+// alıyor; aynı anahtar, aynı gövde sekmeden ve sitede çalışıyor, GET /credits worker'dan çalışıyor.
+// Yani engel bağlama (sayfa değil arka plan) bakıyor; altyazı export'u da POST olduğu için görev
+// sorgusu da sekmede. Doğrudan modda yalnız kredi okuması kalır (sağlık kontrolü sekmesiz çalışsın).
+// Fonksiyon bildirimleri hoist edildiği için küme burada kurulabilir.
+const SEKME_ZORUNLU = new Set([sayfadaSesBaslat, sayfadaSesBekle, sayfadaSadecAltyazi, sayfadaKelimeSubtitleTestYeniTask]);
+
+// Tek giriş noktası: doğrudan mod açıksa ve çağrı sekme zorunlu değilse worker'dan, değilse sekmeden.
+// Sekme yolunda "bekliyor:" (uyuyan sekme) hatası iki kez daha denenir; sekme hazırlığı uyuyan
+// sekmeyi yeniden yüklüyor.
 async function genaiproCalistir(func, args, apiKey) {
-  if (await dogrudanModuOlc(apiKey)) return func(...args, API_TABAN);
+  if (!SEKME_ZORUNLU.has(func) && await dogrudanModuOlc(apiKey)) return func(...args, API_TABAN);
   let sonHata = null;
   for (let deneme = 0; deneme < 3; deneme++) {
     try { return await sekmedeCalistir(func, args); }
@@ -315,8 +318,10 @@ export function sayfadaSesBaslat(metin, apiKey, voiceId, model, ayar, taban = ""
         try { govdeMetni = (await cr.text()).slice(0, 300); } catch (e) { /* gövde isteğe bağlı */ }
         const tip = String((cr.headers && typeof cr.headers.get === "function" && cr.headers.get("content-type")) || "");
         const html = /html/i.test(tip) || /^\s*<(!doctype|html)/i.test(govdeMetni) || /cloudflare|attention required|just a moment/i.test(govdeMetni);
-        if (cr.status === 403 && html) {
-          return { ok: false, waf: true, hata: "WAF 403 (HTML cevap): seslendirme isteği bu yoldan engellendi — sekme yoluna düşülüyor" };
+        // Boş ya da HTML gövdeli 403 = istek kapıda kesildi, görev OLUŞMADI: SES_BELIRSIZ değil,
+        // tekrar güvenli. Sekmeden de geliyorsa operatör görmeli (giriş, Cloudflare doğrulaması).
+        if (cr.status === 403 && (html || !govdeMetni.trim())) {
+          return { ok: false, waf: true, hata: "genaipro create 403 (" + (html ? "HTML/WAF" : "boş gövde") + "): istek kapıda reddedildi, görev oluşmadı — genaipro.io sekmesinde giriş ve Cloudflare doğrulamasını kontrol et" };
         }
         if (cr.status === 401) return { ok: false, hata: "oturum: GenAIPro API key reddedildi (401): " + govdeMetni.replace(/\s+/g, " ") };
         return { ok: false, hata: "genaipro create 403 (anahtar değil: model/ses izni ya da hesap kısıtı olabilir): " + (govdeMetni.replace(/\s+/g, " ") || "gövde boş") };
