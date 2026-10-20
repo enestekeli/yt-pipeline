@@ -19,6 +19,20 @@ export async function calistir(job, runtime) {
     job.aciklama = r.aciklama;
     job.kaynakca = r.kaynakca || "";
     job.bolumler = r.bolumler;
+    // Bölüm damgaları konuşmanın başına: model cue başını veriyor, bölüm birkaç saniye erken
+    // düşüyordu (bkz. parsers.bolumleriOtur). Kelime zamanları yoksa cue'larla, o da yoksa olduğu gibi.
+    try {
+      const cueler = parsers.srtCuelerAyistir(String(job.altyazi_srt || ""));
+      const kz = Array.isArray(job.kelime_zamanlari) && job.kelime_zamanlari.length ? job.kelime_zamanlari : null;
+      const o = parsers.bolumleriOtur(r.bolumler, job.anlatim || job.senaryo, cueler, kz);
+      if (o.duzeltme) {
+        job.bolumler = o.bolumler;
+        await log.bilgi("ACIKLAMA_YAZILIYOR", `${o.duzeltme} bölüm zamanı konuşmanın başına çekildi: `
+          + o.kaydirmalar.map((k) => `${k.eski}→${k.yeni} ${k.bolum}`).join(" · "), { jobId: job.id });
+      }
+    } catch (e) {
+      await log.uyari("ACIKLAMA_YAZILIYOR", "bölüm zamanları oturtulamadı (modelin verdiği zamanlar kaldı): " + String((e && e.message) || e), { jobId: job.id });
+    }
     // Açıklamadaki sayılar ve bölüm:ayet başvuruları senaryoyla çelişmesin (2026-10-15: senaryo
     // "2 words", açıklama "four words"). Uyarı iş kaydına ve is_detay'a düşer; iş durmaz.
     const tutarlilik = parsers.aciklamaTutarlilik(r.aciklama, job.senaryo, dil);

@@ -12,6 +12,7 @@ import {
   mikroSrtToNormalSrt,
   yapisikKelimeleriAyir,
   aciklamaTutarlilik,
+  bolumleriOtur,
   metniParcala,
   srtBirlestir,
   kelimeZamanlariKaydir,
@@ -413,6 +414,21 @@ KAPAK1_EN: Cover one
     // Sayı kelimeleri kanal diline göre: İngilizce "once" (bir kez) İspanyolca 11 değildir.
     esit(aciklamaTutarlilik("He said it once.", senaryo, "English").sayilar, []);
     esit(aciklamaTutarlilik("Lo dijo once veces.", "Lo dijo dos veces.", "Spanish (neutral Latin American)").sayilar, [11]);
+  });
+
+  await test("bölüm zamanları paragraf başına çekilir; ilk bölüm ve sıra korunur; yakında aday yoksa dokunulmaz", () => {
+    const senaryo = "Mark tells the storm on the lake. Jesus sleeps in the stern of the boat.\n\nJonah ran down to Joppa to flee. He boarded a ship bound for Tarshish.\n\nThe lesson is simple and old.";
+    const kelimeler = senaryo.replace(/\n+/g, " ").split(/\s+/);
+    // Her kelime 0.5 sn; "Jonah" 15. kelime → 7.5 sn (00:07), "The lesson" 29. kelime → 14.5 sn (00:14).
+    const kz = kelimeler.map((w, i) => ({ text: w, start: i * 0.5, end: i * 0.5 + 0.45 }));
+    const r = bolumleriOtur("00:00 The storm\n00:04 Jonah's ship\n00:12 The lesson", senaryo, [], kz);
+    esit(r.bolumler, "00:00 The storm\n00:07 Jonah's ship\n00:14 The lesson");
+    esit(r.duzeltme, 2);
+    esit(r.kaydirmalar[0].fark, 3.5);
+    // Yakında aday yoksa (60 sn ötede) dokunulmaz; sıra bozulacaksa model zamanı kalır.
+    esit(bolumleriOtur("00:00 A\n01:30 B", senaryo, [], kz).bolumler, "00:00 A\n01:30 B");
+    esit(bolumleriOtur("00:00 A", senaryo, [], kz).duzeltme, 0);
+    esit(bolumleriOtur("00:00 A\n00:04 B", "", [], kz).duzeltme, 0);
     esit(aciklamaTutarlilik("Elf Jünger.", "Zwölf Jünger.", "Almanca").sayilar, [11]);
     esit(aciklamaTutarlilik("", senaryo), { sayilar: [], ayetler: [] });
   });

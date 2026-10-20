@@ -700,14 +700,25 @@ const esmImzasi = () => ESM_IZLENEN.map(mtime).join("|");
 let yuklenenImza = kodImzasi();
 let yuklenenEsmImza = esmImzasi();
 let esmUyarildi = false;
+let sonYuklemeHatasi = 0;
 function guncelIsle() {
   const imza = kodImzasi();
   if (imza !== yuklenenImza) {
-    for (const p of IZLENEN) delete require.cache[require.resolve(p)];
-    const yeni = require(__filename);
-    yuklenenImza = imza;
-    log("kod değişti — araçlar ve rehber yeniden yüklendi");
-    return yeni.isle;
+    // Dosya düzenlenirken yarım/bozuk kalabilir (2026-10-20: söz dizimi hatalı bir kayıt
+    // yeniden yüklemede süreci düşürdü, Claude Code "Connection closed" gördü). Yüklenemezse
+    // eski kodla devam, 15 sn soğuma, sonra tekrar denenir.
+    if (Date.now() - sonYuklemeHatasi < 15000) return isle;
+    try {
+      for (const p of IZLENEN) delete require.cache[require.resolve(p)];
+      const yeni = require(__filename);
+      yuklenenImza = imza;
+      log("kod değişti — araçlar ve rehber yeniden yüklendi");
+      return yeni.isle;
+    } catch (e) {
+      sonYuklemeHatasi = Date.now();
+      log("UYARI: kod değişti ama yeniden yüklenemedi, eski kodla devam: " + String((e && e.message) || e).split("\n")[0]);
+      return isle;
+    }
   }
   if (!esmUyarildi && esmImzasi() !== yuklenenEsmImza) {
     esmUyarildi = true;

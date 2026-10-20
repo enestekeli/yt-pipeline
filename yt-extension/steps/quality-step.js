@@ -8,6 +8,7 @@ import * as artifact from "../lib/artifact.js";
 import * as providerRuntime from "../lib/provider-runtime.js";
 import * as stepRuntime from "../lib/step-runtime.js";
 import * as content from "../lib/content-intelligence.js";
+import { essesliTara, essesliOzeti } from "../lib/essesli.js";
 
 const adapterAl = providerRuntime.adapterAl;
 
@@ -51,6 +52,18 @@ export async function calistir(job, runtime) {
     (s, ctx) => adapterAl(s).kaliteKontrol(job.senaryo, ctx, kanitBloku));
 
   job.gemini_notu = kaliteRaporu;
+  // Eşsesli kelimeler (bow/tear/wind…): TTS yanlış okuyabilir; cümleler işaretlenir, iş durmaz
+  // (2026-10-20: izleyici "bow"un üç okunuşunu bildirdi). Dil kanal biçiminden.
+  try {
+    const dil = String((job.channelSnapshot && job.channelSnapshot.format && job.channelSnapshot.format.dil) || "");
+    const essesli = essesliOzeti(essesliTara(job.senaryo, dil));
+    if (essesli.length) {
+      job.essesli_uyarisi = essesli;
+      await log.uyari("GEMINI_KONTROL", `eşsesli kelime ${essesli.length} cümlede — TTS yanlış okuyabilir, bağlam kelimesi ekle (duzenle ile senaryo): ` + essesli.slice(0, 3).join(" | "), { jobId: job.id });
+    } else {
+      delete job.essesli_uyarisi;
+    }
+  } catch (e) { /* uyarı isteğe bağlı */ }
   const karar = kararAyristir(job.gemini_notu);
   job.gemini_karar = karar;
   const sayilar = isaretSayilari(job.gemini_notu);

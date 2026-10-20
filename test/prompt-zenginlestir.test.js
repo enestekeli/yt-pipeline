@@ -33,4 +33,25 @@ export default async function promptZenginlestirTestleri() {
     esit(l.degisen, 1);
     esit(l.promptlar.length, 2);
   });
+
+  await test("Kudüs/tapınak karesine birinci yüzyıl kuralı, İsa'nın yakın planına yaş, sikkeye okunmaz yazı; uzun şerit uyarı verir", () => {
+    const h = promptZenginlestir("8. The city (H) wide view of Jerusalem at dusk, the temple on its platform.");
+    dogru(/no domes, no minarets, no spires/.test(h.prompt), h.prompt);
+    esit(promptZenginlestir(h.prompt).degisti, false);
+    const b = promptZenginlestir("9. His face (B) tight close-up on Jesus, eyes closed, firelight on one cheek.");
+    dogru(/about thirty-three[^.]*no grey/.test(b.prompt), b.prompt);
+    const bYas = promptZenginlestir("9. His face (B) tight close-up on Jesus, a man of about thirty, eyes closed.");
+    esit(bYas.degisti, false, "yaş zaten yazılmışsa eklenmez");
+    const a = promptZenginlestir("3. The road (A) Jesus and the disciples walk a dusty road, wide shot.");
+    dogru(!/thirty-three/.test(a.prompt), "geniş plana yaş girmez");
+    const c = promptZenginlestir("5. Thirty pieces (I) a leather pouch spilling silver coins on a table.");
+    dogru(/faint unreadable lines/.test(c.prompt), c.prompt);
+    const e = promptZenginlestir('6. Voice (E) a pale ribbon from the bush. lettering reads "PUT OFF THY SHOES FROM OFF THY FEET NOW".');
+    esit(e.uyarilar.length, 1, JSON.stringify(e.uyarilar));
+    dogru(/9 kelime/.test(e.uyarilar[0]), e.uyarilar[0]);
+    const kisa = promptZenginlestir('7. Name (E) a ribbon. lettering reads "MOSES, MOSES".');
+    esit(kisa.uyarilar.length, 0);
+    const l = promptlariZenginlestir([e.prompt, "2. B (A) camp."]);
+    dogru(l.uyarilar.length === 1 && /^1\. kare/.test(l.uyarilar[0]), JSON.stringify(l.uyarilar));
+  });
 }
