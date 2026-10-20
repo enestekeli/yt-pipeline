@@ -169,6 +169,7 @@ export default async function kanalTestleri() {
     kanal.yaz(kok, "kanal-a", {});
     kanal.yaz(kok, "kanal-b", {});
     fs.writeFileSync(path.join(kok, "kanallar", ".gitkeep"), "", "utf8");
+    fs.mkdirSync(path.join(kok, "kanallar", "yedek"), { recursive: true });   // ayarlar.json'suz yardımcı klasör
     esit(kanal.liste(kok).join(","), "kanal-a,kanal-b");
   });
 

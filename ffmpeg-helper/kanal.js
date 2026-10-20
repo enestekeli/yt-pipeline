@@ -56,7 +56,9 @@ function liste(repoKok) {
   return fs.readdirSync(d, { withFileTypes: true })
     .filter((e) => e.isDirectory() && !e.name.startsWith("."))
     .map((e) => e.name)
-    .filter((n) => AD.test(n))
+    // Kanal = ayarlar.json'u olan klasör. kanallar/yedek gibi yardımcı klasörler kanal listesine
+    // (dashboard seçici, MCP `kanallar`) kanal diye düşüyordu.
+    .filter((n) => AD.test(n) && fs.existsSync(ayarYolu(repoKok, n)))
     .sort();
 }
 
@@ -296,7 +298,9 @@ function isKlasoruTasi(repoKok, kanal, eski, yeni) {
     fs.renameSync(path.join(eskiYol, ad), hedef);
     n++;
   }
-  try { if (!fs.readdirSync(eskiYol).length) fs.rmdirSync(eskiYol); } catch (e) { /* dolu kaldıysa dursun */ }
+  // Hedefte zaten olan dosyalar kaynakta kalıyordu; kaynak (geçici _is klasörü) hiç silinmiyor,
+  // iş iki klasöre bölünmüş görünüyordu. Kalanlar hedeftekilerin eski kopyası: kaynak silinir.
+  try { fs.rmSync(eskiYol, { recursive: true, force: true }); } catch (e) { /* kilitliyse dursun */ }
   return { tasindi: true, dosya: n };
 }
 

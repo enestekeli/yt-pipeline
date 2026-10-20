@@ -410,6 +410,7 @@ function draftKur(plan, sablon) {
     textSegs.push(demet.segment);
   }
 
+  let kartSeg = null;
   // KAPANIŞ KARTI (Shorts). Altyazı kalıbından klonlanır — font ve CapCut şeması şablondan gelir,
   // biz uydurmuyoruz. Ekranın üst-ortasında, altyazıdan büyük; animasyon ve parıltı yok.
   if (plan.kapanisKarti && String(plan.kapanisKarti.metin || "").trim()) {
@@ -434,7 +435,9 @@ function draftKur(plan, sablon) {
     demet.segment.extra_material_refs = (demet.segment.extra_material_refs || []).filter((r) => !atilan.has(r));
     demet.segment.target_timerange = { start: us(kart.bas), duration: sureUs };
     if (demet.segment.clip && demet.segment.clip.transform) demet.segment.clip.transform.y = 0.3;
-    textSegs.push(demet.segment);
+    // AYRI İZ: altyazı cue'ları sesin sonuna kadar sürüyorsa kartla aynı izde çakışırdı;
+    // CapCut tek izde üst üste iki segment beklemiyor.
+    kartSeg = demet.segment;
   }
 
   const draft = JSON.parse(JSON.stringify(sab));
@@ -455,10 +458,11 @@ function draftKur(plan, sablon) {
   };
   draft.tracks = [izKur(sablon.izler.video, videoSegs)];
   if (textSegs.length) draft.tracks.push(izKur(sablon.izler.metin, textSegs));
+  if (kartSeg) draft.tracks.push(izKur(sablon.izler.metin, [kartSeg]));
   draft.tracks.push(izKur(sablon.izler.ses, [sesDemet.segment]));
   if (cikisSesSeg) draft.tracks.push(izKur(sablon.izler.ses, [cikisSesSeg]));
 
-  return { draft, toplamUs, videoSegs, textSegs, animasyonDusen, parlamaDusen, animasyonSecimi, istenenPreset, kullanilanPreset, stilUygulananlar };
+  return { draft, toplamUs, videoSegs, textSegs: kartSeg ? textSegs.concat([kartSeg]) : textSegs, animasyonDusen, parlamaDusen, animasyonSecimi, istenenPreset, kullanilanPreset, stilUygulananlar };
 }
 
 function metinIcerigiYaz(nesne, cue) {

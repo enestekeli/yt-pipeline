@@ -159,21 +159,23 @@ function varsayilanIstek(url, ip, secenek = {}) {
     }, (res) => {
       const parcalar = [];
       let bayt = 0;
+      const bitir = () => resolve({
+        status: res.statusCode,
+        location: res.headers && res.headers.location ? String(res.headers.location) : null,
+        govde: Buffer.concat(parcalar).toString("utf8"),
+      });
       res.on("data", (c) => {
         bayt += c.length;
-        if (bayt <= AZAMI_BAYT) parcalar.push(c);
-        else res.destroy();                       // gövde sınırı: sayfayı saklamıyoruz
+        if (bayt <= AZAMI_BAYT) { parcalar.push(c); return; }
+        // Gövde sınırı: sayfayı saklamıyoruz. ÖNCE çöz, SONRA kes: hatasız destroy'da ne "end"
+        // ne "error" geliyor (ölçüldü, Node 24: 600 KB cevapta promise sonsuza dek askıda
+        // kalıyordu, sıralı doğrulamada sonraki adaylar da hiç denenmiyordu).
+        bitir();
+        res.destroy();
       });
-      res.on("end", () => resolve({
-        status: res.statusCode,
-        location: res.headers && res.headers.location ? String(res.headers.location) : null,
-        govde: Buffer.concat(parcalar).toString("utf8"),
-      }));
-      res.on("error", () => resolve({
-        status: res.statusCode,
-        location: res.headers && res.headers.location ? String(res.headers.location) : null,
-        govde: Buffer.concat(parcalar).toString("utf8"),
-      }));
+      res.on("end", bitir);
+      res.on("error", bitir);
+      res.on("close", bitir);
     });
     istek.on("timeout", () => { istek.destroy(); resolve({ hata: RED.TIMEOUT }); });
     istek.on("error", () => resolve({ hata: RED.URL_UNREACHABLE }));

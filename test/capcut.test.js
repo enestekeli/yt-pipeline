@@ -1688,9 +1688,13 @@ export default async function calistir() {
     const draft = draftOku(r);
     esit(draft.canvas_config.width, 1080);
     esit(draft.canvas_config.height, 1920);
-    const metinIzi = draft.tracks.find((t) => t.type === "text");
-    esit(metinIzi.segments.length, 3, "2 altyazı + 1 kart");
-    const [a0, a1, kart] = metinIzi.segments;
+    // Kart AYRI metin izinde: altyazı cue'ları sesin sonuna kadar sürüyorsa aynı izde kartla
+    // çakışırdı, CapCut tek izde üst üste segment beklemiyor.
+    const metinIzleri = draft.tracks.filter((t) => t.type === "text");
+    esit(metinIzleri.length, 2, "altyazı izi + kart izi");
+    esit(metinIzleri[0].segments.length, 2, "2 altyazı");
+    esit(metinIzleri[1].segments.length, 1, "1 kart");
+    const [a0, a1] = metinIzleri[0].segments, kart = metinIzleri[1].segments[0];
     esit(a0.clip.transform.y, -0.38);
     esit(a1.clip.transform.y, -0.38);
     esit(kart.clip.transform.y, 0.3);

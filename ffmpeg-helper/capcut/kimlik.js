@@ -68,6 +68,19 @@ const izeGirenAyar = (ayar) => {
     ...(a.dikey ? ["dikey"] : []),
     ...(Number(a.minKlip) > 0 && Number(a.minKlip) !== 4.5 ? ["minKlip", Number(a.minKlip)] : []),
     ...(a.kapanisKarti ? ["kapanis", String(a.kapanisKarti.metin || ""), Number(a.kapanisKarti.sure) || 0] : []),
+    // Draft'ı değiştiren diğer ayarlar (ölçüldü 2026-10-20: zoom hedefi 1.4→1.0 yapılınca proje
+    // "devam" sayılıyor, /durum önceki turun export'unu eski zoom'la kabul ediyordu). Hepsi
+    // yalnız varsayılandan SAPINCA eklenir ki hazır duran projelerin izi değişmesin.
+    ...(a.zoom === false ? ["zoom-kapali"] : []),
+    ...(Number(a.zoomHedef) > 0 && Number(a.zoomHedef) !== 1.4 ? ["zoomHedef", Number(a.zoomHedef)] : []),
+    ...(Number(a.zoomSon) > 1 ? ["zoomSon", Number(a.zoomSon)] : []),
+    ...(a.gecis === false ? ["gecis-kapali"] : []),
+    ...(Number(a.gecisSuresi) > 0 && Number(a.gecisSuresi) !== 0.7 ? ["gecisSuresi", Number(a.gecisSuresi)] : []),
+    ...(a.kelimeOnceleme ? ["kelimeOnceleme"] : []),
+    ...(st.animasyonGiris ? ["animGiris", String(st.animasyonGiris)] : []),
+    ...(st.animasyonCikis ? ["animCikis", String(st.animasyonCikis)] : []),
+    ...(a.altyaziStilDegerleri ? ["stilDeger", String(a.altyaziStilDegerleri.fontSize ?? ""), String(a.altyaziStilDegerleri.outline ?? ""),
+        String(a.altyaziStilDegerleri.outlineColour ?? ""), String(a.altyaziStilDegerleri.borderStyle ?? "")] : []),
   ];
 };
 

@@ -1,6 +1,8 @@
 // YT Pipeline — yerel FFmpeg montaj yardımcısı.
 // Yalnızca Chrome extension origin'lerine oturum anahtarı verir. Medyalar tek büyük base64 JSON
 // yerine ham dosya akışlarıyla ayrı ayrı yüklenir; montaj job başına kilitli ve idempotenttir.
+"use strict";
+
 
 const http = require("http");
 const fs = require("fs");
@@ -62,8 +64,6 @@ const timingBilgisi = new Map();
 const aktifYuklemeler = new Set();
 // İptal desteği: operatör render'ı yarıda kesip altyazı stilini değiştirmek isteyebiliyor.
 // Süreçler isId başına tutulur (iki geçişli render aynı anda birden fazla ffmpeg açar).
-const aktifSurecler = new Map();   // isId → Set<ChildProcess>
-const iptalIstenenler = new Set(); // isId — kill'in kaza mı kasıt mı olduğunu ayırt eder
 
 function ffmpegSurum() {
   return new Promise((resolve) => {
@@ -95,13 +95,23 @@ function pythonCalistir(args) {
   });
 }
 
+// Takılan ffmpeg/ffprobe süreci isteği sonsuza dek askıda bırakmasın: /durum yoklaması her
+// 15 sn'de yarım yazılmış mp4'leri ffprobe'luyor. Süre dolunca kill; "close" yine gelir.
+function surecSinirla(p, ms) {
+  const t = setTimeout(() => { try { p.kill("SIGKILL"); } catch (e) {} }, ms);
+  p.on("close", () => clearTimeout(t));
+  return p;
+}
+const FFPROBE_SINIR_MS = 60 * 1000;
+const FFMPEG_KISA_SINIR_MS = 5 * 60 * 1000;
+
 function ffprobeJson(dosya) {
   return new Promise((resolve) => {
     try {
       // codec_type + süre FFmpeg çıktı doğrulaması için yetiyordu; CapCut export doğrulaması
       // ayrıca çözünürlük ve fps istiyor (operatör export ayarını yanlış seçebiliyor).
-      const p = spawn(FFPROBE, ["-v", "error", "-show_entries",
-        "stream=codec_type,width,height,r_frame_rate:format=duration", "-of", "json", dosya]);
+      const p = surecSinirla(spawn(FFPROBE, ["-v", "error", "-show_entries",
+        "stream=codec_type,width,height,r_frame_rate:format=duration", "-of", "json", dosya]), FFPROBE_SINIR_MS);
       let out = "";
       p.stdout.on("data", (d) => (out += d));
       p.on("error", () => resolve(null));
@@ -116,7 +126,7 @@ function ffprobeJson(dosya) {
 function sesSuresiOlc(dosya) {
   return new Promise((resolve) => {
     try {
-      const p = spawn(FFPROBE, ["-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", dosya]);
+      const p = surecSinirla(spawn(FFPROBE, ["-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", dosya]), FFPROBE_SINIR_MS);
       let out = "";
       p.stdout.on("data", (d) => (out += d));
       p.on("error", () => resolve(0));
@@ -349,7 +359,7 @@ const capcutCikis = require("./capcut/cikis.js");
 // Kısa ffmpeg çağrısı (çıkış görseli/sesi gibi tek dosyalık işler). Çıktı dosyası üretilmezse hata.
 function ffmpegBasit(args, cikti) {
   return new Promise((resolve, reject) => {
-    const p = spawn(FFMPEG, ["-y", "-v", "error", ...args, cikti]);
+    const p = surecSinirla(spawn(FFMPEG, ["-y", "-v", "error", ...args, cikti]), FFMPEG_KISA_SINIR_MS);
     let err = "";
     p.stderr.on("data", (d) => (err += d));
     p.on("error", reject);
@@ -498,7 +508,8 @@ function metaYaz(isId, meta) {
   const gecici = path.join(klasor, "meta." + crypto.randomBytes(6).toString("hex") + ".tmp");
   fs.writeFileSync(gecici, JSON.stringify(meta), "utf8");
   const hedef = metaYolu(isId);
-  try { if (fs.existsSync(hedef)) fs.rmSync(hedef, { force: true }); } catch (e) {}
+  // rename hedefin üzerine yazar (Windows'ta da); önce silmek meta'nın yok olduğu bir pencere
+  // açıyordu ve eşzamanlı /durum "capcut işi bulunamadı" diyebiliyordu.
   fs.renameSync(gecici, hedef);
 }
 
@@ -1023,6 +1034,17 @@ function eskiYuklemeleriTemizle() {
     for (const ad of fs.readdirSync(YUKLEME_DIR)) {
       if (aktifRenderlar.has(ad)) continue;
       const p = path.join(YUKLEME_DIR, ad);
+      // tts/ ve ses-parca/ kapsayıcı klasörler: her yeni dosyayla mtime'ları tazelendiği için
+      // 48 saat sınırına hiç düşmüyor, içleri birikiyordu. İçindekiler tek tek yaşlandırılır.
+      if (ad === "tts" || ad === "ses-parca") {
+        try {
+          for (const alt of fs.readdirSync(p)) {
+            const q = path.join(p, alt);
+            try { if (fs.statSync(q).mtimeMs < sinir) fs.rmSync(q, { recursive: true, force: true }); } catch (e) {}
+          }
+        } catch (e) {}
+        continue;
+      }
       try {
         if (fs.statSync(p).mtimeMs >= sinir) continue;
         // Kirası süren CapCut işi: operatörün açık bir draft'ı bu dosyalara bakıyor olabilir.
@@ -1089,7 +1111,9 @@ const sunucu = http.createServer(async (req, res) => {
       cevap(res, 200, { ok: true, token: TOKEN });
       return;
     }
-    if (url.startsWith("/capcut/") || url.startsWith("/tts") || url.startsWith("/ses/")) {
+    // /evidence/ de listede: dış ağa 25 URL'ye kadar istek attırıyor; tokensız açık kalınca
+    // aynı makinedeki herhangi bir sayfa no-cors POST ile tetikleyebiliyordu.
+    if (url.startsWith("/capcut/") || url.startsWith("/tts") || url.startsWith("/ses/") || url.startsWith("/evidence/")) {
       if (req.headers.origin && !origin) { cevap(res, 403, { ok: false, hata: "origin reddedildi" }); return; }
       if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
     }
@@ -1127,7 +1151,7 @@ const sunucu = http.createServer(async (req, res) => {
       fs.writeFileSync(liste, parcalar.map((p) => "file '" + p.replace(/\\/g, "/").replace(/'/g, "'\\''") + "'").join("\n") + "\n", "utf8");
       const cikti = path.join(dizin, "birlesik.mp3");
       await new Promise((resolve, reject) => {
-        const c = spawn(FFMPEG, ["-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", liste, "-c", "copy", cikti]);
+        const c = surecSinirla(spawn(FFMPEG, ["-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", liste, "-c", "copy", cikti]), FFMPEG_KISA_SINIR_MS);
         let err = "";
         c.stderr.on("data", (d) => (err += d));
         c.on("error", reject);
@@ -1437,7 +1461,11 @@ const sunucu = http.createServer(async (req, res) => {
       const damga = path.join(isKlasoru(isId), "proje.damga");
       fs.writeFileSync(damga, new Date().toISOString(), "utf8");
       meta.projeUretildi = fs.statSync(damga).mtimeMs;
-      metaYaz(isId, kirayiYenile(meta));
+      // Taze kopyayla birleştir: ffmpeg beklerken /hazirla meta'yı (iz, medya kimliği) yeniden
+      // yazmış olabilir; eski kopyayı olduğu gibi basmak onu ezerdi.
+      const taze = metaOku(isId) || meta;
+      Object.assign(taze, { beklenen: meta.beklenen, projeKlasor: meta.projeKlasor, projeUretildi: meta.projeUretildi });
+      metaYaz(isId, kirayiYenile(taze));
       capcutExportIzi.delete(isId);
       if (r.kullanilanPreset === null && r.istenenPreset && r.istenenPreset !== "classic") {
         console.log("[capcut] UYARI: '" + r.istenenPreset + "' preset'i şablonda yok → varsayılan altyazı kalıbı kullanıldı."
@@ -1498,6 +1526,10 @@ const sunucu = http.createServer(async (req, res) => {
     // FFmpeg montaj rotaları (/montaj/*) 2026-10-15'te kaldırıldı: tek motor CapCut.
 
     // --- Kanal profilleri ---
+    // Rota eşleşmesi İSTEĞE ÖZEL olmalı: `let` olmadan (2026-10-15 FFmpeg temizliğinde bildirim
+    // silinmişti) sloppy modda örtük GLOBAL oluyordu; await'ten sonra m[1] okuyan rotalar
+    // eşzamanlı başka bir isteğin eşleşmesini görebilirdi.
+    let m;
     // Ayarların ASIL KAYNAĞI disk; chrome.storage yalnızca son başarılı okumanın önbelleği.
     // Bu uçlar olmadan uzantı önbellekle çalışmaya devam eder (ayarsız kalmaz), o turda
     // iş arşivine kayıt düşmez.
@@ -1584,36 +1616,6 @@ const sunucu = http.createServer(async (req, res) => {
       const ref = kanal.referansOku(REPO_KOK, m[1], m[2]);
       if (!ref) { cevap(res, 200, { ok: true, var: false }); return; }
       cevap(res, 200, { ok: true, var: true, ...ref });
-      return;
-    }
-
-    m = url.match(/^\/montaj\/([a-f0-9]{32})\/ilerleme$/);
-    if (req.method === "GET" && m) {
-      if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
-      const prog = renderIlerlemesi.get(m[1]);
-      cevap(res, 200, { ok: true, aktif: !!prog, yuzde: prog ? prog.yuzde : null, sn: prog ? prog.sn : null });
-      return;
-    }
-
-    m = url.match(/^\/montaj\/([a-f0-9]{32})\/iptal$/);
-    if (req.method === "POST" && m) {
-      if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
-      const isId = m[1];
-      if (!aktifRenderlar.has(isId)) { cevap(res, 200, { ok: true, aktifDegildi: true }); return; }
-      // Önce bayrak, sonra kill: ffmpegCalistir kill'i iptal olarak yorumlayabilsin.
-      iptalIstenenler.add(isId);
-      const surecler = aktifSurecler.get(isId);
-      let oldurulen = 0;
-      if (surecler) for (const p of surecler) { try { p.kill("SIGKILL"); oldurulen++; } catch (e) {} }
-      console.log("[iptal] render durduruldu: " + isId + " (" + oldurulen + " ffmpeg süreci)");
-      cevap(res, 200, { ok: true, oldurulen });
-      return;
-    }
-
-    m = url.match(/^\/montaj\/([a-f0-9]{32})\/tamamla$/);
-    if (req.method === "POST" && m) {
-      const sonuc = await renderla(m[1]);
-      cevap(res, 200, { ok: true, ...sonuc });
       return;
     }
 

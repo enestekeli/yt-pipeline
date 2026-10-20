@@ -32,7 +32,11 @@ export function kararNoktasi(job) {
     case "GEMINI_ONAY_BEKLIYOR": return "kalite_karari";
     case "ONAY_BEKLIYOR_PROMPT": return "prompt_onayi";
     case "ONAY_BEKLIYOR_GORSEL": return "gorsel_onayi";
-    case "ONAY_BEKLIYOR_VIDEO": return "video_onayi";
+    case "ONAY_BEKLIYOR_VIDEO":
+      // Kuyruk açmak için park edilmiş iş (proje kurulu, export bekleniyor): karar video onayı
+      // DEĞİL; onayla çağrılırsa stil farkında proje yeniden kurulur, bekleyen export çöpe gider.
+      if (job.render_asama === "export_bekliyor" && job.capcut_is_id) return "capcut_export";
+      return "video_onayi";
     case "HATA": return "hata";
     case "TAMAM": return "tamam";
     case "IPTAL": return "iptal";

@@ -24,6 +24,7 @@ import * as promptlar from "./lib/promptlar.js";
 import * as parsers from "./lib/parsers.js";
 import { adimaDon, montajTuruYenile, ekSahneEklenebilir, altyaziyaDonulebilir } from "./lib/rewind.js";
 import * as workflowEngine from "./lib/workflow-engine.js";
+import * as legacyState from "./steps/legacy-state.js";
 // Doğrudan kalan iki import: bunlar adım YÜRÜTMESİ değil, mesaj kanalından çağrılan
 // yardımcılar (↻ farklı fikirler, storyboard x2 çoğaltma, ek görsel promptları).
 import * as topicStep from "./steps/topic-step.js";
@@ -379,12 +380,12 @@ function mesajIsle(msg, sendResponse) {
       cevapla({ ok: true, silinen: silinenler.length });
     } else if (msg.tip === "flowKurtarmaAdayi") {
       const j = await state.bul(msg.id);
-      if (!j || j.durum !== "HATA" || !j.flow_belirsiz || j.hata_durum !== "FLOW_URETIM") {
+      if (!j || j.durum !== "HATA" || !j.flow_belirsiz || !["FLOW_URETIM", "GORSEL_DEGISTIRME"].includes(j.hata_durum)) {
         cevapla({ ok: false, hata: "bu işte kurtarılacak belirsiz Flow üretimi yok" });
         return;
       }
       try {
-        const aday = await flow.flowRpaKurtarmaAdayi(`media:${j.id}:${j.image_generation ?? "ilk"}:${j.flow_index || 0}`);
+        const aday = await flow.flowRpaKurtarmaAdayi(flowBelirsizIslemId(j));
         cevapla({ ok: true, mediaId: aday.mediaId, caption: aday.caption, projectId: aday.projectId, adet: aday.adet || 1 });
       } catch (e) {
         cevapla({ ok: false, hata: String(e?.message || e) });
@@ -395,11 +396,11 @@ function mesajIsle(msg, sendResponse) {
       const j = await state.bul(msg.id);
       if (j) {
         const hedef = j.hata_durum || "SIRADA";
-        if (j.flow_belirsiz && hedef === "FLOW_URETIM") {
+        if (j.flow_belirsiz && (hedef === "FLOW_URETIM" || hedef === "GORSEL_DEGISTIRME")) {
+          const islemId = flowBelirsizIslemId(j);
           if (msg.flowUretilenMediaId && msg.flowUretilenOnayi === true) {
             try {
-              await flow.flowRpaUretileniBagla(`media:${j.id}:${j.image_generation ?? "ilk"}:${j.flow_index || 0}`,
-                msg.flowUretilenMediaId);
+              await flow.flowRpaUretileniBagla(islemId, msg.flowUretilenMediaId);
             } catch (e) {
               cevapla({ ok: false, hata: String(e?.message || e) });
               return;
@@ -409,7 +410,7 @@ function mesajIsle(msg, sendResponse) {
             return;
           } else {
             try {
-              await flow.flowRpaBosSonucuOnayla(`media:${j.id}:${j.image_generation ?? "ilk"}:${j.flow_index || 0}`);
+              await flow.flowRpaBosSonucuOnayla(islemId);
             } catch (e) {
               cevapla({ ok: false, hata: String(e?.message || e) });
               return;
@@ -1141,6 +1142,14 @@ function mesajIsle(msg, sendResponse) {
         cevapla({ ok: false, hata: "ses ve altyazı hazır olmadan montaj onayına dönülemez" });
         return;
       }
+      // Hedef bu işin akışında yoksa (Shorts alt işi için SENARYO, araştırmasız kanalda ARASTIRMA)
+      // durum atanır, sonraki tik "tanınmayan durum" ile HATA'ya çeker ve yenidenDene aynı
+      // duruma dönüp yine HATA verirdi.
+      const esleme = legacyState.durumEslemesi(hedef);
+      if (esleme && !workflowEngine.adimWorkflowtaMi(workflowEngine.workflowCoz(j), esleme.adim)) {
+        cevapla({ ok: false, hata: "bu iş akışında o adım yok: " + hedef });
+        return;
+      }
       try {
         const maliyet = adimaDon(j, hedef, artifact);
         await state.kaydet(j);
@@ -1333,7 +1342,14 @@ async function diskDuzenlemeleriniUygula(tumu) {
   for (const kanal of kanallar) {
     let bekleyenler;
     try { bekleyenler = await kanalIstemci.duzenlemeleriAl(kanal); }
-    catch (e) { return; } // helper kapalı: düzenleme dosyası diskte bekler
+    catch (e) {
+      // Helper kapalıysa düzenleme dosyası diskte bekler (sessiz). Helper açıkken bozuk cevap
+      // gelirse operatör duzenle.json'un neden uygulanmadığını görmeli; diğer kanallar atlanmasın.
+      if (!/fetch|ECONN|NetworkError|Load failed|bağlanılamadı/i.test(String((e && e.message) || e))) {
+        await log.uyari("DUZENLEME", kanal + ": düzenlemeler okunamadı — " + String((e && e.message) || e));
+      }
+      continue;
+    }
     for (const d of bekleyenler) {
       const j = (tumu || []).find((x) => state.jobKanalId(x) === kanal && kanalIstemci.isKlasorAdi(x) === d.is);
       const bildir = (durum, mesaj) => kanalIstemci.duzenlemeSonucu(kanal, d.is, durum, mesaj, d.mtimeMs).catch(() => {});
@@ -1446,6 +1462,10 @@ async function exportKuyruguYokla(tumu) {
     calisiyor.add(j.id);
     const oncekiDurum = j.durum;
     try {
+      // "Render'ı durdur" bayrağı: export bekleyen iş atıl olduğu için aktif iş yolundaki
+      // iptalTuket'e hiç uğramıyordu; başka iş sürerken bayrak takılı kalıyor, export edilirse iş
+      // TAMAM olup bayrak ↺ sonrasında yeni turu geri sarıyordu.
+      if (await iptalTuket(j, Date.now())) continue;
       await renderStep.capcutExportYokla(j, adimRuntime);
       j.guncellendi = new Date().toISOString();
       await state.kaydet(j);
@@ -1456,6 +1476,9 @@ async function exportKuyruguYokla(tumu) {
       }
     } catch (e) {
       await log.uyari("FFMPEG_MONTAJ", "export yoklaması: " + String((e && e.message) || e), { jobId: j.id });
+      // Yardımcı kapalıyken sonrakiKontrol hiç yazılmıyordu: her tikte aynı istek + aynı uyarı.
+      j.sonrakiKontrol = Date.now() + adimRuntime.zamanlama.sesPollAralikMs;
+      try { await state.kaydet(j); } catch (e2) { /* depo hatası ayrıca görünür */ }
     } finally {
       calisiyor.delete(j.id);
     }
@@ -1477,6 +1500,15 @@ async function isiBitir(job, kim) {
   job.guncellendi = new Date().toISOString();
   await state.kaydet(job);
   await log.basari(onceki, `${kim} işi bitirdi (${onceki} aşamasında) — kalan adımlar atlandı, medya korunuyor`, { jobId: job.id });
+}
+
+// Belirsiz Flow sonucunun RPA kayıt anahtarı: toplu üretimde flow_index'ten, tek kare
+// yenilemesinde yenilenen kareden. Tek kare yolu eskiden kayıt tutmuyordu; zaman aşımında
+// yenidenDene kapısız körlemesine Flow'a gidiyordu.
+function flowBelirsizIslemId(j) {
+  const idx = j.hata_durum === "GORSEL_DEGISTIRME" && Number.isInteger(Number(j.gorsel_degistir_idx))
+    ? Number(j.gorsel_degistir_idx) : (j.flow_index || 0);
+  return `media:${j.id}:${j.image_generation ?? "ilk"}:${idx}`;
 }
 
 async function iptalTuket(job, t0) {
@@ -1557,6 +1589,20 @@ async function tik() {
     }
     aktifJobId = job.id;
     calisiyor.add(job.id); // mesaj handler'larına "bu job şu an işleniyor" sinyali
+    // `tumu` listesi tik başında okundu; export yoklaması ve disk düzenlemeleri (helper HTTP)
+    // sürerken `calisiyor` boştu ve adimaDon / gorselDegistir / artifactYenile kapıdan geçip işi
+    // değiştirmiş olabilir. Bayat kopyayla adım çalıştırmak Flow kredisi harcatıyordu: taze
+    // kaydı oku, durum/tur değiştiyse bu tiki atla (sonraki tik yeni durumu işler).
+    {
+      const taze = await state.bul(job.id).catch(() => null);
+      if (!taze) return;
+      if (taze.durum !== job.durum || Number(taze.montaj_revizyon || 0) !== Number(job.montaj_revizyon || 0)
+          || Number(taze.image_generation || 0) !== Number(job.image_generation || 0)) {
+        await log.bilgi(job.durum, "iş tik sırasında değişti (" + taze.durum + "); adım sonraki tikte", { jobId: job.id });
+        return;
+      }
+      Object.assign(job, taze);
+    }
     // Önceki worker kredi harcayan bir isteğin ortasında ölmüş olabilir; öyleyse adımı
     // körlemesine tekrarlamak yerine dur ve operatöre sor.
     if (await opDogrula(job)) return;
@@ -1609,7 +1655,10 @@ async function tik() {
       // ("olağan dışı etkinlik") bütün işi HATA'da kilitliyordu; idx silinmiş HATA'dan yeniden
       // deneme de "geçerli indeks bulunamadı" ile tekrar düşüyordu. Belirsiz sonuç (kredi harcanmış
       // olabilir) yine aşağıdaki yoldan HATA'ya gider.
-      if (oncekiDurum === "GORSEL_DEGISTIRME" && sinif !== orkestra.SINIF.BELIRSIZ && sinif !== orkestra.SINIF.OTURUM) {
+      // URL alınmışsa (Faz 1 bitti, kredi harcandı) kapıya dönme: Faz 2 (indirme) genel tekrar
+      // politikasıyla yeniden denenir; eskiden bekleyen URL silinip ikinci Flow isteği yapılıyordu.
+      if (oncekiDurum === "GORSEL_DEGISTIRME" && sinif !== orkestra.SINIF.BELIRSIZ && sinif !== orkestra.SINIF.OTURUM
+          && !(job.gorsel_degistir_bekleyen && job.gorsel_degistir_bekleyen.url)) {
         const don = job.gorsel_degistir_sonra || "ONAY_BEKLIYOR_GORSEL";
         const kare = Number(job.gorsel_degistir_idx);
         delete job.gorsel_degistir_idx; delete job.gorsel_degistir_sonra; delete job.gorsel_degistir_bekleyen;
@@ -1858,7 +1907,7 @@ async function adimIlerlet(job) {
         const ctxKare = await jobContext.olustur(job);
         const referansKare = flow.sahneReferansi(job.gorsel_promptlar[idx], ctxKare.format);
         const urller = await flow.uretCoklu([job.gorsel_promptlar[idx]], ctxKare,
-          referansKare ? { referansDosya: referansKare } : {});
+          { ...(referansKare ? { referansDosya: referansKare } : {}), rpaIslemId: `media:${job.id}:${job.image_generation ?? "ilk"}:${idx}` });
         if (!urller.length) throw new Error("flow: yeni gorsel URL'si donmedi");
         bekleyen = { idx, url: urller[0] };
         job.gorsel_degistir_bekleyen = bekleyen;

@@ -82,7 +82,7 @@ let onayBekleme = { aralikMs: 5000, tur: 18 };
 // Komutu kuyruğa bırakır ve sonucu bekler. Worker uyuyorsa teslim ~1 dk sürebilir.
 async function komut(h, mesaj, enFazlaMs = 4 * 60 * 1000) {
   const bitis = Date.now() + enFazlaMs;
-  let r = await istek(h, "/mcp/claude/komut", { method: "POST", body: JSON.stringify({ mesaj, bekleMs: Math.min(60000, enFazlaMs) }) });
+  let r = await istek(h, "/mcp/claude/komut", { method: "POST", body: JSON.stringify({ mesaj, bekleMs: Math.min(60000, enFazlaMs), enFazlaMs }) });
   while (!r.bitti && Date.now() < bitis) {
     r = await istek(h, `/mcp/claude/sonuc/${r.id}?bekle=${Math.min(60000, Math.max(1000, bitis - Date.now()))}`, { method: "GET" });
   }
@@ -115,6 +115,8 @@ function araligiCoz(metin, toplam = Infinity) {
     if (!m) throw new Error(`aralık anlaşılamadı: "${parca}" (örnek: "1-40,55")`);
     const a = Number(m[1]), b = Number(m[2] || m[1]);
     if (a < 1 || b < a || b > toplam) throw new Error(`aralık geçersiz: "${parca}" (1-${toplam})`);
+    // Üst sınır bilinmiyorken "1-9999999999" senkron döngüyle stdio sunucusunu kilitliyordu.
+    if (b - a > 2000) throw new Error(`aralık çok geniş: "${parca}" (en fazla 2000 kare)`);
     for (let i = a; i <= b; i++) out.add(i - 1);
   }
   return [...out].sort((x, y) => x - y);
@@ -162,7 +164,8 @@ async function sesKredisiYeterMi(h, is) {
   if (is.test) return { yeter: true };
   const ihtiyac = Math.ceil((Number(is.senaryo_karakter) || 0) * 1.05);
   const c = await komut(h, { tip: "kredi" }, 3 * 60 * 1000);
-  if (!c || !c.ok) return { yeter: false, sebep: `GenAIPro kredisi okunamadı (${(c && c.hata) || "cevap yok"})`, ihtiyac };
+  // Okunamadı ≠ yetersiz: uyuyan sekme / geçici ağ hatası onayı "kredi yükle" talimatıyla durdurmamalı.
+  if (!c || !c.ok) return { yeter: false, okunamadi: true, sebep: `GenAIPro kredisi okunamadı (${(c && c.hata) || "cevap yok"})`, ihtiyac };
   const kalan = Number(c.kalan) || 0;
   return { yeter: kalan >= ihtiyac, kalan, ihtiyac, sebep: kalan >= ihtiyac ? undefined : `GenAIPro kredisi yetersiz: kalan ${kalan}, gereken ~${ihtiyac}` };
 }
@@ -365,6 +368,10 @@ const ARACLAR = [
       const is = cevapOk(await komut(h, { tip: "mcpIs", id: a.is_id }), "onayla").is;
       if (is.karar === "gorsel_onayi" && !a.kredi_ragmen) {
         const k = await sesKredisiYeterMi(h, { ...is, senaryo_karakter: is.senaryo ? String(is.senaryo).length : 0 });
+        if (!k.yeter && k.okunamadi) {
+          return { onaylandi: false, kredi_uyarisi: k.sebep, gereken: k.ihtiyac,
+            not: "Kredi okunamadı (geçici olabilir). kredi aracıyla tekrar dene; okunursa onayla'yı tekrar çağır, hâlâ okunamıyorsa kredi_ragmen: true ile onayla." };
+        }
         if (!k.yeter) {
           return { onaylandi: false, kredi_engeli: k.sebep, kalan: k.kalan, gereken: k.ihtiyac,
             not: "Onaylama. Kullanıcıya GenAIPro kredisi yüklemesini söyle; yüklenince onayla'yı tekrar çağır." };
@@ -393,14 +400,27 @@ const ARACLAR = [
   },
   {
     name: "yeniden_dene",
-    description: "HATA'daki işi kaldığı yerden yeniden dener. Flow sonucu belirsizse (flow_belirsiz) flow_uretimi_yok_onayi gerekir — bekleyen prompt yeniden gönderilir, bir kare fazladan kredi harcanabilir.",
-    inputSchema: { type: "object", properties: { ...IS, flow_uretimi_yok_onayi: { type: "boolean" }, ...KANAL }, required: ["is_id"] },
+    description: "HATA'daki işi kaldığı yerden yeniden dener. Flow sonucu belirsizse (flow_belirsiz) ÖNCE flow_kurtar çağır: aday bulunursa flow_uretilen_media_id ile bağla (kredisiz); bulunmazsa flow_uretimi_yok_onayi: true — bekleyen prompt yeniden gönderilir, bir kare fazladan kredi harcanabilir.",
+    inputSchema: { type: "object", properties: { ...IS, flow_uretimi_yok_onayi: { type: "boolean" },
+      flow_uretilen_media_id: { type: "string", description: "flow_kurtar'ın döndürdüğü mediaId: üretilmiş kare krediye gitmeden bağlanır." }, ...KANAL }, required: ["is_id"] },
     async calistir(a) {
       const h = await secici(a.kanal);
       const mesaj = { tip: "yenidenDene", id: a.is_id };
-      if (a.flow_uretimi_yok_onayi) mesaj.flowUretimiYokOnayi = true;
+      if (a.flow_uretilen_media_id) { mesaj.flowUretilenMediaId = String(a.flow_uretilen_media_id); mesaj.flowUretilenOnayi = true; }
+      else if (a.flow_uretimi_yok_onayi) mesaj.flowUretimiYokOnayi = true;
       cevapOk(await komut(h, mesaj), "yeniden_dene");
       return "Yeniden deneniyor.";
+    },
+  },
+  {
+    name: "flow_kurtar",
+    description: "flow_belirsiz HATA'sında Flow projesinde bu denemeye ait üretilmiş kare var mı bakar (kredisiz). Bulursa mediaId döner: yeniden_dene'ye flow_uretilen_media_id olarak ver. Bulamazsa yeniden_dene'yi flow_uretimi_yok_onayi: true ile çağır.",
+    inputSchema: { type: "object", properties: { ...IS, ...KANAL }, required: ["is_id"] },
+    async calistir(a) {
+      const h = await secici(a.kanal);
+      const c = await komut(h, { tip: "flowKurtarmaAdayi", id: a.is_id });
+      if (!c || !c.ok) return { bulundu: false, sebep: (c && c.hata) || "cevap yok" };
+      return { bulundu: true, mediaId: c.mediaId, caption: c.caption, projectId: c.projectId, adet: c.adet };
     },
   },
   {
@@ -581,7 +601,7 @@ const REHBER = `YT Pipeline: Chrome uzantısının video üretim akışını yö
    - prompt_onayi: gorsel_kontrol'ü ve promptları parça parça (prompt_araligi "1-60", "61-120"...) incele; bozuk/eksik/kurala aykırı promptları duzenle ile düzelt (x2 çarpanında çiftlerin ikisini de), sonra onayla. Kontrol engeli kalırsa ve düzeltemiyorsan kontrol_ragmen: true.
    - gorsel_onayi: ÖNCE gorselleri_kaydet ile kareleri diske yazdır (klasör + ad kalıbı döner: kare-012.jpg) ve hepsini Read ile incele (parça parça). Birden çok kareyi gorsel_degistir siralar: "17-36" ile tek çağrıda yenilet (sırayla üretir, bitene kadar bekler, Flow reddinde durup kalanları söyler). Promptu düzelttiğin ama kareyi eski hâliyle tutacağın karede duzenle'ye bayat_isaretleme: false ver (ya da artifact_kurtar), yoksa render "images[i] stale" ile durur. Ara: yanlış dilde ya da yazım hatalı yazı (kanal dilinden farklı yazı), konuya/döneme aykırı sembol (ör. İncil sahnesinde Mısır Horus gözü), bozuk anatomi, okunmaz metin. Sorunlu karenin promptunu duzenle ile düzelt, sonra gorsel_degistir; yeni kare gelince (bekle/is_detay) tekrar gorselleri_kaydet ile o kareye bak. Hepsi temizse onayla — onayla GenAIPro kredisini kontrol eder; "kredi_engeli" dönerse DUR ve kullanıcıya kredi yüklemesini söyle.
    - video_onayi: is_detay(alanlar: ["video"]) ile altyazi_stili'ne bak. Stil seçilmemişse kanalın varsayılanı (ayarlar.json format.altyaziVarsayilan) uygulanır. Kanal altyazısız yayınlıyorsa (SRT ayrı yüklenir) ve stil kapali değilse onayla'ya altyazi_stili: {"kapali": true} ver. Draft yanlış stille kurulmuşsa: adima_don ONAY_BEKLIYOR_VIDEO → onayla(altyazi_stili doğru) — stil değişince proje yeni turda yeniden kurulur.
-   - hata: is_detay + akis_kaydi ile sebebi anla. Tek kare yenilemesi Flow reddiyle düşerse iş HATA'ya gitmez, onay kapısına döner ve is_detay son_kare_yenileme_hatasi gösterir; kalan kareleri daha sonra dene. Geçici hatada (zaman aşımı, oturum, meşgul) yeniden_dene; flow_belirsiz ise yeniden_dene'yi flow_uretimi_yok_onayi: true ile çağır. Aynı hata 3 kez tekrarlarsa dur ve kullanıcıya sebebiyle bildir. Kredi/bakiye hatasında yeniden deneme; kullanıcıya söyle.
+   - hata: is_detay + akis_kaydi ile sebebi anla. Tek kare yenilemesi Flow reddiyle düşerse iş HATA'ya gitmez, onay kapısına döner ve is_detay son_kare_yenileme_hatasi gösterir; kalan kareleri daha sonra dene. Geçici hatada (zaman aşımı, oturum, meşgul) yeniden_dene; flow_belirsiz ise ÖNCE flow_kurtar: aday varsa yeniden_dene(flow_uretilen_media_id), yoksa yeniden_dene(flow_uretimi_yok_onayi: true). Komut "almadı — Chrome açık mı?" derse süresi dolan komut iptal edilmiştir, Chrome açılınca aynı çağrıyı bir kez daha yap. Aynı hata 3 kez tekrarlarsa dur ve kullanıcıya sebebiyle bildir. Kredi/bakiye hatasında yeniden deneme; kullanıcıya söyle.
    - capcut_export: ÖNCE draft_zamanlama (rapor). degisecek_sinir > 0 ise draft_zamanlama uygula: true (proje CapCut'ta kapalıyken). Sonra kullanıcıya projeyi CapCut'ta açıp kontrol etmesini ve Export'a basmasını söyle; Export'u Claude yapamaz. Beklemeye devam et.
    - Kuyruk açma: export bekleyen iş yeni işi sırada tutuyorsa adima_don hedef ONAY_BEKLIYOR_VIDEO ile park et (ücretsiz, draft'a dokunmaz, proje korunur). Park edilmiş işin export'u da otomatik yakalanır ve iş TAMAM olur; yeniden onayla ÇAĞIRMA (onay projeyi yeniden kurabilir).
    - tamam: final_video yolunu ve seçtiğin konu/başlıkları kısaca raporla.
@@ -647,8 +667,18 @@ async function isle(m) {
     const arac = ARACLAR.find((a) => a.name === (params && params.name));
     if (!arac) { const e = new Error("bilinmeyen araç: " + (params && params.name)); e.code = -32602; throw e; }
     try {
-      const sonuc = await arac.calistir((params && params.arguments) || {});
-      return { content: [{ type: "text", text: metin(sonuc) }] };
+      const args = (params && params.arguments) || {};
+      // Şema denetimi: zorunlu parametre eksikse ya da ad yanlışsa (ör. is_id yerine id) araç
+      // "iş bulunamadı: undefined" gibi yanıltıcı bir hata veriyordu; doğru adı burada söyle.
+      const sema = arac.inputSchema || {};
+      const eksik = (sema.required || []).filter((k) => args[k] === undefined || args[k] === null || args[k] === "");
+      const bilinmeyen = Object.keys(args).filter((k) => sema.properties && !(k in sema.properties));
+      if (eksik.length) {
+        throw new Error("eksik parametre: " + eksik.join(", ") + (bilinmeyen.length ? " (verilen ama tanınmayan: " + bilinmeyen.join(", ") + ")" : "")
+          + " — parametreler: " + Object.keys(sema.properties || {}).join(", "));
+      }
+      const sonuc = await arac.calistir(bilinmeyen.length ? Object.fromEntries(Object.entries(args).filter(([k]) => !bilinmeyen.includes(k))) : args);
+      return { content: [{ type: "text", text: metin(sonuc) + (bilinmeyen.length ? "\n(uyarı: tanınmayan parametre yok sayıldı: " + bilinmeyen.join(", ") + ")" : "") }] };
     } catch (e) {
       return { content: [{ type: "text", text: String((e && e.message) || e) }], isError: true };
     }

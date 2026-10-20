@@ -164,7 +164,7 @@ function apiKeyTemizle(deger, apiKey) {
 // harcayan POST hiçbir zaman doğrulanmamış bir yoldan gitmez (ağ hatası "belirsiz" sayılırdı).
 const API_TABAN = "https://genaipro.io";
 let dogrudanMod = null; // null = ölçülmedi, true = çalışıyor, false = sekmeye düş
-const agHatasiMi = (m) => /Failed to fetch|NetworkError|CORS|net::|TypeError|Load failed/i.test(String(m || ""));
+const agHatasiMi = (m) => /Failed to fetch|NetworkError|CORS|net::|TypeError|Load failed|WAF/i.test(String(m || ""));
 
 async function sekmedeCalistir(func, args) {
   const tabId = await genaiproTabHazirla();
@@ -196,7 +196,16 @@ async function genaiproCalistir(func, args, apiKey) {
     try { return await sekmedeCalistir(func, args); }
     catch (e) {
       sonHata = e;
-      if (!/^bekliyor:/.test(String((e && e.message) || e))) throw e;
+      const m = String((e && e.message) || e);
+      if (!/^bekliyor:/.test(m)) {
+        // Kredi harcayan POST sekmede çalışırken sekme kapanır/yenilenirse executeScript
+        // "Frame was removed" ile düşer ama istek GİTMİŞ olabilir. GENEL sayılırsa op izi
+        // silinir ve sonraki tik ikinci görev açar (flow.js aynı durumu FLOW_BELIRSIZ yapıyor).
+        if (func === sayfadaSesBaslat) {
+          throw new Error("SES_BELIRSIZ: seslendirme isteği sekmede çalışırken sekme kayboldu (" + m + ") — GenAIPro'da görev oluşmuş ve kredi harcanmış olabilir, kontrol etmeden yeniden deneme");
+        }
+        throw e;
+      }
       await new Promise((r) => setTimeout(r, 4000));
     }
   }
@@ -253,6 +262,9 @@ function sayfadaKredi(apiKey, taban = "") {
   return (async () => {
     try {
       const r = await fetch(taban + "/api/v1/labs/credits", { headers: { "Authorization": "Bearer " + apiKey } });
+      // Cloudflare/WAF 403'ü HTML döner, API'nin 403'ü JSON: ilki anahtar hatası değil, yol kapalı
+      // demek (doğrudan mod ölçümü sekme yoluna düşsün), ikincisi gerçekten oturum hatası.
+      if (r.status === 403 && !/json/i.test(String(r.headers.get("content-type") || ""))) return { ok: false, hata: "WAF 403 (HTML cevap) — bu yoldan API'ye ulaşılamıyor" };
       if (r.status === 401 || r.status === 403) return { ok: false, hata: "oturum: GenAIPro API key geçersiz (" + r.status + ")" };
       if (!r.ok) return { ok: false, hata: "genaipro kredi " + r.status };
       const j = await r.json();
@@ -408,7 +420,7 @@ export function sayfadaSadecAltyazi(taskId, apiKey, taban = "") {
         // VTT/SRT içeriği doğrudan gömülü gelmiş olabilir — indirmeye gerek yok.
         if (/^WEBVTT/i.test(s) || /^\d+\s*\r?\n\d{2}:\d{2}:\d{2}[,.]\d{3}\s*-->/.test(s)) return { vtt: s };
         if (/^https?:\/\//i.test(s)) return { url: s };
-        if (/^\/[^\s]*\.(vtt|srt)(\?|$)/i.test(s)) return { url: s }; // site-köklü yol
+        if (/^\/[^\s]*\.(vtt|srt)(\?|$)/i.test(s)) return { url: (taban || "") + s }; // site-köklü yol: worker'da API tabanıyla, sayfada göreli
         return null;
       }
       if (Array.isArray(v)) {
@@ -440,7 +452,10 @@ export function sayfadaSesBekle(taskId, apiKey, altyaziIstendi, tekrarIste, alty
         // SES_TASK_GECERSIZ: bu task artık kullanılamaz. Aynı id'yi sorgulamayı sürdürmek
         // sonsuza dek aynı hatayı verir; orkestratör bu işareti görüp izi temizler (bkz. tik()).
         if (gr.status === 404) return { ok: false, hata: "SES_TASK_GECERSIZ: ses görevi bulunamadı (task " + taskId.slice(0, 12) + "… — süresi dolmuş olabilir), yeni seslendirme gerekiyor" };
-        return { ok: true, hazir: false, url: null, altyaziUrl: null, altyaziIstendi };
+        // 401/403: anahtar iptal — OTURUM sınıfı bekletir, kredi harcamaz. Diğerleri (429/5xx)
+        // "hazır değil" ama sebebi görünsün: eskiden 30 dk sessizce beklenip zaman aşımına düşülüyordu.
+        if (gr.status === 401 || gr.status === 403) return { ok: false, hata: "oturum: GenAIPro API key reddedildi (" + gr.status + ") — task sorgusu" };
+        return { ok: true, hazir: false, url: null, altyaziUrl: null, altyaziIstendi, tani: "task sorgusu HTTP " + gr.status };
       }
       const t = await gr.json();
       if (t.status === "failed") return { ok: false, hata: "SES_TASK_GECERSIZ: seslendirme başarısız (task " + taskId.slice(0, 12) + "…), yeni seslendirme gerekiyor" };
@@ -563,7 +578,7 @@ export function sayfadaSesBekle(taskId, apiKey, altyaziIstendi, tekrarIste, alty
         // VTT/SRT içeriği doğrudan gömülü gelmiş olabilir — indirmeye gerek yok.
         if (/^WEBVTT/i.test(s) || /^\d+\s*\r?\n\d{2}:\d{2}:\d{2}[,.]\d{3}\s*-->/.test(s)) return { vtt: s };
         if (/^https?:\/\//i.test(s)) return { url: s };
-        if (/^\/[^\s]*\.(vtt|srt)(\?|$)/i.test(s)) return { url: s }; // site-köklü yol
+        if (/^\/[^\s]*\.(vtt|srt)(\?|$)/i.test(s)) return { url: (taban || "") + s }; // site-köklü yol: worker'da API tabanıyla, sayfada göreli
         return null;
       }
       if (Array.isArray(v)) {

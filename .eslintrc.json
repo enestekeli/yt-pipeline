@@ -1,0 +1,23 @@
+{
+  "root": true,
+  "env": { "es2022": true, "browser": true, "node": true, "worker": true },
+  "parserOptions": { "ecmaVersion": 2022, "sourceType": "module" },
+  "globals": {
+    "chrome": "readonly", "importScripts": "readonly", "OffscreenCanvas": "readonly",
+    "createImageBitmap": "readonly", "structuredClone": "readonly"
+  },
+  "rules": {
+    "no-undef": "error",
+    "no-dupe-keys": "error",
+    "no-unreachable": "error",
+    "no-redeclare": "error",
+    "no-self-assign": "error",
+    "no-unused-vars": ["warn", { "args": "none" }],
+    "no-constant-condition": "warn"
+  },
+  "overrides": [
+    { "files": ["ffmpeg-helper/**/*.js", "tools/**/*.js"], "parserOptions": { "sourceType": "script" } },
+    { "files": ["ffmpeg-helper/**/*.mjs", "kanallar/**/*.mjs"], "parserOptions": { "sourceType": "module" } }
+  ],
+  "ignorePatterns": ["node_modules/", "kanallar/**/yedek/", "**/*.min.js"]
+}

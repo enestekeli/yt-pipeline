@@ -82,8 +82,10 @@ function yamaTuret(eski, yeni) {
     for (const [alan, degerler] of k.ekle) {
       if (degerler.length < k.sayi) { atlanan.push({ yol, alan, sebep: "kısmi: " + degerler.length + "/" + k.sayi + " nesnede eklendi" }); continue; }
       const ayrik = new Set(degerler.map((v) => JSON.stringify(v)));
-      if (ayrik.size === 1) ekle[alan] = { sabit: klon(degerler[0]) };
-      else if (degerler.every((v) => typeof v === "string" && UUID.test(v))) ekle[alan] = { uuid: true };
+      // ÖNCE uuid: tek nesneli yolda (kök, tek sesli materials.audios[]) her değer "sabit"
+      // görünür; kimlik olan bir alan sabit diye şablona gömülürse her projede tekrarlanırdı.
+      if (degerler.every((v) => typeof v === "string" && UUID.test(v))) ekle[alan] = { uuid: true };
+      else if (ayrik.size === 1) ekle[alan] = { sabit: klon(degerler[0]) };
       else guvensiz.push({ yol, alan, sebep: "sabit değil, uuid değil (" + ayrik.size + " farklı değer)" });
     }
     for (const [alan, sayi] of k.sil) {
@@ -178,9 +180,12 @@ function jsonOku(yol) {
 const lmpSurum = (d) => (d && nesneMi(d.last_modified_platform) ? ucParca(d.last_modified_platform.app_version) : "");
 
 // CapCut klasöründe "bizim yazdığımız (eskiSurum) → CapCut'ın yeniden yazdığı (yeniSurum)"
-// çiftleri; en yeni önce. Orijinal önce .bak (CapCut'ın açılıştaki kopyası), yoksa bizim
-// kopyamız. Yalnız CapCut'ın orijinalden SONRA yazdığı dosyalar aday.
-function kaynakCiftleri(capcutKok, { eskiSurum, yeniSurum }) {
+// çiftleri; en yeni önce. Orijinal adayları .bak (CapCut'ın açılıştaki kopyası) ve bizim
+// kopyamız; İKİSİ DE sürümle sınanır: ikinci açılışta .bak de yeni şemalı olur, o zaman
+// bizim kopya kurtarır. Yalnız CapCut'ın orijinalden SONRA yazdığı dosyalar aday.
+// `enFazla`: çağıran yalnız ilkini kullanıyorsa 1 — HTTP handler içinde çalışıyor, her aday
+// 1–2 MB JSON; hepsini parse etmek event loop'u boşuna tutuyordu.
+function kaynakCiftleri(capcutKok, { eskiSurum, yeniSurum, enFazla = Infinity }) {
   const kok = capcutKok || VARSAYILAN_CAPCUT_KOK;
   let adlar = [];
   try { adlar = fs.readdirSync(kok); } catch (e) { return []; }
@@ -190,22 +195,28 @@ function kaynakCiftleri(capcutKok, { eskiSurum, yeniSurum }) {
     const guncelYol = path.join(klasor, "draft_content.json");
     let guncelSt;
     try { guncelSt = fs.statSync(guncelYol); } catch (e) { continue; }
+    const orijinaller = [];
     for (const kaynakAd of ["draft_content.json.bak", KAYNAK_KOPYA]) {
       const orijinalYol = path.join(klasor, kaynakAd);
       let st;
       try { st = fs.statSync(orijinalYol); } catch (e) { continue; }
       if (guncelSt.mtimeMs <= st.mtimeMs) continue;   // CapCut henüz yeniden yazmamış
-      adaylar.push({ ad, klasor, orijinalYol, guncelYol, mtimeMs: guncelSt.mtimeMs });
-      break;
+      orijinaller.push(orijinalYol);
     }
+    if (orijinaller.length) adaylar.push({ ad, klasor, orijinaller, guncelYol, mtimeMs: guncelSt.mtimeMs });
   }
   adaylar.sort((a, b) => b.mtimeMs - a.mtimeMs);
   const ciftler = [];
   for (const a of adaylar) {
-    const orijinal = jsonOku(a.orijinalYol), guncel = jsonOku(a.guncelYol);
-    if (!orijinal || !guncel) continue;
-    if (lmpSurum(orijinal) !== ucParca(eskiSurum) || lmpSurum(guncel) !== ucParca(yeniSurum)) continue;
-    ciftler.push({ ...a, orijinal, guncel });
+    if (ciftler.length >= enFazla) break;
+    const guncel = jsonOku(a.guncelYol);
+    if (!guncel || lmpSurum(guncel) !== ucParca(yeniSurum)) continue;
+    for (const orijinalYol of a.orijinaller) {
+      const orijinal = jsonOku(orijinalYol);
+      if (!orijinal || lmpSurum(orijinal) !== ucParca(eskiSurum)) continue;
+      ciftler.push({ ad: a.ad, klasor: a.klasor, orijinalYol, guncelYol: a.guncelYol, mtimeMs: a.mtimeMs, orijinal, guncel });
+      break;
+    }
   }
   return ciftler;
 }
@@ -250,7 +261,7 @@ function sablonuYamala({ capcutKok, sablonDizin = SABLON_DIZIN, yedekDizin = YED
   const tur = ucParca(kurulu) === ucParca(surum.capcut_surum) ? "dogrulama" : "goc";
   const eskiSurum = tur === "goc" ? surum.capcut_surum : kurulu;
 
-  const ciftler = kaynakCiftleri(capcutKok, { eskiSurum, yeniSurum: kurulu });
+  const ciftler = kaynakCiftleri(capcutKok, { eskiSurum, yeniSurum: kurulu, enFazla: 1 });
   if (!ciftler.length) {
     return { ok: false, tur, sebep: "kaynak çift yok: CapCut " + ucParca(kurulu) + " tarafından yeniden yazılmış, "
       + ucParca(eskiSurum) + " şemasıyla kurulmuş bir proje bulunamadı" };

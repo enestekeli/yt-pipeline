@@ -23,6 +23,8 @@ export default async function calistir() {
     esit(kararNoktasi({ durum: "FLOW_URETIM" }), null);
     esit(kararNoktasi({ durum: "FFMPEG_MONTAJ", render_motoru: "ffmpeg" }), null);
     esit(kararNoktasi({ durum: "FFMPEG_MONTAJ", render_motoru: "capcut", render_asama: "export_bekliyor" }), "capcut_export");
+    esit(kararNoktasi({ durum: "ONAY_BEKLIYOR_VIDEO", render_asama: "export_bekliyor", capcut_is_id: "a".repeat(32) }), "capcut_export", "park edilmiş iş onay değil export bekler");
+    esit(kararNoktasi({ durum: "ONAY_BEKLIYOR_VIDEO" }), "video_onayi");
     esit(kararNoktasi({ durum: "HATA" }), "hata");
   });
 
@@ -93,6 +95,21 @@ export default async function calistir() {
     dogru(r.bitti && r.cevap.kayip, JSON.stringify(r));
     t += yardimciKopru.CLAUDE_AKTIF_MS + 1;
     esit(k.komutlariVer().claudeAktif, false);
+  });
+
+  await test("MCP vazgeçtikten sonra teslim edilmemiş komut iptal olur, uzantı gelince çalışmaz", async () => {
+    // Gerçek risk: komut() 4 dk sonra "almadı" der, rehber tekrar çağırtır; kuyrukta kalan ilk komut
+    // Chrome açılınca ikinci kez çalışırdı (gorselDegistir/kapakUret/konuEkle: kredi, ikinci iş).
+    let t = 1000;
+    const k = yardimciKopru.kopruOlustur({ simdi: () => t });
+    const ekle = await k.komutEkle({ tip: "kapakUret" }, 0, 60000);
+    t += 60000 + yardimciKopru.TESLIM_PAYI_MS + 1;
+    esit(k.komutlariVer("kanal-a").komutlar.length, 0, "süresi dolan komut teslim edilmemeli");
+    const r = await k.sonuc(ekle.id, 0);
+    dogru(r.bitti && r.cevap.suresiDoldu, JSON.stringify(r));
+    // Süresi dolmamış komut yine teslim edilir.
+    await k.komutEkle({ tip: "tik" }, 0, 60000);
+    esit(k.komutlariVer("kanal-a").komutlar.length, 1);
   });
 
   grup("mcp köprüsü — MCP sunucusu uçtan uca");

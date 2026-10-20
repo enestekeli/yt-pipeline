@@ -14,6 +14,7 @@
     "yt-analytics-oauth": "node tools/youtube-analytics-oauth.js",
     "capcut-e2e": "node test/capcut-e2e.js",
     "paket": "./paketle.sh",
-    "capcut-kurulum": "node ffmpeg-helper/capcut/kurulum.js"
+    "capcut-kurulum": "node ffmpeg-helper/capcut/kurulum.js",
+    "lint": "npx --yes eslint@8.57.0 yt-extension ffmpeg-helper tools test"
   }
 }

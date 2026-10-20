@@ -1065,7 +1065,8 @@ export function scenePlanDuzelt(arr, cueler, gorselSayisi, minKlip = SCENE_MIN_K
 // Scene Planner pre-check ve prompt oluşturma için kullanılır.
 export function srtCuelerAyistir(srt) {
   const cueler = [];
-  const bloklar = String(srt || "").split(/\n[ \t]*\n/);
+  // CRLF normalize: Windows editöründe kaydedilmiş 05-altyazi.srt tek blok sayılıp 1 cue çıkıyordu.
+  const bloklar = String(srt || "").replace(/\r\n?/g, "\n").split(/\n[ \t]*\n/);
   const zamanRe = /(\d+):(\d+):(\d+)[,.](\d{1,3})\s*-->\s*(\d+):(\d+):(\d+)[,.](\d{1,3})/;
   for (const blok of bloklar) {
     const satirlar = blok.trim().split(/\r?\n/);

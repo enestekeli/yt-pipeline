@@ -204,6 +204,7 @@ export async function capcutExportYokla(job, runtime) {
   // çıkmasın diye artifact'a yazılıyor.
   artifact.uretildi(job, "mp4", { motor: "capcut", proje: job.capcut_proje, operatorDuzenleyebilir: true, timingKaynak: job.timing_kaynak || null, timingRev: job.timing_rev || null });
   delete job.render_izni;
+  delete job.render_iptal;   // export yakalandıysa bayat durdurma bayrağı ↺ sonrasını geri sarmasın
   job.render_asama = "tamam";
   job.durum = finalTimingKarari.review ? "ONAY_BEKLIYOR_VIDEO" : "TAMAM";
   const toplamSure = job.olusturuldu ? Date.now() - new Date(job.olusturuldu).getTime() : 0;

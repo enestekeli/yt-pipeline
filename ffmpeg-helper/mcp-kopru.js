@@ -18,7 +18,8 @@ const path = require("path");
 const crypto = require("crypto");
 
 const CLAUDE_AKTIF_MS = 15 * 60 * 1000; // bu süre içinde Claude geldiyse uzantı sık yoklar
-const KAYIP_MS = 10 * 60 * 1000;        // teslim edilip sonucu gelmeyen komut
+const KAYIP_MS = 20 * 60 * 1000;        // teslim edilip sonucu gelmeyen komut (en uzun araç bütçesi 15 dk'dan büyük)
+const TESLIM_PAYI_MS = 30 * 1000;       // MCP vazgeçtikten sonra teslimin hâlâ sayılacağı pay
 const SAKLAMA_MS = 60 * 60 * 1000;      // biten komut kaydı
 const MAKS_BEKLEME_MS = 120 * 1000;
 
@@ -36,6 +37,12 @@ function kopruOlustur({ simdi = () => Date.now() } = {}) {
         bitir(id, { ok: false, kayip: true, hata: "uzantı komutu aldı ama sonuç bildirmedi (worker yeniden başlamış olabilir) — işin durumunu kontrol et, körlemesine tekrarlama" });
       }
       if (k.durum === "bitti" && t - k.bitis > SAKLAMA_MS) komutlar.delete(id);
+      // MCP tarafı (sunucu.js komut) enFazlaMs sonra "almadı" diye vazgeçiyor ve rehber tekrar
+      // çağırtıyor; komut kuyrukta kalırsa Chrome açılınca İKİ kez çalışırdı (gorselDegistir,
+      // kapakUret, konuEkle: kredi/ikinci iş). Süresi dolan teslim edilmez, kapanır.
+      if (k.durum === "bekliyor" && k.sonGecerlilik && t > k.sonGecerlilik) {
+        bitir(id, { ok: false, suresiDoldu: true, hata: "komut teslim edilmeden süresi doldu; uzantı gelince tekrar çağır" });
+      }
       if (k.durum === "bekliyor" && t - k.olusma > SAKLAMA_MS) komutlar.delete(id);
     }
   }
@@ -72,14 +79,15 @@ function kopruOlustur({ simdi = () => Date.now() } = {}) {
 
   return {
     // --- MCP sunucusu (Claude) ---
-    async komutEkle(mesaj, bekleMs) {
+    async komutEkle(mesaj, bekleMs, enFazlaMs) {
       sonClaude = simdi();
       temizle();
       if (!mesaj || typeof mesaj !== "object" || typeof mesaj.tip !== "string") {
         return { ok: false, hata: "mesaj.tip gerekli" };
       }
       const id = crypto.randomBytes(8).toString("hex");
-      komutlar.set(id, { id, mesaj, durum: "bekliyor", olusma: simdi() });
+      const toplam = Number(enFazlaMs) > 0 ? Number(enFazlaMs) : 4 * 60 * 1000;
+      komutlar.set(id, { id, mesaj, durum: "bekliyor", olusma: simdi(), sonGecerlilik: simdi() + toplam + TESLIM_PAYI_MS });
       await sonucBekle(id, Number(bekleMs) || 0);
       return sonucGorunumu(id);
     },
@@ -152,7 +160,7 @@ async function rota(req, res, url, { kopru, mcpAnahtar, uzantiYetkili, jsonOku, 
     if (req.method === "GET" && url === "/mcp/claude/durum") { cevap(res, 200, kopru.durum()); return true; }
     if (req.method === "POST" && url === "/mcp/claude/komut") {
       const veri = await jsonOku(req);
-      cevap(res, 200, await kopru.komutEkle(veri.mesaj, veri.bekleMs));
+      cevap(res, 200, await kopru.komutEkle(veri.mesaj, veri.bekleMs, veri.enFazlaMs));
       return true;
     }
     const m = url.match(/^\/mcp\/claude\/sonuc\/([a-f0-9]{16})$/);
@@ -166,4 +174,4 @@ async function rota(req, res, url, { kopru, mcpAnahtar, uzantiYetkili, jsonOku, 
   return true;
 }
 
-module.exports = { kopruOlustur, anahtarDosyasiYaz, anahtarGecerli, rota, CLAUDE_AKTIF_MS, KAYIP_MS };
+module.exports = { kopruOlustur, anahtarDosyasiYaz, anahtarGecerli, rota, CLAUDE_AKTIF_MS, KAYIP_MS, TESLIM_PAYI_MS };

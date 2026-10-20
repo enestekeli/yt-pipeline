@@ -763,6 +763,7 @@ async function flowRpaCoklu(tabId, cfg, promptlar, ctx, secenekler, enBoy) {
       }
       if (!r) throw new Error("flow: FLOW_BELIRSIZ: Flow RPA sonucu boş; projeyi kontrol et");
       if (r.bekliyor) continue;
+      const oncekiTamam = tamamlanan.size;
       if (!r.ok) throw new Error("flow: FLOW_BELIRSIZ: "
         + String(r.hata || "Flow arayüzü sonucu doğrulanamadı").replace(/^FLOW_(BELIRSIZ|ENGEL):\s*/, ""));
       let sirali;
@@ -780,22 +781,38 @@ async function flowRpaCoklu(tabId, cfg, promptlar, ctx, secenekler, enBoy) {
           await log.bilgi("FLOW_URETIM", `${g.i + 1}. görsel Flow'dan alındı; gruptaki diğer görseller beklenmiyor`);
         }
       }
+      // Kısmi sonuç ilk görsel gelir gelmez döner; yeni tamamlanan yoksa beklemeden tekrar sormak
+      // sayfayı executeScript fırtınasına boğuyordu (kalan görseller bitene kadar ms'de bir).
+      if (tamamlanan.size === oncekiTamam && tamamlanan.size < adet) await new Promise((r) => setTimeout(r, 800));
     }
     if (tamamlanan.size < adet) {
       throw new Error(`flow: FLOW_BELIRSIZ: aynı anda gönderilen ${adet} Flow görselinden ${tamamlanan.size} sonucu doğrulanabildi; projeyi kontrol etmeden yeniden deneme`);
     }
-    for (const red of reddedilenler) {
-      if (/UNUSUAL_ACTIVITY|ola[ğg]an d[ıi]ş[ıi]\s+etkinlik|unusual activit/i.test(red.why)) {
-        alinan.set(red.i, await tekTekUret(red.i, false));
-      }
-    }
-    const red = reddedilenler.find((x) => !/UNUSUAL_ACTIVITY|ola[ğg]an d[ıi]ş[ıi]\s+etkinlik|unusual activit/i.test(x.why));
-    if (red) {
-      for (const g of gonderilen) if (g.i < red.i && alinan.has(g.i)) urller.push(alinan.get(g.i));
+    // Kayıt tutarlılığı: tekTekUret → gonder "bekliyor" kaydını idx=red.i ile yazar; urller grubun
+    // başarılarını içermiyorsa idx ≠ urller.length olur ve kurtarma yolları (bekleyen kayıt, boş
+    // sonuç onayı) FLOW_ENGEL ile reddeder, iş HATA'da kilitlenir, grubun görselleri de kaybolur.
+    // Bu yüzden ret yeniden denenmeden ÖNCE ondan önceki başarılı önek kayda geçer.
+    const olagandisi = (w) => /UNUSUAL_ACTIVITY|ola[ğg]an d[ıi]ş[ıi]\s+etkinlik|unusual activit/i.test(w || "");
+    const kaydaGecen = new Set();
+    const onekiKaydet = async (sinir) => {
+      for (const g of gonderilen) if (g.i < sinir && alinan.has(g.i) && !kaydaGecen.has(g.i)) { urller.push(alinan.get(g.i)); kaydaGecen.add(g.i); }
       await kaydet("hazir", urller.length);
+    };
+    for (const red of reddedilenler) {
+      if (!olagandisi(red.why)) continue;
+      await onekiKaydet(red.i);
+      if (red.i !== urller.length) {
+        throw new Error("flow: FLOW_BELIRSIZ: gruptaki ret (" + (red.i + 1) + ". görsel) kayıt sırasına oturmadı; projeyi kontrol et");
+      }
+      alinan.set(red.i, await tekTekUret(red.i, false));
+    }
+    const red = reddedilenler.find((x) => !olagandisi(x.why));
+    if (red) {
+      await onekiKaydet(red.i);
       throw redHata(promptlar[red.i], "Flow bu görseli üretmedi" + (red.why ? " (" + red.why + ")" : ""), red.i);
     }
     for (const g of gonderilen) {
+      if (kaydaGecen.has(g.i)) continue;
       if (alinan.has(g.i)) urller.push(alinan.get(g.i));
       else if (!(belirsiz && g.i === belirsiz.i)) {
         throw new Error("flow: FLOW_BELIRSIZ: Flow sonucu URL olarak doğrulanamadı; projeyi kontrol et");
