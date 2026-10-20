@@ -500,4 +500,17 @@ export async function gozlemciTestleri() {
     dogru(tamamlandi, "gözlemci kilit beklemeden tamamlanmalı");
     state._gozlemcileriSil();
   });
+
+  await test("profil tazeleme: aynı kanaldaki işin sabitlenmiş profili canlıya çekilir; Shorts, başka kanal ve güncel profil dokunulmaz", async () => {
+    chromeKur({ ayarlar: { aktifKanal: "k1", kanalOnbellek: { format: { dil: "English", yeniKural: true } } } });
+    const state = await import("../yt-extension/lib/state.js?profil");
+    const is = { id: "j1", channelId: "k1", channelConfigHash: "eski", channelSnapshot: { format: { dil: "English" } } };
+    const r = await state.jobProfiliniTazele(is);
+    dogru(r.degisti, JSON.stringify(r));
+    esit(is.channelSnapshot.format.yeniKural, true);
+    dogru(is.channelConfigHash && is.channelConfigHash !== "eski", "hash da güncellenmeli");
+    esit((await state.jobProfiliniTazele(is)).degisti, false, "ikinci kez: zaten güncel");
+    esit((await state.jobProfiliniTazele({ ...is, channelConfigHash: "x", tur: "shorts" })).degisti, false, "Shorts dokunulmaz");
+    esit((await state.jobProfiliniTazele({ ...is, channelConfigHash: "x", channelId: "k2" })).degisti, false, "başka kanal dokunulmaz");
+  });
 }

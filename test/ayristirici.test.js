@@ -414,6 +414,12 @@ KAPAK1_EN: Cover one
     // Sayı kelimeleri kanal diline göre: İngilizce "once" (bir kez) İspanyolca 11 değildir.
     esit(aciklamaTutarlilik("He said it once.", senaryo, "English").sayilar, []);
     esit(aciklamaTutarlilik("Lo dijo once veces.", "Lo dijo dos veces.", "Spanish (neutral Latin American)").sayilar, [11]);
+    // 2026-10-22: yazıyla söylenen ayet ("chapter one, verse ten", "the sixth chapter … verse 5") ve
+    // açıklamadaki çeviri/telif satırı (Reina-Valera 1960, © 1988) yanlış alarm veriyordu.
+    esit(aciklamaTutarlilik("See Hebrews 1:10.", "Hebrews chapter one, verse ten says it.", "English").ayetler, []);
+    esit(aciklamaTutarlilik("Genesis 6:5", "In the sixth chapter of Genesis, at verse 5, the text says.", "English").ayetler, []);
+    esit(aciklamaTutarlilik("Todas las citas son de la Reina-Valera 1960.\nRenovado © Sociedades Bíblicas Unidas, 1988.", "Jonás oró.", "Spanish").sayilar, []);
+    esit(aciklamaTutarlilik("See Judges 13:7.", "Judges chapter 13, verse 5.", "English").ayetler, ["13:7"], "söylenmeyen ayet yine yakalanır");
   });
 
   await test("bölüm zamanı damganın düştüğü paragrafın başına GERİ çekilir; geçiş paragrafı öncelikli, kanal çağrısı atlanır, sıra korunur", () => {

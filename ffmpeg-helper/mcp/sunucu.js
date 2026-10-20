@@ -235,20 +235,31 @@ const ARACLAR = [
       const atlaBitis = Date.now() + 2 * 60000;
       let is = null;
       let duraklatildi = false;
+      let otomatikIlerletildi = false;
       for (;;) {
         const c = cevapOk(await komut(h, { tip: "mcpIs", id: a.is_id }), "bekle");
         is = c.is; duraklatildi = !!c.duraklatildi;
         const bayatKarar = a.atla_karar && is.karar === a.atla_karar && Date.now() < atlaBitis;
-        if ((is.karar && !bayatKarar) || duraklatildi) break;
+        if (is.karar && !bayatKarar) break;
+        // Chrome yeniden açılınca uzantı akışı duraklatıyor (yasam.duraklat); her seferinde Claude'un
+        // ilerlet çağırması gerekiyordu. Bir kez kendimiz ilerletip beklemeye devam ediyoruz.
+        if (duraklatildi && !otomatikIlerletildi) {
+          otomatikIlerletildi = true;
+          try { cevapOk(await komut(h, { tip: "tik" }), "bekle/ilerlet"); } catch (e) { break; }
+          await uyu(5000);
+          continue;
+        }
+        if (duraklatildi) break;
         if (Date.now() + 20000 > bitis) break;
         await uyu(20000);
       }
       const kayit = cevapOk(await komut(h, { tip: "mcpLoglar", id: a.is_id, adet: 8 }), "bekle").satirlar;
       const { id, baslik, durum, karar, hata, gorsel, render, final_video } = is;
       const not = karar ? undefined
-        : duraklatildi ? "Akış DURAKLATILMIŞ (Chrome/uzantı yeniden açılmış). ilerlet çağır, sonra bekle."
+        : duraklatildi ? (otomatikIlerletildi ? "Akış DURAKLATILMIŞ; bir kez otomatik ilerletildi ama hâlâ duraklatılmış. Chrome/uzantıyı kontrol et, sonra ilerlet." : "Akış DURAKLATILMIŞ (Chrome/uzantı yeniden açılmış). ilerlet çağır, sonra bekle.")
         : "Henüz karar noktası yok; akış çalışıyor. bekle'yi tekrar çağır.";
-      return { id, baslik, durum, karar, duraklatildi: duraklatildi || undefined, hata, gorsel, render, final_video, not, son_kayitlar: kayit };
+      return { id, baslik, durum, karar, duraklatildi: duraklatildi || undefined, otomatik_ilerletildi: otomatikIlerletildi || undefined,
+        hata, gorsel, render, final_video, not, son_kayitlar: kayit };
     },
   },
   {
@@ -323,15 +334,20 @@ const ARACLAR = [
     description: "Başlık önerilerinden TAM 3 tanesini seçer; VERİLEN SIRA korunur: siralar[0] = A, [1] = B, [2] = C (1'den başlayan numaralar, is_detay'daki baslik_onerileri). a_basligi verilirse A başlığı olarak bu serbest metin kullanılır (öneri yerine kendi karşı-çerçeveli başlığın).",
     inputSchema: { type: "object", properties: { ...IS,
       siralar: { type: "array", items: { type: "integer" }, minItems: 3, maxItems: 3, description: "[A, B, C] sırasıyla öneri numaraları." },
-      a_basligi: { type: "string", description: "İsteğe bağlı: A başlığının metni (siralar[0] yerine geçer, kapak yazıları o öneriden kalır)." },
+      a_basligi: { type: "string", description: "İsteğe bağlı: A başlığının metni (siralar[0] yerine geçer). Kapak yazılarını da değiştirmek için a_kapak1 / a_kapak2." },
+      a_kapak1: { type: "string", description: "İsteğe bağlı: A paketinin 1. kapak yazısı (verilmezse siralar[0] önerisinden kalır)." },
+      a_kapak2: { type: "string", description: "İsteğe bağlı: A paketinin 2. kapak yazısı." },
       ...KANAL }, required: ["is_id", "siralar"] },
     async calistir(a) {
       const h = await secici(a.kanal);
       const indeksler = (a.siralar || []).map((n) => sira(n, "siralar"));
       const mesaj = { tip: "baslikSec", id: a.is_id, indeksler };
       if (String(a.a_basligi || "").trim()) mesaj.aBasligi = String(a.a_basligi).trim();
+      if (String(a.a_kapak1 || "").trim()) mesaj.aKapak1 = String(a.a_kapak1).trim();
+      if (String(a.a_kapak2 || "").trim()) mesaj.aKapak2 = String(a.a_kapak2).trim();
       cevapOk(await komut(h, mesaj), "baslik_sec");
-      return `Başlıklar seçildi (A=${indeksler[0] + 1}${mesaj.aBasligi ? " → serbest metin" : ""}, B=${indeksler[1] + 1}, C=${indeksler[2] + 1}); görsel promptlarına geçiliyor.`;
+      const ek = [mesaj.aBasligi ? "serbest başlık" : "", mesaj.aKapak1 || mesaj.aKapak2 ? "serbest kapak yazısı" : ""].filter(Boolean).join(" + ");
+      return `Başlıklar seçildi (A=${indeksler[0] + 1}${ek ? " → " + ek : ""}, B=${indeksler[1] + 1}, C=${indeksler[2] + 1}); görsel promptlarına geçiliyor.`;
     },
   },
   {
@@ -520,6 +536,17 @@ const ARACLAR = [
       const h = await secici(a.kanal);
       cevapOk(await komut(h, { tip: "tik" }), "ilerlet");
       return "Akış ilerletildi.";
+    },
+  },
+  {
+    name: "profil_yenile",
+    description: "Diskteki kanal profilini (promptlar/*.txt, ayarlar.json, policies/*.md) uzantıya yeniden yükler; yeni işler bunu kullanır. is_id verilirse o işin sabitlenmiş profili de güncellenir: SONRAKİ adımlar yeni kuralları kullanır, bitmiş adımlar yeniden çalışmaz. İş o an bir adım çalıştırıyorsa reddedilir (bekle, tekrar dene). Shorts işlerinde iş profili güncellenmez.",
+    inputSchema: { type: "object", properties: { is_id: { type: "string", description: "İsteğe bağlı: profili güncellenecek iş." }, ...KANAL } },
+    async calistir(a) {
+      const h = await secici(a.kanal);
+      const mesaj = { tip: "mcpProfilYenile" };
+      if (a.is_id) mesaj.id = String(a.is_id);
+      return cevapOk(await komut(h, mesaj), "profil_yenile");
     },
   },
   {

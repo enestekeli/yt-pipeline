@@ -1254,8 +1254,25 @@ function sayiKumesi(metin, dil) {
   return kume;
 }
 
+// Senaryo sayıları seslendirme için yazıyla söyler ("chapter one, verse ten", "twenty-one"):
+// ayet aramasından önce rakama çevrilir. Bileşik sayılar tireyle ("twenty-one") ya da yan yana
+// ("veinte y uno" değil; İspanyolcada "veintiuno" tek kelime, tabloda yoksa çevrilmez).
+const SIRA_SAYILARI_EN = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9, tenth: 10,
+  eleventh: 11, twelfth: 12, thirteenth: 13, fourteenth: 14, fifteenth: 15, sixteenth: 16, seventeenth: 17, eighteenth: 18, nineteenth: 19, twentieth: 20 };
+function sayilariRakamla(metin, dil) {
+  const tablo = { ...sayiKelimeleri(dil), ...(sayiKelimeleri(dil) === SAYI_KELIMELERI_EN ? SIRA_SAYILARI_EN : {}) };
+  return String(metin || "").replace(/[\p{L}]+(?:-[\p{L}]+)?/gu, (k) => {
+    const parca = k.toLowerCase().split("-");
+    if (parca.every((x) => tablo[x] != null)) return String(parca.reduce((t, x) => t + tablo[x], 0));
+    return k;
+  });
+}
+// Açıklamadaki çeviri ve telif satırları sayı denetimine girmez ("Reina-Valera 1960", "© … 1988").
+const TELIF_SATIRI = /©|copyright|reina[- ]valera|\bRVR\s*\d{0,4}\b|sociedades b[ií]blicas|\bKJV\b|king james|\bNVI\b|\bNIV\b|\bESV\b/i;
+
 export function aciklamaTutarlilik(aciklama, senaryo, dil = "") {
-  const a = String(aciklama || ""), s = String(senaryo || "");
+  const a = String(aciklama || "").split(/\r?\n/).filter((l) => !TELIF_SATIRI.test(l)).join("\n");
+  const s = String(senaryo || "");
   if (!a.trim() || !s.trim()) return { sayilar: [], ayetler: [] };
   const senaryoSayilar = sayiKumesi(s, dil);
   const sayilar = [...sayiKumesi(a, dil)].filter((n) => !senaryoSayilar.has(n)).sort((x, y) => x - y);
@@ -1264,9 +1281,17 @@ export function aciklamaTutarlilik(aciklama, senaryo, dil = "") {
   // Senaryo ayetleri SESLENDİRME için yazıyla söyler ("chapter 13, verse 5", "capítulo 13, versículo 5",
   // "Kapitel 13, Vers 5", "13, verse 5"); bunlar da "13:5" sayılır (2026-10-18: her işte yanlış alarm).
   const senaryoAyetler = ayetAl(s);
-  for (const m of s.matchAll(/\b(?:chapter|cap[ií]tulo|kapitel|cap\.)?\s*(\d{1,3})\s*,?\s*(?:and\s+)?(?:verses?|vers[ií]culos?|vers|v\.)\s+(\d{1,3})(?:\s*(?:to|-|–|and|a|y|bis|und)\s*(\d{1,3}))?/gi)) {
+  const sR = sayilariRakamla(s, dil);
+  for (const m of sR.matchAll(/\b(?:chapter|cap[ií]tulo|kapitel|cap\.)?\s*(\d{1,3})\s*,?\s*(?:and\s+)?(?:verses?|vers[ií]culos?|vers|v\.)\s+(\d{1,3})(?:\s*(?:to|-|–|and|a|y|bis|und)\s*(\d{1,3}))?/gi)) {
     senaryoAyetler.add(m[1] + ":" + m[2]);
     if (m[3]) senaryoAyetler.add(m[1] + ":" + m[3]);
+  }
+  // "In the first chapter of Hebrews, at verse 10": bölüm numarası "verse N"in hemen önünde
+  // (60 karakter içinde) bir sayıysa o da kabul edilir. Yanlış alarm, kaçırmadan pahalı: açıklama
+  // her işte elle kontrol ediliyordu (2026-10-20: 4 işte 4 yanlış alarm).
+  for (const m of sR.matchAll(/\b(?:verses?|vers[ií]culos?|vers)\s+(\d{1,3})/gi)) {
+    const once = sR.slice(Math.max(0, m.index - 60), m.index);
+    for (const c of once.match(/\b\d{1,3}\b/g) || []) senaryoAyetler.add(c + ":" + m[1]);
   }
   const ayetler = [...ayetAl(a)].filter((x) => !senaryoAyetler.has(x));
   return { sayilar, ayetler };

@@ -184,6 +184,24 @@ export default async function calistir() {
     return { gelen, arac, kapat };
   }
 
+  await test("bekle: akış duraklatılmışsa bir kez kendisi ilerletir ve karar gelince döner", async () => {
+    let tik = 0;
+    const o = await sahteOrtam((m) => {
+      if (m.tip === "tik") { tik++; return { ok: true }; }
+      if (m.tip === "mcpLoglar") return { ok: true, satirlar: [] };
+      if (m.tip === "mcpIs") return tik ? { ok: true, is: { id: "j1", durum: "ONAY_BEKLIYOR_GORSEL", karar: "gorsel_onayi" } }
+        : { ok: true, is: { id: "j1", durum: "FLOW_URETIM", karar: null }, duraklatildi: true };
+      return { ok: false, hata: "yok" };
+    });
+    try {
+      const r = await o.arac("bekle", { is_id: "j1", en_fazla_dk: 1 });
+      dogru(!r.hata, r.metin);
+      esit(r.json.karar, "gorsel_onayi");
+      esit(r.json.otomatik_ilerletildi, true);
+      esit(tik, 1, "yalnız bir kez ilerletilmeli");
+    } finally { await o.kapat(); }
+  });
+
   await test("görsel onayı: GenAIPro kredisi senaryoya yetmezse onay GÖNDERİLMEZ, yetince gönderilir", async () => {
     let kalan = 0;
     const is = { id: "lot", durum: "ONAY_BEKLIYOR_GORSEL", karar: "gorsel_onayi", senaryo: "x".repeat(25000) };

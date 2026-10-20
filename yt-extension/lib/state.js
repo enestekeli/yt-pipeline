@@ -147,6 +147,22 @@ export async function sonradanIslemSnapshotu(job) {
   return ayniKanal && canli.channelSnapshot ? canli.channelSnapshot : (job && job.channelSnapshot) || null;
 }
 
+// İşin sabitlenmiş kanal profilini canlı profile çeker (MCP profil_yenile). Yalnız aynı kanal ve
+// Shorts olmayan iş; Shorts'un snapshot'ı ana profilden türetilmiş, ezilirse dikey ayarlar gider.
+// Döner: { degisti, sebep? }. Kaydetmez; çağıran kaydeder.
+export async function jobProfiliniTazele(job) {
+  if (!job) return { degisti: false, sebep: "iş yok" };
+  if (job.tur === "shorts") return { degisti: false, sebep: "Shorts işinin profili ana işten türetilir, güncellenmez" };
+  const canli = await jobKanalSnapshot();
+  if (!canli.channelId || canli.channelId !== job.channelId) return { degisti: false, sebep: "iş başka kanalda (aktif: " + (canli.channelId || "yok") + ")" };
+  if (!canli.channelSnapshot) return { degisti: false, sebep: "canlı profil boş" };
+  if (canli.channelConfigHash && canli.channelConfigHash === job.channelConfigHash) return { degisti: false, sebep: "profil zaten güncel" };
+  job.channelSnapshot = canli.channelSnapshot;
+  job.channelRevision = canli.channelRevision;
+  job.channelConfigHash = canli.channelConfigHash;
+  return { degisti: true };
+}
+
 async function jobKanalSnapshot() {
   const a = await ayarlar();
   const channelId = String(a.aktifKanal || "").trim() || null;

@@ -466,6 +466,9 @@ function mesajIsle(msg, sendResponse) {
         // İsteğe bağlı serbest A başlığı: paket kurulurken (package-step.onayla) A'nın yerine geçer.
         const aBasligi = String(msg.aBasligi || "").trim().slice(0, 160);
         if (aBasligi) j.baslik_ozel = aBasligi; else delete j.baslik_ozel;
+        // Serbest A kapak yazıları: serbest başlıkla kapak yazıları eski öneriden kalıyordu.
+        const aKapaklar = [msg.aKapak1, msg.aKapak2].map((x) => String(x || "").trim().slice(0, 80));
+        if (aKapaklar.some(Boolean)) j.baslik_ozel_kapaklar = aKapaklar; else delete j.baslik_ozel_kapaklar;
         await state.kaydet(j);
         await log.basari("ONAY_BEKLIYOR_BASLIK", `${kararVeren(msg)} A/B/C seçti: ${String(j.secilen_basliklar[0].baslikDe || "").slice(0, 60)}…`, { jobId: j.id });
         cevapla({ ok: true });
@@ -766,6 +769,28 @@ function mesajIsle(msg, sendResponse) {
         if (msg.kanal) await kanalIstemci.aktifKanalSec(msg.kanal);
         const profil = await kanalIstemci.profilYenile(msg.kanal);
         cevapla({ ok: true, alanlar: Object.keys(profil.format || {}).length, promptlar: Object.keys(profil.promptlar || {}).length });
+      } catch (e) {
+        cevapla({ ok: false, hata: String(e && e.message || e) });
+      }
+    } else if (msg.tip === "mcpProfilYenile") {
+      // MCP profil_yenile: diskteki kanal profilini yükle (dashboard "yükle" ile aynı); is_id
+      // verilirse işin sabitlenmiş profilini de canlıya çek. İş adım çalıştırırken değiştirilmez:
+      // adım eski snapshot'la kaydedip yenisini ezerdi.
+      try {
+        const profil = await kanalIstemci.profilYenile();
+        const cevap = { ok: true, kanal: await kanalIstemci.aktifKanal(), alanlar: Object.keys(profil.format || {}).length, promptlar: Object.keys(profil.promptlar || {}).length };
+        if (msg.id) {
+          const j = await state.bul(msg.id);
+          if (!j) { cevapla({ ok: false, hata: "iş bulunamadı" }); return; }
+          if (calisiyor.has(j.id) || montajMesgul(j)) { cevapla({ ok: false, hata: "iş şu an bir adım çalıştırıyor; bitince tekrar dene" }); return; }
+          const r = await state.jobProfiliniTazele(j);
+          if (r.degisti) {
+            await state.kaydet(j);
+            await log.bilgi(j.durum, "kanal profili diskten tazelendi; sonraki adımlar yeni kuralları kullanır", { jobId: j.id });
+          }
+          cevap.is_profili = r.degisti ? "güncellendi" : "değişmedi: " + r.sebep;
+        }
+        cevapla(cevap);
       } catch (e) {
         cevapla({ ok: false, hata: String(e && e.message || e) });
       }

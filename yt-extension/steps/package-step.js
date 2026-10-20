@@ -54,6 +54,13 @@ export async function onayla(job, runtime) {
     job.baslik_paketleri[0].baslik = String(job.baslik_ozel).trim();
     delete job.baslik_ozel;
   }
+  // Serbest A kapak yazıları (baslik_sec a_kapak1/a_kapak2): verilen yazı öneriden gelenin yerine geçer.
+  if (Array.isArray(job.baslik_ozel_kapaklar)) {
+    const [k1, k2] = job.baslik_ozel_kapaklar;
+    if (k1) job.baslik_paketleri[0].kapakYazisi = k1;
+    if (k2) job.baslik_paketleri[0].kapakYazisi2 = k2;
+    delete job.baslik_ozel_kapaklar;
+  }
   job.baslik = job.baslik_paketleri[0].baslik;
   artifact.uretildi(job, "baslik", { senaryoRev: job.artifacts?.senaryo?.rev || 0, geminiRev: job.artifacts?.gemini?.rev || 0 });
   await log.basari("ONAY_BEKLIYOR_BASLIK", `3 başlık A/B/C onaylandı (kapak yazılarıyla birlikte)`, { jobId: job.id });

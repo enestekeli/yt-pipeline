@@ -17,7 +17,7 @@ export const MCP_IZINLI_MESAJLAR = Object.freeze([
   "mcpGorselKaydet", "konuEkle", "tik", "konuSec", "konuYenile", "baslikSec", "onayVer", "geminiOnayla", "geminiDuzelt",
   "mcpDuzenle", "gorselDegistir", "gorselKullanimi", "gorselPromptEkle", "gorselCapaYenile",
   "yenidenDene", "adimaDon", "renderIptal", "artifactYenile", "artifactKurtar", "saglikKontrol", "kredi",
-  "flowKurtarmaAdayi", "kapakUret", "mcpKapakKaydet", "shortsYaz",
+  "flowKurtarmaAdayi", "kapakUret", "mcpKapakKaydet", "shortsYaz", "mcpProfilYenile",
 ]);
 
 // Köprünün kendi cevapladığı okuma komutları (mesaj işleyicisine gitmez).

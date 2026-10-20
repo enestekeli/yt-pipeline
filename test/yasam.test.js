@@ -375,7 +375,7 @@ export default async function calistir() {
     job.durum = "ONAY_BEKLIYOR_BASLIK";
     job.baslik_onerileri = ["B0", "B1", "B2", "B3"].map((b) => ({ baslikDe: b, baslikEn: b + "-en", kapaklar: [{ de: "K" + b, en: "" }] }));
     await e.sifirla({ duraksatildi: true, jobs: [job] });
-    const c = await e.mesaj({ tip: "baslikSec", id: "job_baslik_sira", indeksler: [3, 0, 2], aBasligi: "Serbest A" });
+    const c = await e.mesaj({ tip: "baslikSec", id: "job_baslik_sira", indeksler: [3, 0, 2], aBasligi: "Serbest A", aKapak1: "SERBEST KAPAK" });
     dogru(c.ok, JSON.stringify(c));
     let j = await e.job("job_baslik_sira");
     esit(j.secilen_basliklar.map((b) => b.baslikDe), ["B3", "B0", "B2"], "numara sırasına dizilmemeli");
@@ -383,6 +383,9 @@ export default async function calistir() {
     await kosulBekle("paket kuruldu", async () => (await e.job("job_baslik_sira")).baslik === "Serbest A", 5000);
     j = await e.job("job_baslik_sira");
     esit(j.baslik_paketleri[0].baslik, "Serbest A", "A paketi serbest metin olmalı");
+    esit(j.baslik_paketleri[0].kapakYazisi, "SERBEST KAPAK", "serbest kapak yazısı öneriden gelenin yerine geçmeli");
+    esit(j.baslik_paketleri[0].kapakYazisi2, "", "verilmeyen 2. kapak yazısı öneriden kalır");
+    dogru(!j.baslik_ozel_kapaklar, "kapak yazıları tüketilmeli");
     esit(j.baslik_paketleri[1].baslik, "B0");
     dogru(!j.baslik_ozel, "tüketilmeli");
   });
