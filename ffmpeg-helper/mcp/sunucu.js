@@ -539,6 +539,22 @@ const ARACLAR = [
     },
   },
   {
+    name: "analiz",
+    description: "Kanalın YouTube verisi (YouTube Analytics/Data/Reporting API, yalnız okuma; anahtar dönmez). tur: videolar (videolar: görüntüleme, izlenme, ort. izlenme, abone, gösterim, CTR) · video (tek video özeti) · tutma (100 noktalık eğri, 0:30/1:00/%25/%50/%75'te kalan, en dik 5 düşüş — işin kelime zamanlarıyla cümleye eşlenir) · trafik (kaynaklar; video_id ile öneren videolar ve aramalar) · gunluk (gün gün) · kitle (yaş, cinsiyet, cihaz, ülke, abone payı). Gösterim/CTR Reporting API'den 1-2 gün geriden gelir; A/B testi, Studio'nun 'normalden %X' karşılaştırması ve ilk saatlerin canlı verisi API'de YOK (Studio). Aynı sorgu 10 dk önbellekte (taze: true ile atlanır).",
+    inputSchema: { type: "object", properties: {
+      tur: { type: "string", enum: ["videolar", "video", "tutma", "trafik", "gunluk", "kitle"] },
+      video_id: { type: "string", description: "YouTube video kimliği (11 karakter). video ve tutma için şart; trafik/gunluk/kitle'de verilirse o videoyla sınırlanır." },
+      pencere: { type: "string", description: "Son N gün: '7d', '28d' (varsayılan), '90d', '365d'. tutma pencereyi yok sayar (videonun ömrü)." },
+      taze: { type: "boolean", description: "Önbelleği atla." },
+      ...KANAL }, required: ["tur"] },
+    async calistir(a) {
+      const h = await secici(a.kanal);
+      const c = await komut(h, { tip: "mcpAnaliz", tur: String(a.tur || ""), videoId: a.video_id ? String(a.video_id) : undefined,
+        pencere: a.pencere ? String(a.pencere) : undefined, taze: !!a.taze }, 4 * 60 * 1000);
+      return cevapOk(c, "analiz").sonuc;
+    },
+  },
+  {
     name: "profil_yenile",
     description: "Diskteki kanal profilini (promptlar/*.txt, ayarlar.json, policies/*.md) uzantıya yeniden yükler; yeni işler bunu kullanır. is_id verilirse o işin sabitlenmiş profili de güncellenir: SONRAKİ adımlar yeni kuralları kullanır, bitmiş adımlar yeniden çalışmaz. İş o an bir adım çalıştırıyorsa reddedilir (bekle, tekrar dene). Shorts işlerinde iş profili güncellenmez.",
     inputSchema: { type: "object", properties: { is_id: { type: "string", description: "İsteğe bağlı: profili güncellenecek iş." }, ...KANAL } },
@@ -645,6 +661,7 @@ const REHBER = `YT Pipeline: Chrome uzantısının video üretim akışını yö
    - gorsel_onayi: ÖNCE gorselleri_kaydet ile kareleri diske yazdır (klasör + ad kalıbı döner: kare-012.jpg) ve hepsini Read ile incele (parça parça). Birden çok kareyi gorsel_degistir siralar: "17-36" ile tek çağrıda yenilet (sırayla üretir, bitene kadar bekler, Flow reddinde durup kalanları söyler). Promptu düzelttiğin ama kareyi eski hâliyle tutacağın karede duzenle'ye bayat_isaretleme: false ver (ya da artifact_kurtar), yoksa render "images[i] stale" ile durur. Ara: yanlış dilde ya da yazım hatalı yazı (kanal dilinden farklı yazı), konuya/döneme aykırı sembol (ör. İncil sahnesinde Mısır Horus gözü), bozuk anatomi, okunmaz metin. Sorunlu karenin promptunu duzenle ile düzelt, sonra gorsel_degistir; yeni kare gelince (bekle/is_detay) tekrar gorselleri_kaydet ile o kareye bak. Hepsi temizse onayla — onayla GenAIPro kredisini kontrol eder; "kredi_engeli" dönerse DUR ve kullanıcıya kredi yüklemesini söyle.
    - video_onayi: is_detay(alanlar: ["video"]) ile altyazi_stili'ne bak. Stil seçilmemişse kanalın varsayılanı (ayarlar.json format.altyaziVarsayilan) uygulanır. Kanal altyazısız yayınlıyorsa (SRT ayrı yüklenir) ve stil kapali değilse onayla'ya altyazi_stili: {"kapali": true} ver. Draft yanlış stille kurulmuşsa: adima_don ONAY_BEKLIYOR_VIDEO → onayla(altyazi_stili doğru) — stil değişince proje yeni turda yeniden kurulur.
    - hata: is_detay + akis_kaydi ile sebebi anla. Tek kare yenilemesi Flow reddiyle düşerse iş HATA'ya gitmez, onay kapısına döner ve is_detay son_kare_yenileme_hatasi gösterir; kalan kareleri daha sonra dene. Geçici hatada (zaman aşımı, oturum, meşgul) yeniden_dene; flow_belirsiz ise ÖNCE flow_kurtar: aday varsa yeniden_dene(flow_uretilen_media_id), yoksa yeniden_dene(flow_uretimi_yok_onayi: true). Komut "almadı — Chrome açık mı?" derse süresi dolan komut iptal edilmiştir, Chrome açılınca aynı çağrıyı bir kez daha yap. Aynı hata 3 kez tekrarlarsa dur ve kullanıcıya sebebiyle bildir. Kredi/bakiye hatasında yeniden deneme; kullanıcıya söyle.
+   - Analiz: kanal verisi için önce analiz aracı (tarayıcı açmadan, yalnız okuma). Studio'ya yalnız API'de olmayanlar için bak: A/B testi, "normalden %X" karşılaştırmaları, yayının ilk saatlerinin canlı verisi.
    - capcut_export: ÖNCE draft_zamanlama (rapor). degisecek_sinir > 0 ise draft_zamanlama uygula: true (proje CapCut'ta kapalıyken). Sonra kullanıcıya projeyi CapCut'ta açıp kontrol etmesini ve Export'a basmasını söyle; Export'u Claude yapamaz. Beklemeye devam et.
    - Kuyruk açma: export bekleyen iş yeni işi sırada tutuyorsa adima_don hedef ONAY_BEKLIYOR_VIDEO ile park et (ücretsiz, draft'a dokunmaz, proje korunur). Park edilmiş işin export'u da otomatik yakalanır ve iş TAMAM olur; yeniden onayla ÇAĞIRMA (onay projeyi yeniden kurabilir).
    - tamam: final_video yolunu ve seçtiğin konu/başlıkları kısaca raporla.

@@ -389,6 +389,11 @@ export function youtubeReportingClient(config = null) {
   };
 }
 
+// Erişim jetonu önbelleği (worker belleği): her sorgu jetonu yeniden almasın. MCP analiz aracı bir
+// çağrıda 3-6 sorgu atıyor; eskiden her biri ayrı token isteği yapıyordu.
+let jetonOnbellek = null; // { anahtar, jeton, son }
+export function _jetonOnbelleginiSil() { jetonOnbellek = null; }
+
 export async function accessTokenAl(config = null) {
   const c = config || await cfg();
   const accessToken = metin(c.accessToken);
@@ -400,6 +405,9 @@ export async function accessTokenAl(config = null) {
   if (!clientId || !clientSecret || !refreshToken) {
     throw new Error("YouTube Analytics OAuth bilgisi eksik: access token ya da clientId/clientSecret/refreshToken gir");
   }
+
+  const onbellekAnahtari = clientId + "|" + refreshToken.slice(-12);
+  if (jetonOnbellek && jetonOnbellek.anahtar === onbellekAnahtari && Date.now() < jetonOnbellek.son) return jetonOnbellek.jeton;
 
   const body = new URLSearchParams();
   body.set("client_id", clientId);
@@ -414,9 +422,17 @@ export async function accessTokenAl(config = null) {
   });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.access_token) {
+    // invalid_grant: refresh token öldü. En sık sebep Google Cloud'daki uygulamanın "Test" modunda
+    // kalması (token 7 günde düşer) ya da erişimin kaldırılması.
+    if (metin(j.error) === "invalid_grant") {
+      throw new Error("YouTube Analytics OAuth yenilenmeli: refresh token geçersiz ya da süresi dolmuş (invalid_grant). "
+        + "Uygulama Google Cloud'da Test modundaysa token 7 günde ölür: Yayında'ya al ve yeniden yetki ver (KURULUM.md → YouTube Analytics).");
+    }
     const neden = metin(j.error_description || j.error || ("HTTP " + r.status));
     throw new Error("YouTube Analytics OAuth token alınamadı: " + neden);
   }
+  const sure = Math.max(60, Number(j.expires_in) || 3600);
+  jetonOnbellek = { anahtar: onbellekAnahtari, jeton: String(j.access_token), son: Date.now() + (sure - 60) * 1000 };
   return String(j.access_token);
 }
 

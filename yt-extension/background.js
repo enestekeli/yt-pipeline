@@ -26,6 +26,7 @@ import { adimaDon, montajTuruYenile, ekSahneEklenebilir, altyaziyaDonulebilir } 
 import * as workflowEngine from "./lib/workflow-engine.js";
 import * as legacyState from "./steps/legacy-state.js";
 import * as anahtarlar from "./lib/anahtarlar.js";
+import * as analizMotoru from "./lib/analiz.js";
 import { kanalBolumleri, birlestir } from "./lib/ayarlar.js";
 // Doğrudan kalan iki import: bunlar adım YÜRÜTMESİ değil, mesaj kanalından çağrılan
 // yardımcılar (↻ farklı fikirler, storyboard x2 çoğaltma, ek görsel promptları).
@@ -829,6 +830,23 @@ function mesajIsle(msg, sendResponse) {
         cevapla({ ok: true, alanlar: Object.keys(profil.format || {}).length, promptlar: Object.keys(profil.promptlar || {}).length });
       } catch (e) {
         cevapla({ ok: false, hata: String(e && e.message || e) });
+      }
+    } else if (msg.tip === "mcpAnaliz") {
+      // MCP "analiz" aracı: YouTube Analytics/Data/Reporting API, yalnız okuma. Rakam döner, jeton dönmez.
+      // Tutma düşüşleri, videoya bağlı işin kelime zamanlarıyla cümleye eşlenir.
+      try {
+        const kelimeZamanlari = async (videoId) => {
+          const is = (await state.tumJoblar()).find((x) => x.youtube_video_id === videoId);
+          return is && Array.isArray(is.kelime_zamanlari) && is.kelime_zamanlari.length ? is.kelime_zamanlari : null;
+        };
+        const sonuc = await analizMotoru.analiz({ tur: msg.tur, videoId: msg.videoId, pencere: msg.pencere, taze: !!msg.taze }, {
+          analytics: youtubeAnalytics.googleAnalyticsClient(), data: youtubeAnalytics.youtubeDataClient(),
+          reporting: youtubeAnalytics.youtubeReportingClient(), reachJobId: () => reachJobIdAl(), kelimeZamanlari,
+          onbellekAnahtari: await kanalIstemci.aktifKanal(),
+        });
+        cevapla({ ok: true, sonuc });
+      } catch (e) {
+        cevapla({ ok: false, hata: String((e && e.message) || e) });
       }
     } else if (msg.tip === "mcpProfilYenile") {
       // MCP profil_yenile: diskteki kanal profilini yükle (dashboard "yükle" ile aynı); is_id

@@ -89,6 +89,32 @@ Tek kaynak disk: `kanallar\<kanal>\secrets\anahtarlar.json`. Uzantı açılışt
 - Güvenlik: `secrets\` gitignore'da (`**/secrets/`). Uç yalnız bu kurulumun uzantı kimliği + oturum jetonuna cevap verir, CORS başlığı göndermez; MCP'de bu dosyayı okuyan araç yok; değerler akış kaydında ve MCP çıktılarında `***` olarak maskelenir. `accessToken` diske yazılmaz (refreshToken'dan yeniden alınır). Boş alan diskteki anahtarı silmez; silmek için dosyayı elle düzenle.
 - Akış kaydında "anahtarlar diskten alınamadı: yalnız bu kurulumun uzantı kimliği…" görünürse: uzantı kimliği yardımcının hesapladığından farklı. Başlatıcıya `set EXTENSION_ID=<chrome://extensions'taki kimlik>` ekle.
 
+## 6b. YouTube Analytics (yalnız okuma — MCP `analiz` aracı)
+
+Kanalda hiçbir şeyi değiştirmez: yalnız istatistik okunur (`yt-analytics.readonly`, `youtube.readonly`). Yükleme ve düzenleme elle kalır. Bilgiler kanalın `secrets\anahtarlar.json` dosyasına yazılır; ekrana ve sohbete düşmez.
+
+**Google Cloud (bir kez):**
+
+- [ ] [console.cloud.google.com](https://console.cloud.google.com) → yeni proje (ör. `yt-pipeline-analiz`).
+- [ ] "APIs & Services → Library": **YouTube Analytics API**, **YouTube Data API v3**, **YouTube Reporting API** → Enable (üçü de).
+- [ ] "OAuth consent screen": User type **External**; uygulama adı ve e-posta; kapsam eklemek gerekmez (araç ister). "Test users"a iki kanalın Google hesabını ekle.
+- [ ] **Publishing status → "Publish app" / "In production"**. Test modunda yenileme jetonu **7 günde** ölür ve bağlantı her hafta kopar. Yayında modunda Google incelemesi istenmez (kendi kullanımın); ilk girişte "Google bu uygulamayı doğrulamadı" uyarısı çıkar → "Gelişmiş → devam".
+- [ ] "Credentials → Create credentials → OAuth client ID" → tür **Desktop app** → JSON'u indir.
+- [ ] İndirilen JSON'u `secrets\youtube-analytics-oauth.json` olarak koy (repo kökünde; `secrets\` gitignore'da).
+
+**Yetki (her kanal için ayrı; EN ve ES farklı marka hesapları):**
+
+- [ ] `node tools/youtube-analytics-oauth.js --kanal bible-study` → tarayıcı açılır → kanalın hesabını/marka hesabını seç → izin ver. "Yazıldı: …\secrets\anahtarlar.json" görünür; değerler basılmaz.
+- [ ] `node tools/youtube-analytics-oauth.js --kanal bajo-el-versiculo` → bu sefer ES kanalının marka hesabını seç.
+- [ ] Her iki Chrome profilinde dashboard → kanal "Yükle" (ya da uzantıyı yeniden yükle): anahtarlar diskten gelir.
+- [ ] Sağlık kontrolünde "YouTube Analytics" ✓. "OAuth yenilenmeli (invalid_grant)" derse: uygulama Test modunda kalmış ya da erişim kaldırılmış → Yayında'ya al, yetki adımını tekrarla.
+
+**Ne gelir, ne gelmez:**
+
+- MCP `analiz` aracı: `videolar`, `video`, `tutma` (100 noktalık eğri, 0:30/1:00/%25/%50/%75, en dik 5 düşüş cümleyle), `trafik` (kaynaklar, öneren videolar, aramalar), `gunluk`, `kitle`. Aynı sorgu 10 dakika önbellekte.
+- Gösterim ve CTR Reporting API'nin günlük raporundan gelir: rapor işi ilk kullanımda kendiliğinden kurulur (iş Google'da durur; format sonrası yeniden kurulmaz, bulunur), ilk veri ~48 saat sonra, sonra hep 1-2 gün geriden.
+- API'de olmayanlar (Studio'da kalır): A/B testi sonuçları, "normalden %X" karşılaştırmaları, yayının ilk saatlerinin canlı verisi.
+
 ## 7. CapCut
 
 - [ ] Yedekteki `sablon` ve `stil_*` klasörlerini `%LOCALAPPDATA%\CapCut\User Data\Projects\com.lveditor.draft\` içine kopyala (şablon yeniden çıkarma ve stil önizlemeleri bunları kullanır; üretim repodaki `ffmpeg-helper\capcut\sablon\` ile çalışır).

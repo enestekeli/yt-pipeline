@@ -17,6 +17,7 @@ import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
 
 export const DEFAULT_SCOPE = [
   "https://www.googleapis.com/auth/yt-analytics.readonly",
@@ -173,6 +174,17 @@ async function tokenDegistir({ clientId, clientSecret, redirectUri, code, codeVe
   return j;
 }
 
+// Kanalın secrets/anahtarlar.json'una youtubeAnalytics alanlarını yazar (helper'ın kanal.js'i: aynı
+// şema, atomik yazım, mevcut alanlar korunur). Döner: dosya yolu.
+export function secretsYaz(kanal, { clientId, clientSecret, refreshToken }, repoKok = path.join(path.dirname(fileURLToPath(import.meta.url)), "..")) {
+  const require = createRequire(import.meta.url);
+  // Modül her zaman bu repodan; dosya işlemleri verilen kökte (testler geçici klasörle çağırır).
+  const kanalModul = require(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "ffmpeg-helper", "kanal.js"));
+  if (!kanalModul.liste(repoKok).includes(kanal)) throw new Error("kanal klasörü yok: kanallar/" + kanal + " (ayarlar.json'lu klasör adı ver)");
+  kanalModul.anahtarlarYaz(repoKok, kanal, { youtubeAnalytics: { clientId, clientSecret, refreshToken } });
+  return path.join(repoKok, "kanallar", kanal, "secrets", "anahtarlar.json");
+}
+
 export async function calistir() {
   const { clientId, clientSecret, redirectUri, credentialsPath, credentialsType } = credentialsCoz();
   const scope = argAl("scope", DEFAULT_SCOPE);
@@ -193,6 +205,17 @@ export async function calistir() {
   const code = await kodSozu;
   if (!code) throw new Error("authorization code gelmedi");
   const token = await tokenDegistir({ clientId, clientSecret, redirectUri, code, codeVerifier: pkce.verifier });
+  // --kanal: bilgiler doğrudan kanallar/<kanal>/secrets/anahtarlar.json'a yazılır, EKRANA BASILMAZ
+  // (sohbet ya da terminal kaydında düz metin kalmasın). Uzantı "Yükle"de ya da açılışta okur.
+  const kanal = argAl("kanal", "");
+  if (kanal) {
+    if (!token.refresh_token) throw new Error("refresh_token dönmedi; OAuth onayında prompt=consent ve access_type=offline gerekli");
+    const yazilan = secretsYaz(kanal, { clientId, clientSecret, refreshToken: token.refresh_token });
+    console.log("\nYazıldı: " + yazilan + " (youtubeAnalytics: clientId, clientSecret, refreshToken). Değerler gösterilmez.");
+    console.log("Uzantıda kanalı 'Yükle' (ya da uzantıyı yeniden yükle); sağlık kontrolünde YouTube Analytics ✓ olmalı.");
+    return;
+  }
+  console.log("\n(İpucu: --kanal <klasör> verirsen bilgiler ekrana basılmadan kanalın secrets dosyasına yazılır.)");
   console.log("\nAyarlar ekranina sunlari gir:");
   console.log("clientId=" + clientId);
   console.log("clientSecret=" + clientSecret);
