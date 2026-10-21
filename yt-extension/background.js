@@ -152,9 +152,28 @@ chrome.action.onClicked.addListener(() => panelAc().catch(() => {}));
 chrome.alarms.onAlarm.addListener(async (a) => {
   if (a.name !== "tik") return;
   mcpKoprusu.yokla();
-  if (await yasam.duraklatildiMi()) return;
+  // Duraklatılmış akışta da EXPORT YOKLAMASI sürer: kredi harcamaz, yalnız dosyaya bakar. Uzantı her
+  // Chrome açılışında ve yeniden yüklemede akışı duraklatıyor; MCP adımları "ilerlet" ile yürüttüğü
+  // için bu görünmüyordu, ama export bekleyen işi kimse ilerletmiyordu (2026-10-20: iki export
+  // masaüstünde ~24 saat yakalanmadı, iş elle bitirildi).
+  if (await yasam.duraklatildiMi()) { exportTik(); return; }
   tik();
 });
+
+// Yalnız export yoklaması (akış duraklatılmışken). tik ile aynı kilidi kullanır: ikisi aynı anda
+// aynı işi yoklamasın.
+async function exportTik() {
+  if (tikKilidi) return;
+  tikKilidi = true;
+  try {
+    const tumu = await state.tumJoblar();
+    await exportKuyruguYokla(tumu);
+  } catch (e) {
+    await log.uyari("FFMPEG_MONTAJ", "export yoklaması (duraklatılmış akış): " + String((e && e.message) || e));
+  } finally {
+    tikKilidi = false;
+  }
+}
 
 function analyticsJobUygunMu(job) {
   return !!(job && job.durum === "TAMAM" && job.final_video);

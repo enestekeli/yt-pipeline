@@ -259,6 +259,22 @@ export default async function calistir() {
     esit(e.ag.sayi(/\/capcut\/.*\/olustur$/), 1, "park edilmiş iş yeniden onaylanmadan yakalanmalı, proje yeniden kurulmamalı");
   });
 
+  await test("akış DURAKLATILMIŞKEN de export yakalanır (yeniden yükleme sonrası), başka adım çalışmaz", async () => {
+    // 2026-10-20: uzantı yeniden yüklenince akış duraklatıldı; alarm hiçbir şey yapmadan döndüğü için
+    // masaüstündeki iki export ~24 saat yakalanmadı.
+    const k = await capcutKur();
+    await e.mesaj({ tip: "tik" });
+    await kosulBekle("proje kuruldu", async () => (await e.job("job_capcut"))?.render_asama === "export_bekliyor");
+    await chrome.storage.local.set({ duraksatildi: true });       // yeniden yükleme / Chrome açılışı
+    const olusturOnce = k.say.olustur;
+    k.ayarla({ durum: "hazir", dosya: "C:/Users/x/Desktop/ytp_" + k.IS_ID + ".mp4" });
+    let j = await e.job("job_capcut"); j.sonrakiKontrol = 0; await e.jobYaz(j);
+    await e.alarmAtes();
+    await kosulBekle("duraklatılmışken export yakalandı", async () => (await e.durum("job_capcut")) === "TAMAM");
+    esit(k.say.olustur, olusturOnce, "duraklatılmışken başka adım (proje kurma) çalışmamalı");
+    esit((await chrome.storage.local.get("duraksatildi")).duraksatildi, true, "fren bırakılmamalı");
+  });
+
   await test("proje geçersizleşirse yeniden kurulur", async () => {
     const k = await capcutKur();
     await e.mesaj({ tip: "tik" });
