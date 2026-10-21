@@ -10,10 +10,13 @@ const path = require("path");
 const { execFileSync } = require("child_process");
 
 const AD = "com.ytpipeline.helper";
-// din kopyasındaki Bible Study eklentisi. Başka eklenti eklemek için kimliğini argüman olarak ver.
-const VARSAYILAN_KIMLIKLER = ["cehheikkleonpdfhgdcanpdldfnfhelp"];
-
-const kimlikler = process.argv.slice(2).length ? process.argv.slice(2) : VARSAYILAN_KIMLIKLER;
+// Kimlik manifest'teki sabit "key"den (bkz. ../uzanti-kimligi.js): klasör adı ya da makine değişse
+// de aynı. Ek kimlik (ör. geçiş sırasında eski yol-tabanlı kimlik) argüman olarak eklenebilir.
+// Klasör taşınınca ya da yeniden adlandırılınca TEK adım: bu betiği yeniden çalıştırmak; JSON o
+// anki konumdan yeniden yazılır, kayıt defteri ona yönlendirilir.
+// Geçişte iki kimlik birden izinli: bugünkü (klasör yolundan) ve sabit (manifest key'i yazılınca).
+const { gecerliKimlikler } = require("../uzanti-kimligi.js");
+const kimlikler = [...new Set([...gecerliKimlikler(path.join(__dirname, "..", "..")), ...process.argv.slice(2)])];
 const gecersiz = kimlikler.filter((k) => !/^[a-p]{32}$/.test(k));
 if (gecersiz.length) {
   console.error("Geçersiz eklenti kimliği (32 harf, a-p): " + gecersiz.join(", "));
@@ -32,5 +35,6 @@ fs.writeFileSync(manifestYol, JSON.stringify({
 execFileSync("reg", ["add", `HKCU\\Software\\Google\\Chrome\\NativeMessagingHosts\\${AD}`,
   "/ve", "/t", "REG_SZ", "/d", manifestYol, "/f"], { stdio: "inherit" });
 
-console.log("\nKuruldu. Izinli eklenti(ler): " + kimlikler.join(", "));
+console.log("\nKuruldu. Manifest: " + manifestYol);
+console.log("Izinli eklenti(ler): " + kimlikler.join(", "));
 console.log("Chrome'da eklentiyi yeniden yukle; dashboard > Araclar > 'Yardimciyi baslat'.");

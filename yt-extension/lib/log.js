@@ -12,7 +12,23 @@ const LIMIT = 400;
 
 const liste = kayitListesi(KEY, LIMIT);
 
+// Gizli değerler (API anahtarları) hiçbir kayda yazılmaz: lib/anahtarlar.js değerleri buraya
+// bildirir, her kayıt eklenmeden önce maskelenir. Hata metinleri dışarıdan gelir (sağlayıcı
+// cevabı anahtarı geri yansıtabilir), bu yüzden kaynakta değil burada süzülür.
+let gizliler = [];
+export function gizliKaydet(degerler) {
+  gizliler = [...new Set((degerler || []).filter((v) => typeof v === "string" && v.length >= 8))];
+}
+export function maskele(metin) {
+  let m = String(metin);
+  for (const g of gizliler) if (m.includes(g)) m = m.split(g).join("***");
+  return m;
+}
+
 function ekle(kayit) {
+  if (gizliler.length) {
+    for (const [k, v] of Object.entries(kayit)) if (typeof v === "string") kayit[k] = maskele(v);
+  }
   return liste.ekle(kayit);
 }
 

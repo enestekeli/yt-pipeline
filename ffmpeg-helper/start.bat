@@ -2,9 +2,8 @@
 cd /d "%~dp0"
 
 rem === Guvenlik ayarlari (opsiyonel ama onerilir) ===
-rem EXTENSION_ID: uzantinin chrome://extensions sayfasindaki 32 harflik kimligi.
-rem   Verilmezse helper ILK istek yapan Chrome uzantisina kilitlenir; makinedeki baska
-rem   bir uzanti once davranirsa helper'i sahiplenebilir.
+rem EXTENSION_ID: gerekmez. Kimlik yt-extension/manifest.json'daki sabit "key"den hesaplanir
+rem   (mfndlhjnaofmgfodfdfleogpjklhhjce). Yalniz farkli bir uzantiya baglamak icin ver.
 rem set EXTENSION_ID=abcdefghijklmnopabcdefghijklmnop
 
 rem STRICT_ORIGIN=1: oturum anahtari YALNIZCA chrome-extension origin'ine verilir.

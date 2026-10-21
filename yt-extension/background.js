@@ -25,6 +25,7 @@ import * as parsers from "./lib/parsers.js";
 import { adimaDon, montajTuruYenile, ekSahneEklenebilir, altyaziyaDonulebilir } from "./lib/rewind.js";
 import * as workflowEngine from "./lib/workflow-engine.js";
 import * as legacyState from "./steps/legacy-state.js";
+import * as anahtarlar from "./lib/anahtarlar.js";
 // Doğrudan kalan iki import: bunlar adım YÜRÜTMESİ değil, mesaj kanalından çağrılan
 // yardımcılar (↻ farklı fikirler, storyboard x2 çoğaltma, ek görsel promptları).
 import * as topicStep from "./steps/topic-step.js";
@@ -135,7 +136,13 @@ async function kanalProfiliniTazele() {
   } catch (e) {
     await log.uyari("KANAL", "kanal profili diskten okunamadı, önbellek kullanılıyor: " + (e && e.message ? e.message : e));
   }
+  // API anahtarları diskten (tek kaynak); dosya yoksa uzantıdakiler bir kez diske taşınır.
+  try { await anahtarlar.senkronEt(); } catch (e) { /* senkronEt kendi uyarısını yazar */ }
 }
+
+// Worker her uyandığında (yalnız açılışta değil) kayıt maskesi kurulur: anahtar değerleri
+// hiçbir log satırına düşmesin.
+state.ayarlar().then((a) => log.gizliKaydet(anahtarlar.gizliDegerler(a))).catch(() => {});
 
 chrome.runtime.onInstalled.addListener(() => { alarmKur(); yasam.duraklat(); kanalProfiliniTazele(); panelAc().catch(() => {}); });
 chrome.runtime.onStartup.addListener(() => { alarmKur(); yasam.duraklat(); kanalProfiliniTazele(); panelAc().catch(() => {}); });
@@ -748,7 +755,17 @@ function mesajIsle(msg, sendResponse) {
         return;
       }
       await state.ayarPatch(yama);
-      cevapla({ ok: true });
+      // Dashboard'da girilen anahtar diske de yazılır (tek kaynak disk). Hata kaydı engellemez:
+      // anahtar önbellekte durur, operatör uyarıyı görür.
+      let anahtarUyari;
+      if (anahtarlar.yamadaGizliVar(yama)) {
+        try { await anahtarlar.diskeYaz(yama); }
+        catch (e) {
+          anahtarUyari = "anahtar diske yazılamadı: " + String((e && e.message) || e);
+          await log.uyari("ANAHTAR", anahtarUyari);
+        }
+      }
+      cevapla({ ok: true, anahtarUyari });
     } else if (msg.tip === "onerileriTemizle") {
       // Kanal değişiminde çağrılıyor. İşlerin kendi gosterilen_konular listesine
       // DOKUNULMUYOR: onlar o işin geçmişi, kanalla ilgisi yok.
@@ -768,6 +785,7 @@ function mesajIsle(msg, sendResponse) {
       try {
         if (msg.kanal) await kanalIstemci.aktifKanalSec(msg.kanal);
         const profil = await kanalIstemci.profilYenile(msg.kanal);
+        try { await anahtarlar.senkronEt(msg.kanal); } catch (e) { /* uyarısını kendi yazar */ }
         cevapla({ ok: true, alanlar: Object.keys(profil.format || {}).length, promptlar: Object.keys(profil.promptlar || {}).length });
       } catch (e) {
         cevapla({ ok: false, hata: String(e && e.message || e) });

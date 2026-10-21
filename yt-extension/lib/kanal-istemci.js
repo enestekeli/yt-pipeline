@@ -70,6 +70,21 @@ export async function profilYenile(ad) {
   return profil;
 }
 
+// API anahtarları (kanallar/<kanal>/secrets/anahtarlar.json). Uç yalnız sabit uzantı kimliği +
+// oturum jetonuna cevap verir. Dönen değerler KAYDA yazılmaz (bkz. lib/anahtarlar.js).
+export async function anahtarlariAl(kanal) {
+  const c = await cfg();
+  const j = await istek(c, "/kanal/" + encodeURIComponent(kanal) + "/anahtarlar", { method: "GET" });
+  return { var: !!j.var, anahtarlar: j.anahtarlar && typeof j.anahtarlar === "object" ? j.anahtarlar : {} };
+}
+
+export async function anahtarlariYaz(kanal, anahtarlar) {
+  const c = await cfg();
+  return istek(c, "/kanal/" + encodeURIComponent(kanal) + "/anahtarlar", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ anahtarlar })
+  });
+}
+
 // Önbellekteki profili diske geri yazar. Dashboard'daki "Kaydet" bunu çağırır; disk asıl
 // kaynak olduğu için tarayıcıda yapılan düzenleme ancak buradan geçince kalıcı olur.
 export async function profilKaydet(ad, ayarlar) {

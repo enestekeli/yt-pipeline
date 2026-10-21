@@ -225,8 +225,77 @@ function dosyaYaz(yol, icerik) {
   fs.renameSync(gecici, yol);
 }
 
+// --- API anahtarları: kanallar/<kanal>/secrets/anahtarlar.json (2026-10-22) ---
+// ayarlar.json'a GİRMEZ (o dosya elle düzenleniyor, kopyalanıyor, Claude okuyor). secrets/ klasörü
+// .gitignore'da (**/secrets/). Yalnız bilinen alanlar kabul edilir; accessToken kısa ömürlü,
+// refreshToken'dan yeniden alınır, diske yazılmaz. Bu fonksiyonlar yalnız sabit uzantı kimliği +
+// oturum jetonuyla korunan uçtan çağrılır; MCP'de bunları okuyan araç yok.
+const ANAHTAR_SEMASI = { genaipro: ["apiKey"], youtubeAnalytics: ["clientId", "clientSecret", "refreshToken"] };
+const anahtarYolu = (repoKok, ad) => path.join(kanalDizin(repoKok, ad), "secrets", "anahtarlar.json");
+
+function anahtarSuz(veri) {
+  const out = {};
+  for (const [grup, alanlar] of Object.entries(ANAHTAR_SEMASI)) {
+    const g = veri && typeof veri[grup] === "object" && veri[grup] ? veri[grup] : null;
+    if (!g) continue;
+    for (const alan of alanlar) {
+      const v = typeof g[alan] === "string" ? g[alan].trim() : "";
+      if (v && v.length <= 4096) { out[grup] = out[grup] || {}; out[grup][alan] = v; }
+    }
+  }
+  return out;
+}
+
+function anahtarlarOku(repoKok, ad) {
+  const yol = anahtarYolu(repoKok, ad);
+  if (!fs.existsSync(yol)) return { var: false, anahtarlar: {} };
+  const ham = fs.readFileSync(yol, "utf8").trim();
+  return { var: true, anahtarlar: ham ? anahtarSuz(JSON.parse(ham)) : {} };
+}
+
+// Gelen alanlar mevcutun ÜSTÜNE yazılır; boş dize alanı siler (operatör anahtarı temizledi).
+function anahtarlarYaz(repoKok, ad, gelen) {
+  const mevcut = anahtarlarOku(repoKok, ad).anahtarlar;
+  const sonuc = JSON.parse(JSON.stringify(mevcut));
+  for (const [grup, alanlar] of Object.entries(ANAHTAR_SEMASI)) {
+    const g = gelen && typeof gelen[grup] === "object" && gelen[grup] ? gelen[grup] : null;
+    if (!g) continue;
+    for (const alan of alanlar) {
+      if (!Object.prototype.hasOwnProperty.call(g, alan)) continue;
+      const v = typeof g[alan] === "string" ? g[alan].trim() : "";
+      if (v && v.length <= 4096) { sonuc[grup] = sonuc[grup] || {}; sonuc[grup][alan] = v; }
+      else if (sonuc[grup]) { delete sonuc[grup][alan]; if (!Object.keys(sonuc[grup]).length) delete sonuc[grup]; }
+    }
+  }
+  dosyaYaz(anahtarYolu(repoKok, ad), JSON.stringify(sonuc, null, 2) + "\n");
+  return sonuc;
+}
+
+// Bütün kanalların anahtar DEĞERLERİ (maskeleme için; MCP köprüsü çıktılarında aranır).
+function gizliDegerler(repoKok) {
+  const out = new Set();
+  for (const ad of liste(repoKok)) {
+    try {
+      const { anahtarlar } = anahtarlarOku(repoKok, ad);
+      for (const g of Object.values(anahtarlar)) for (const v of Object.values(g)) if (String(v).length >= 8) out.add(String(v));
+    } catch (e) { /* bozuk dosya: maskelenecek değer yok */ }
+  }
+  return [...out];
+}
+
+// ayarlar.json'a anahtar alanı yazılmasın (dashboard ya da başka bir yol yanlışlıkla gönderse bile).
+function anahtarAlanlariniAyikla(veri) {
+  for (const [grup, alanlar] of Object.entries({ ...ANAHTAR_SEMASI, youtubeAnalytics: [...ANAHTAR_SEMASI.youtubeAnalytics, "accessToken"] })) {
+    if (!veri[grup] || typeof veri[grup] !== "object") continue;
+    veri[grup] = Object.assign({}, veri[grup]);
+    for (const alan of alanlar) delete veri[grup][alan];
+    if (!Object.keys(veri[grup]).length) delete veri[grup];
+  }
+  return veri;
+}
+
 function yaz(repoKok, ad, ayarlar) {
-  const veri = Object.assign({}, ayarlar || {});
+  const veri = anahtarAlanlariniAyikla(Object.assign({}, ayarlar || {}));
   const promptlar = veri.promptlar && typeof veri.promptlar === "object" ? veri.promptlar : {};
   const workflowVerildi = Object.prototype.hasOwnProperty.call(veri, "workflow");
   const workflow = workflowVerildi && veri.workflow && typeof veri.workflow === "object" ? veri.workflow : null;
@@ -381,4 +450,4 @@ function referansOku(repoKok, ad, dosya = "stil-referansi.png") {
   };
 }
 
-module.exports = { slug, liste, oku, yaz, isYaz, isGorselYolu, isKlasoruTasi, referansOku, duzenlemeleriListele, duzenlemeSonucuYaz, kok, kanalDizin, referansDizin, evidenceDizin, policiesDizin, adDogrula };
+module.exports = { anahtarlarOku, anahtarlarYaz, gizliDegerler, ANAHTAR_SEMASI, slug, liste, oku, yaz, isYaz, isGorselYolu, isKlasoruTasi, referansOku, duzenlemeleriListele, duzenlemeSonucuYaz, kok, kanalDizin, referansDizin, evidenceDizin, policiesDizin, adDogrula };

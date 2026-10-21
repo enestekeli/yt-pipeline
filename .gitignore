@@ -59,3 +59,7 @@ kanallar/dr-ernest-clyde/referans/
 .mcp/
 # Gorsel onayinda Claude Code icin diske yazilan kare kopyalari (bkz. ffmpeg-helper/kanal.js isGorselYolu).
 kanallar/*/isler/*/gorseller/
+
+# API anahtarları: kanallar/<kanal>/secrets/anahtarlar.json. kanallar/* kuralı yetmiyor:
+# yukarıdaki !kanallar/dr-ernest-clyde/** istisnası secrets/'i geri alırdı. EN SONDA durmalı.
+**/secrets/

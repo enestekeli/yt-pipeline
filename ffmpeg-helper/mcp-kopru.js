@@ -134,8 +134,22 @@ function anahtarGecerli(req, anahtar) {
   try { return crypto.timingSafeEqual(Buffer.from(gelen), Buffer.from(anahtar)); } catch (e) { return false; }
 }
 
+// Değer içindeki gizli dizgeleri "***" yapar (derin; JSON üzerinden). Anahtarlar kayda, akış
+// kaydına ya da Claude'a giden çıktıya düşmesin diye uzantının her sonucu buradan geçer.
+function maskele(deger, gizliler) {
+  const liste = (gizliler || []).filter((g) => typeof g === "string" && g.length >= 8);
+  if (!liste.length || deger == null) return deger;
+  let metin = JSON.stringify(deger);
+  let degisti = false;
+  for (const g of liste) {
+    const kacisli = JSON.stringify(g).slice(1, -1);
+    if (metin.includes(kacisli)) { metin = metin.split(kacisli).join("***"); degisti = true; }
+  }
+  return degisti ? JSON.parse(metin) : deger;
+}
+
 // /mcp/* uçları. İşlendiyse true döner. `uzantiYetkili` uzantının oturum anahtarını denetler.
-async function rota(req, res, url, { kopru, mcpAnahtar, uzantiYetkili, jsonOku, cevap }) {
+async function rota(req, res, url, { kopru, mcpAnahtar, uzantiYetkili, jsonOku, cevap, gizliler = () => [] }) {
   if (!url.startsWith("/mcp/")) return false;
   const sorgu = new URL(req.url, "http://x").searchParams;
 
@@ -148,7 +162,7 @@ async function rota(req, res, url, { kopru, mcpAnahtar, uzantiYetkili, jsonOku, 
     }
     if (req.method === "POST" && url === "/mcp/uzanti/sonuc") {
       const veri = await jsonOku(req);
-      cevap(res, 200, kopru.sonucYaz(veri.id, veri.cevap));
+      cevap(res, 200, kopru.sonucYaz(veri.id, maskele(veri.cevap, gizliler())));
       return true;
     }
   }
@@ -174,4 +188,4 @@ async function rota(req, res, url, { kopru, mcpAnahtar, uzantiYetkili, jsonOku, 
   return true;
 }
 
-module.exports = { kopruOlustur, anahtarDosyasiYaz, anahtarGecerli, rota, CLAUDE_AKTIF_MS, KAYIP_MS, TESLIM_PAYI_MS };
+module.exports = { maskele, kopruOlustur, anahtarDosyasiYaz, anahtarGecerli, rota, CLAUDE_AKTIF_MS, KAYIP_MS, TESLIM_PAYI_MS };

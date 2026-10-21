@@ -27,7 +27,16 @@ const MCP_ANAHTAR = crypto.randomBytes(32).toString("hex");
 const mcpKopru = mcpKopruModul.kopruOlustur();
 const EXTENSION_ORIGIN = /^chrome-extension:\/\/[a-p]{32}$/;
 const ENV_EXTENSION_ID = String(process.env.EXTENSION_ID || "").trim();
-let bagliOrigin = /^[a-p]{32}$/.test(ENV_EXTENSION_ID) ? "chrome-extension://" + ENV_EXTENSION_ID : null;
+// Uzantı kimliği helper'ın kendi konumundan hesaplanır (bkz. uzanti-kimligi.js): manifest'te key
+// varsa sabit kimlik, yoksa yt-extension klasörünün yol kimliği. EXTENSION_ID ortam değişkeni
+// verilirse o kazanır. Başlatıcılarda kimlik yazmak artık gerekmiyor.
+const uzantiKimligi = require("./uzanti-kimligi.js");
+const ETKIN_KIMLIK = /^[a-p]{32}$/.test(ENV_EXTENSION_ID) ? ENV_EXTENSION_ID : uzantiKimligi.etkinKimlik(path.join(__dirname, ".."));
+let bagliOrigin = ETKIN_KIMLIK ? "chrome-extension://" + ETKIN_KIMLIK : null;
+// Anahtar uçları YALNIZ bu origin'lere cevap verir (Origin'siz istek de reddedilir). Geçişte iki
+// kimlik birden: bugünkü (yol) ve sabit (manifest key'i yazılınca).
+const ANAHTAR_ORIGINLERI = new Set([ETKIN_KIMLIK, ...uzantiKimligi.gecerliKimlikler(path.join(__dirname, ".."))]
+  .filter((x) => /^[a-p]{32}$/.test(String(x || ""))).map((x) => "chrome-extension://" + x));
 // STRICT_ORIGIN=1 → yalnızca gerçek chrome-extension origin'i oturum anahtarı alabilir.
 const KATI_ORIGIN = /^(1|true|evet)$/i.test(String(process.env.STRICT_ORIGIN || ""));
 // Origin'siz kaç kez oturum anahtarı verildi. /health üzerinden okunuyor: STRICT_ORIGIN'i
@@ -1017,6 +1026,12 @@ function corsAyarla(req, res) {
   return origin;
 }
 
+// API anahtarı uçları: oturum jetonu + SABİT uzantı origin'i, ikisi birden. Origin'siz istek
+// (curl, yerel süreç, MCP) jetonu ele geçirse bile anahtar alamaz.
+function anahtarYetkili(req) {
+  return ANAHTAR_ORIGINLERI.has(String(req.headers.origin || "")) && tokenGecerli(req);
+}
+
 function tokenGecerli(req) {
   const gelen = String(req.headers.authorization || "").replace(/^Bearer\s+/i, "");
   if (gelen.length !== TOKEN.length) return false;
@@ -1608,6 +1623,23 @@ const sunucu = http.createServer(async (req, res) => {
       return;
     }
 
+    // API anahtarları (kanallar/<kanal>/secrets/anahtarlar.json). CORS başlığı GÖNDERİLMEZ: uzantı
+    // host_permissions ile CORS'a takılmıyor; başka her origin'in tarayıcıda cevabı okuması engellenir.
+    m = url.match(/^\/kanal\/([a-z0-9][a-z0-9._-]{0,64})\/anahtarlar$/);
+    if ((req.method === "GET" || req.method === "POST") && m) {
+      for (const h of ["Access-Control-Allow-Origin", "Access-Control-Allow-Methods", "Access-Control-Allow-Headers", "Access-Control-Allow-Private-Network", "Vary"]) res.removeHeader(h);
+      if (!anahtarYetkili(req)) {
+        cevap(res, 403, { ok: false, hata: "yalnız bu kurulumun uzantı kimliği + oturum jetonu" });
+        return;
+      }
+      if (req.method === "GET") { cevap(res, 200, { ok: true, ...kanal.anahtarlarOku(REPO_KOK, m[1]) }); return; }
+      const veri = await jsonOku(req);
+      const kayit = kanal.anahtarlarYaz(REPO_KOK, m[1], veri.anahtarlar || {});
+      // Değer YAZILMAZ: yalnız hangi grupların dolu olduğu.
+      cevap(res, 200, { ok: true, gruplar: Object.keys(kayit) });
+      return;
+    }
+
     // Aktif kanalın stil referansı. Görsel kanal varlığı extension içine gömülmez; kanal
     // değişince promptlar ve referans görsel aynı klasörden gelir.
     m = url.match(/^\/kanal\/([a-z0-9][a-z0-9._-]{0,64})\/referans\/([a-zA-Z0-9][a-zA-Z0-9._-]{0,80})$/);
@@ -1621,6 +1653,8 @@ const sunucu = http.createServer(async (req, res) => {
 
     if (await mcpKopruModul.rota(req, res, url, {
       kopru: mcpKopru, mcpAnahtar: MCP_ANAHTAR, jsonOku, cevap,
+      // Uzantının MCP'ye döndürdüğü her sonuçta diskteki anahtar değerleri maskelenir.
+      gizliler: () => { try { return kanal.gizliDegerler(REPO_KOK); } catch (e) { return []; } },
       uzantiYetkili: (q) => !(q.headers.origin && !origin) && tokenGecerli(q),
     })) return;
 
