@@ -294,8 +294,34 @@ function anahtarAlanlariniAyikla(veri) {
   return veri;
 }
 
+// Düz nesneler alan alan birleşir; dizi ve ilkel değerler değiştirilir; undefined "dokunma".
+// (Uzantıdaki lib/ayarlar.js birlestir ile aynı kural.)
+const duz = (d) => d != null && typeof d === "object" && !Array.isArray(d);
+function birlestir(eski, yeni) {
+  const sonuc = duz(eski) ? { ...eski } : {};
+  if (!duz(yeni)) return sonuc;
+  for (const [k, v] of Object.entries(yeni)) {
+    if (v === undefined) continue;
+    sonuc[k] = duz(v) ? birlestir(sonuc[k], v) : v;
+  }
+  return sonuc;
+}
+
+// ayarlar.json YERİNE YAZILMAZ, gelen alanlar mevcudun üstüne BİRLEŞİR (2026-10-22). Eskiden
+// dashboard'ın "Diske kaydet"i yalnız birkaç bölüm gönderiyordu ve dosya bütünüyle değişiyordu:
+// ad, saglayicilar, evidencePolicy siliniyor; uzantıdaki eski format kopyası diskte (ör. Claude'un
+// betikle yaptığı) düzenlemeleri geri alıyordu. Gönderilmeyen alan artık korunur.
 function yaz(repoKok, ad, ayarlar) {
-  const veri = anahtarAlanlariniAyikla(Object.assign({}, ayarlar || {}));
+  let mevcut = {};
+  try {
+    const ham = fs.existsSync(ayarYolu(repoKok, ad)) ? fs.readFileSync(ayarYolu(repoKok, ad), "utf8").trim() : "";
+    if (ham) mevcut = JSON.parse(ham);
+  } catch (e) {
+    // Bozuk dosyanın üstüne birleştirme yapılmaz: operatörün elle düzeltmesi gerekir, sessizce ezilmesin.
+    throw new Error("ayarlar.json okunamadı, birleştirilemiyor: " + e.message);
+  }
+  const gelen = Object.assign({}, ayarlar || {});
+  const veri = anahtarAlanlariniAyikla(gelen);
   const promptlar = veri.promptlar && typeof veri.promptlar === "object" ? veri.promptlar : {};
   const workflowVerildi = Object.prototype.hasOwnProperty.call(veri, "workflow");
   const workflow = workflowVerildi && veri.workflow && typeof veri.workflow === "object" ? veri.workflow : null;
@@ -304,7 +330,9 @@ function yaz(repoKok, ad, ayarlar) {
   delete veri.evidenceSources; // evidence/ klasöründen türeyen okuma cache'i ayarlar.json'a gömülmez
   delete veri.policies; // policies/ klasöründen türeyen okuma cache'i ayarlar.json'a gömülmez
 
-  dosyaYaz(ayarYolu(repoKok, ad), JSON.stringify(veri, null, 2) + "\n");
+  const birlesik = anahtarAlanlariniAyikla(birlestir(mevcut, veri));
+  for (const k of ["promptlar", "workflow", "evidenceSources", "policies"]) delete birlesik[k];
+  dosyaYaz(ayarYolu(repoKok, ad), JSON.stringify(birlesik, null, 2) + "\n");
 
 
   const wYol = path.join(kanalDizin(repoKok, ad), "workflow.json");

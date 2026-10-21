@@ -677,16 +677,18 @@ export default async function calistir() {
     esit(sonuc.format.kelimeMin, 3400, "diskte olmayan alan yerelde korunmalı");
   });
 
-  test("MAKİNE ayarları diskten ETKİLENMEZ", () => {
-    // Port bu makineye özgü. Diske yazılsaydı başka bir PC'de yanlış porta bağlanırdı —
-    // ve helper-istemci portu ayarlardan okuduğu için döngü oluşurdu.
+  test("aktif kanal seçimi yerelde kalır; yardımcı portu kanal profilinden gelir", () => {
+    // 2026-10-22 karar değişikliği: port KANALIN (her kanalın yardımcısı kendi portunda, başlatıcısı
+    // diskte: bible-study 8766, bajo-el-versiculo 8768); format sonrası "Yükle" onu da doldurmalı.
+    // Döngü yok: port önbellekteki profilden okunur, ağa çıkmaz. Profilde port yoksa yerel kalır.
     const sonuc = kanalUygula({
       ffmpeg: { port: 9999 },
       aktifKanal: "kanal-a",
       kanalOnbellek: { ffmpeg: { port: 1234 }, aktifKanal: "baska" }
     });
-    esit(sonuc.ffmpeg.port, 9999, "port yerelde kalmalı");
+    esit(sonuc.ffmpeg.port, 1234, "port kanal profilinden");
     esit(sonuc.aktifKanal, "kanal-a", "aktif kanal seçimi yerelde kalmalı");
+    esit(kanalUygula({ ffmpeg: { port: 9999 }, kanalOnbellek: { format: {} } }).ffmpeg.port, 9999, "profilde port yoksa yerel");
   });
 
   test("prompt override'ları diskten gelir", () => {

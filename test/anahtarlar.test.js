@@ -75,6 +75,9 @@ export default async function anahtarTestleri() {
     dogru(/ANAHTAR_ORIGINLERI\.has\(String\(req\.headers\.origin \|\| ""\)\) && tokenGecerli\(req\)/.test(fn), fn);
     const rota = s.slice(s.indexOf("\\/anahtarlar$/"), s.indexOf("// Aktif kanalın stil referansı"));
     dogru(/removeHeader/.test(rota) && /anahtarYetkili\(req\)/.test(rota), "rota CORS'u kaldırmalı ve yetki denetlemeli");
+    dogru(/req\.method !== "POST"/.test(rota), "yalnız POST: service worker GET'te Origin göndermiyor");
+    const istemci = fs.readFileSync(path.join(KOK, "yt-extension", "lib", "kanal-istemci.js"), "utf8");
+    dogru(!/anahtarlar", \{ method: "GET"/.test(istemci) && /islem: "oku"/.test(istemci), "uzantı anahtarı POST ile okumalı");
     dogru(/gruplar: Object\.keys\(kayit\)/.test(rota), "yazım cevabı değer döndürmemeli");
     const sunucu = fs.readFileSync(path.join(KOK, "ffmpeg-helper", "mcp", "sunucu.js"), "utf8");
     dogru(!/secrets|\/anahtarlar|anahtarlarOku|anahtarlarYaz/.test(sunucu), "MCP sunucusunda anahtar dosyasına erişen araç olmamalı");
@@ -103,5 +106,39 @@ export default async function anahtarTestleri() {
     await new Promise((r) => setTimeout(r, 50));
     const kayit = JSON.stringify((await api.storage.local.get("loglar")).loglar || []);
     dogru(!kayit.includes("gp-anahtar-123456") && kayit.includes("Bearer ***"), kayit.slice(-200));
+  });
+
+  grup("format hazırlığı — Bağlantılar ve format kanal profilinde");
+
+  await test("Diske kaydet birleştirir: gönderilmeyen alanlar (ad, saglayicilar, evidencePolicy, diskteki format alanı) korunur", () => {
+    const kok = fs.mkdtempSync(path.join(os.tmpdir(), "ytp-profil-"));
+    const d = path.join(kok, "kanallar", "k1");
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, "ayarlar.json"), JSON.stringify({ ad: "Kanal", saglayicilar: { kalite: "claude" }, evidencePolicy: { a: 1 },
+      format: { dil: "English", sahneTipleri: "diskte düzenlendi" } }));
+    kanal.yaz(kok, "k1", { format: { dil: "English", sesHizi: 1.0 }, claude: { projectUrl: "https://claude.ai/project/x" },
+      genaipro: { apiKey: "SIZMAMALI-123456", voiceId: "v1", modelId: "eleven_v4" }, ffmpeg: { port: 8766 } });
+    const a = JSON.parse(fs.readFileSync(path.join(d, "ayarlar.json"), "utf8"));
+    esit(a.ad, "Kanal"); esit(a.saglayicilar, { kalite: "claude" }); esit(a.evidencePolicy, { a: 1 });
+    esit(a.format.sahneTipleri, "diskte düzenlendi", "gönderilmeyen format alanı korunmalı");
+    esit(a.format.sesHizi, 1.0);
+    esit(a.genaipro, { voiceId: "v1", modelId: "eleven_v4" }, "apiKey profile girmemeli");
+    esit(a.ffmpeg, { port: 8766 }); esit(a.claude.projectUrl, "https://claude.ai/project/x");
+    fs.writeFileSync(path.join(d, "ayarlar.json"), "{ bozuk");
+    let hata = null; try { kanal.yaz(kok, "k1", { format: {} }); } catch (e) { hata = e.message; }
+    dogru(/okunamadı/.test(hata || ""), "bozuk dosyanın üstüne sessizce yazılmamalı");
+  });
+
+  await test("uzantı: Bağlantılar bölümü profilden uygulanır, yerel API anahtarı silinmez; diske giden bölümlerde anahtar yok", async () => {
+    const { kanalUygula, kanalBolumleri, KANAL_ALANLARI } = await import("../yt-extension/lib/ayarlar.js");
+    for (const a of ["claude", "flow", "genaipro", "ffmpeg"]) dogru(KANAL_ALANLARI.includes(a), a);
+    const yerel = { genaipro: { apiKey: "yerel-anahtar-123", voiceId: "eski" }, ffmpeg: { port: 8765 },
+      kanalOnbellek: { genaipro: { voiceId: "diskteki", modelId: "eleven_v4" }, ffmpeg: { port: 8768 }, flow: { projectId: "p1" } } };
+    const u = kanalUygula(yerel);
+    esit(u.genaipro, { apiKey: "yerel-anahtar-123", voiceId: "diskteki", modelId: "eleven_v4" });
+    esit(u.ffmpeg.port, 8768); esit(u.flow.projectId, "p1");
+    const b = kanalBolumleri({ ...u, youtubeAnalytics: { clientSecret: "s" }, aktifKanal: "k" });
+    esit(b.genaipro, { voiceId: "diskteki", modelId: "eleven_v4" }, "apiKey diske gitmemeli");
+    dogru(!("youtubeAnalytics" in b) && !("aktifKanal" in b) && !("kanalOnbellek" in b), JSON.stringify(Object.keys(b)));
   });
 }

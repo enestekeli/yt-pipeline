@@ -74,14 +74,17 @@ export async function profilYenile(ad) {
 // oturum jetonuna cevap verir. Dönen değerler KAYDA yazılmaz (bkz. lib/anahtarlar.js).
 export async function anahtarlariAl(kanal) {
   const c = await cfg();
-  const j = await istek(c, "/kanal/" + encodeURIComponent(kanal) + "/anahtarlar", { method: "GET" });
+  // POST: service worker GET'te Origin göndermiyor, uç Origin şartı koyuyor (bkz. server.js).
+  const j = await istek(c, "/kanal/" + encodeURIComponent(kanal) + "/anahtarlar", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ islem: "oku" })
+  });
   return { var: !!j.var, anahtarlar: j.anahtarlar && typeof j.anahtarlar === "object" ? j.anahtarlar : {} };
 }
 
 export async function anahtarlariYaz(kanal, anahtarlar) {
   const c = await cfg();
   return istek(c, "/kanal/" + encodeURIComponent(kanal) + "/anahtarlar", {
-    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ anahtarlar })
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ islem: "yaz", anahtarlar })
   });
 }
 

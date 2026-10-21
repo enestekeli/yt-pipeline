@@ -5,7 +5,7 @@ import { BASLIK_SECIM_ADEDI, MONTAJ_DURUMLARI, ARTIFACT_YENILE_DURUM, ALTYAZI_PR
 import { REWIND_POLITIKASI, ekSahneEklenebilir, altyaziyaDonulebilir } from "../lib/rewind.js";
 import { staleDurumu } from "../lib/artifact.js";
 import * as saglayici from "../lib/saglayici.js";
-import { kanalUygula } from "../lib/ayarlar.js";
+import { kanalUygula, kanalBolumleri } from "../lib/ayarlar.js";
 // Format varsayılanları TEK KAYNAKTAN. Ekran kendi kopyasını tuttuğu sürece kanal dili
 // değiştiğinde burası eskide kalıyordu (bkz. lib/format.js).
 import { VARSAYILAN as FORMAT_VARSAYILAN, kareSayisiHesapla } from "../lib/format.js";
@@ -1994,7 +1994,10 @@ $("addScenes").addEventListener("click", async () => {
 });
 
 async function ayarlariYukle() {
-  const { ayarlar = {} } = await chrome.storage.local.get("ayarlar");
+  // Diskten gelen kanal profili (önbellek) uygulanmış hâli göster: "Yükle" bölümün tamamını doldursun
+  // (Claude/Flow/GenAIPro/port da kanalın). API anahtarları profilde yok, yerel değer kalır.
+  const { ayarlar: hamAyarlar = {} } = await chrome.storage.local.get("ayarlar");
+  const ayarlar = kanalUygula(hamAyarlar);
   const c = ayarlar.claude || {};
   $("claudeProjeUrl").value = c.projectUrl || "";
   $("claudeModel").value = c.model || "";
@@ -2148,8 +2151,11 @@ $("saveSettings").addEventListener("click", async () => {
   const kimliksiz = [["Claude", yama.claude.projectUrl, yama.claude.projectUuid],
                      ["Flow", yama.flow.projectUrl, yama.flow.projectId]]
     .filter(([, url, id]) => url && !id).map(([ad]) => ad);
-  const c = await chrome.runtime.sendMessage({ tip: "ayarPatch", yama });
+  // kanalaYaz: kanal bölümleri aktif kanalın diskine de yazılır (disk asıl kaynak; yazılmasa diskten
+  // gelen profil bu kaydı ezerdi). Anahtarlar ayrıca secrets/anahtarlar.json'a gider.
+  const c = await chrome.runtime.sendMessage({ tip: "ayarPatch", yama, kanalaYaz: true });
   if (!(c && c.ok)) return toast("Ayarlar kaydedilemedi: " + ((c && c.hata) || "bilinmeyen"), true);
+  if (c.kanalUyari || c.anahtarUyari) return toast("Kaydedildi ama " + [c.kanalUyari, c.anahtarUyari].filter(Boolean).join(" · "), true);
   toast(kimliksiz.length
     ? "Kaydedildi — ama " + kimliksiz.join(" ve ") + " adresinden proje kimliği çıkmadı, adresi kontrol et."
     : "Ayarlar kaydedildi.", kimliksiz.length > 0);
@@ -2233,14 +2239,13 @@ $("kanalYukle")?.addEventListener("click", async () => {
 $("kanalKaydet")?.addEventListener("click", async () => {
   const ad = $("kanalSecim").value;
   if (!ad) { toast("Önce bir kanal klasörü seç.", true); return; }
-  // Diske YALNIZCA kanala ait olanlar gider. Makine ayarları (port, aktif kanal) burada
-  // yok: diske yazılsalardı başka bir PC'de yanlış porta bağlanılırdı.
+  // Diske kanala ait bölümlerin TAMAMI gider (format, promptlar, Claude/Flow/GenAIPro, port, YouTube);
+  // API anahtarları ve aktif kanal gitmez. Değerler diskten gelen profil uygulanmış hâlden alınır:
+  // uzantıdaki eski kopya diskteki (ör. Claude'un betikle yaptığı) düzenlemeyi geri almasın.
+  // Yardımcı gelen bölümleri mevcut ayarlar.json'un üstüne birleştirir, gönderilmeyen alanı korur.
   const a = await chrome.storage.local.get("ayarlar");
-  const mevcut = (a.ayarlar) || {};
-  const r = await chrome.runtime.sendMessage({
-    tip: "kanalKaydet", kanal: ad,
-    ayarlar: { format: mevcut.format || {}, promptlar: mevcut.promptlar || {}, videoQuality: mevcut.videoQuality || {}, youtube: { kanalUrl: (mevcut.youtube && mevcut.youtube.kanalUrl) || "" } }
-  });
+  const mevcut = kanalUygula((a.ayarlar) || {});
+  const r = await chrome.runtime.sendMessage({ tip: "kanalKaydet", kanal: ad, ayarlar: kanalBolumleri(mevcut) });
   if (!r || !r.ok) { kanalDurum("Kaydedilemedi: " + ((r && r.hata) || "bilinmeyen hata"), true); toast("Diske yazılamadı.", true); return; }
   kanalDurum("Diske yazıldı: " + (r.dizin || ("kanallar/" + ad + "/")));
   toast("Kanal profili diske kaydedildi.");

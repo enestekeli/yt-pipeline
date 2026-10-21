@@ -60,6 +60,9 @@ kanallar/dr-ernest-clyde/referans/
 # Gorsel onayinda Claude Code icin diske yazilan kare kopyalari (bkz. ffmpeg-helper/kanal.js isGorselYolu).
 kanallar/*/isler/*/gorseller/
 
+# Native host manifesti: kur-native-host.bat her makinede o anki konumdan üretir, içinde mutlak yol var.
+ffmpeg-helper/native-host/com.ytpipeline.helper.json
+
 # API anahtarları: kanallar/<kanal>/secrets/anahtarlar.json. kanallar/* kuralı yetmiyor:
 # yukarıdaki !kanallar/dr-ernest-clyde/** istisnası secrets/'i geri alırdı. EN SONDA durmalı.
 **/secrets/

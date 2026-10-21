@@ -1625,16 +1625,26 @@ const sunucu = http.createServer(async (req, res) => {
 
     // API anahtarları (kanallar/<kanal>/secrets/anahtarlar.json). CORS başlığı GÖNDERİLMEZ: uzantı
     // host_permissions ile CORS'a takılmıyor; başka her origin'in tarayıcıda cevabı okuması engellenir.
+    // Yalnız POST: uzantı service worker'ı GET isteğinde Origin başlığı GÖNDERMİYOR (ölçüldü
+    // 2026-10-22: /session GET'leri Origin'siz geldi; host izni olan uzantı isteği CORS sayılmıyor,
+    // Fetch kuralı Origin'i GET'te yalnız CORS modunda ekliyor). POST'ta Origin her zaman eklenir.
+    // Gövde: { islem: "oku" } ya da { islem: "yaz", anahtarlar: {...} }.
     m = url.match(/^\/kanal\/([a-z0-9][a-z0-9._-]{0,64})\/anahtarlar$/);
-    if ((req.method === "GET" || req.method === "POST") && m) {
+    if (m) {
       for (const h of ["Access-Control-Allow-Origin", "Access-Control-Allow-Methods", "Access-Control-Allow-Headers", "Access-Control-Allow-Private-Network", "Vary"]) res.removeHeader(h);
+      if (req.method !== "POST") { cevap(res, 405, { ok: false, hata: "yalnız POST" }); return; }
       if (!anahtarYetkili(req)) {
+        // Tanı (değer değil): neden reddedildiği konsolda görünsün.
+        console.log("[anahtar] istek reddedildi: Origin=" + (req.headers.origin ? String(req.headers.origin) : "YOK")
+          + ", jeton=" + (tokenGecerli(req) ? "geçerli" : "geçersiz") + ", kabul edilen: " + [...ANAHTAR_ORIGINLERI].join(" "));
         cevap(res, 403, { ok: false, hata: "yalnız bu kurulumun uzantı kimliği + oturum jetonu" });
         return;
       }
-      if (req.method === "GET") { cevap(res, 200, { ok: true, ...kanal.anahtarlarOku(REPO_KOK, m[1]) }); return; }
       const veri = await jsonOku(req);
+      if (veri.islem === "oku") { cevap(res, 200, { ok: true, ...kanal.anahtarlarOku(REPO_KOK, m[1]) }); return; }
+      if (veri.islem !== "yaz") { cevap(res, 400, { ok: false, hata: "islem: oku | yaz" }); return; }
       const kayit = kanal.anahtarlarYaz(REPO_KOK, m[1], veri.anahtarlar || {});
+      console.log("[anahtar] " + m[1] + ": diske yazıldı (" + Object.keys(kayit).join(", ") + ")");
       // Değer YAZILMAZ: yalnız hangi grupların dolu olduğu.
       cevap(res, 200, { ok: true, gruplar: Object.keys(kayit) });
       return;

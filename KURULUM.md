@@ -20,6 +20,7 @@ Kısaca neyin nerede yaşadığı:
 
 - [ ] Açık iş kalmasın: bütün işler TAMAM, export'lar alınmış. Açık iş uzantı deposunda yaşar, formatta kaybolur.
 - [ ] Anahtarlar diskte mi: `kanallar\bible-study\secrets\anahtarlar.json` ve `kanallar\bajo-el-versiculo\secrets\anahtarlar.json` var mı bak. Yoksa yardımcıları başlatıp uzantıyı bir kez yeniden yükle; akış kaydında "uzantıdaki anahtarlar diske taşındı" görünür.
+- [ ] "Bağlantılar ve format" diske geçti mi: her Chrome profilinde dashboard → Ayarlar → **Diske kaydet** (bir kez). Claude/Flow proje adresleri, GenAIPro ses kimliği ve modeli, yardımcı portu `kanallar\<kanal>\ayarlar.json`'a yazılır (anahtarlar hariç; onlar `secrets\`'ta).
 - [ ] Kodu gönder: `git status` temiz, `git push` yapılmış.
 - [ ] Yedekle (harici disk / bulut):
   - [ ] `kanallar\` klasörünün tamamı (profiller, promptlar, `isler\`, `referans\`, `secrets\`).
@@ -61,8 +62,9 @@ Her kanal kendi Chrome profilinde çalışır (Flow ve GenAIPro hesapları ayrı
 - [ ] Her profilde: `chrome://extensions` → Geliştirici modu → "Paketlenmemiş öğe yükle" → `yt-extension` klasörü.
 - [ ] Kimlik `mfndlhjnaofmgfodfdfleogpjklhhjce` görünmeli (key sabitlendiyse).
 - [ ] Dashboard → Ayarlar:
-  - [ ] Yardımcı portu: EN **8766**, ES **8768**.
-  - [ ] Kanal klasörü: EN `bible-study`, ES `bajo-el-versiculo` → "Yükle".
+  - [ ] İlk bağlantı için yardımcı portunu elle gir ve Kaydet: EN **8766**, ES **8768** (yardımcılar açık olmalı, bölüm 5).
+  - [ ] Kanal klasörü: EN `bible-study`, ES `bajo-el-versiculo` → "Yükle". "Bağlantılar ve format" bölümünün tamamı diskten dolar: Claude/Flow adresleri, GenAIPro ses ve model, port, format alanları ve (`secrets\`'tan) API anahtarları.
+  - Bundan sonra Ayarlar'daki "Kaydet" değişikliği aktif kanalın diskine de yazar; disk asıl kaynak.
 - [ ] Oturumlar (her profilde kendi hesabıyla): claude.ai, labs.google (Flow), genaipro.io (sekme açık ve girişli kalmalı: seslendirme isteği bu sekmeden gider), YouTube Studio.
 
 ## 5. Yardımcılar

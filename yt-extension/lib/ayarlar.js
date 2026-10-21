@@ -24,7 +24,31 @@ const duzNesne = (d) => d != null && typeof d === "object" && !Array.isArray(d);
 // evidencePolicy ve evidenceSources burada: kanalUygula() bu listeden merge yapar.
 // Listede olmayan bir alan profil içinde olsa bile ayarlar'a geçmez — ctx.evidencePolicy
 // boş kalır ve research step autoAcquire/requireLiveWebResearch'i göremez.
-export const KANAL_ALANLARI = ["format", "promptlar", "videoQuality", "youtube", "policies", "evidencePolicy", "evidenceSources"];
+// claude/flow/genaipro/ffmpeg (2026-10-22): "Bağlantılar ve format" bölümü de kanalın; formatta ve
+// yeni profilde kaybolmasın, "Yükle" hepsini diskten doldursun. API anahtarları HARİÇ
+// (secrets/anahtarlar.json, bkz. lib/anahtarlar.js) — profil önbelleğinde hiç bulunmazlar,
+// birleştirme yerel değeri silmediği için uzantıdaki anahtar korunur. ffmpeg.port: her kanalın
+// yardımcısı kendi portunda (bible-study 8766, bajo-el-versiculo 8768), port da kanalın.
+export const KANAL_ALANLARI = ["format", "promptlar", "videoQuality", "youtube", "policies", "evidencePolicy", "evidenceSources",
+  "claude", "flow", "genaipro", "ffmpeg"];
+
+// Diske yazılan kanal bölümleri ("Diske kaydet" ve Bağlantılar "Kaydet"). Okuma önbellekleri
+// (policies, evidence*) diskte ayrı klasörlerden gelir, buradan yazılmaz.
+export const KANAL_YAZILAN = ["format", "promptlar", "videoQuality", "youtube", "claude", "flow", "genaipro", "ffmpeg"];
+const GIZLI = { genaipro: ["apiKey"], youtubeAnalytics: ["clientId", "clientSecret", "refreshToken", "accessToken"] };
+
+// ayarlar → diske yazılacak kanal bölümleri (anahtarlar ayıklanmış).
+export function kanalBolumleri(ayarlar, alanlar = KANAL_YAZILAN) {
+  const out = {};
+  for (const alan of alanlar) {
+    const v = ayarlar && ayarlar[alan];
+    if (v === undefined || v === null) continue;
+    out[alan] = duzNesne(v) ? JSON.parse(JSON.stringify(v)) : v;
+    for (const g of GIZLI[alan] || []) if (duzNesne(out[alan])) delete out[alan][g];
+    if (duzNesne(out[alan]) && !Object.keys(out[alan]).length) delete out[alan];
+  }
+  return out;
+}
 
 export function kanalUygula(yerel) {
   const y = duzNesne(yerel) ? yerel : {};

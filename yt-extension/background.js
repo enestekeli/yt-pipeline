@@ -26,6 +26,7 @@ import { adimaDon, montajTuruYenile, ekSahneEklenebilir, altyaziyaDonulebilir } 
 import * as workflowEngine from "./lib/workflow-engine.js";
 import * as legacyState from "./steps/legacy-state.js";
 import * as anahtarlar from "./lib/anahtarlar.js";
+import { kanalBolumleri, birlestir } from "./lib/ayarlar.js";
 // Doğrudan kalan iki import: bunlar adım YÜRÜTMESİ değil, mesaj kanalından çağrılan
 // yardımcılar (↻ farklı fikirler, storyboard x2 çoğaltma, ek görsel promptları).
 import * as topicStep from "./steps/topic-step.js";
@@ -755,6 +756,26 @@ function mesajIsle(msg, sendResponse) {
         return;
       }
       await state.ayarPatch(yama);
+      // Bağlantılar "Kaydet" (kanalaYaz): kanal bölümleri aktif kanalın diskine de yazılır. Yazılmasa
+      // diskten gelen profil (önbellek) yerel değeri ezer ve kayıt etkisiz görünürdü. Disk kopyası
+      // önbellek + yamadan kurulur: yalnız değiştirilen alanlar değişir, diskteki diğerleri korunur.
+      let kanalUyari;
+      if (msg.kanalaYaz) {
+        try {
+          const aktif = await kanalIstemci.aktifKanal();
+          const bolumler = kanalBolumleri(yama);
+          if (aktif && Object.keys(bolumler).length) {
+            const ham = await state.hamAyarlar();
+            const onbellek = ham && ham.kanalOnbellek && typeof ham.kanalOnbellek === "object" ? ham.kanalOnbellek : {};
+            const disk = {};
+            for (const [alan, deger] of Object.entries(bolumler)) disk[alan] = birlestir(onbellek[alan], deger);
+            await kanalIstemci.profilKaydet(aktif, disk);
+          }
+        } catch (e) {
+          kanalUyari = "kanal diskine yazılamadı: " + String((e && e.message) || e);
+          await log.uyari("KANAL", kanalUyari);
+        }
+      }
       // Dashboard'da girilen anahtar diske de yazılır (tek kaynak disk). Hata kaydı engellemez:
       // anahtar önbellekte durur, operatör uyarıyı görür.
       let anahtarUyari;
@@ -765,7 +786,7 @@ function mesajIsle(msg, sendResponse) {
           await log.uyari("ANAHTAR", anahtarUyari);
         }
       }
-      cevapla({ ok: true, anahtarUyari });
+      cevapla({ ok: true, anahtarUyari, kanalUyari });
     } else if (msg.tip === "onerileriTemizle") {
       // Kanal değişiminde çağrılıyor. İşlerin kendi gosterilen_konular listesine
       // DOKUNULMUYOR: onlar o işin geçmişi, kanalla ilgisi yok.
