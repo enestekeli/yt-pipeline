@@ -36,6 +36,9 @@ export const KANAL_ALANLARI = ["format", "promptlar", "videoQuality", "youtube",
 // (policies, evidence*) diskte ayrı klasörlerden gelir, buradan yazılmaz.
 export const KANAL_YAZILAN = ["format", "promptlar", "videoQuality", "youtube", "claude", "flow", "genaipro", "ffmpeg"];
 const GIZLI = { genaipro: ["apiKey"], youtubeAnalytics: ["clientId", "clientSecret", "refreshToken", "accessToken"] };
+// Diske gitmeyen çalışma önbellekleri: flow.referansCache = bu makinede Flow'a yüklenen stil
+// referansının izi (adapters/flow.js ham depodan okur); kanal ayarı değil.
+const ONBELLEK = { flow: ["referansCache"] };
 
 // ayarlar → diske yazılacak kanal bölümleri (anahtarlar ayıklanmış).
 export function kanalBolumleri(ayarlar, alanlar = KANAL_YAZILAN) {
@@ -44,7 +47,7 @@ export function kanalBolumleri(ayarlar, alanlar = KANAL_YAZILAN) {
     const v = ayarlar && ayarlar[alan];
     if (v === undefined || v === null) continue;
     out[alan] = duzNesne(v) ? JSON.parse(JSON.stringify(v)) : v;
-    for (const g of GIZLI[alan] || []) if (duzNesne(out[alan])) delete out[alan][g];
+    for (const g of [...(GIZLI[alan] || []), ...(ONBELLEK[alan] || [])]) if (duzNesne(out[alan])) delete out[alan][g];
     if (duzNesne(out[alan]) && !Object.keys(out[alan]).length) delete out[alan];
   }
   return out;

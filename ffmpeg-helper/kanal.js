@@ -331,6 +331,8 @@ function yaz(repoKok, ad, ayarlar) {
   delete veri.policies; // policies/ klasöründen türeyen okuma cache'i ayarlar.json'a gömülmez
 
   const birlesik = anahtarAlanlariniAyikla(birlestir(mevcut, veri));
+  // Çalışma önbelleği kanal ayarı değil (uzantının flow.referansCache'i); diske yazılmaz.
+  if (duz(birlesik.flow)) { delete birlesik.flow.referansCache; if (!Object.keys(birlesik.flow).length) delete birlesik.flow; }
   for (const k of ["promptlar", "workflow", "evidenceSources", "policies"]) delete birlesik[k];
   dosyaYaz(ayarYolu(repoKok, ad), JSON.stringify(birlesik, null, 2) + "\n");
 

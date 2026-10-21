@@ -137,7 +137,8 @@ export default async function anahtarTestleri() {
     const u = kanalUygula(yerel);
     esit(u.genaipro, { apiKey: "yerel-anahtar-123", voiceId: "diskteki", modelId: "eleven_v4" });
     esit(u.ffmpeg.port, 8768); esit(u.flow.projectId, "p1");
-    const b = kanalBolumleri({ ...u, youtubeAnalytics: { clientSecret: "s" }, aktifKanal: "k" });
+    const b = kanalBolumleri({ ...u, flow: { projectId: "p1", referansCache: { p1: { name: "m", iz: "x" } } }, youtubeAnalytics: { clientSecret: "s" }, aktifKanal: "k" });
+    esit(b.flow, { projectId: "p1" }, "Flow referans önbelleği diske gitmemeli");
     esit(b.genaipro, { voiceId: "diskteki", modelId: "eleven_v4" }, "apiKey diske gitmemeli");
     dogru(!("youtubeAnalytics" in b) && !("aktifKanal" in b) && !("kanalOnbellek" in b), JSON.stringify(Object.keys(b)));
   });
