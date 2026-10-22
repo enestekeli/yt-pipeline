@@ -35,6 +35,9 @@ import * as renderStep from "./steps/render-step.js";
 import * as promptZenginlestir from "./lib/prompt-zenginlestir.js";
 import * as visualStep from "./steps/visual-step.js";
 import * as stepRuntime from "./lib/step-runtime.js";
+// Kare yenileme (GORSEL_DEGISTIRME) ana üretimin grup boyunu, aralığını ve indirme havuzunu kullanır.
+import { FLOW_GRUP, FLOW_GRUP_ARALIK_MS, FLOW_INDIRME_ESZAMANLI } from "./steps/media-step.js";
+import * as paralel from "./lib/paralel.js";
 import * as jobContext from "./lib/job-context.js";
 import * as diskDuzenleme from "./lib/disk-duzenleme.js";
 import * as mcpKopru from "./lib/mcp-kopru.js";
@@ -521,6 +524,7 @@ function mesajIsle(msg, sendResponse) {
         j.deneme = 0; j.buyukDeneme = 0; j.hata = null; j.hata_durum = null; j.oturumBildirildi = false;
         // Terk edilmiş replacement state'ini temizle — farklı indekse ait eski pending kalmamalı.
         delete j.gorsel_degistir_bekleyen; delete j.gorsel_degistir_idx; delete j.gorsel_degistir_sonra;
+        delete j.gorsel_degistir_kuyruk; delete j.gorsel_degistir_istek;
         await state.kaydet(j);
         await log.bilgi("FFMPEG_MONTAJ", "montaj elle yeniden kuruluyor (görsel/ses korunur, kredi harcanmaz)", { jobId: j.id });
         cevapla({ ok: true });
@@ -653,28 +657,40 @@ function mesajIsle(msg, sendResponse) {
           cevapla({ ok: true, haric: j.gorsel_haric });
         }
       }
-    } else if (msg.tip === "gorselDegistir") {
+    } else if (msg.tip === "gorselDegistir" || msg.tip === "gorselDegistirToplu") {
       // v0.24: bu işlem artık mesaj handler'ında koşmuyor; GORSEL_DEGISTIRME durum makine
       // adımına taşındı. Handler yalnızca isteği doğrular, state'e yazar ve tik'i tetikler.
       // Böylece worker ölümüne karşı dayanıklı (op-lease korunur) ve global kilit gerekmez.
+      // Toplu istek (indeksler) aynı kuyruğa girer; adım kareleri ana üretim gibi 3'erli gruplarla
+      // gönderir. Eskiden MCP kareleri tek tek gönderip her birini bekliyordu (kare başı ~1-1,5 dk).
       const j = await state.bul(msg.id);
-      const idx = Number(msg.indeks);
+      const ham = msg.tip === "gorselDegistirToplu" ? (Array.isArray(msg.indeksler) ? msg.indeksler : []) : [msg.indeks];
+      const indeksler = [...new Set(ham.map(Number))];
       const kilitliDurum = !!j && MONTAJ_DURUMLARI.includes(j.durum);
-      if (!j || !Number.isInteger(idx) || !j.gorsel_promptlar || !j.gorsel_promptlar[idx]) {
-        cevapla({ ok: false, hata: "gorsel promptu bulunamadi" });
-      } else if (calisiyor.has(j.id) || kilitliDurum || j.durum === "GORSEL_DEGISTIRME" || idx >= Number(j.flow_index || 0)) {
-        cevapla({ ok: false, hata: "bu kare henuz hazir degil veya akis su anda mesgul" });
+      const bulunmayan = j && j.gorsel_promptlar ? indeksler.filter((i) => !Number.isInteger(i) || !j.gorsel_promptlar[i]) : indeksler;
+      const hazirOlmayan = j ? indeksler.filter((i) => i >= Number(j.flow_index || 0)) : [];
+      if (!j || !indeksler.length || bulunmayan.length) {
+        cevapla({ ok: false, hata: "gorsel promptu bulunamadi" + (indeksler.length > 1 && bulunmayan.length ? ": kare " + bulunmayan.map((i) => i + 1).join(", ") : "") });
+      } else if (calisiyor.has(j.id) || kilitliDurum || j.durum === "GORSEL_DEGISTIRME" || hazirOlmayan.length) {
+        cevapla({ ok: false, hata: "bu kare henuz hazir degil veya akis su anda mesgul" + (indeksler.length > 1 && hazirOlmayan.length ? " (henüz üretilmemiş: kare " + hazirOlmayan.map((i) => i + 1).join(", ") + ")" : "") });
       } else if (j.op) {
         cevapla({ ok: false, hata: "yarida kalmis bir islem var; once ↻ ile durumu netlestir" });
       } else {
-        j.gorsel_degistir_idx = idx;
+        j.gorsel_degistir_kuyruk = indeksler;
+        j.gorsel_degistir_idx = indeksler[0];
+        // İstek kimliği Flow işlem kaydının anahtarına girer (bkz. degistirIslemId).
+        j.gorsel_degistir_istek = Date.now();
+        j.gorsel_degistir_sonuc = { istek: j.gorsel_degistir_istek, istenen: indeksler.map((i) => i + 1), yenilenen: [] };
+        delete j.gorsel_degistir_bekleyen;
         // donDurum: TAMAM'daki iş → onay kapısına geri çekilir (final_video geçersiz).
         j.gorsel_degistir_sonra = j.durum === "TAMAM" ? "ONAY_BEKLIYOR_VIDEO" : j.durum;
         j.durum = "GORSEL_DEGISTIRME";
         j.hata = null;
         await state.kaydet(j);
-        await log.bilgi("GORSEL_DEGISTIRME", `gorsel ${idx + 1} yeniden üretim kuyruğa alındı`, { jobId: j.id });
-        cevapla({ ok: true });
+        await log.bilgi("GORSEL_DEGISTIRME", indeksler.length === 1
+          ? `gorsel ${indeksler[0] + 1} yeniden üretim kuyruğa alındı`
+          : `${indeksler.length} kare yeniden üretim kuyruğa alındı (${FLOW_GRUP}'erli gruplar): ${kareListesi(indeksler)}`, { jobId: j.id });
+        cevapla({ ok: true, istek: j.gorsel_degistir_istek, adet: indeksler.length });
         ilerlet();
       }
     } else if (msg.tip === "gorselPromptEkle") {
@@ -1598,7 +1614,8 @@ async function isiBitir(job, kim) {
   const onceki = job.durum;
   delete job.bitir_istendi; delete job.op; delete job.render_izni; delete job.render_iptal;
   delete job.flow_bekleyen; delete job.gorsel_degistir_bekleyen; delete job.gorsel_degistir_idx;
-  delete job.gorsel_degistir_sonra; delete job.ek_gorsel_adet;
+  delete job.gorsel_degistir_sonra; delete job.gorsel_degistir_kuyruk; delete job.gorsel_degistir_istek;
+  delete job.ek_gorsel_adet;
   if (job.render_asama) job.render_asama = "tamam"; // export kuyruğunda görünmesin
   job.elle_bitirildi = { zaman: new Date().toISOString(), durum: onceki };
   job.hata = null; job.hata_durum = null; job.deneme = 0; job.buyukDeneme = 0;
@@ -1623,9 +1640,88 @@ function hedefAkistaMi(j, hedefDurum) {
 }
 
 function flowBelirsizIslemId(j) {
-  const idx = j.hata_durum === "GORSEL_DEGISTIRME" && Number.isInteger(Number(j.gorsel_degistir_idx))
-    ? Number(j.gorsel_degistir_idx) : (j.flow_index || 0);
-  return `media:${j.id}:${j.image_generation ?? "ilk"}:${idx}`;
+  if (j.hata_durum === "GORSEL_DEGISTIRME" && Number.isInteger(Number(j.gorsel_degistir_idx))) {
+    return degistirIslemId(j, Number(j.gorsel_degistir_idx));
+  }
+  return `media:${j.id}:${j.image_generation ?? "ilk"}:${j.flow_index || 0}`;
+}
+
+// Yenileme grubunun RPA kayıt anahtarı İSTEĞE özgü. Ana üretimin `media:<iş>:<nesil>:<idx>`
+// kaydı hiç silinmiyor ve aynı prompt aynı izi verdiğinden, yenileme aynı anahtarı kullanınca
+// kayıttaki ESKİ görsel Flow'a gidilmeden geri dönüyordu (grup başı kareler, aynı karenin ikinci
+// yenilemesi). İstek kimliği olmayan eski kayıt (sürüm öncesi HATA'daki iş) eski anahtarla bulunur.
+function degistirIslemId(j, idx) {
+  const nesil = j.image_generation ?? "ilk";
+  return j.gorsel_degistir_istek ? `media:${j.id}:${nesil}:degistir:${j.gorsel_degistir_istek}:${idx}` : `media:${j.id}:${nesil}:${idx}`;
+}
+
+// Yenilenecek kareler: toplu istekte kuyruk, eski tek kare kaydında gorsel_degistir_idx.
+function degistirKuyrugu(j) {
+  if (Array.isArray(j.gorsel_degistir_kuyruk) && j.gorsel_degistir_kuyruk.length) return j.gorsel_degistir_kuyruk.map(Number);
+  const idx = Number(j.gorsel_degistir_idx);
+  return Number.isInteger(idx) && idx >= 0 ? [idx] : [];
+}
+
+// 0 tabanlı indeksleri "17-19, 40" biçiminde yazar (log ve rapor için).
+function kareListesi(indeksler) {
+  const s = [...indeksler].map((i) => Number(i) + 1).sort((a, b) => a - b);
+  const parca = [];
+  for (let k = 0; k < s.length; k++) {
+    let son = k;
+    while (son + 1 < s.length && s[son + 1] === s[son] + 1) son++;
+    parca.push(son > k ? `${s[k]}-${s[son]}` : String(s[k]));
+    k = son;
+  }
+  return parca.join(", ");
+}
+
+// Yenilenen grubu indirip işe yazar (kredisiz; tekrarı güvenli). idxler[k] ↔ urller[k].
+async function degistirUygula(job, idxler, urller) {
+  const bloblar = await paralel.havuz(urller, FLOW_INDIRME_ESZAMANLI,
+    (url, k) => blobIndir(url, `gorsel ${idxler[k] + 1} revizyon`));
+  job.video_urller = job.video_urller || [];
+  const revizyonlar = Object.assign({}, job.gorsel_revizyonlar);
+  for (let k = 0; k < bloblar.length; k++) {
+    const idx = idxler[k];
+    await gorseldb.ekle(job.id, job.image_generation ?? null, idx, bloblar[k]);
+    artifact.gorselUretildi(job, idx, artifact.hash(job.gorsel_promptlar[idx]));
+    job.video_urller[idx] = urller[k]; // provenance: hangi URL'den üretildi
+    revizyonlar[idx] = Number(revizyonlar[idx] || 0) + 1;
+  }
+  job.gorsel_revizyonlar = revizyonlar;
+  job.medya_degisti = true;
+  montajTuruYenile(job);
+  const sonuc = job.gorsel_degistir_sonuc || (job.gorsel_degistir_sonuc = { istenen: [], yenilenen: [] });
+  sonuc.yenilenen = [...(sonuc.yenilenen || []), ...idxler.map((i) => i + 1)];
+}
+
+// Yenilemeyi kapatır: iş geldiği kapıya döner. hata verilirse kalan kareler raporlanır
+// (is_detay → son_yeniden_uretim / son_kare_yenileme_hatasi); kareler eski hâliyle kalır.
+async function degistirBitir(job, { hata = null, hataKare = null, kalan = [], sure } = {}) {
+  const don = job.gorsel_degistir_sonra || "ONAY_BEKLIYOR_GORSEL";
+  const sonuc = job.gorsel_degistir_sonuc || (job.gorsel_degistir_sonuc = { istenen: [], yenilenen: [] });
+  if (don === "ONAY_BEKLIYOR_VIDEO" && (sonuc.yenilenen || []).length) job.final_video = null;
+  sonuc.bitti = Date.now();
+  if (hata) {
+    sonuc.hata = hata;
+    sonuc.kalan = kalan.map((i) => i + 1);
+    job.gorsel_degistir_hatasi = { kare: Number.isInteger(hataKare) ? hataKare + 1 : null, mesaj: hata, zaman: Date.now() };
+  } else {
+    delete job.gorsel_degistir_hatasi;
+  }
+  delete job.gorsel_degistir_idx; delete job.gorsel_degistir_sonra; delete job.gorsel_degistir_bekleyen;
+  delete job.gorsel_degistir_kuyruk; delete job.gorsel_degistir_istek;
+  job.deneme = 0; job.buyukDeneme = 0; job.hata = null; job.hata_durum = null;
+  job.durum = don;
+  const yenilenen = sonuc.yenilenen || [];
+  if (hata) {
+    await log.hata("GORSEL_DEGISTIRME", `kare ${Number.isInteger(hataKare) ? hataKare + 1 : "?"} yenilenemedi — ${hata}`
+      + (yenilenen.length ? `; yenilenen: ${kareListesi(yenilenen.map((x) => x - 1))}` : "")
+      + `; kalan ${kalan.length} kare eski hâliyle (${kareListesi(kalan)}), iş ${don} durumuna döndü`, { jobId: job.id, ...(sure != null ? { sure } : {}) });
+  } else {
+    await log.basari("GORSEL_DEGISTIRME", yenilenen.length === 1 ? `gorsel ${yenilenen[0]} değiştirildi → ${don}`
+      : `${yenilenen.length} kare değiştirildi (${kareListesi(yenilenen.map((x) => x - 1))}) → ${don}`, { jobId: job.id });
+  }
 }
 
 async function iptalTuket(job, t0) {
@@ -1774,15 +1870,11 @@ async function tik() {
       // olabilir) yine aşağıdaki yoldan HATA'ya gider.
       // URL alınmışsa (Faz 1 bitti, kredi harcandı) kapıya dönme: Faz 2 (indirme) genel tekrar
       // politikasıyla yeniden denenir; eskiden bekleyen URL silinip ikinci Flow isteği yapılıyordu.
+      const degBekleyen = job.gorsel_degistir_bekleyen;
       if (oncekiDurum === "GORSEL_DEGISTIRME" && sinif !== orkestra.SINIF.BELIRSIZ && sinif !== orkestra.SINIF.OTURUM
-          && !(job.gorsel_degistir_bekleyen && job.gorsel_degistir_bekleyen.url)) {
-        const don = job.gorsel_degistir_sonra || "ONAY_BEKLIYOR_GORSEL";
-        const kare = Number(job.gorsel_degistir_idx);
-        delete job.gorsel_degistir_idx; delete job.gorsel_degistir_sonra; delete job.gorsel_degistir_bekleyen;
-        job.deneme = 0; job.buyukDeneme = 0; job.hata = null; job.hata_durum = null;
-        job.durum = don;
-        job.gorsel_degistir_hatasi = { kare: Number.isInteger(kare) ? kare + 1 : null, mesaj: orkestra.hataMetni(mesaj), zaman: Date.now() };
-        await log.hata("GORSEL_DEGISTIRME", `kare ${Number.isInteger(kare) ? kare + 1 : "?"} yenilenemedi — ${orkestra.hataMetni(mesaj)}; kare eski hâliyle kaldı, iş ${don} durumuna döndü`, { jobId: job.id, sure: Date.now() - t0 });
+          && !(degBekleyen && (degBekleyen.url || (Array.isArray(degBekleyen.urller) && degBekleyen.urller.length)))) {
+        const kalan = degistirKuyrugu(job);
+        await degistirBitir(job, { hata: orkestra.hataMetni(mesaj), hataKare: kalan[0], kalan, sure: Date.now() - t0 });
       } else if (sinif === orkestra.SINIF.BELIRSIZ) {
         // İstek gönderildi ama sonucu bilinmiyor (zaman aşımı / bağlantı koptu). Otomatik tekrar
         // krediyi ikinci kez harcayabileceği için işi hemen durdur ve insan kontrolü iste.
@@ -2001,53 +2093,80 @@ async function adimIlerlet(job) {
       break;
 
     case "GORSEL_DEGISTIRME": {
+      // Kuyruktaki kareler ana üretim (FLOW_URETIM) gibi FLOW_GRUP'luk gruplarla yenilenir; her
+      // tik bir grup. Gruplar arası yalnız ana üretimin oran limiti aralığı beklenir.
       // İki fazlı — FLOW_URETIM'deki bekleyen-result kalıbıyla aynı mantık:
-      // Faz 1: Flow kredisi harcanır, URL gorsel_degistir_bekleyen'e yazılır, persist edilir.
-      // Faz 2: Blob indirilir (kredi harcanmaz). İndirme patlarsa Faz 2'den devam edilir,
-      //        yeni Flow isteği gönderilmez. op kanıtı: bekleyen.url var mı?
-      const idx = Number(job.gorsel_degistir_idx ?? -1);
-      if (!Number.isInteger(idx) || idx < 0 || !job.gorsel_promptlar || !job.gorsel_promptlar[idx]) {
+      // Faz 1: Flow kredisi harcanır, URL'ler gorsel_degistir_bekleyen'e yazılır, persist edilir.
+      // Faz 2: Bloblar indirilir (kredi harcanmaz). İndirme patlarsa Faz 2'den devam edilir,
+      //        yeni Flow isteği gönderilmez. op kanıtı: bekleyen.urller var mı?
+      const kuyruk = degistirKuyrugu(job);
+      if (!kuyruk.length || kuyruk.some((i) => !Number.isInteger(i) || i < 0 || !job.gorsel_promptlar || !job.gorsel_promptlar[i])) {
         throw new Error("GORSEL_DEGISTIRME: geçerli indeks veya prompt bulunamadı");
       }
+      job.gorsel_degistir_idx = kuyruk[0];
       let bekleyen = job.gorsel_degistir_bekleyen;
-      // Farklı indekse ait terk edilmiş pending (ör. indirme sürekli hata → HATA → montajaDon
+      // Sürüm öncesi tek kare kaydı {idx, url} grup biçimine çevrilir.
+      if (bekleyen && !Array.isArray(bekleyen.idxler) && bekleyen.url) bekleyen = { idxler: [Number(bekleyen.idx)], urller: [bekleyen.url] };
+      // Başka gruba ait terk edilmiş pending (ör. indirme sürekli hata → HATA → montajaDon
       // temizledi ama state'e yazılmadı). Fail-closed: yeniden üret.
-      if (bekleyen && Number(bekleyen.idx) !== idx) {
-        await log.uyari("GORSEL_DEGISTIRME", `bekleyen idx uyuşmuyor (bekleyen:${bekleyen.idx} ≠ istenen:${idx}) — eski pending temizleniyor`, { jobId: job.id });
+      if (bekleyen && (!Array.isArray(bekleyen.idxler) || !Array.isArray(bekleyen.urller) || !bekleyen.urller.length
+          || bekleyen.urller.length !== bekleyen.idxler.length || bekleyen.idxler.some((i, k) => Number(i) !== kuyruk[k]))) {
+        await log.uyari("GORSEL_DEGISTIRME", `bekleyen kayıt kuyrukla uyuşmuyor (bekleyen: ${(bekleyen.idxler || [bekleyen.idx]).join(",")} · sıradaki: ${kuyruk[0]}) — eski pending temizleniyor`, { jobId: job.id });
         bekleyen = null;
         delete job.gorsel_degistir_bekleyen;
       }
       if (!bekleyen) {
-        await log.bilgi("GORSEL_DEGISTIRME", `gorsel ${idx + 1} yeniden üretiliyor (Flow kredisi)`, { jobId: job.id });
-        await opBasla(job, "GORSEL_DEGISTIRME");
-        // Tek kare yenilemesi de karenin sahne tipinin referansıyla üretilir (media-step ile aynı kural).
+        // Oran limiti ana üretimle aynı: uyumadan, tik zincirine bırakılarak beklenir.
+        const kalanBekleme = orkestra.beklemeKalani(job.flow_son_istek, FLOW_GRUP_ARALIK_MS);
+        if (kalanBekleme > 0) { job.sonrakiKontrol = Date.now() + kalanBekleme; break; }
+        const grup = kuyruk.slice(0, FLOW_GRUP);
+        const promptlar = grup.map((i) => job.gorsel_promptlar[i]);
+        // Her kare kendi sahne tipinin referansıyla üretilir (media-step ile aynı kural).
         const ctxKare = await jobContext.olustur(job);
-        const referansKare = flow.sahneReferansi(job.gorsel_promptlar[idx], ctxKare.format);
-        const urller = await flow.uretCoklu([job.gorsel_promptlar[idx]], ctxKare,
-          { ...(referansKare ? { referansDosya: referansKare } : {}), rpaIslemId: `media:${job.id}:${job.image_generation ?? "ilk"}:${idx}` });
+        const referansDosyalari = promptlar.map((p) => flow.sahneReferansi(p, ctxKare.format));
+        const islemId = degistirIslemId(job, grup[0]);
+        await log.bilgi("GORSEL_DEGISTIRME", (grup.length === 1 ? `gorsel ${grup[0] + 1}` : `kare ${kareListesi(grup)}`)
+          + ` yeniden üretiliyor (Flow kredisi)` + (kuyruk.length > grup.length ? ` · sırada ${kuyruk.length - grup.length} kare` : ""), { jobId: job.id });
+        job.flow_son_istek = Date.now();
+        await opBasla(job, "GORSEL_DEGISTIRME");
+        let urller;
+        try {
+          urller = await flow.uretCoklu(promptlar, ctxKare, { referansDosyalari, rpaIslemId: islemId });
+        } catch (e) {
+          const mesaj = String((e && e.message) || e);
+          const sinif = orkestra.hataSinifla(mesaj);
+          // Sonucu belirsiz (kredi harcanmış olabilir) ya da oturum: genel yol (HATA / tekrar).
+          if (sinif === orkestra.SINIF.BELIRSIZ || sinif === orkestra.SINIF.OTURUM) throw e;
+          // Kesin ret/hata: gruptan ondan ÖNCE üretilen kareler (kredisi harcandı) işlem kaydından
+          // alınıp uygulanır; reddedilen ve sonraki kareler raporlanır, iş geldiği kapıya döner.
+          await opBitir(job);
+          const onek = (await flow.flowRpaKayitliUrller(islemId).catch(() => [])).slice(0, grup.length);
+          let uygulanan = 0;
+          if (onek.length) {
+            try { await degistirUygula(job, grup.slice(0, onek.length), onek); uygulanan = onek.length; }
+            catch (e2) { await log.uyari("GORSEL_DEGISTIRME", `reddedilen kareden önce üretilen ${onek.length} kare indirilemedi (${String((e2 && e2.message) || e2)}) — kalanlara eklendi`, { jobId: job.id }); }
+          }
+          const hataKare = Number.isInteger(e && e.kareIndeks) ? grup[e.kareIndeks] : grup[uygulanan];
+          await degistirBitir(job, { hata: orkestra.hataMetni(mesaj), hataKare, kalan: kuyruk.slice(uygulanan) });
+          break;
+        }
         if (!urller.length) throw new Error("flow: yeni gorsel URL'si donmedi");
-        bekleyen = { idx, url: urller[0] };
+        bekleyen = { idxler: grup.slice(0, urller.length), urller };
         job.gorsel_degistir_bekleyen = bekleyen;
         await opBitir(job);
-        await state.kaydet(job); // URL kalıcı: indirme hatasında yeni Flow isteği yapılmaz
+        await state.kaydet(job); // URL'ler kalıcı: indirme hatasında yeni Flow isteği yapılmaz
       }
       // Faz 2: indirme (tekrar maliyetsiz)
-      const blob = await blobIndir(bekleyen.url, `gorsel ${idx + 1} revizyon`);
-      await gorseldb.ekle(job.id, job.image_generation ?? null, idx, blob);
-      artifact.gorselUretildi(job, idx, artifact.hash(job.gorsel_promptlar[idx]));
-      job.video_urller = job.video_urller || [];
-      job.video_urller[idx] = bekleyen.url; // provenance: hangi URL'den üretildi
-      job.gorsel_revizyonlar = Object.assign({}, job.gorsel_revizyonlar, { [idx]: Number((job.gorsel_revizyonlar || {})[idx] || 0) + 1 });
-      delete job.gorsel_degistir_hatasi;
-      job.medya_degisti = true;
-      montajTuruYenile(job);
-      const donDurum = job.gorsel_degistir_sonra || "ONAY_BEKLIYOR_GORSEL";
-      if (donDurum === "ONAY_BEKLIYOR_VIDEO") job.final_video = null;
-      delete job.gorsel_degistir_idx;
-      delete job.gorsel_degistir_sonra;
+      await degistirUygula(job, bekleyen.idxler.map(Number), bekleyen.urller);
       delete job.gorsel_degistir_bekleyen;
-      job.durum = donDurum;
-      await log.basari("GORSEL_DEGISTIRME", `gorsel ${idx + 1} değiştirildi → ${donDurum}`, { jobId: job.id });
+      const kalan = kuyruk.slice(bekleyen.idxler.length);
+      if (kalan.length) {
+        job.gorsel_degistir_kuyruk = kalan;
+        job.gorsel_degistir_idx = kalan[0];
+        await log.basari("GORSEL_DEGISTIRME", `kare ${kareListesi(bekleyen.idxler)} değiştirildi · sırada ${kalan.length} kare`, { jobId: job.id });
+        break;
+      }
+      await degistirBitir(job);
       break;
     }
 

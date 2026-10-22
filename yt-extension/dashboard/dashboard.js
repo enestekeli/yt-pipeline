@@ -95,7 +95,13 @@ function gorselIlerleme(job) {
   if (!n) return null;
   const uretilen = Math.min(n, Number(job.flow_index) || 0);
   if (job.durum === "FLOW_URETIM") return { uretilen, n, metin: `${uretilen}/${n} kare üretildi · %${Math.round((uretilen / n) * 100)}` };
-  if (job.durum === "GORSEL_DEGISTIRME") return { uretilen, n, metin: `${(Number(job.gorsel_degistir_idx) || 0) + 1}. kare yeniden üretiliyor (${uretilen}/${n})` };
+  if (job.durum === "GORSEL_DEGISTIRME") {
+    const sirada = Array.isArray(job.gorsel_degistir_kuyruk) ? job.gorsel_degistir_kuyruk.length : 1;
+    const yenilenen = ((job.gorsel_degistir_sonuc || {}).yenilenen || []).length;
+    return { uretilen, n, metin: sirada + yenilenen > 1
+      ? `${yenilenen}/${sirada + yenilenen} kare yeniden üretildi · sıradaki ${(Number(job.gorsel_degistir_idx) || 0) + 1}. kare`
+      : `${(Number(job.gorsel_degistir_idx) || 0) + 1}. kare yeniden üretiliyor (${uretilen}/${n})` };
+  }
   if (job.durum === "EK_GORSEL_YAZILIYOR") return { uretilen, n, metin: `${uretilen}/${n} üretildi · yeni sahneler yazılıyor` };
   return { uretilen, n, metin: null };
 }

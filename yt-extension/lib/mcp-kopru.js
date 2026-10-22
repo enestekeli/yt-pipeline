@@ -15,7 +15,7 @@
 // kanal profili yazma, konu geçmişini sıfırlama, test/probe mesajları — bunlar operatörün.
 export const MCP_IZINLI_MESAJLAR = Object.freeze([
   "mcpGorselKaydet", "konuEkle", "tik", "konuSec", "konuYenile", "baslikSec", "onayVer", "geminiOnayla", "geminiDuzelt",
-  "mcpDuzenle", "gorselDegistir", "gorselKullanimi", "gorselPromptEkle", "gorselCapaYenile",
+  "mcpDuzenle", "gorselDegistir", "gorselDegistirToplu", "gorselKullanimi", "gorselPromptEkle", "gorselCapaYenile",
   "yenidenDene", "adimaDon", "renderIptal", "artifactYenile", "artifactKurtar", "saglikKontrol", "kredi",
   "flowKurtarmaAdayi", "kapakUret", "mcpKapakKaydet", "shortsYaz", "mcpProfilYenile", "mcpAnaliz",
 ]);
@@ -113,6 +113,12 @@ export function isDetayi(job) {
   if (job.video_health) d.video_health = job.video_health;
   if (job.flow_belirsiz) d.flow_belirsiz = true;
   if (job.gorsel_degistir_hatasi) d.son_kare_yenileme_hatasi = job.gorsel_degistir_hatasi;
+  // Toplu yenileme: istenen/yenilenen/kalan (1 tabanlı). Sürerken "sirada" kalan kuyruğu gösterir.
+  if (job.gorsel_degistir_sonuc) {
+    const s = job.gorsel_degistir_sonuc;
+    d.son_yeniden_uretim = { istek: s.istek, istenen: s.istenen, yenilenen: s.yenilenen || [], kalan: s.kalan, hata: s.hata, bitti: !!s.bitti };
+    if (job.durum === "GORSEL_DEGISTIRME" && Array.isArray(job.gorsel_degistir_kuyruk)) d.son_yeniden_uretim.sirada = job.gorsel_degistir_kuyruk.map((i) => Number(i) + 1);
+  }
   if (job.capcut_proje) d.capcut_proje = job.capcut_proje;
   return d;
 }

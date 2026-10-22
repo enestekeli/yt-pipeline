@@ -460,5 +460,41 @@ export default async function calistir() {
     esit((await e.job("job_bitir_capcut")).render_asama, "tamam", "export kuyruğundan düşmeli");
   });
 
+
+  grup("kare yenileme — toplu kuyruk");
+
+  await test("toplu yenileme: henüz üretilmemiş kare varsa hiçbiri kuyruğa alınmaz, kare numarası söylenir", async () => {
+    const job = montajJobu("job_toplu_red", 8);
+    job.durum = "ONAY_BEKLIYOR_GORSEL"; job.flow_index = 6;
+    await e.sifirla({ duraksatildi: true, jobs: [job] });
+    const c = await e.mesaj({ tip: "gorselDegistirToplu", id: "job_toplu_red", indeksler: [1, 6, 7] });
+    dogru(!c.ok && /henüz üretilmemiş: kare 7, 8/.test(c.hata), JSON.stringify(c));
+    const j = await e.job("job_toplu_red");
+    esit(j.durum, "ONAY_BEKLIYOR_GORSEL");
+    dogru(!j.gorsel_degistir_kuyruk, "kuyruk yazılmamalı");
+    esit(await e.oku("duraksatildi"), true, "reddedilen istek freni bırakmaz");
+  });
+
+  await test("toplu yenileme: kuyruk + istek kimliği yazılır; kesin hatada kalan kareler raporlanır, iş kapıya döner", async () => {
+    // Test ortamında Flow projesi seçili değil: üretim kesin hatayla düşer (kredi harcanmadı).
+    const job = montajJobu("job_toplu", 6);
+    job.durum = "ONAY_BEKLIYOR_GORSEL"; job.flow_index = 6;
+    await e.sifirla({ duraksatildi: true, jobs: [job] });
+    const c = await e.mesaj({ tip: "gorselDegistirToplu", id: "job_toplu", indeksler: [1, 4, 4, 5] });
+    dogru(c.ok && c.adet === 3 && Number.isFinite(c.istek), "tekrarlı indeks tekilleşir: " + JSON.stringify(c));
+    await kosulBekle("iş kapıya döndü", async () => (await e.durum("job_toplu")) === "ONAY_BEKLIYOR_GORSEL");
+    const j = await e.job("job_toplu");
+    esit(j.gorsel_degistir_sonuc.istek, c.istek);
+    esit(j.gorsel_degistir_sonuc.istenen, [2, 5, 6]);
+    esit(j.gorsel_degistir_sonuc.yenilenen, []);
+    esit(j.gorsel_degistir_sonuc.kalan, [2, 5, 6], "hiçbiri yenilenmedi → hepsi kalan");
+    dogru(j.gorsel_degistir_sonuc.hata && j.gorsel_degistir_sonuc.bitti, JSON.stringify(j.gorsel_degistir_sonuc));
+    esit(j.gorsel_degistir_hatasi.kare, 2);
+    for (const alan of ["gorsel_degistir_kuyruk", "gorsel_degistir_istek", "gorsel_degistir_idx", "gorsel_degistir_sonra", "gorsel_degistir_bekleyen"]) {
+      dogru(!(alan in j), alan + " temizlenmeli");
+    }
+    esit(j.durum, "ONAY_BEKLIYOR_GORSEL", "HATA'ya düşmemeli");
+  });
+
   await e.sifirla();
 }

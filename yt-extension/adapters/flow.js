@@ -881,6 +881,15 @@ async function flowRpaCoklu(tabId, cfg, promptlar, ctx, secenekler, enBoy) {
 
 const flowRpaAnahtar = (islemId) => "flowRpa:" + artifact.hash(islemId);
 
+// İşlem kaydına geçmiş (kredisi harcanmış, URL'si doğrulanmış) görseller. Grup bir kareden
+// reddedilince ondan önceki kareler kayıtta kalır; yeniden üretim onları çöpe atmadan uygular.
+export async function flowRpaKayitliUrller(islemId) {
+  const anahtar = flowRpaAnahtar(islemId);
+  const kayit = (await chrome.storage.local.get(anahtar))[anahtar];
+  if (!kayit || kayit.islemId !== islemId || !Array.isArray(kayit.urller)) return [];
+  return kayit.urller.filter((u) => /^https:\/\//.test(String(u || "")));
+}
+
 async function flowRpaBekleyenKayit(islemId) {
   const anahtar = flowRpaAnahtar(islemId);
   const kayit = (await chrome.storage.local.get(anahtar))[anahtar];

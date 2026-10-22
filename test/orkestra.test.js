@@ -153,6 +153,12 @@ export default async function calistir() {
     esit(opTamamlandiMi({ op: { adim: "GORSEL_DEGISTIRME" }, gorsel_degistir_bekleyen: null }), false, "null bekleyen kanıt değildir");
   });
 
+  await test("GORSEL_DEGISTIRME: grup kaydı {idxler, urller} — ilk kare sıradaki kareyse kanıt", () => {
+    esit(opTamamlandiMi({ op: { adim: "GORSEL_DEGISTIRME" }, gorsel_degistir_idx: 4, gorsel_degistir_bekleyen: { idxler: [4, 7, 9], urller: ["a", "b", "c"] } }), true);
+    esit(opTamamlandiMi({ op: { adim: "GORSEL_DEGISTIRME" }, gorsel_degistir_idx: 4, gorsel_degistir_bekleyen: { idxler: [4, 7], urller: [] } }), false, "boş liste kanıt değil");
+    esit(opTamamlandiMi({ op: { adim: "GORSEL_DEGISTIRME" }, gorsel_degistir_idx: 10, gorsel_degistir_bekleyen: { idxler: [4, 7], urller: ["a", "b"] } }), false, "başka grubun kaydı");
+  });
+
   await test("GORSEL_DEGISTIRME: eski video_urller[idx] kanıt sayılmaz", () => {
     // Görsel değiştirme başlamadan önce o indekste eski URL zaten vardı.
     // Faz 1 hiç çalışmadan worker ölürse, eski URL yanlış pozitif olmamalı.

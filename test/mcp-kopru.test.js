@@ -34,6 +34,11 @@ export default async function calistir() {
     esit(d.konu_onerileri[1].mekanizma, "m");
     esit(d.gorsel_promptlar, ["1. p1", "2. p2"]);
     dogru(!("konu_onerileri" in isDetayi({ id: "j", durum: "SENARYO_YAZILIYOR", konu_onerileri: ["a"] })), "seçim sonrası öneriler gelmemeli");
+    const yu = isDetayi({ id: "j", durum: "GORSEL_DEGISTIRME", gorsel_degistir_kuyruk: [8, 12],
+      gorsel_degistir_sonuc: { istek: 5, istenen: [1, 2, 9, 13], yenilenen: [1, 2] } }).son_yeniden_uretim;
+    esit(yu.sirada, [9, 13], "sürerken sıradaki kareler 1 tabanlı");
+    esit(yu.yenilenen, [1, 2]);
+    esit(yu.bitti, false);
   });
 
   await test("izinli olmayan komut işleyiciye ulaşmaz; okuma komutları köprüde cevaplanır", async () => {
@@ -307,8 +312,74 @@ export default async function calistir() {
       esit(b.aBasligi, "Karşı çerçeve");
       const r = await o.arac("gorsel_degistir", { is_id: "j", siralar: "17-18,40", bekle: false });
       dogru(!r.hata, r.metin);
-      esit(o.gelen.filter((m) => m.tip === "gorselDegistir").map((m) => m.indeks), [16], "bekle:false yalnız ilkini kuyruğa alır");
-      esit(r.json.kalan, [18, 40]);
+      esit(o.gelen.filter((m) => m.tip === "gorselDegistir").length, 0, "çoklu kare tek tek gönderilmez");
+      esit(o.gelen.filter((m) => m.tip === "gorselDegistirToplu").map((m) => m.indeksler), [[16, 17, 39]], "tek toplu komut, 0 tabanlı");
+      esit(r.json.kuyruga_alinan, [17, 18, 40]);
+    } finally { await o.kapat(); }
+  });
+
+  await test("gorsel_degistir toplu: bekler, yenilenen/kalan raporu iş detayından; ara_ver varsayılan kapalı", async () => {
+    let yoklama = 0;
+    const o = await sahteOrtam((m) => {
+      if (m.tip === "gorselDegistirToplu") return { ok: true, istek: 77, adet: m.indeksler.length };
+      if (m.tip === "mcpIs") {
+        yoklama++;
+        if (yoklama < 3) return { ok: true, is: { id: "j", durum: "GORSEL_DEGISTIRME", son_yeniden_uretim: { istek: 77, istenen: [3, 4, 5, 9], yenilenen: [3, 4, 5], sirada: [9] } } };
+        return { ok: true, is: { id: "j", durum: "ONAY_BEKLIYOR_GORSEL", son_yeniden_uretim: { istek: 77, istenen: [3, 4, 5, 9], yenilenen: [3, 4, 5, 9], bitti: true } } };
+      }
+      return { ok: true };
+    });
+    mcp._degistirYoklamaAyarla(20);
+    try {
+      const t0 = Date.now();
+      const r = await o.arac("gorsel_degistir", { is_id: "j", siralar: "3-5,9" });
+      dogru(!r.hata, r.metin);
+      esit(r.json.yenilenen, [3, 4, 5, 9]);
+      esit(r.json.kalan, undefined);
+      dogru(Date.now() - t0 < 5000, "ara_ver kapalıyken 20-40 sn bekleme yok");
+      esit(o.gelen.filter((m) => m.tip === "gorselDegistirToplu").length, 1);
+    } finally { mcp._degistirYoklamaAyarla(10000); await o.kapat(); }
+  });
+
+  await test("gorsel_degistir toplu: Flow reddi → yenilenen + kalan + prompt notu; başka isteğin raporu karışmaz", async () => {
+    const o = await sahteOrtam((m) => {
+      if (m.tip === "gorselDegistirToplu") return { ok: true, istek: 78 };
+      if (m.tip === "mcpIs") return { ok: true, is: { id: "j", durum: "ONAY_BEKLIYOR_GORSEL",
+        son_yeniden_uretim: { istek: 78, istenen: [10, 11, 12, 13], yenilenen: [10], kalan: [11, 12, 13], hata: "kare 11 reddedildi — Flow bu görseli üretmedi", bitti: true } } };
+      return { ok: true };
+    });
+    mcp._degistirYoklamaAyarla(20);
+    try {
+      const r = await o.arac("gorsel_degistir", { is_id: "j", siralar: "10-13" });
+      esit(r.json.yenilenen, [10]);
+      esit(r.json.kalan, [11, 12, 13]);
+      dogru(/reddedildi/.test(r.json.hata) && /duzenle/.test(r.json.not), r.metin);
+    } finally { mcp._degistirYoklamaAyarla(10000); await o.kapat(); }
+    const o2 = await sahteOrtam((m) => {
+      if (m.tip === "gorselDegistirToplu") return { ok: true, istek: 80 };
+      if (m.tip === "mcpIs") return { ok: true, is: { id: "j", durum: "ONAY_BEKLIYOR_GORSEL", son_yeniden_uretim: { istek: 79, yenilenen: [1, 2], bitti: true } } };
+      return { ok: true };
+    });
+    mcp._degistirYoklamaAyarla(20);
+    try {
+      const r = await o2.arac("gorsel_degistir", { is_id: "j", siralar: "5-6" });
+      esit(r.json.yenilenen, [], "eski isteğin raporu bu çağrıya yazılmaz");
+    } finally { mcp._degistirYoklamaAyarla(10000); await o2.kapat(); }
+  });
+
+  await test("gorsel_degistir: henüz üretilmemiş kare reddi beklenmez; ara_ver: true eski tek tek yolu kullanır", async () => {
+    const o = await sahteOrtam((m) => m.tip === "gorselDegistirToplu"
+      ? { ok: false, hata: "bu kare henuz hazir degil veya akis su anda mesgul (henüz üretilmemiş: kare 200)" }
+      : m.tip === "mcpIs" ? { ok: true, is: { id: "j", durum: "ONAY_BEKLIYOR_GORSEL" } } : { ok: true });
+    try {
+      const t0 = Date.now();
+      const r = await o.arac("gorsel_degistir", { is_id: "j", siralar: "199-200" });
+      dogru(Date.now() - t0 < 5000, "3 dk meşgul döngüsüne girmez");
+      esit(r.json.kalan, [199, 200]);
+      dogru(/henüz üretilmemiş/.test(r.json.hata), r.metin);
+      const r2 = await o.arac("gorsel_degistir", { is_id: "j", siralar: "5-6", ara_ver: true, bekle: false });
+      dogru(!r2.hata, r2.metin);
+      esit(o.gelen.filter((m) => m.tip === "gorselDegistir").map((m) => m.indeks), [4], "ara_ver: true → tek tek");
     } finally { await o.kapat(); }
   });
 

@@ -107,6 +107,49 @@ const sira = (n, ad = "sira") => {
 };
 
 // "1-40,55" → [0..39, 54] (0 tabanlı, sıralı, tekrarsız). toplam verilirse dışı reddedilir.
+// Toplu kare yenileme: tek gorselDegistirToplu komutu; uzantı kareleri 3'erli gruplarla üretir.
+// Bitişi iş durumundan izler (GORSEL_DEGISTIRME'den çıkınca) ve son_yeniden_uretim raporunu döner.
+let degistirYoklamaMs = 10000; // test kancası: _degistirYoklamaAyarla
+async function topluYenile(h, isId, indeksler, bekle) {
+  const tum = indeksler.map((i) => i + 1);
+  let kabul = null, hata = null;
+  // Kuyruğa alma: süren adım bitene kadar uzantı "meşgul" der; 3 dk boyunca 10 sn'de bir denenir.
+  for (let d = 0; d < 18; d++) {
+    const c = await komut(h, { tip: "gorselDegistirToplu", id: isId, indeksler });
+    if (c && c.ok) { kabul = c; break; }
+    if (!/mesgul|meşgul|hazir degil|hazır değil|GORSEL_DEGISTIRME/i.test(String(c && c.hata || "")) || /henüz üretilmemiş/.test(String(c && c.hata || ""))) {
+      hata = (c && c.hata) || "kuyruğa alınamadı"; break;
+    }
+    await uyu(degistirYoklamaMs);
+  }
+  if (!kabul) return { yenilenen: [], kalan: tum, hata: hata || "akış 3 dk boyunca meşgul kaldı", not: "Hiçbir kare gönderilmedi; sebebi giderip tekrar çağır." };
+  if (!bekle) return { kuyruga_alinan: tum, not: "Kareler 3'erli gruplarla üretiliyor; ilerleme için is_detay → son_yeniden_uretim (sirada / yenilenen)." };
+  // Grup başı en fazla ~6 dk (üretim + indirme) + pay.
+  const son = Date.now() + (Math.ceil(indeksler.length / 3) * 6 + 3) * 60 * 1000;
+  let is = null;
+  while (Date.now() < son) {
+    await uyu(degistirYoklamaMs);
+    is = cevapOk(await komut(h, { tip: "mcpIs", id: isId }), "gorsel_degistir").is;
+    if (is.durum !== "GORSEL_DEGISTIRME") break;
+  }
+  const r = (is && is.son_yeniden_uretim && is.son_yeniden_uretim.istek === kabul.istek) ? is.son_yeniden_uretim : null;
+  const yenilenen = r ? r.yenilenen : [];
+  if (!is || is.durum === "GORSEL_DEGISTIRME") {
+    return { yenilenen, kalan: r && r.sirada ? r.sirada : tum.filter((x) => !yenilenen.includes(x)),
+      hata: "süre doldu, iş hâlâ GORSEL_DEGISTIRME'de", not: "Akış sürüyor; bekle ya da is_detay (son_yeniden_uretim) ile izle, tekrar çağırma." };
+  }
+  if (is.durum === "HATA") {
+    return { yenilenen, kalan: tum.filter((x) => !yenilenen.includes(x)), hata: is.hata || "iş HATA'ya düştü",
+      not: is.flow_belirsiz ? "Flow sonucu belirsiz: ÖNCE flow_kurtar, sonra yeniden_dene; kalan kareleri ondan sonra tekrar çağır." : "Sebebi giderip kalanlar için tekrar çağır." };
+  }
+  if (r && r.hata) {
+    return { yenilenen, kalan: r.kalan, hata: r.hata,
+      not: /olağan|unusual|UNUSUAL/i.test(r.hata) ? "Flow 'olağan dışı etkinlik' reddi: ~5 dk bekle, kalan kareleri tekrar çağır."
+        : /reddedildi|üretmedi|FLOW_RED/i.test(r.hata) ? "Flow promptu reddetti: o karenin promptunu duzenle ile yumuşat, kalanları tekrar çağır." : "Kalanlar için sebebi giderip tekrar çağır." };
+  }
+  return { yenilenen, not: "Hepsi yenilendi; gorselleri_kaydet ile kontrol et." };
+}
+
 function araligiCoz(metin, toplam = Infinity) {
   if (Array.isArray(metin)) metin = metin.join(",");
   const out = new Set();
@@ -441,20 +484,21 @@ const ARACLAR = [
   },
   {
     name: "gorsel_degistir",
-    description: "Kareleri (mevcut promptlarıyla) Flow'da yeniden üretir — KREDİ. Tek kare: sira; birden çok: siralar \"17-36,40\". Varsayılan bekle: true — kareler SIRAYLA üretilir, her biri bitene kadar beklenir; Flow reddi ya da hata gelince durur ve kalanları raporlar. Birden çok karede Flow'un 'olağan dışı etkinlik' reddine karşı ARA VERİR: kareler arası 20–40 sn, her 4 karede bir 60–100 sn (rastgele). Uzun sürer; ara_ver: false ile kapatılır.",
+    description: "Kareleri (mevcut promptlarıyla) Flow'da yeniden üretir — KREDİ. Tek kare: sira; birden çok: siralar \"17-36,40\". Birden çok kare TEK komutla kuyruğa girer ve ana üretim gibi 3'erli gruplarla, gruplar arası beklemeden üretilir. Varsayılan bekle: true — hepsi bitene kadar beklenir; Flow reddi ya da hata gelince akış durur, yenilenen ve kalan kareler raporlanır (reddedilen kareden önce üretilenler uygulanır). ara_ver: true eski yolu açar (kareler tek tek, aralarında 20–40 sn, her grup_boyu karede 60–100 sn).",
     inputSchema: { type: "object", properties: { ...IS,
       sira: { type: "integer", description: "Tek kare (1'den başlar)." },
       siralar: { type: "string", description: "Birden çok kare, aralık: \"17-36,40\"." },
-      bekle: { type: "boolean", description: "Her karenin bitmesini bekle (varsayılan true). false: yalnız ilk kare kuyruğa alınır." },
-      ara_ver: { type: "boolean", description: "Kareler arası rastgele bekleme (varsayılan true; 2026-10-21 ES hesabı arka arkaya gönderimde iki kez ret aldı, 4'erli + 60–100 sn aralıkla almadı)." },
-      grup_boyu: { type: "integer", description: "Kaç karede bir uzun ara verilir (varsayılan 4)." },
+      bekle: { type: "boolean", description: "Bitene kadar bekle (varsayılan true). false: kareler kuyruğa alınır ve hemen döner; ilerleme is_detay → son_yeniden_uretim." },
+      ara_ver: { type: "boolean", description: "Varsayılan false (kullanıcı kararı, iki kanalda kapalı). true: kareler tek tek, aralarında rastgele bekleme ile gider (eski yol)." },
+      grup_boyu: { type: "integer", description: "Yalnız ara_ver: true ile: kaç karede bir uzun ara verilir (varsayılan 4)." },
       ...KANAL }, required: ["is_id"] },
     async calistir(a) {
       const h = await secici(a.kanal);
       const indeksler = a.siralar ? araligiCoz(a.siralar) : (a.sira != null ? [sira(a.sira)] : []);
       if (!indeksler.length) throw new Error("sira ya da siralar gerekli");
       const bekle = a.bekle !== false;
-      const araVer = a.ara_ver !== false && indeksler.length > 1;
+      const araVer = a.ara_ver === true && indeksler.length > 1;
+      if (indeksler.length > 1 && !araVer) return topluYenile(h, a.is_id, indeksler, bekle);
       const grupBoyu = Math.max(1, Math.min(20, Number(a.grup_boyu) || 4));
       const rastgele = (alt, ust) => Math.round((alt + Math.random() * (ust - alt)) * 1000);
       const yenilenen = [], kalan = [];
@@ -658,7 +702,7 @@ const REHBER = `YT Pipeline: Chrome uzantısının video üretim akışını yö
    - kalite_karari: kalite_karari "duzelt" KULLANMA (senaryoyu baştan yazdırır). Bunun yerine: is_detay(alanlar: ["kalite_raporu", "senaryo"]) oku, raporu kanal klasöründeki analiz dersleriyle (kanallar/<kanal>/ altındaki analiz/ders dosyaları) birlikte uygula; her sorun için duzenle aracında hedefli "degistir" adımları ({alan: "senaryo", eski: tam bir kez geçen parça, yeni: düzeltilmiş hali}). Bitince kalite_karari "devam".
    - baslik_sec: başlık önerilerinden birbirinden farklı açılar taşıyan en güçlü 3 tanesini seç; 'yasak' uyarılı başlıkları seçme. siralar'ın SIRASI A/B/C'dir (ilk eleman A). Kendi yazdığın karşı-çerçeveli A başlığı için a_basligi ver; ayrıca duzenle {baslik} gerekmez.
    - prompt_onayi: gorsel_kontrol'ü ve promptları parça parça (prompt_araligi "1-60", "61-120"...) incele; bozuk/eksik/kurala aykırı promptları duzenle ile düzelt (x2 çarpanında çiftlerin ikisini de), sonra onayla. Kontrol engeli kalırsa ve düzeltemiyorsan kontrol_ragmen: true.
-   - gorsel_onayi: ÖNCE gorselleri_kaydet ile kareleri diske yazdır (klasör + ad kalıbı döner: kare-012.jpg) ve hepsini Read ile incele (parça parça). Birden çok kareyi gorsel_degistir siralar: "17-36" ile tek çağrıda yenilet (sırayla üretir, bitene kadar bekler, Flow reddinde durup kalanları söyler). Promptu düzelttiğin ama kareyi eski hâliyle tutacağın karede duzenle'ye bayat_isaretleme: false ver (ya da artifact_kurtar), yoksa render "images[i] stale" ile durur. Ara: yanlış dilde ya da yazım hatalı yazı (kanal dilinden farklı yazı), konuya/döneme aykırı sembol (ör. İncil sahnesinde Mısır Horus gözü), bozuk anatomi, okunmaz metin. Sorunlu karenin promptunu duzenle ile düzelt, sonra gorsel_degistir; yeni kare gelince (bekle/is_detay) tekrar gorselleri_kaydet ile o kareye bak. Hepsi temizse onayla — onayla GenAIPro kredisini kontrol eder; "kredi_engeli" dönerse DUR ve kullanıcıya kredi yüklemesini söyle.
+   - gorsel_onayi: ÖNCE gorselleri_kaydet ile kareleri diske yazdır (klasör + ad kalıbı döner: kare-012.jpg) ve hepsini Read ile incele (parça parça). Birden çok kareyi gorsel_degistir siralar: "17-36" ile tek çağrıda yenilet (3'erli gruplarla üretir, bitene kadar bekler, Flow reddinde durup yenilenen/kalan kareleri söyler). Promptu düzelttiğin ama kareyi eski hâliyle tutacağın karede duzenle'ye bayat_isaretleme: false ver (ya da artifact_kurtar), yoksa render "images[i] stale" ile durur. Ara: yanlış dilde ya da yazım hatalı yazı (kanal dilinden farklı yazı), konuya/döneme aykırı sembol (ör. İncil sahnesinde Mısır Horus gözü), bozuk anatomi, okunmaz metin. Sorunlu karenin promptunu duzenle ile düzelt, sonra gorsel_degistir; yeni kare gelince (bekle/is_detay) tekrar gorselleri_kaydet ile o kareye bak. Hepsi temizse onayla — onayla GenAIPro kredisini kontrol eder; "kredi_engeli" dönerse DUR ve kullanıcıya kredi yüklemesini söyle.
    - video_onayi: is_detay(alanlar: ["video"]) ile altyazi_stili'ne bak. Stil seçilmemişse kanalın varsayılanı (ayarlar.json format.altyaziVarsayilan) uygulanır. Kanal altyazısız yayınlıyorsa (SRT ayrı yüklenir) ve stil kapali değilse onayla'ya altyazi_stili: {"kapali": true} ver. Draft yanlış stille kurulmuşsa: adima_don ONAY_BEKLIYOR_VIDEO → onayla(altyazi_stili doğru) — stil değişince proje yeni turda yeniden kurulur.
    - hata: is_detay + akis_kaydi ile sebebi anla. Tek kare yenilemesi Flow reddiyle düşerse iş HATA'ya gitmez, onay kapısına döner ve is_detay son_kare_yenileme_hatasi gösterir; kalan kareleri daha sonra dene. Geçici hatada (zaman aşımı, oturum, meşgul) yeniden_dene; flow_belirsiz ise ÖNCE flow_kurtar: aday varsa yeniden_dene(flow_uretilen_media_id), yoksa yeniden_dene(flow_uretimi_yok_onayi: true). Komut "almadı — Chrome açık mı?" derse süresi dolan komut iptal edilmiştir, Chrome açılınca aynı çağrıyı bir kez daha yap. Aynı hata 3 kez tekrarlarsa dur ve kullanıcıya sebebiyle bildir. Kredi/bakiye hatasında yeniden deneme; kullanıcıya söyle.
    - Analiz: kanal verisi için önce analiz aracı (tarayıcı açmadan, yalnız okuma). Studio'ya yalnız API'de olmayanlar için bak: A/B testi, "normalden %X" karşılaştırmaları, yayının ilk saatlerinin canlı verisi.
@@ -813,4 +857,5 @@ async function satirIsle(satir) {
 module.exports = { ARACLAR, isle, TALIMAT, REHBER, yardimciSec, komut, araligiCoz, detaySuz,
   _seciciKur: (fn) => { secici = fn || yardimciSec; },
   _metin: metin,
-  _onayBeklemeAyarla: (aralikMs, tur) => { onayBekleme = { aralikMs: Number(aralikMs) || 5000, tur: Number(tur) || 18 }; } };
+  _onayBeklemeAyarla: (aralikMs, tur) => { onayBekleme = { aralikMs: Number(aralikMs) || 5000, tur: Number(tur) || 18 }; },
+  _degistirYoklamaAyarla: (ms) => { degistirYoklamaMs = Number(ms) || 10000; } };

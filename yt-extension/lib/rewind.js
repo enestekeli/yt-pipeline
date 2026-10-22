@@ -159,6 +159,8 @@ export const REWIND_POLITIKASI = {
       delete job.gorsel_degistir_bekleyen;
       delete job.gorsel_degistir_idx;
       delete job.gorsel_degistir_sonra;
+      delete job.gorsel_degistir_kuyruk;
+      delete job.gorsel_degistir_istek;
     }
   }
 };
@@ -257,6 +259,8 @@ function runtimeTemizle(job) {
   delete job.gorsel_degistir_idx;
   delete job.gorsel_degistir_sonra;
   delete job.gorsel_degistir_bekleyen;
+  delete job.gorsel_degistir_kuyruk;
+  delete job.gorsel_degistir_istek;
   delete job.ek_gorsel_adet;
 }
 

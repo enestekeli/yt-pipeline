@@ -106,7 +106,11 @@ export function opTamamlandiMi(job) {
     return !!(b && Array.isArray(b.urller) && b.urller.length);
   }
   if (op.adim === "GORSEL_DEGISTIRME") {
+    // Grup kaydı {idxler, urller}; eski tek kare kaydı {idx, url} da okunur.
     const b = job.gorsel_degistir_bekleyen;
+    if (b && Array.isArray(b.idxler)) {
+      return Array.isArray(b.urller) && b.urller.length > 0 && Number(b.idxler[0]) === Number(job.gorsel_degistir_idx);
+    }
     return !!(b && b.url && Number(b.idx) === Number(job.gorsel_degistir_idx));
   }
   return false;
