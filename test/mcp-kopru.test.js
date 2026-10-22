@@ -66,10 +66,41 @@ export default async function calistir() {
       zamanla: (fn) => { zamanlananlar.push(fn); return 1; },
     });
     await kopru.yokla();
+    await new Promise((r) => setTimeout(r, 0)); // komutlar döngüyü bekletmeden işlenir
     esit(bildirilen, [["a", true]]);
     esit(zamanlananlar.length, 1, "Claude aktifken bir sonraki yoklama kurulmalı");
     await zamanlananlar[0]();
     esit(zamanlananlar.length, 1, "Claude aktif değilken döngü durmalı (alarm devralır)");
+  });
+
+  await test("uzun yoklama: yardımcı destekliyorsa beklemeli istekle sürekli bağlı kalır; uzun komut sonrakileri bekletmez", async () => {
+    const istenen = [];
+    const zamanlananlar = [];
+    const bildirilen = [];
+    let yavasBitir;
+    const kuyruk = [
+      { komutlar: [], claudeAktif: false, uzunYoklama: true },
+      { komutlar: [{ id: "yavas", mesaj: { tip: "mcpGorselKaydet" } }], claudeAktif: false, uzunYoklama: true },
+      { komutlar: [{ id: "hizli", mesaj: { tip: "mcpIs" } }], claudeAktif: false, uzunYoklama: true },
+    ];
+    const kopru = kopruKur({
+      al: async (bekleMs) => { istenen.push(bekleMs); return kuyruk.shift() || { komutlar: [], uzunYoklama: true }; },
+      bildir: async (id) => bildirilen.push(id),
+      calistir: (m) => m.tip === "mcpGorselKaydet" ? new Promise((r) => { yavasBitir = () => r({ ok: true }); }) : Promise.resolve({ ok: true }),
+      zamanla: (fn, ms) => { zamanlananlar.push([fn, ms]); return 1; },
+    });
+    await kopru.yokla();
+    esit(istenen, [0], "ilk istek beklemesiz (yardımcının desteği henüz bilinmiyor)");
+    esit(zamanlananlar.length, 1, "Claude aktif değilken de uzun yoklama sürer");
+    esit(zamanlananlar[0][1], 0, "uzun yoklamada aralık yok");
+    await zamanlananlar[0][0]();
+    await zamanlananlar[1][0]();
+    await new Promise((r) => setTimeout(r, 0));
+    esit(istenen, [0, 20000, 20000]);
+    esit(bildirilen, ["hizli"], "yavaş komut sürerken hızlı komut cevaplandı");
+    yavasBitir();
+    await new Promise((r) => setTimeout(r, 0));
+    esit(bildirilen, ["hizli", "yavas"]);
   });
 
   grup("mcp köprüsü — yardımcı kuyruğu");
@@ -87,6 +118,23 @@ export default async function calistir() {
     dogru(r.bitti);
     esit(r.cevap, { ok: true, x: 1 });
     esit(k.durum().kanal, "kanal-a");
+  });
+
+  await test("uzun yoklama (yardımcı): komut gelince uyanır, yoksa süre dolunca döner, bekleyen varsa hemen döner", async () => {
+    const k = yardimciKopru.kopruOlustur();
+    let t0 = Date.now();
+    const bekle = k.komutBekle(5000);
+    setTimeout(() => { k.komutEkle({ tip: "tik" }, 0); }, 30);
+    await bekle;
+    dogru(Date.now() - t0 < 1000, "komut gelince hemen uyanmalı: " + (Date.now() - t0));
+    t0 = Date.now();
+    await k.komutBekle(5000);
+    dogru(Date.now() - t0 < 50, "bekleyen komut varken beklenmez");
+    esit(k.komutlariVer().komutlar.length, 1);
+    t0 = Date.now();
+    await k.komutBekle(60);
+    dogru(Date.now() - t0 >= 50, "komut yoksa süre dolana kadar bekler");
+    esit(k.komutlariVer().uzunYoklama, true);
   });
 
   await test("teslim edilip sonucu gelmeyen komut kayıp sayılır, yeniden gönderilmez", async () => {
@@ -365,6 +413,33 @@ export default async function calistir() {
       const r = await o2.arac("gorsel_degistir", { is_id: "j", siralar: "5-6" });
       esit(r.json.yenilenen, [], "eski isteğin raporu bu çağrıya yazılmaz");
     } finally { mcp._degistirYoklamaAyarla(10000); await o2.kapat(); }
+  });
+
+  await test("gorsel_degistir: akış freni çekiliyken (uzantı yeniden yüklendi) bir kez ilerletir, takılı yenileme bitince kuyruğa alır", async () => {
+    // 2026-10-22: uzantı yeniden yüklendi, fren çekili geldi; iş GORSEL_DEGISTIRME'de takıldı ve
+    // toplu istek 3 dk "meşgul" alıp düştü — toplu yenileme "çalışmıyor" göründü.
+    let fren = true, tikSayisi = 0, takili = 2;
+    const o = await sahteOrtam((m) => {
+      if (m.tip === "tik") { tikSayisi++; fren = false; return { ok: true }; }
+      if (m.tip === "gorselDegistirToplu") {
+        if (fren || takili > 0) { if (!fren) takili--; return { ok: false, hata: "bu kare henuz hazir degil veya akis su anda mesgul" }; }
+        return { ok: true, istek: 91 };
+      }
+      if (m.tip === "mcpIs") {
+        const surer = fren || takili > 0;
+        return { ok: true, duraklatildi: fren, is: { id: "j", durum: surer ? "GORSEL_DEGISTIRME" : "ONAY_BEKLIYOR_GORSEL",
+          son_yeniden_uretim: surer ? { istek: 90, yenilenen: [] } : { istek: 91, yenilenen: [7, 8], bitti: true } } };
+      }
+      return { ok: true };
+    });
+    mcp._degistirYoklamaAyarla(20);
+    try {
+      const r = await o.arac("gorsel_degistir", { is_id: "j", siralar: "7-8" });
+      dogru(!r.hata, r.metin);
+      esit(tikSayisi, 1, "fren yalnız bir kez bırakılır");
+      esit(r.json.otomatik_ilerletildi, true);
+      esit(r.json.yenilenen, [7, 8]);
+    } finally { mcp._degistirYoklamaAyarla(10000); await o.kapat(); }
   });
 
   await test("gorsel_degistir: henüz üretilmemiş kare reddi beklenmez; ara_ver: true eski tek tek yolu kullanır", async () => {

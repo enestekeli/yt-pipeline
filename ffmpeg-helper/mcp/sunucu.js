@@ -110,44 +110,78 @@ const sira = (n, ad = "sira") => {
 // Toplu kare yenileme: tek gorselDegistirToplu komutu; uzantı kareleri 3'erli gruplarla üretir.
 // Bitişi iş durumundan izler (GORSEL_DEGISTIRME'den çıkınca) ve son_yeniden_uretim raporunu döner.
 let degistirYoklamaMs = 10000; // test kancası: _degistirYoklamaAyarla
-async function topluYenile(h, isId, indeksler, bekle) {
-  const tum = indeksler.map((i) => i + 1);
-  let kabul = null, hata = null;
-  // Kuyruğa alma: süren adım bitene kadar uzantı "meşgul" der; 3 dk boyunca 10 sn'de bir denenir.
-  for (let d = 0; d < 18; d++) {
-    const c = await komut(h, { tip: "gorselDegistirToplu", id: isId, indeksler });
-    if (c && c.ok) { kabul = c; break; }
-    if (!/mesgul|meşgul|hazir degil|hazır değil|GORSEL_DEGISTIRME/i.test(String(c && c.hata || "")) || /henüz üretilmemiş/.test(String(c && c.hata || ""))) {
-      hata = (c && c.hata) || "kuyruğa alınamadı"; break;
+
+// İşi okur; akış freni çekiliyse BİR KEZ bırakır (bekle ile aynı kural). Uzantı yeniden yüklenince
+// (Chrome açılışı, sürüm güncellemesi) fren çekili gelir: yarıda kalan kare yenilemesi ilerlemez,
+// yeni istek "meşgul" alır ve eskiden 3 dk sonra pes ediliyordu (2026-10-22: iş GORSEL_DEGISTIRME'de
+// takıldı, toplu yenileme "çalışmıyor" göründü).
+async function degistirIsOku(h, isId, fren) {
+  const c = cevapOk(await komut(h, { tip: "mcpIs", id: isId }), "gorsel_degistir");
+  fren.duraklatildi = !!c.duraklatildi;
+  if (c.duraklatildi && !fren.birakildi) {
+    fren.birakildi = true;
+    try { cevapOk(await komut(h, { tip: "tik" }), "ilerlet"); } catch (e) { /* bekleme sürer; sonuçta raporlanır */ }
+  }
+  return c.is;
+}
+
+// Yenileme isteğini kuyruğa alır. Süren adım bitene kadar uzantı "meşgul" der: normalde 3 dk,
+// önceki bir kare yenilemesi sürüyorsa (grup başı ~6 dk) 15 dk beklenir. Kesin ret beklenmez.
+async function degistirKuyrugaAl(h, isId, mesaj, fren) {
+  let son = Date.now() + 3 * 60 * 1000, uzatildi = false;
+  for (;;) {
+    const c = await komut(h, mesaj);
+    if (c && c.ok) return { kabul: c };
+    const hata = String((c && c.hata) || "kuyruğa alınamadı");
+    if (!/mesgul|meşgul|hazir degil|hazır değil|GORSEL_DEGISTIRME/i.test(hata) || /henüz üretilmemiş/.test(hata)) return { hata };
+    const is = await degistirIsOku(h, isId, fren);
+    if (!uzatildi && is && is.durum === "GORSEL_DEGISTIRME") { son = Date.now() + 15 * 60 * 1000; uzatildi = true; }
+    if (Date.now() >= son) {
+      return { hata: (uzatildi ? "önceki kare yenilemesi 15 dk içinde bitmedi" : "akış 3 dk boyunca meşgul kaldı")
+        + (fren.duraklatildi ? " (akış DURAKLATILMIŞ; otomatik ilerletme işe yaramadı — Chrome/uzantıyı kontrol et)" : "") };
     }
     await uyu(degistirYoklamaMs);
   }
-  if (!kabul) return { yenilenen: [], kalan: tum, hata: hata || "akış 3 dk boyunca meşgul kaldı", not: "Hiçbir kare gönderilmedi; sebebi giderip tekrar çağır." };
-  if (!bekle) return { kuyruga_alinan: tum, not: "Kareler 3'erli gruplarla üretiliyor; ilerleme için is_detay → son_yeniden_uretim (sirada / yenilenen)." };
-  // Grup başı en fazla ~6 dk (üretim + indirme) + pay.
-  const son = Date.now() + (Math.ceil(indeksler.length / 3) * 6 + 3) * 60 * 1000;
+}
+
+// İş GORSEL_DEGISTIRME'den çıkana kadar bekler (en fazla sonMs). Döner: son okunan iş.
+async function degistirBitisiBekle(h, isId, sonMs, fren) {
+  const son = Date.now() + sonMs;
   let is = null;
   while (Date.now() < son) {
     await uyu(degistirYoklamaMs);
-    is = cevapOk(await komut(h, { tip: "mcpIs", id: isId }), "gorsel_degistir").is;
+    is = await degistirIsOku(h, isId, fren);
     if (is.durum !== "GORSEL_DEGISTIRME") break;
   }
+  return is;
+}
+
+async function topluYenile(h, isId, indeksler, bekle) {
+  const tum = indeksler.map((i) => i + 1);
+  const fren = { birakildi: false, duraklatildi: false };
+  const { kabul, hata } = await degistirKuyrugaAl(h, isId, { tip: "gorselDegistirToplu", id: isId, indeksler }, fren);
+  const ilerletildi = fren.birakildi || undefined;
+  if (!kabul) return { yenilenen: [], kalan: tum, hata, otomatik_ilerletildi: ilerletildi, not: "Hiçbir kare gönderilmedi; sebebi giderip tekrar çağır." };
+  if (!bekle) return { kuyruga_alinan: tum, otomatik_ilerletildi: ilerletildi, not: "Kareler 3'erli gruplarla üretiliyor; ilerleme için is_detay → son_yeniden_uretim (sirada / yenilenen)." };
+  // Grup başı en fazla ~6 dk (üretim + indirme) + pay.
+  const is = await degistirBitisiBekle(h, isId, (Math.ceil(indeksler.length / 3) * 6 + 3) * 60 * 1000, fren);
   const r = (is && is.son_yeniden_uretim && is.son_yeniden_uretim.istek === kabul.istek) ? is.son_yeniden_uretim : null;
   const yenilenen = r ? r.yenilenen : [];
   if (!is || is.durum === "GORSEL_DEGISTIRME") {
     return { yenilenen, kalan: r && r.sirada ? r.sirada : tum.filter((x) => !yenilenen.includes(x)),
-      hata: "süre doldu, iş hâlâ GORSEL_DEGISTIRME'de", not: "Akış sürüyor; bekle ya da is_detay (son_yeniden_uretim) ile izle, tekrar çağırma." };
+      hata: "süre doldu, iş hâlâ GORSEL_DEGISTIRME'de" + (fren.duraklatildi ? " (akış DURAKLATILMIŞ)" : ""),
+      not: fren.duraklatildi ? "Akış duraklatılmış: ilerlet çağır, sonra is_detay (son_yeniden_uretim) ile izle." : "Akış sürüyor; bekle ya da is_detay (son_yeniden_uretim) ile izle, tekrar çağırma." };
   }
   if (is.durum === "HATA") {
-    return { yenilenen, kalan: tum.filter((x) => !yenilenen.includes(x)), hata: is.hata || "iş HATA'ya düştü",
+    return { yenilenen, kalan: tum.filter((x) => !yenilenen.includes(x)), hata: is.hata || "iş HATA'ya düştü", otomatik_ilerletildi: fren.birakildi || undefined,
       not: is.flow_belirsiz ? "Flow sonucu belirsiz: ÖNCE flow_kurtar, sonra yeniden_dene; kalan kareleri ondan sonra tekrar çağır." : "Sebebi giderip kalanlar için tekrar çağır." };
   }
   if (r && r.hata) {
-    return { yenilenen, kalan: r.kalan, hata: r.hata,
+    return { yenilenen, kalan: r.kalan, hata: r.hata, otomatik_ilerletildi: fren.birakildi || undefined,
       not: /olağan|unusual|UNUSUAL/i.test(r.hata) ? "Flow 'olağan dışı etkinlik' reddi: ~5 dk bekle, kalan kareleri tekrar çağır."
         : /reddedildi|üretmedi|FLOW_RED/i.test(r.hata) ? "Flow promptu reddetti: o karenin promptunu duzenle ile yumuşat, kalanları tekrar çağır." : "Kalanlar için sebebi giderip tekrar çağır." };
   }
-  return { yenilenen, not: "Hepsi yenilendi; gorselleri_kaydet ile kontrol et." };
+  return { yenilenen, otomatik_ilerletildi: fren.birakildi || undefined, not: "Hepsi yenilendi; gorselleri_kaydet ile kontrol et." };
 }
 
 function araligiCoz(metin, toplam = Infinity) {
@@ -503,6 +537,7 @@ const ARACLAR = [
       const rastgele = (alt, ust) => Math.round((alt + Math.random() * (ust - alt)) * 1000);
       const yenilenen = [], kalan = [];
       let hata = null, toplamAra = 0;
+      const fren = { birakildi: false, duraklatildi: false };
       for (let k = 0; k < indeksler.length; k++) {
         const idx = indeksler[k];
         // Ara: önceki kare bittikten sonra, sıradaki gönderilmeden önce. Her grupBoyu karede uzun ara.
@@ -511,23 +546,13 @@ const ARACLAR = [
           toplamAra += ms;
           await uyu(ms);
         }
-        // Kuyruğa alma: önceki kare bitene kadar uzantı "meşgul" der; 3 dk boyunca 10 sn'de bir denenir.
-        let kabul = null;
-        for (let d = 0; d < 18; d++) {
-          const c = await komut(h, { tip: "gorselDegistir", id: a.is_id, indeks: idx });
-          if (c && c.ok) { kabul = c; break; }
-          if (!/mesgul|meşgul|hazir degil|hazır değil|GORSEL_DEGISTIRME/i.test(String(c && c.hata || ""))) { hata = `kare ${idx + 1}: ${(c && c.hata) || "kuyruğa alınamadı"}`; break; }
-          await uyu(10000);
-        }
-        if (!kabul) { if (!hata) hata = `kare ${idx + 1}: akış 3 dk boyunca meşgul kaldı`; kalan.push(...indeksler.slice(k).map((i) => i + 1)); break; }
+        // Kuyruğa alma: önceki kare bitene kadar uzantı "meşgul" der (fren çekiliyse bir kez bırakılır).
+        const alim = await degistirKuyrugaAl(h, a.is_id, { tip: "gorselDegistir", id: a.is_id, indeks: idx }, fren);
+        if (!alim.kabul) { hata = `kare ${idx + 1}: ${alim.hata}`; kalan.push(...indeksler.slice(k).map((i) => i + 1)); break; }
         if (!bekle) { yenilenen.push(idx + 1); kalan.push(...indeksler.slice(k + 1).map((i) => i + 1)); return { kuyruga_alinan: idx + 1, kalan: kalan.length ? kalan : undefined, not: "bekle: false — sonrakiler için tekrar çağır." }; }
         // Bitişi bekle: durum GORSEL_DEGISTIRME'den çıkana kadar (en fazla 6 dk).
-        let sonuc = null;
-        for (let d = 0; d < 36; d++) {
-          await uyu(10000);
-          const is = cevapOk(await komut(h, { tip: "mcpIs", id: a.is_id }), "gorsel_degistir").is;
-          if (is.durum !== "GORSEL_DEGISTIRME") { sonuc = is; break; }
-        }
+        const okunan = await degistirBitisiBekle(h, a.is_id, 6 * 60 * 1000, fren);
+        const sonuc = okunan && okunan.durum !== "GORSEL_DEGISTIRME" ? okunan : null;
         if (!sonuc) { hata = `kare ${idx + 1}: 6 dakikada bitmedi`; kalan.push(...indeksler.slice(k).map((i) => i + 1)); break; }
         if (sonuc.durum === "HATA" || (sonuc.son_kare_yenileme_hatasi && sonuc.son_kare_yenileme_hatasi.kare === idx + 1)) {
           hata = `kare ${idx + 1}: ${sonuc.hata || (sonuc.son_kare_yenileme_hatasi && sonuc.son_kare_yenileme_hatasi.mesaj) || "yenileme başarısız"}`;
@@ -537,7 +562,7 @@ const ARACLAR = [
         yenilenen.push(idx + 1);
       }
       return { yenilenen, kalan: kalan.length ? kalan : undefined, hata: hata || undefined,
-        ara_sn: araVer ? Math.round(toplamAra / 1000) : undefined,
+        ara_sn: araVer ? Math.round(toplamAra / 1000) : undefined, otomatik_ilerletildi: fren.birakildi || undefined,
         not: hata ? (/olağan|unusual|UNUSUAL|reddet/i.test(hata) ? "Flow reddi: hesap/limit sorunu — kalan kareleri daha sonra tekrar dene, kullanıcıya söyle." : "Kalanlar için sebebi giderip tekrar çağır.")
           : "Hepsi yenilendi; gorselleri_kaydet ile kontrol et." };
     },

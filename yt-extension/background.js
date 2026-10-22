@@ -672,7 +672,11 @@ function mesajIsle(msg, sendResponse) {
       if (!j || !indeksler.length || bulunmayan.length) {
         cevapla({ ok: false, hata: "gorsel promptu bulunamadi" + (indeksler.length > 1 && bulunmayan.length ? ": kare " + bulunmayan.map((i) => i + 1).join(", ") : "") });
       } else if (calisiyor.has(j.id) || kilitliDurum || j.durum === "GORSEL_DEGISTIRME" || hazirOlmayan.length) {
-        cevapla({ ok: false, hata: "bu kare henuz hazir degil veya akis su anda mesgul" + (indeksler.length > 1 && hazirOlmayan.length ? " (henüz üretilmemiş: kare " + hazirOlmayan.map((i) => i + 1).join(", ") + ")" : "") });
+        // Fren çekiliyken (uzantı yeniden yüklendi) yarıda kalan yenileme kendiliğinden bitmez:
+        // bekleyen taraf "meşgul" diye beklemesin, ilerletmesi gerektiğini bilsin.
+        const fren = j.durum === "GORSEL_DEGISTIRME" && await yasam.duraklatildiMi()
+          ? " — akış DURAKLATILMIŞ (uzantı yeniden yüklendi), önceki yenileme ilerlet ile sürer" : "";
+        cevapla({ ok: false, hata: "bu kare henuz hazir degil veya akis su anda mesgul" + (indeksler.length > 1 && hazirOlmayan.length ? " (henüz üretilmemiş: kare " + hazirOlmayan.map((i) => i + 1).join(", ") + ")" : "") + fren });
       } else if (j.op) {
         cevapla({ ok: false, hata: "yarida kalmis bir islem var; once ↻ ile durumu netlestir" });
       } else {
@@ -1305,12 +1309,13 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 // --- Claude Code köprüsü -------------------------------------------------------------------
 // Komutlar yerel yardımcının kuyruğundan alınır, mesajIsle'den geçer, sonuç geri yazılır.
 const mcpKoprusu = mcpKopru.kopruKur({
-  al: async () => {
+  al: async (bekleMs = 0) => {
     const c = await helperCfg();
     const kanal = await kanalIstemci.aktifKanal().catch(() => "");
+    // Uzun yoklamada istek bekleme süresi kadar açık kalır; zaman aşımı ondan uzun olmalı.
     return helperApi(c, "/mcp/uzanti/komutlar", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kanal }),
-    }, 10000, "köprü");
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kanal, bekleMs }),
+    }, bekleMs + 10000, "köprü");
   },
   bildir: async (id, cevap) => {
     const c = await helperCfg();

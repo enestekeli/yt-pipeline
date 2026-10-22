@@ -22,10 +22,14 @@ const KAYIP_MS = 20 * 60 * 1000;        // teslim edilip sonucu gelmeyen komut (
 const TESLIM_PAYI_MS = 30 * 1000;       // MCP vazgeçtikten sonra teslimin hâlâ sayılacağı pay
 const SAKLAMA_MS = 60 * 60 * 1000;      // biten komut kaydı
 const MAKS_BEKLEME_MS = 120 * 1000;
+// Uzantının uzun yoklaması: istek, komut gelene kadar en çok bu kadar açık tutulur. MV3 worker'ı
+// 30 sn boşta kalınca kapanıyor; her tur depo okuduğu için 25 sn'nin altında kalınır.
+const UZANTI_BEKLEME_MS = 25 * 1000;
 
 function kopruOlustur({ simdi = () => Date.now() } = {}) {
   const komutlar = new Map(); // id → { id, mesaj, durum: bekliyor|alindi|bitti, cevap, olusma, alinma }
   const bekleyenler = new Map(); // id → Set<resolve>
+  const uzantiBekleyenler = new Set(); // komut gelince uyandırılacak uzun yoklamalar
   let sonClaude = 0;
   let sonUzanti = 0;
   let uzantiKanal = "";
@@ -88,6 +92,8 @@ function kopruOlustur({ simdi = () => Date.now() } = {}) {
       const id = crypto.randomBytes(8).toString("hex");
       const toplam = Number(enFazlaMs) > 0 ? Number(enFazlaMs) : 4 * 60 * 1000;
       komutlar.set(id, { id, mesaj, durum: "bekliyor", olusma: simdi(), sonGecerlilik: simdi() + toplam + TESLIM_PAYI_MS });
+      for (const uyandir of uzantiBekleyenler) uyandir();
+      uzantiBekleyenler.clear();
       await sonucBekle(id, Number(bekleMs) || 0);
       return sonucGorunumu(id);
     },
@@ -103,6 +109,19 @@ function kopruOlustur({ simdi = () => Date.now() } = {}) {
         bekleyen: [...komutlar.values()].filter((k) => k.durum !== "bitti").length };
     },
     // --- Uzantı ---
+    // Uzun yoklama: bekleyen komut yoksa yenisi gelene kadar (en çok UZANTI_BEKLEME_MS) bekler.
+    // Teslim burada YAPILMAZ: bağlantı bu arada koptuysa komut "alındı" sayılıp kaybolmasın diye
+    // rota bağlantıyı kontrol edip komutlariVer'i ayrıca çağırır.
+    komutBekle(ms) {
+      sonUzanti = simdi();
+      const sure = Math.min(Number(ms) || 0, UZANTI_BEKLEME_MS);
+      if (sure <= 0 || [...komutlar.values()].some((k) => k.durum === "bekliyor")) return Promise.resolve();
+      return new Promise((coz) => {
+        const zaman = setTimeout(() => { uzantiBekleyenler.delete(uyandir); coz(); }, sure);
+        const uyandir = () => { clearTimeout(zaman); coz(); };
+        uzantiBekleyenler.add(uyandir);
+      });
+    },
     komutlariVer(kanal) {
       sonUzanti = simdi();
       if (typeof kanal === "string") uzantiKanal = kanal;
@@ -110,7 +129,7 @@ function kopruOlustur({ simdi = () => Date.now() } = {}) {
       const verilecek = [...komutlar.values()].filter((k) => k.durum === "bekliyor");
       for (const k of verilecek) { k.durum = "alindi"; k.alinma = simdi(); }
       return { ok: true, komutlar: verilecek.map((k) => ({ id: k.id, mesaj: k.mesaj })),
-        claudeAktif: simdi() - sonClaude < CLAUDE_AKTIF_MS };
+        claudeAktif: simdi() - sonClaude < CLAUDE_AKTIF_MS, uzunYoklama: true };
     },
     sonucYaz(id, cevap) {
       sonUzanti = simdi();
@@ -157,6 +176,11 @@ async function rota(req, res, url, { kopru, mcpAnahtar, uzantiYetkili, jsonOku, 
     if (!uzantiYetkili(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return true; }
     if (req.method === "POST" && url === "/mcp/uzanti/komutlar") {
       const veri = await jsonOku(req).catch(() => ({}));
+      if (veri && Number(veri.bekleMs) > 0) {
+        await kopru.komutBekle(Number(veri.bekleMs));
+        // Uzantı beklerken gittiyse (worker kapandı) komut teslim edilmez; sonraki yoklamada alır.
+        if (res.destroyed || res.writableEnded || (req.socket && req.socket.destroyed)) return true;
+      }
       cevap(res, 200, kopru.komutlariVer(veri && veri.kanal));
       return true;
     }
@@ -188,4 +212,4 @@ async function rota(req, res, url, { kopru, mcpAnahtar, uzantiYetkili, jsonOku, 
   return true;
 }
 
-module.exports = { maskele, kopruOlustur, anahtarDosyasiYaz, anahtarGecerli, rota, CLAUDE_AKTIF_MS, KAYIP_MS, TESLIM_PAYI_MS };
+module.exports = { maskele, kopruOlustur, anahtarDosyasiYaz, anahtarGecerli, rota, CLAUDE_AKTIF_MS, KAYIP_MS, TESLIM_PAYI_MS, UZANTI_BEKLEME_MS };

@@ -181,31 +181,42 @@ export async function komutCalistir(mesaj, { isle, tumJoblar, loglar, duraklatil
 }
 
 // Yoklama döngüsü. Bağımlılıklar dışarıdan: test edilebilsin, background'a gömülmesin.
-//   al()            → { komutlar: [{id, mesaj}], claudeAktif }
+//   al(bekleMs)     → { komutlar: [{id, mesaj}], claudeAktif, uzunYoklama }
 //   bildir(id, c)   → sonucu yardımcıya yazar
 //   calistir(mesaj) → komutCalistir sarmalı
-export function kopruKur({ al, bildir, calistir, aralikMs = 1500, zamanla = setTimeout }) {
+//
+// Uzun yoklama (yardımcı uzunYoklama: true derse): istek komut gelene kadar açık kalır, komut
+// gelince hemen döner; döngü beklemeden yeniden bağlanır. Ölçüldü (2026-10-22): eski 1,5 sn'lik
+// yoklamada komut başı 1,2-3 sn; Claude 15 dk sessiz kaldıysa döngü duruyor, ilk komut dakikalık
+// alarmı bekliyordu (46 sn). Eski yardımcı uzunYoklama demez: o zaman eski aralıkla yoklanır.
+// Komutlar birbirini BEKLEMEZ: kareleri diske yazmak gibi dakikalar süren bir komut sürerken
+// iş durumu okumaları da cevaplanır (mesajIsle zaten panelden eşzamanlı mesaj alıyor).
+export function kopruKur({ al, bildir, calistir, aralikMs = 1500, uzunYoklamaMs = 20000, zamanla = setTimeout }) {
   let calisiyor = false;
   let zamanlayici = null;
+  let uzunYoklama = false;
+  async function komutuIsle(k) {
+    let cevap;
+    try { cevap = await calistir(k.mesaj); }
+    catch (e) { cevap = { ok: false, hata: String((e && e.message) || e) }; }
+    try { await bildir(k.id, cevap); } catch (e) { /* yardımcı düştü; Claude zaman aşımı görür */ }
+  }
   async function yokla() {
     if (calisiyor) return;
     calisiyor = true;
     let devam = false;
     try {
-      const r = await al();
-      for (const k of (r && r.komutlar) || []) {
-        let cevap;
-        try { cevap = await calistir(k.mesaj); }
-        catch (e) { cevap = { ok: false, hata: String((e && e.message) || e) }; }
-        try { await bildir(k.id, cevap); } catch (e) { /* yardımcı düştü; Claude zaman aşımı görür */ }
-      }
-      devam = !!(r && r.claudeAktif);
+      const r = await al(uzunYoklama ? uzunYoklamaMs : 0);
+      for (const k of (r && r.komutlar) || []) komutuIsle(k);
+      uzunYoklama = !!(r && r.uzunYoklama);
+      devam = !!(r && (r.claudeAktif || r.uzunYoklama));
     } catch (e) {
       devam = false; // yardımcı kapalı ya da köprü yok: alarm yeniden dener
+      uzunYoklama = false;
     } finally {
       calisiyor = false;
     }
-    if (devam && !zamanlayici) zamanlayici = zamanla(() => { zamanlayici = null; yokla(); }, aralikMs);
+    if (devam && !zamanlayici) zamanlayici = zamanla(() => { zamanlayici = null; yokla(); }, uzunYoklama ? 0 : aralikMs);
   }
   return { yokla };
 }
