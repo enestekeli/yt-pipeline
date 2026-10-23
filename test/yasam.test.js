@@ -496,5 +496,51 @@ export default async function calistir() {
     esit(j.durum, "ONAY_BEKLIYOR_GORSEL", "HATA'ya düşmemeli");
   });
 
+
+  grup("2026-10-24 — geçici kişi kartı ve takılma uyarısı");
+
+  await test("geçici kişi kartı: üretilmemiş karelere uygulanır, üretilmişler raporlanır; geçersiz ad reddedilir", async () => {
+    const job = montajJobu("job_kart", 4);
+    job.durum = "ONAY_BEKLIYOR_GORSEL"; job.flow_index = 2;
+    job.gorsel_promptlar = [
+      "1. Gate (A) The man born blind sits by the gate.",
+      "2. Pool (H) the pool of Siloam at noon.",
+      "3. Neighbors (A) neighbors question the beggar in the street.",
+      "4. Clay (A) Jesus kneels, the blind man waiting beside him.",
+    ];
+    job.gorsel_capalar = ["a", "b", "c", "d"];
+    await e.sifirla({ duraksatildi: true, jobs: [job] });
+    const kart = "a thin man of about thirty with short black hair, a short black beard and a torn brown tunic";
+    const c = await e.mesaj({ tip: "mcpKisiKarti", id: "job_kart", kisiler: { "the blind man": { kart, eslesme: ["the man born blind", "the beggar"] } } });
+    dogru(c.ok, JSON.stringify(c));
+    esit(c.uygulanan_kare, [3, 4], "üretilmemiş kareler");
+    esit(c.uretilmis_kareler, [1], "üretilmiş karede kişi geçiyor ama dokunulmadı");
+    const j = await e.job("job_kart");
+    dogru(/The beggar is a thin man of about thirty/.test(j.gorsel_promptlar[2]) && /The blind man is a thin man/.test(j.gorsel_promptlar[3]), JSON.stringify(j.gorsel_promptlar));
+    dogru(!/is a thin man/.test(j.gorsel_promptlar[0]), "üretilmiş kare değişmedi");
+    esit(j.gorsel_capalar, ["a", "b", "c", "d"], "çapalar korunur");
+    esit(Object.keys(j.gecici_karakterler.kisiler), ["the blind man"]);
+    const red = await e.mesaj({ tip: "mcpKisiKarti", id: "job_kart", kisiler: { "kör adam!": { kart } } });
+    dogru(!red.ok && /İngilizce/.test(red.hata), JSON.stringify(red));
+  });
+
+  await test("MCP köprüsü takılmayı söyler: fren çekiliyken akıştaki iş takildi döner", async () => {
+    const job = montajJobu("job_takili", 3);
+    job.durum = "FLOW_URETIM"; job.flow_index = 1;
+    await e.sifirla({ duraksatildi: true, jobs: [job] });
+    let verildi = false, sonuc = null;
+    e.ag.yolla(/\/session$/, { ok: true, token: "tk" });
+    e.ag.yolla(/\/mcp\/uzanti\/komutlar$/, () => {
+      if (verildi) return { ok: true, komutlar: [] };
+      verildi = true;
+      return { ok: true, komutlar: [{ id: "k1", mesaj: { tip: "mcpIs", id: "job_takili" } }] };
+    });
+    e.ag.yolla(/\/mcp\/uzanti\/sonuc$/, (u, secenekler) => { sonuc = JSON.parse(secenekler.body); return { ok: true }; });
+    await e.alarmAtes();
+    await kosulBekle("köprü cevabı", async () => !!sonuc);
+    const t = sonuc.cevap && sonuc.cevap.is && sonuc.cevap.is.takildi;
+    dogru(t && /duraklatılmış/.test(t.sebep), JSON.stringify(sonuc.cevap && sonuc.cevap.is && { durum: sonuc.cevap.is.durum, takildi: t }));
+  });
+
   await e.sifirla();
 }

@@ -124,7 +124,7 @@ export const MESAJ_TIPLERI = [
   "konuEkle",
   "mcpDuzenle", // yalnız Claude köprüsü (lib/mcp-kopru.js): duzenle.json biçimiyle anında düzenleme
   "mcpGorselKaydet", // yalnız Claude köprüsü: görsel onayında kareleri iş klasörüne yazar
-  "mcpKapakKaydet", "mcpProfilYenile", "mcpAnaliz", // yalnız Claude köprüsü: üretilmiş kapakları iş klasörüne yazar (kapak-A-1.jpg)
+  "mcpKapakKaydet", "mcpProfilYenile", "mcpAnaliz", "mcpKisiKarti", // yalnız Claude köprüsü: üretilmiş kapakları iş klasörüne yazar (kapak-A-1.jpg)
   "jobBitir", // operatör işi bitmemiş olsa da TAMAM sayar (kalan adımlar atlanır, medya korunur)
   "tik",
   "saglikKontrol",

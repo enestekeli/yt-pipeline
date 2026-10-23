@@ -221,6 +221,13 @@ function oku(repoKok, ad) {
     if (ham) ayarlar.karakterler = JSON.parse(ham);
   }
 
+  // Telaffuz sözlüğü (seslendirme metnine uygulanır; bkz. yt-extension/lib/telaffuz.js). Yalnız okunur.
+  const tYol = path.join(kanalDizin(repoKok, ad), "telaffuz.json");
+  if (fs.existsSync(tYol)) {
+    const ham = fs.readFileSync(tYol, "utf8").trim();
+    if (ham) ayarlar.telaffuz = JSON.parse(ham);
+  }
+
   return ayarlar;
 }
 
@@ -338,11 +345,12 @@ function yaz(repoKok, ad, ayarlar) {
   delete veri.evidenceSources; // evidence/ klasöründen türeyen okuma cache'i ayarlar.json'a gömülmez
   delete veri.policies; // policies/ klasöründen türeyen okuma cache'i ayarlar.json'a gömülmez
   delete veri.karakterler; // karakterler.json'dan okunur, ayarlar.json'a gömülmez
+  delete veri.telaffuz; // telaffuz.json'dan okunur
 
   const birlesik = anahtarAlanlariniAyikla(birlestir(mevcut, veri));
   // Çalışma önbelleği kanal ayarı değil (uzantının flow.referansCache'i); diske yazılmaz.
   if (duz(birlesik.flow)) { delete birlesik.flow.referansCache; if (!Object.keys(birlesik.flow).length) delete birlesik.flow; }
-  for (const k of ["promptlar", "workflow", "evidenceSources", "policies", "karakterler"]) delete birlesik[k];
+  for (const k of ["promptlar", "workflow", "evidenceSources", "policies", "karakterler", "telaffuz"]) delete birlesik[k];
   dosyaYaz(ayarYolu(repoKok, ad), JSON.stringify(birlesik, null, 2) + "\n");
 
 

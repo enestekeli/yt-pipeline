@@ -969,6 +969,46 @@ function mesajIsle(msg, sendResponse) {
       }
       cevapla({ ok: dosyalar.length > 0 || !hatalar.length, dosyalar, hatalar: hatalar.slice(0, 10),
         durum: (j.kapak_uretim && j.kapak_uretim.durum) || null, hata: !dosyalar.length ? (hatalar[0] || "henüz üretilmiş kapak yok") : undefined });
+    } else if (msg.tip === "mcpKisiKarti") {
+      // Videoya özel geçici kişi kartı (2026-10-24, MCP kisi_karti): kanalın karakterler.json'unda
+      // olmayan, bu videoya özgü kişi (kör adam, Müsrif Oğul, Naaman). MUD'da kör adam her karede
+      // başka biri çıktı. İşe yazılır ve promptlara uygulanır: üretilmemiş karelere her zaman,
+      // üretilmişlere yalnız istenirse (o kareler bayat işaretlenir; gorsel_degistir ile yenilenir).
+      const j = await state.bul(msg.id);
+      if (!j) { cevapla({ ok: false, hata: "iş bulunamadı" }); return; }
+      const kisiler = { ...((j.gecici_karakterler && j.gecici_karakterler.kisiler) || {}) };
+      for (const ad of Array.isArray(msg.sil) ? msg.sil : []) delete kisiler[String(ad)];
+      const hatalar = [];
+      for (const [ad, t] of Object.entries(msg.kisiler && typeof msg.kisiler === "object" ? msg.kisiler : {})) {
+        const kart = String((t && t.kart) || "").replace(/\s+/g, " ").trim();
+        if (!/^[A-Za-z][A-Za-z' -]{1,40}$/.test(ad)) { hatalar.push(ad + ": ad promptta geçtiği gibi İngilizce olmalı (harf, boşluk, kesme)"); continue; }
+        if (kart.length < 10 || kart.length > 240) { hatalar.push(ad + ": kart 10-240 karakter olmalı"); continue; }
+        const eslesme = (Array.isArray(t.eslesme) ? t.eslesme : []).map((x) => String(x || "").trim()).filter((x) => /^[A-Za-z][A-Za-z' -]{1,40}$/.test(x)).slice(0, 8);
+        kisiler[ad] = eslesme.length ? { kart, eslesme } : { kart };
+      }
+      if (hatalar.length) { cevapla({ ok: false, hata: hatalar.join(" · ") }); return; }
+      j.gecici_karakterler = { kisiler };
+      const uygulanan = [], uretilmis = [];
+      if (Array.isArray(j.gorsel_promptlar) && j.gorsel_promptlar.length) {
+        const ctxK = await jobContext.olustur(j);
+        const z = promptZenginlestir.promptlariZenginlestir(j.gorsel_promptlar,
+          { karakterler: promptZenginlestir.karakterleriBirlestir(ctxK.karakterler, j.gecici_karakterler) });
+        const uretilen = Number(j.flow_index || 0);
+        const yeni = j.gorsel_promptlar.map((p, i) => {
+          if (z.promptlar[i] === p) return p;
+          if (i < uretilen && !msg.uretilmislereDe) { uretilmis.push(i + 1); return p; }
+          uygulanan.push(i + 1);
+          return z.promptlar[i];
+        });
+        if (uygulanan.length) {
+          const r = jobDuzenlemesiUygula(j, { gorsel_promptlar: yeni, gorsel_capalar: Array.isArray(j.gorsel_capalar) ? j.gorsel_capalar : [] });
+          if (!r.ok) { cevapla({ ok: false, mesgul: !!r.mesgul, hata: r.hata }); return; }
+        }
+      }
+      await state.kaydet(j);
+      await log.bilgi(j.durum, `geçici kişi kartı: ${Object.keys(kisiler).join(", ") || "yok"} · ${uygulanan.length} karede uygulandı`
+        + (uretilmis.length ? ` · ${uretilmis.length} üretilmiş karede bekliyor` : ""), { jobId: j.id });
+      cevapla({ ok: true, kisiler: Object.keys(kisiler), uygulanan_kare: uygulanan, uretilmis_kareler: uretilmis });
     } else if (msg.tip === "mcpDuzenle") {
       const j = await state.bul(msg.id);
       if (!j) { cevapla({ ok: false, hata: "iş bulunamadı" }); return; }
@@ -1327,6 +1367,7 @@ const mcpKoprusu = mcpKopru.kopruKur({
     isle: (m) => new Promise((coz) => mesajIsle(m, coz)),
     tumJoblar: () => state.tumJoblar(),
     bul: (id) => state.bul(id),
+    takilma: (j) => takilmaDurumu(j),
     loglar: () => log.oku(),
     duraklatildi: () => yasam.duraklatildiMi(),
     ekBilgi: async (j) => ({ kanal: state.jobKanalId(j) || (await kanalIstemci.aktifKanal()) || null, is_klasoru: kanalIstemci.isKlasorAdi(j),
@@ -1649,6 +1690,34 @@ function hedefAkistaMi(j, hedefDurum) {
   catch (e) { return true; }
 }
 
+// --- Takılma tespiti (2026-10-24) -------------------------------------------------------
+// Uzantı yeniden yüklenince ya da Chrome açılınca akış freni çekili geliyor; worker ölünce
+// yarıda kalan adım ancak sonraki tikte HATA'ya çekiliyor. Bu arada iş "FLOW_URETIM, karar
+// null" görünüyor ve MCP bekle boşuna bekliyordu. isler/is_detay "takildi" ile sebebi söyler.
+// Ölçü iş kaydı değil (guncellendi her kayıtta yazılmıyor), akışın işi en son ne zaman işlediği.
+const WORKER_BASLANGICI = Date.now();
+const adimBaslangici = new Map(); // jobId → ms: tik bu işin adımını şu an çalıştırıyor
+const sonIslenme = new Map();     // jobId → ms: tik bu işin adımını en son bitirdi
+const TAKILMA_MS = 5 * 60 * 1000;
+const ADIM_UZUN_MS = 15 * 60 * 1000;
+
+async function takilmaDurumu(j) {
+  if (!j || BITMIS_DURUMLARI.includes(j.durum) || ONAY_DURUMLARI.has(j.durum)) return null;
+  if (j.render_asama === "export_bekliyor") return null; // top operatörde (CapCut Export)
+  const simdi = Date.now();
+  const dk = (ms) => Math.round(ms / 60000);
+  const bas = adimBaslangici.get(j.id);
+  if (bas) return simdi - bas > ADIM_UZUN_MS ? { sebep: `adım ${dk(simdi - bas)} dk'dır sürüyor (${j.durum})`, dk: dk(simdi - bas) } : null;
+  if (await yasam.duraklatildiMi()) return { sebep: "akış duraklatılmış (uzantı yeniden yüklendi ya da Chrome açıldı) — ilerlet çağır" };
+  // Sırada başka iş öndeyse bu iş beklemede, takılmış değil.
+  const onde = state.aktifJobSec(await state.acikJoblar());
+  if (!onde || onde.id !== j.id) return null;
+  if (j.sonrakiKontrol && Number(j.sonrakiKontrol) > simdi) return null; // planlı bekleme (ses yoklaması, oran limiti)
+  const gecen = simdi - (sonIslenme.get(j.id) || WORKER_BASLANGICI);
+  if (gecen <= TAKILMA_MS) return null;
+  return { sebep: `${dk(gecen)} dk'dır akış bu işe dokunmadı` + (j.op ? " (yarıda kalan işlem izi var; ilerlet ile HATA'ya çekilir, flow_kurtar)" : " — ilerlet çağır"), dk: dk(gecen) };
+}
+
 function flowBelirsizIslemId(j) {
   if (j.hata_durum === "GORSEL_DEGISTIRME" && Number.isInteger(Number(j.gorsel_degistir_idx))) {
     return degistirIslemId(j, Number(j.gorsel_degistir_idx));
@@ -1814,6 +1883,7 @@ async function tik() {
     }
     aktifJobId = job.id;
     calisiyor.add(job.id); // mesaj handler'larına "bu job şu an işleniyor" sinyali
+    adimBaslangici.set(job.id, Date.now());
     // `tumu` listesi tik başında okundu; export yoklaması ve disk düzenlemeleri (helper HTTP)
     // sürerken `calisiyor` boştu ve adimaDon / gorselDegistir / artifactYenile kapıdan geçip işi
     // değiştirmiş olabilir. Bayat kopyayla adım çalıştırmak Flow kredisi harcatıyordu: taze
@@ -1988,7 +2058,7 @@ async function tik() {
       }
     }
   } finally {
-    if (aktifJobId) calisiyor.delete(aktifJobId);
+    if (aktifJobId) { calisiyor.delete(aktifJobId); adimBaslangici.delete(aktifJobId); sonIslenme.set(aktifJobId, Date.now()); }
     tikKilidi = false;
     // setTimeout MV3 worker'ını hayatta tutmayı GARANTİ ETMEZ; worker ölürse 1 dk'lık alarm
     // devralır. Yani bu en kötü ihtimalle eski davranışa döner, hiçbir durumda kötüleştirmez.
@@ -2195,7 +2265,7 @@ async function adimIlerlet(job) {
       const r = await claude.ekGorselPromptYaz(job.senaryo, job.gorsel_promptlar, adet, job.claudeOturum, carpan);
       const ctxEk = await jobContext.olustur(job);
       const eklenecekPromptlar = visualStep.flowPromptlariniCogalt(promptZenginlestir.promptlariZenginlestir(r.promptlar,
-        { baglam: job.gorsel_promptlar || [], karakterler: ctxEk.karakterler }).promptlar, carpan);
+        { baglam: job.gorsel_promptlar || [], karakterler: promptZenginlestir.karakterleriBirlestir(ctxEk.karakterler, job.gecici_karakterler) }).promptlar, carpan);
       const eklenecekCapalar = visualStep.flowCapalariniCogalt(r.capalar || [], carpan);
       job.gorsel_promptlar = (job.gorsel_promptlar || []).concat(eklenecekPromptlar);
       if (eklenecekCapalar.length === eklenecekPromptlar.length) {

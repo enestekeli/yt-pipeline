@@ -327,15 +327,18 @@ const ARACLAR = [
           continue;
         }
         if (duraklatildi) break;
+        // Akış bu işe dokunmuyorsa (takildi) beklemek boşuna: sebebiyle dön.
+        if (is.takildi) break;
         if (Date.now() + 20000 > bitis) break;
         await uyu(20000);
       }
       const kayit = cevapOk(await komut(h, { tip: "mcpLoglar", id: a.is_id, adet: 8 }), "bekle").satirlar;
       const { id, baslik, durum, karar, hata, gorsel, render, final_video } = is;
       const not = karar ? undefined
+        : is.takildi && !duraklatildi ? "İş TAKILDI: " + is.takildi.sebep + ". akis_kaydi ile bak; ilerlet çağır, op izi varsa iş HATA'ya düşer → flow_kurtar / yeniden_dene."
         : duraklatildi ? (otomatikIlerletildi ? "Akış DURAKLATILMIŞ; bir kez otomatik ilerletildi ama hâlâ duraklatılmış. Chrome/uzantıyı kontrol et, sonra ilerlet." : "Akış DURAKLATILMIŞ (Chrome/uzantı yeniden açılmış). ilerlet çağır, sonra bekle.")
         : "Henüz karar noktası yok; akış çalışıyor. bekle'yi tekrar çağır.";
-      return { id, baslik, durum, karar, duraklatildi: duraklatildi || undefined, otomatik_ilerletildi: otomatikIlerletildi || undefined,
+      return { id, baslik, durum, karar, duraklatildi: duraklatildi || undefined, otomatik_ilerletildi: otomatikIlerletildi || undefined, takildi: is.takildi || undefined,
         hata, gorsel, render, final_video, not, son_kayitlar: kayit };
     },
   },
@@ -578,6 +581,22 @@ const ARACLAR = [
     },
   },
   {
+    name: "kisi_karti",
+    description: "Videoya özel GEÇİCİ kişi kartı: kanalın karakterler.json'unda olmayan, bu videoya özgü kişi (John 9'daki kör adam, Müsrif Oğul, Naaman…). Kart o kişinin geçtiği her kişi karesine (A/B/C/E/F) 'X is …' cümlesi olarak eklenir; kişinin olmadığını söyleyen karelere eklenmez. Kart: yaş + saç/sakal RENGİ + ayırt edici kıyafet (ör. 'a thin man of about thirty with short black hair, a short black beard and a torn brown tunic'). Prompt onayında çağır: üretilmemiş karelere hemen uygulanır. Üretilmiş karelere yalnız uretilmislere_de: true ile (o kareler bayat olur → gorsel_degistir ile yenile). Sonraki sahne_ekle'de de kullanılır.",
+    inputSchema: { type: "object", properties: { ...IS,
+      kisiler: { type: "object", description: "Ad (promptta geçtiği gibi İngilizce: 'the blind man', 'Naaman') → { kart, eslesme?: aynı kişinin öteki anılışları ['the man born blind', 'the beggar'] }." },
+      sil: { type: "array", items: { type: "string" }, description: "Kaldırılacak geçici kişi adları." },
+      uretilmislere_de: { type: "boolean", description: "Üretilmiş karelerin promptlarına da uygula (bayat işaretlenir)." },
+      ...KANAL }, required: ["is_id"] },
+    async calistir(a) {
+      const h = await secici(a.kanal);
+      const c = cevapOk(await komut(h, { tip: "mcpKisiKarti", id: a.is_id, kisiler: a.kisiler && typeof a.kisiler === "object" ? a.kisiler : {},
+        sil: Array.isArray(a.sil) ? a.sil.map(String) : [], uretilmislereDe: !!a.uretilmislere_de }), "kisi_karti");
+      return { kisiler: c.kisiler, uygulanan_kare: c.uygulanan_kare, uretilmis_kareler: c.uretilmis_kareler.length ? c.uretilmis_kareler : undefined,
+        not: c.uretilmis_kareler.length ? "Bu kişi üretilmiş karelerde de geçiyor: istersen uretilmislere_de: true ile tekrar çağır, sonra gorsel_degistir ile o kareleri yenile." : undefined };
+    },
+  },
+  {
     name: "sahne_ekle",
     description: "Görseller üretildikten sonra senaryoya uygun yeni sahneler ekletir (KREDİ). adet 1-20.",
     inputSchema: { type: "object", properties: { ...IS, adet: { type: "integer" }, ...KANAL }, required: ["is_id"] },
@@ -726,9 +745,10 @@ const REHBER = `YT Pipeline: Chrome uzantısının video üretim akışını yö
    - konu_sec: is_detay(alanlar: ["konu_onerileri"]) ile 15 öneriyi oku. Kanalın profiline (kanallar/<kanal>/ klasöründeki ayarlar.json'daki kanalStil, analiz/strateji dosyaları) ve geçmiş videolara en uygun, en güçlü vaadi olanı seç → konu_sec. Hiçbiri uygun değilse bir kez konu_yenile.
    - kalite_karari: kalite_karari "duzelt" KULLANMA (senaryoyu baştan yazdırır). Bunun yerine: is_detay(alanlar: ["kalite_raporu", "senaryo"]) oku, raporu kanal klasöründeki analiz dersleriyle (kanallar/<kanal>/ altındaki analiz/ders dosyaları) birlikte uygula; her sorun için duzenle aracında hedefli "degistir" adımları ({alan: "senaryo", eski: tam bir kez geçen parça, yeni: düzeltilmiş hali}). Bitince kalite_karari "devam".
    - baslik_sec: başlık önerilerinden birbirinden farklı açılar taşıyan en güçlü 3 tanesini seç; 'yasak' uyarılı başlıkları seçme. siralar'ın SIRASI A/B/C'dir (ilk eleman A). Kendi yazdığın karşı-çerçeveli A başlığı için a_basligi ver; ayrıca duzenle {baslik} gerekmez.
-   - prompt_onayi: gorsel_kontrol'ü ve promptları parça parça (prompt_araligi "1-60", "61-120"...) incele; bozuk/eksik/kurala aykırı promptları duzenle ile düzelt (x2 çarpanında çiftlerin ikisini de), sonra onayla. Kontrol engeli kalırsa ve düzeltemiyorsan kontrol_ragmen: true.
+   - prompt_onayi: gorsel_kontrol'ü ve promptları parça parça (prompt_araligi "1-60", "61-120"...) incele; videoya özgü tekrar eden kişi (adı olmayan kör adam, Müsrif Oğul, Naaman) varsa ÖNCE kisi_karti ile tek tarif ver (yaş + saç rengi + kıyafet); bozuk/eksik/kurala aykırı promptları duzenle ile düzelt (x2 çarpanında çiftlerin ikisini de), sonra onayla. Kontrol engeli kalırsa ve düzeltemiyorsan kontrol_ragmen: true.
    - gorsel_onayi: ÖNCE gorselleri_kaydet ile kareleri diske yazdır (klasör + ad kalıbı döner: kare-012.jpg) ve hepsini Read ile incele (parça parça). Birden çok kareyi gorsel_degistir siralar: "17-36" ile tek çağrıda yenilet (3'erli gruplarla üretir, bitene kadar bekler, Flow reddinde durup yenilenen/kalan kareleri söyler). Promptu düzelttiğin ama kareyi eski hâliyle tutacağın karede duzenle'ye bayat_isaretleme: false ver (ya da artifact_kurtar), yoksa render "images[i] stale" ile durur. Ara: yanlış dilde ya da yazım hatalı yazı (kanal dilinden farklı yazı), konuya/döneme aykırı sembol (ör. İncil sahnesinde Mısır Horus gözü), bozuk anatomi, okunmaz metin. Sorunlu karenin promptunu duzenle ile düzelt, sonra gorsel_degistir; yeni kare gelince (bekle/is_detay) tekrar gorselleri_kaydet ile o kareye bak. Hepsi temizse onayla — onayla GenAIPro kredisini kontrol eder; "kredi_engeli" dönerse DUR ve kullanıcıya kredi yüklemesini söyle.
    - video_onayi: is_detay(alanlar: ["video"]) ile altyazi_stili'ne bak. Stil seçilmemişse kanalın varsayılanı (ayarlar.json format.altyaziVarsayilan) uygulanır. Kanal altyazısız yayınlıyorsa (SRT ayrı yüklenir) ve stil kapali değilse onayla'ya altyazi_stili: {"kapali": true} ver. Draft yanlış stille kurulmuşsa: adima_don ONAY_BEKLIYOR_VIDEO → onayla(altyazi_stili doğru) — stil değişince proje yeni turda yeniden kurulur.
+   - takildi (isler/is_detay/bekle): akış işe dokunmuyor — sebep alanını oku; duraklatılmışsa ilerlet, "yarıda kalan işlem izi" varsa ilerlet (iş HATA'ya düşer) sonra flow_kurtar.
    - hata: is_detay + akis_kaydi ile sebebi anla. Tek kare yenilemesi Flow reddiyle düşerse iş HATA'ya gitmez, onay kapısına döner ve is_detay son_kare_yenileme_hatasi gösterir; kalan kareleri daha sonra dene. Geçici hatada (zaman aşımı, oturum, meşgul) yeniden_dene; flow_belirsiz ise ÖNCE flow_kurtar: aday varsa yeniden_dene(flow_uretilen_media_id), yoksa yeniden_dene(flow_uretimi_yok_onayi: true). Komut "almadı — Chrome açık mı?" derse süresi dolan komut iptal edilmiştir, Chrome açılınca aynı çağrıyı bir kez daha yap. Aynı hata 3 kez tekrarlarsa dur ve kullanıcıya sebebiyle bildir. Kredi/bakiye hatasında yeniden deneme; kullanıcıya söyle.
    - Analiz: kanal verisi için önce analiz aracı (tarayıcı açmadan, yalnız okuma). Studio'ya yalnız API'de olmayanlar için bak: A/B testi, "normalden %X" karşılaştırmaları, yayının ilk saatlerinin canlı verisi.
    - capcut_export: ÖNCE draft_zamanlama (rapor). degisecek_sinir > 0 ise draft_zamanlama uygula: true (proje CapCut'ta kapalıyken). Sonra kullanıcıya projeyi CapCut'ta açıp kontrol etmesini ve Export'a basmasını söyle; Export'u Claude yapamaz. Beklemeye devam et.

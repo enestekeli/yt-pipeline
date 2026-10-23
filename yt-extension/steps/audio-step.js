@@ -9,6 +9,7 @@ import * as artifact from "../lib/artifact.js";
 import * as jobContext from "../lib/job-context.js";
 import * as stepRuntime from "../lib/step-runtime.js";
 import { ifadeUyarisiYaz } from "../lib/ifade-tarama.js";
+import * as telaffuz from "../lib/telaffuz.js";
 
 export async function seslendir(job, runtime) {
   const { state, opBasla, opBitir, blobIndir, sonrakiDurum, zamanlama } =
@@ -31,13 +32,15 @@ if (job.test_modu) {
   const f = await claude.formatOku(await jobContext.olustur(job));
   const sesAdi = (await state.ayarlar()).yerel_tts_ses
     || (String(f.dil).toLowerCase().startsWith("türk") ? "tr-TR-AhmetNeural" : "en-US-AndrewNeural");
-  const y = await ffmpeg.yerelSes(job.anlatim, sesAdi);
+  const tel = telaffuz.telaffuzUygula(job.anlatim, telaffuz.sozlukHazirla((await jobContext.olustur(job)).telaffuz));
+  job.telaffuz_uygulanan = tel.uygulanan;
+  const y = await ffmpeg.yerelSes(tel.metin, sesAdi);
   // MP3 DOĞRUDAN DEPOYA. Montaj sesi job.ses_url'den değil IndexedDB'den okuyor
   // (gorseldb.montajMedyaSeti); yalnızca URL yazmak "capcut: ses dosyası yok" demek.
   // Blob gövdede geldi, ayrıca indirilmiyor — .mp3 isteğini indirme yöneticileri kapıyor.
   await gorseldb.sesEkle(job.id, y.blob);
   job.ses_url = y.url;
-  const mikro = parsers.yapisikKelimeleriAyir(parsers.vttToSrt(y.srt), job.anlatim).srt;
+  const mikro = parsers.yapisikKelimeleriAyir(telaffuz.metniGeriAl(parsers.vttToSrt(y.srt), job.telaffuz_uygulanan), job.anlatim).srt;
   const kelimeZ = parsers.kelimeZamanlariSrtden(mikro);
   if (kelimeZ && kelimeZ.length) job.kelime_zamanlari = kelimeZ; else delete job.kelime_zamanlari;
   job.altyazi_srt = parsers.mikroSrtToNormalSrt(mikro);
@@ -56,7 +59,18 @@ const parcali = Array.isArray(job.ses_parcalar) && job.ses_parcalar.length > 0;
 if (!job.ses_task_id) {
   // Kanal ifade kuralları seslendirmeden önce bir kez daha: kalite adımından sonra yapılan
   // düzenlemeler de taransın. Uyarıdır, kredi harcamayı durdurmaz (onay kapısı zaten geçildi).
-  if (!job.ses_parcalar) await ifadeUyarisiYaz(job, await jobContext.olustur(job), "SESLENDIRME", log);
+  const ctxSes = await jobContext.olustur(job);
+  if (!job.ses_parcalar) await ifadeUyarisiYaz(job, ctxSes, "SESLENDIRME", log);
+  // Telaffuz sözlüğü (kanallar/<kanal>/telaffuz.json) YALNIZ seslendirmeye giden metne uygulanır;
+  // eşleme işe yazılır, dönen altyazı ve kelime zamanları aşağıda onunla geri çevrilir.
+  const tel = telaffuz.telaffuzUygula(job.anlatim, telaffuz.sozlukHazirla(ctxSes.telaffuz));
+  if (!parcali) {
+    job.telaffuz_uygulanan = tel.uygulanan;
+    if (tel.uygulanan.length) {
+      await log.bilgi("SESLENDIRME", "telaffuz sözlüğü: " + tel.uygulanan.map((u) => `${u.asil} → ${u.tts} (${u.adet})`).join(", "), { jobId: job.id });
+    }
+  }
+  const ttsMetni = tel.metin;
   const gereken = (job.anlatim || "").length;
   try {
     const kalan = await ses.kredi();
@@ -77,7 +91,7 @@ if (!job.ses_task_id) {
   // parçalar sonraki tikte başlatılır, başlayanlar için kredi ikinci kez gitmez).
   if (!parcali && ses.parcalaGerekli(sesAyar, job.anlatim)) {
     const sinir = ses.parcaSiniri(sesAyar);
-    job.ses_parcalar = parsers.metniParcala(job.anlatim, sinir).map((p) => ({ metin: p, karakter: p.length }));
+    job.ses_parcalar = parsers.metniParcala(ttsMetni, sinir).map((p) => ({ metin: p, karakter: p.length }));
     await state.kaydet(job);
     await log.bilgi("SESLENDIRME", `uzun metin ${job.ses_parcalar.length} parçaya bölündü (parça ≤ ${sinir} karakter, model ${sesAyar.modelId || "?"})`, { jobId: job.id });
   }
@@ -98,7 +112,7 @@ if (!job.ses_task_id) {
     return;
   }
   await opBasla(job, "SESLENDIRME"); // KREDİ harcanmak üzere — worker ölürse iz kalsın
-  job.ses_task_id = await ses.baslat(job.anlatim, { hiz });
+  job.ses_task_id = await ses.baslat(ttsMetni, { hiz });
   await opBitir(job);
   await state.kaydet(job); // KRİTİK: task_id'yi kaybetme
   job.ses_model = model;
@@ -219,7 +233,7 @@ await gorseldb.sesEkle(job.id, sesBlob);
 job.ses_url = s.url;
 job.altyazi_url = s.altyaziUrl || null;
 if (s.kelimeZamanlari) {
-  job.kelime_zamanlari = s.kelimeZamanlari;
+  job.kelime_zamanlari = telaffuz.kelimeleriGeriAl(s.kelimeZamanlari, job.telaffuz_uygulanan);
   await log.bilgi("SESLENDIRME", `alignment bulundu: ${s.kelimeZamanlari.length} kelime (${s.alignmentTani && s.alignmentTani.secilen || "?"})`, { jobId: job.id });
 } else {
   delete job.kelime_zamanlari;
@@ -228,7 +242,8 @@ if (s.kelimeZamanlari) {
 // altyazı: VTT sayfa bağlamında çekildi (s.vttMetin) → SRT'ye çevir.
 // CDN URL'lerini background fetch edemeyebilir; sayfa bağlamı her URL'e erişir.
 if (s.vttMetin || s.srtMetin) {
-  let srt = s.srtMetin || parsers.vttToSrt(s.vttMetin);
+  // Seslendirmede okunuş yazımı kullanıldıysa altyazıda asıl kelime görünsün.
+  let srt = telaffuz.metniGeriAl(s.srtMetin || parsers.vttToSrt(s.vttMetin), job.telaffuz_uygulanan);
   // Yapışık kelimeler ("them.And", "Judahhas") senaryoya göre ayrılır; çapa eşleşmesi ve
   // altyazı metni temiz kalsın.
   const ayirma = parsers.yapisikKelimeleriAyir(srt, job.anlatim || job.senaryo);

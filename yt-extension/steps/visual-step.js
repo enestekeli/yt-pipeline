@@ -12,7 +12,7 @@ import * as stepRuntime from "../lib/step-runtime.js";
 import * as scriptStep from "./script-step.js";
 import * as claude from "../adapters/claude.js";
 import { gorselRuntimeTemizle } from "../lib/rewind.js";
-import { promptlariZenginlestir } from "../lib/prompt-zenginlestir.js";
+import { promptlariZenginlestir, karakterleriBirlestir } from "../lib/prompt-zenginlestir.js";
 
 export const FLOW_PROMPT_CARPAN = 2;
 
@@ -92,7 +92,8 @@ export async function promptlariHazirla(job, runtime) {
   const carpan = job.test_modu ? 1 : Math.max(1, Number(fmtGorsel.flowCarpan) || FLOW_PROMPT_CARPAN);
   job.flow_prompt_carpan = carpan;
   // Deterministik ekler (tek şerit, az öğeli şema, okunmaz yazı, fotoğraf kelimesi): bkz. lib/prompt-zenginlestir.js
-  const zengin = promptlariZenginlestir(r.promptlar, { karakterler: ctx && ctx.karakterler });
+  // Kişi kartları: kanalın kalıcı kartları + bu videoya özel geçici kartlar (MCP kisi_karti).
+  const zengin = promptlariZenginlestir(r.promptlar, { karakterler: karakterleriBirlestir(ctx && ctx.karakterler, job.gecici_karakterler) });
   if (zengin.degisen) await log.bilgi("GORSEL_PROMPT", `${zengin.degisen} prompta otomatik kural eklendi (şerit/şema/okunmaz yazı/fotoğraf/Kudüs/sandalet/kıyafet/gemi/balık/karakter kartı)`, { jobId: job.id });
   // Şerit yazısı uzunluğu düzeltilemez (metin senaryodan): operatör/Claude prompt onayında kısaltsın.
   if (zengin.uyarilar && zengin.uyarilar.length) await log.uyari("GORSEL_PROMPT", "şerit yazısı uzun — Flow kelime sırasını bozuyor, prompt onayında kısalt: " + zengin.uyarilar.join(" · "), { jobId: job.id });

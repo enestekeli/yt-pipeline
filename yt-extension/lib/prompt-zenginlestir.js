@@ -227,7 +227,7 @@ export function sabitKartlar(karakterler) {
   };
   const kartTemiz = (k) => String(k || "").replace(/\s+/g, " ").trim().replace(/[.]+$/, "").slice(0, KART_AZAMI);
   for (const [ad, tanim] of Object.entries(kisiler)) {
-    if (!/^[A-Z][A-Za-z' -]{1,40}$/.test(ad) || !tanim || typeof tanim !== "object") continue;
+    if (!KISI_ADI.test(ad) || !tanim || typeof tanim !== "object") continue;
     const kart = kartTemiz(tanim.kart);
     if (!kart) continue;
     const adaylar = [];
@@ -237,9 +237,32 @@ export function sabitKartlar(karakterler) {
     }
     const varsayilanRe = ipucuDeseni(tanim.ipuclari);
     if (varsayilanRe) adaylar.push({ re: varsayilanRe, kart });
-    out.set(ad, { kart, adaylar });
+    out.set(ad, { kart, adaylar, desen: kisiDeseni([ad, ...(Array.isArray(tanim.eslesme) ? tanim.eslesme : [])]) });
   }
   return out;
+}
+
+// Kişi adı: özel ad ("Moses") ya da adsız rol ("the blind man", "the prodigal son"). Rol adları
+// küçük harfle başlar; büyük/küçük harf duyarsız eşleşir. eslesme: aynı kişinin öteki anılışları
+// ("the man born blind", "the beggar"). Kart cümlesi karede GEÇEN anılışla kurulur.
+const KISI_ADI = /^[A-Za-z][A-Za-z' -]{1,40}$/;
+function kisiDeseni(adlar) {
+  const temiz = [...new Set(adlar.map((x) => String(x || "").trim()).filter((x) => KISI_ADI.test(x)))]
+    .sort((a, b) => b.length - a.length);
+  if (!temiz.length) return null;
+  const buyukHarfli = temiz.every((x) => /^[A-Z]/.test(x) && !/\s/.test(x));
+  return new RegExp("\\b(?:" + temiz.map(kacir).join("|") + ")\\b", buyukHarfli ? "" : "i");
+}
+
+// Videoya özel geçici kişiler (iş başına, MCP kisi_karti) kanalın kalıcı kartlarıyla birleşir; aynı
+// ad iki yerde varsa işinki kazanır.
+export function karakterleriBirlestir(kanal, is) {
+  const k = kanal && typeof kanal === "object" ? kanal : {};
+  const i = is && typeof is === "object" ? is : {};
+  return {
+    kisiler: { ...(k.kisiler || {}), ...(i.kisiler || {}) },
+    yerler: [...(Array.isArray(k.yerler) ? k.yerler : []), ...(Array.isArray(i.yerler) ? i.yerler : [])],
+  };
 }
 
 function sahneKarti(tanim, metinler, i) {
@@ -261,7 +284,7 @@ function kartUygula(prompt, kartlar) {
     // Jesus için kart varsayılansa ve karede zaten bir yaş yazılmışsa dokunma. Yaş = sayıyla:
     // "about the clay" yaş değil (2026-10-23: MUD 50. karede İsa kartı bu yüzden düşüyordu).
     if (ad === "Jesus" && kart === ISA_VARSAYILAN && YAS_YAZILI.test(duz)) continue;
-    p = ekle(p, `${ad} is ${kart}.`);
+    p = ekle(p, `${ad.charAt(0).toUpperCase() + ad.slice(1)} is ${kart}.`);
   }
   return p;
 }
@@ -297,7 +320,10 @@ export function promptlariZenginlestir(promptlar, secenekler = {}) {
     const duz = metinler[sira];
     // Sabit kartlar sahneye göre seçilir; genç hâl anlatılan karede eklenmez.
     const kartlar = new Map(turetilen);
-    for (const [ad, tanim] of sabit) if (adDeseni(ad).test(duz) && !gencMi(duz, ad)) kartlar.set(ad, sahneKarti(tanim, metinler, sira));
+    for (const tanim of sabit.values()) {
+      const m = tanim.desen && tanim.desen.exec(duz);
+      if (m && !gencMi(duz, m[0])) kartlar.set(m[0], sahneKarti(tanim, metinler, sira));
+    }
     // Önce kart, sonra kurallar: kart cümlesi ("Joshua is a grey-bearded commander") kural tetikleyebilir.
     const r = promptZenginlestir(kartUygula(String(x || ""), kartlar), { donem });
     const sonuc = r.prompt;

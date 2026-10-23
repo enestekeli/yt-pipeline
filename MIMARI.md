@@ -92,6 +92,7 @@ yt-extension/
 │   ├── gorsel-kontrol.js   # Görsel promptlarının Flow'a gitmeden önceki kural kontrolü (saf)
 │   ├── prompt-zenginlestir.js # Görsel promptlarına deterministik ekler (karakter kartı, dönem ayrıntıları)
 │   ├── essesli.js          # Eşsesli kelime taraması — seslendirme öncesi uyarı
+│   ├── telaffuz.js         # Telaffuz sözlüğü: TTS metnine okunuş yazımı, altyazıda geri dönüş (saf)
 │   ├── ifade-tarama.js     # Senaryodaki kanal ifade kurallarının taraması (kurallar kanalın senaryo promptundan)
 │   ├── content-intelligence.js # Evidence Pack / Research / Narrative sözleşmeleri
 │   ├── evidence-acquisition.js # Canlı kanıt edinimi: model aday bulur, uygulama doğrular

@@ -17,6 +17,7 @@ kanallar/
    │  └─ senaryo.txt
    ├─ referans/                 stil referans görselleri
    ├─ karakterler.json          sabit kişi kartları (bkz. "Karakter kartları")
+   ├─ telaffuz.json             seslendirme telaffuz sözlüğü (bkz. "Telaffuz sözlüğü")
    └─ isler/
       └─ 2026-09-08_bir-video/
          ├─ 01-konu.json        seçilen fikir + elenen 14 öneri
@@ -208,6 +209,11 @@ olmayan kişinin kartı işin kendi promptlarından çıkarılır.
   ilk ipucundan seçilir (anlatı sıralı: Kadeş bölümündeki her kare "Kadesh" demiyor). Kişi
   düzeyindeki `ipuclari` varsayılan kartı geri getirir (Horeb'e dönünce seksen yaş).
   Kart metninde başka bir sahnenin ipucu kelimesi geçmesin.
+- **eslesme** (isteğe bağlı): aynı kişinin öteki anılışları (`"Moses": { "eslesme": ["the prophet"] }`).
+  Ad adsız bir rol de olabilir ("the blind man"); küçük harfle başlayan adlar büyük/küçük harf
+  duyarsız eşleşir ve kart cümlesi karede geçen anılışla kurulur ("The beggar is …").
+- **Videoya özel kişi** (kör adam, Müsrif Oğul, Naaman) bu dosyaya değil MCP `kisi_karti` ile işe
+  yazılır; aynı biçim, yalnız o videoda geçerli.
 - **yerler**: kişi adı sanılmaması gereken ek yer adları (yerleşik liste Kadesh, Horeb, Jericho,
   Siloam, Anathoth, Bethsaida… içerir).
 - Kart eklenmez: kişinin olmadığını söyleyen kare ("Jesus nowhere among them", "not knowing what
@@ -215,3 +221,19 @@ olmayan kişinin kartı işin kendi promptlarından çıkarılır.
   nesne/mekân/şema kareleri (D, G, H, I, J).
 - Dosya yalnız okunur; uzantı yazmaz. Değişiklik yeni işlerde ve kanal "Yükle"den sonra geçerli;
   süren bir işin promptlarına uygulamak için MCP `profil_yenile`, sonra görsel promptlarını yeniden yazdır.
+
+## Telaffuz sözlüğü (`telaffuz.json`)
+
+Seslendirme (GenAIPro / ElevenLabs) İbranice-Grekçe kelimeleri yanlış okuyabiliyor. Sözlükteki
+kelimeler YALNIZ seslendirmeye giden metinde okunuş yazımıyla değiştirilir; senaryo, açıklama ve
+altyazı değişmez (dönen altyazıda ve kelime zamanlarında asıl kelime geri konur).
+
+```json
+{ "kelimeler": { "pa'amayim": "pah-ah-MAH-yim", "tsur": "TSOOR", "sela": "SEH-lah" } }
+```
+
+- Tam kelime eşleşir, büyük/küçük harf duyarsız; cümle başındaki büyük harf korunur.
+- Okunuş yazımı TEK kelime olmalı (boşluk yerine tire): kelime zamanları kelime kelime döner.
+- GenAIPro'nun TTS isteği telaffuz sözlüğü (pronunciation dictionary) almıyor; bu yüzden metin
+  düzeyinde. Uygulanan eşleme işe yazılır (`telaffuz_uygulanan`), akış kaydında görünür.
+- Geçerli olduğu an: seslendirme BAŞLAMADAN önce (sonradan değişiklik başlamış sesi etkilemez).

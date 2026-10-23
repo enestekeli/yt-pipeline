@@ -17,7 +17,7 @@ export const MCP_IZINLI_MESAJLAR = Object.freeze([
   "mcpGorselKaydet", "konuEkle", "tik", "konuSec", "konuYenile", "baslikSec", "onayVer", "geminiOnayla", "geminiDuzelt",
   "mcpDuzenle", "gorselDegistir", "gorselDegistirToplu", "gorselKullanimi", "gorselPromptEkle", "gorselCapaYenile",
   "yenidenDene", "adimaDon", "renderIptal", "artifactYenile", "artifactKurtar", "saglikKontrol", "kredi",
-  "flowKurtarmaAdayi", "kapakUret", "mcpKapakKaydet", "shortsYaz", "mcpProfilYenile", "mcpAnaliz",
+  "flowKurtarmaAdayi", "kapakUret", "mcpKapakKaydet", "shortsYaz", "mcpProfilYenile", "mcpAnaliz", "mcpKisiKarti",
 ]);
 
 // İş şu an Claude'dan (ya da operatörden) ne bekliyor. null = akış kendi ilerliyor.
@@ -158,16 +158,26 @@ export function kareDosyaAdi(idx, blob) {
 // Tek komut. `isle` mesaj işleyicisidir (background mesajIsle'nin Promise sarmalı).
 // bul: tek iş (MCP bekle 10 sn'de bir mcpIs soruyor; bitmiş işleri de okuyan tumJoblar her
 // seferinde ~15 MB taşıyordu). Verilmezse tumJoblar'dan aranır.
-export async function komutCalistir(mesaj, { isle, tumJoblar, bul = null, loglar, duraklatildi = async () => false, ekBilgi = async () => ({}) }) {
+// takilma: iş akışta takılmışsa { sebep, dk } (bkz. background takilmaDurumu); isler/is_detay "takildi".
+export async function komutCalistir(mesaj, { isle, tumJoblar, bul = null, loglar, duraklatildi = async () => false, ekBilgi = async () => ({}), takilma = null }) {
   const tip = mesaj && mesaj.tip;
   if (tip === "mcpIsler") {
-    return { ok: true, isler: (await tumJoblar()).map(isOzeti), duraklatildi: await duraklatildi() };
+    const isler = [];
+    for (const j of await tumJoblar()) {
+      const o = isOzeti(j);
+      const t = takilma ? await takilma(j) : null;
+      if (t) o.takildi = t;
+      isler.push(o);
+    }
+    return { ok: true, isler, duraklatildi: await duraklatildi() };
   }
   if (tip === "mcpIs") {
     const j = bul ? await bul(mesaj.id) : (await tumJoblar()).find((x) => x.id === mesaj.id);
     // Fren çekiliyken (Chrome yeniden açıldı) akış ilerlemez: bekleyen taraf bunu bilmeli.
     // ekBilgi: iş klasörü ve kanal (draft zamanlama aracı diskteki dosyaları bunlarla bulur).
-    return j ? { ok: true, is: { ...isDetayi(j), ...(await ekBilgi(j)) }, duraklatildi: await duraklatildi() } : { ok: false, hata: "iş bulunamadı: " + mesaj.id };
+    if (!j) return { ok: false, hata: "iş bulunamadı: " + mesaj.id };
+    const t = takilma ? await takilma(j) : null;
+    return { ok: true, is: { ...isDetayi(j), ...(await ekBilgi(j)), ...(t ? { takildi: t } : {}) }, duraklatildi: await duraklatildi() };
   }
   if (tip === "mcpLoglar") {
     return { ok: true, satirlar: logSatirlari(await loglar(), { jobId: mesaj.id, adet: mesaj.adet }) };

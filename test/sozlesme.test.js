@@ -410,7 +410,7 @@ export default async function calistir() {
     esit((step.match(/saglayiciCoz\(/g) || []).length, 1, "görsel adımında sağlayıcı bir kez çözülmeli");
     dogru(!step.includes("providerRuntime.forStep("), "visual step ikinci çözümleme yapmamalı");
     dogru(step.includes("format.kareSayisiHesapla"), "visual step kare sayısını metinden hesaplamalı");
-    dogru(step.includes("flowPromptlariniCogalt(zengin.promptlar, carpan)") && step.includes("promptlariZenginlestir(r.promptlar, { karakterler: ctx && ctx.karakterler })"), "visual step prompt zenginleştirme (kanalın kişi kartlarıyla) + çoğaltmayı kapsamalı");
+    dogru(step.includes("flowPromptlariniCogalt(zengin.promptlar, carpan)") && step.includes("promptlariZenginlestir(r.promptlar, { karakterler: karakterleriBirlestir(ctx && ctx.karakterler, job.gecici_karakterler) })"), "visual step prompt zenginleştirme (kanalın kişi kartlarıyla) + çoğaltmayı kapsamalı");
     dogru(step.includes('artifact.uretildi(job, "gorselPromptlar"'), "visual step görsel prompt artifact izini yazmalı");
     dogru(step.includes('job.durum = "ONAY_BEKLIYOR_PROMPT"'), "visual step prompt onay kapısına geçmeli");
   });
@@ -472,7 +472,7 @@ export default async function calistir() {
     dogru(!bg.includes('case "SESLENDIRME"'), "üretim durumu background switch'inde kalmamalı");
     dogru(step.includes("zamanlama.sesPollAralikMs"), "poll aralığı tek kaynaktan (runtime.zamanlama) okunmalı");
     dogru(step.includes("export async function seslendir(job"), "audio step seslendir fonksiyonunu taşımalı");
-    dogru(step.includes("ffmpeg.yerelSes(job.anlatim, sesAdi)"), "audio step yerel TTS yolunu taşımalı");
+    dogru(step.includes("ffmpeg.yerelSes(tel.metin, sesAdi)"), "audio step yerel TTS yolunu (telaffuz sözlüğü uygulanmış metinle) taşımalı");
     dogru(step.includes("await ses.kredi()"), "audio step GenAIPro kredi kontrolünü taşımalı");
     dogru(step.includes('await opBasla(job, "SESLENDIRME")'), "audio step kredi koruma izini taşımalı");
     dogru(step.includes('ses.bekle(job.ses_task_id'), "audio step task polling yolunu taşımalı");

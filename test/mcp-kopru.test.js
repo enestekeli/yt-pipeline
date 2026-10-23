@@ -458,6 +458,38 @@ export default async function calistir() {
     } finally { await o.kapat(); }
   });
 
+  await test("bekle: iş takıldıysa beklemeden sebebiyle döner; kisi_karti komutu geçirir", async () => {
+    const o = await sahteOrtam((m) => {
+      if (m.tip === "mcpIs") return { ok: true, is: { id: "j", durum: "FLOW_URETIM", karar: null, takildi: { sebep: "7 dk'dır akış bu işe dokunmadı", dk: 7 } } };
+      if (m.tip === "mcpLoglar") return { ok: true, satirlar: [] };
+      if (m.tip === "mcpKisiKarti") return { ok: true, kisiler: Object.keys(m.kisiler), uygulanan_kare: [3], uretilmis_kareler: [1] };
+      return { ok: true };
+    });
+    try {
+      const t0 = Date.now();
+      const r = await o.arac("bekle", { is_id: "j", en_fazla_dk: 1 });
+      dogru(Date.now() - t0 < 5000, "takılan işte 20 sn'lik bekleme döngüsüne girmemeli");
+      esit(r.json.takildi.dk, 7);
+      dogru(/TAKILDI/.test(r.json.not), r.json.not);
+      const k = await o.arac("kisi_karti", { is_id: "j", kisiler: { "the blind man": { kart: "a thin man of about thirty", eslesme: ["the beggar"] } } });
+      esit(k.json.uygulanan_kare, [3]);
+      dogru(/uretilmislere_de/.test(k.json.not), k.metin);
+      const g = o.gelen.find((m) => m.tip === "mcpKisiKarti");
+      esit(g.kisiler["the blind man"].eslesme, ["the beggar"]);
+      esit(g.uretilmislereDe, false);
+    } finally { await o.kapat(); }
+  });
+
+  await test("komutCalistir: takilma bağımlılığı isler ve is'e takildi ekler", async () => {
+    const isler = [{ id: "a", durum: "FLOW_URETIM" }, { id: "b", durum: "TAMAM" }];
+    const deps = { isle: async () => ({ ok: true }), tumJoblar: async () => isler, bul: async (id) => isler.find((x) => x.id === id),
+      loglar: async () => [], takilma: async (j) => (j.id === "a" ? { sebep: "x", dk: 6 } : null) };
+    const l = await komutCalistir({ tip: "mcpIsler" }, deps);
+    esit(l.isler.find((x) => x.id === "a").takildi.dk, 6);
+    dogru(!("takildi" in l.isler.find((x) => x.id === "b")));
+    esit((await komutCalistir({ tip: "mcpIs", id: "a" }, deps)).is.takildi.sebep, "x");
+  });
+
   await test("talimat: kalite kapısında sağlayıcıya yeniden yazdırma yok, görsel onayında kareler incelenir", () => {
     dogru(/"duzelt" KULLANMA/.test(mcp.REHBER));
     dogru(/gorselleri_kaydet/.test(mcp.REHBER) && /kredi_engeli/.test(mcp.REHBER));
