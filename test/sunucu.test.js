@@ -35,10 +35,9 @@ export default async function calistir() {
   // GÖRE çıkarıp izole kapsamda değerlendiriyor; bağımlılık listeye eklenmezse "not defined".
   const isimler = ["sayiSinirla", "altyaziPresetStili", "altyaziStilDegerleri", "animasyonAdi", "ayarlariSinirla"];
   const parcalar = isimler.map((isim) => govdeCikar(kaynak, isim));
-  // ayarlariSinirla preset kümelerine bakıyor; kaynaktan al.
+  // ayarlariSinirla altyazı kümelerine bakıyor; kaynaktan al.
   const kumeler = [
     sabitObjeCikar(kaynak, "ALTYAZI_STILLERI"),
-    ...(kaynak.match(/^const (?:NVENC|X264)_PRESETLERI = new Set\(\[[^\]]*\]\);$/gm) || []),
     ...(kaynak.match(/^const ALTYAZI_(?:PRESETLERI|ANIMASYONLARI|MODLARI)\s+= new Set\(\[[^\]]*\]\);$/gm) || [])
   ].join("\n");
   const S = new Function(`${kumeler}\n${parcalar.join("\n")}\nreturn { ${isimler.join(", ")} };`)();
@@ -80,15 +79,16 @@ export default async function calistir() {
   });
 
   await test("negatif/eksik değerler varsayılana veya alt sınıra düşer", () => {
-    const a = S.ayarlariSinirla({ crf: -5, fps: 0 });
-    esit(a.crf, 0);
+    const a = S.ayarlariSinirla({ fps: 0, zoomHedef: -3, gecisSuresi: 0 });
     esit(a.fps, 10);
+    esit(a.zoomHedef, 1);
+    esit(a.gecisSuresi, 0.1);
     esit(S.ayarlariSinirla({}).genislik, 1920, "eksik alan varsayılana düşmeli");
   });
 
-  await test("beyaz listede olmayan preset düşürülür", () => {
-    dogru(!("preset" in S.ayarlariSinirla({ preset: "; rm -rf /" })), "zararlı preset kalmamalı");
-    esit(S.ayarlariSinirla({ preset: "veryfast" }).preset, "veryfast", "geçerli preset korunmalı");
+  await test("FFmpeg yoluna özgü alanlar (crf, encoder preset, zoomRenk, sesMastering) taşınmaz", () => {
+    const a = S.ayarlariSinirla({ crf: 18, preset: "; rm -rf /", zoomRenk: "rgb", sesMastering: false });
+    for (const k of ["crf", "preset", "zoomRenk", "sesMastering"]) dogru(!(k in a), k + " kalmamalı");
   });
 
   await test("altyaziStili — katalog animasyon adları korunur ve sınırlanır", () => {
@@ -160,13 +160,6 @@ export default async function calistir() {
     const a = S.ayarlariSinirla({ zoomHedef: 99, gecisSuresi: 100 });
     esit(a.zoomHedef, 2);
     esit(a.gecisSuresi, 2);
-  });
-
-  await test("zoomRenk — geçersiz değer hızlı yola düşer, 'rgb' korunur", () => {
-    // Zoom warp'ının renk uzayı: "yuv" (varsayılan, hızlı) / "rgb" (eski gbrp yolu).
-    esit(S.ayarlariSinirla({}).zoomRenk, "yuv", "varsayılan hızlı yol olmalı");
-    esit(S.ayarlariSinirla({ zoomRenk: "rgb" }).zoomRenk, "rgb", "eski yola dönüş korunmalı");
-    esit(S.ayarlariSinirla({ zoomRenk: "; rm -rf /" }).zoomRenk, "yuv", "beyaz liste dışı değer düşmeli");
   });
 
   await test("kanal profili rotaları server.js'te duruyor (2026-10-15: FFmpeg temizliği sessizce silmişti)", () => {

@@ -345,9 +345,6 @@ function metaYaz(isId, meta) {
 
 // Render ayarları uzaktan geliyor; sınırsız kabul edilirse `genislik: 100000` veya `fps: 10000`
 // gibi bir değer makineyi kilitleyebilir. Aralık dışındaki her alan sessizce güvenli değere çekilir.
-const NVENC_PRESETLERI = new Set(["p1", "p2", "p3", "p4", "p5", "p6", "p7"]);
-const X264_PRESETLERI = new Set(["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"]);
-
 function sayiSinirla(deger, min, max, varsayilan) {
   const n = Number(deger);
   if (!Number.isFinite(n)) return varsayilan;
@@ -391,15 +388,12 @@ function ayarlariSinirla(ham) {
   } else {
     a.cikis = null;
   }
-  a.crf = sayiSinirla(a.crf, 0, 51, 23);
   const p  = String((a.altyaziStili && a.altyaziStili.preset)    || "");
   const an = String((a.altyaziStili && a.altyaziStili.animation) || "");
   const mo = String((a.altyaziStili && a.altyaziStili.mode)      || "");
   const preset = ALTYAZI_PRESETLERI.has(p) ? p : "classic";
   // fontSize ve primaryColour KORUNUR. Buradan düşürüldüklerinde dashboard'daki boyut ve
-  // renk seçicileri fiilen ölü kalıyordu — üstelik yalnızca CapCut'ta değil: srtToAss'in
-  // override dalı (stili.fontSize / stili.primaryColour) da hiç çalışmıyordu, çünkü ona
-  // gelen nesne buradan geçiyor. Kullanıcı seçiyor, hiçbir motor uygulamıyordu.
+  // renk seçicileri fiilen ölü kalıyordu: kullanıcı seçiyor, motor uygulamıyordu.
   const hamBoyut = Number(a.altyaziStili && a.altyaziStili.fontSize);
   const hamRenk  = String((a.altyaziStili && a.altyaziStili.primaryColour) || "");
   a.altyaziStili = {
@@ -423,21 +417,13 @@ function ayarlariSinirla(ham) {
   // gözle görülür şekilde ÖNE geçirir ki bu da en az gecikme kadar rahatsız eder.
   const ko = Number(a.kelimeOnceleme);
   a.kelimeOnceleme = Number.isFinite(ko) ? Math.min(0.5, Math.max(0, ko)) : 0.08;
-  // Zoom warp'ının çalıştığı renk uzayı. "rgb" eski davranış (gbrp), "yuv" hızlı yol.
-  // Parmak izine giriyor: değiştirilince eski MP4'ler kendiliğinden yeniden üretilir.
-  a.zoomRenk = a.zoomRenk === "rgb" ? "rgb" : "yuv";
   const zh = Number(a.zoomHedef);
   a.zoomHedef = Number.isFinite(zh) ? Math.min(2, Math.max(1, zh)) : 1.4;
   const gs = Number(a.gecisSuresi);
   a.gecisSuresi = Number.isFinite(gs) ? Math.min(2, Math.max(0.1, gs)) : 0.7;
-  // Ses mastering açık/kapalı — parmak izine girsin ki değiştirilince eski MP4 yeniden üretilsin.
-  a.sesMastering = a.sesMastering !== false;
-  // Preset ve altyazı stili doğrudan ffmpeg argümanına gidiyor; beyaz liste / karakter filtresi şart.
-  // Preset'ler encoder'a ÖZGÜ: "p4" yalnızca NVENC'te, "veryfast" yalnızca libx264'te geçerli.
-  // Tek listede toplamak, NVENC render sırasında düşüp CPU'ya geçildiğinde libx264'e "p4"
-  // verilmesine ve fallback'in de patlamasına yol açıyordu. Geçerlilik encoder seçilirken
-  // ayrıca kontrol edilir (bkz. presetSec); burada yalnızca tanınmayan değer atılır.
-  if (!NVENC_PRESETLERI.has(String(a.preset || "")) && !X264_PRESETLERI.has(String(a.preset || ""))) delete a.preset;
+  // FFmpeg render yoluna özgü alanlar (crf, encoder preset, zoomRenk, sesMastering) 2026-10-15'ten
+  // beri hiçbir yerde okunmuyor; eski bir uzantı gönderirse süzülmeden taşınmasın.
+  delete a.crf; delete a.preset; delete a.zoomRenk; delete a.sesMastering;
   return a;
 }
 
