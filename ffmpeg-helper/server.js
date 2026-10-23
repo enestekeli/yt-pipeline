@@ -3,7 +3,6 @@
 // yerine ham dosya akışlarıyla ayrı ayrı yüklenir; montaj job başına kilitli ve idempotenttir.
 "use strict";
 
-
 const http = require("http");
 const fs = require("fs");
 const os = require("os");
@@ -42,7 +41,6 @@ const KATI_ORIGIN = /^(1|true|evet)$/i.test(String(process.env.STRICT_ORIGIN || 
 // Origin'siz kaç kez oturum anahtarı verildi. /health üzerinden okunuyor: STRICT_ORIGIN'i
 // açmadan önce "extension Origin gönderiyor mu" sorusunun ÖLÇÜLMÜŞ cevabı gerekiyor.
 let originsizOturum = 0;
-const HW_ENCODER = process.platform === "darwin" ? "h264_videotoolbox" : "h264_nvenc";
 const IZINLI_HOSTLAR = new Set(["127.0.0.1", "localhost", "[::1]", "::1"]);
 const MAKS_DOSYA = 64 * 1024 * 1024;
 const MAKS_JSON = 2 * 1024 * 1024;
@@ -67,9 +65,6 @@ fs.mkdirSync(CIKTI_DIR, { recursive: true });
 fs.mkdirSync(YUKLEME_DIR, { recursive: true });
 
 const aktifRenderlar = new Map();
-// isId → { kaynak, revizyon, scenePlanRedSebebi, girdiOzeti }. Zamanlamanın GERÇEKTE neye düştüğünü
-// /tamamla cevabıyla uzantıya taşır; fallback zamanlamaya sessizce kayma buradan görünür olur.
-const timingBilgisi = new Map();
 const aktifYuklemeler = new Set();
 // İptal desteği: operatör render'ı yarıda kesip altyazı stilini değiştirmek isteyebiliyor.
 // Süreçler isId başına tutulur (iki geçişli render aynı anda birden fazla ffmpeg açar).
@@ -144,63 +139,6 @@ function sesSuresiOlc(dosya) {
   });
 }
 
-// --- Ses mastering (EBU R128) ---
-// TTS çıktısı doğrudan AAC'ye giriyordu; hiçbir seviye işlemi yoktu. Videodan videoya
-// yükseklik oynuyor ve tepe noktaları AAC kodlamasından sonra kırpabiliyor.
-//
-// İKİ GEÇİŞ kullanılır: önce dosya ölçülür, ölçüm ikinci geçişe verilir. Tek geçiş kör
-// çalışır ve hedeften belirgin sapar; iki geçiş hedefe güvenilir biçimde yakınsar. "Tam
-// tutturur" DEMEK YANLIŞ olur: ölçüm hassasiyeti, limiter ve dynamic normalizasyon yüzünden
-// çıktı hedefin birkaç yüzde birinde oturur (gerçek ölçümde -14 hedefi için -13.95 LUFS).
-// Süre değişmez — bu kritik,
-// sum(klip süreleri) === sesSn değişmezi buna bağlı.
-//
-// `linear=true` bir İSTEK, garanti değil. FFmpeg yalnızca iki koşul birden sağlanırsa
-// sabit kazanç uygular: kaynak LRA hedef LRA'yı aşmamalı VE gereken kazanç tepeyi hedef
-// TP'nin üstüne çıkarmamalı. Sağlanmazsa sessizce DYNAMIC moda döner.
-//
-// Bizim materyalde linear pratikte İMKÂNSIZ: ölçülen tepe zaten -1.2 dBTP civarında,
-// yani herhangi bir pozitif kazanç -1.5 hedefini aşıyor. Gerçek ölçüm (kanal sesi,
-// -19.6 LUFS): mod Dynamic'e düşüyor. Etkisi ölçüldü — sabit kazanca göre sapma
-// std 0.55 LU, %5-95 aralığı ~1.7 LU. TTS zaten sıkışık (LRA 4.4) olduğu için bu
-// seviyede kazanç oynaması duyulmaz. Hangi modun uygulanacağı önceden hesaplanıp
-// loglanır (bkz. linearMumkunMu), böylece varsayım değil ölçüm konuşur.
-const SES_HEDEF_LUFS = -14;   // YouTube referans seviyesi
-const SES_TEPE_DBTP = -1.5;   // AAC sonrası kırpmaya karşı pay
-const SES_LRA = 11;           // konuşma için makul dinamik aralık
-
-// Dönen: measured_* değerleri | null (ölçüm başarısızsa mastering atlanır, render sürer).
-function altyaziYolKacis(p) {
-  return p.replace(/\\/g, "/").replace(/:/g, "\\:").replace(/'/g, "\\'");
-}
-
-// ASS metin içindeki özel karakterleri kaçırır.
-// libass'ta \\ literal backslash ANLAMINA GELMEZ; çiftlemek \N gibi kaçış dizilerini önlemiyor.
-// MPV yaklaşımı (osd_libass.c): \ sonrasına U+2060 WORD JOINER ekle → dizi optik olarak bozulmaz
-// ama libass \N/\n/\h/\{ dizilerini tanıyamaz. { } → override tag başlangıcı.
-const WORD_JOINER = "⁠";
-function assEscape(metin) {
-  return String(metin || "")
-    .replace(/\r\n|\r/g, "\n")
-    .replace(/\\/g, "\\" + WORD_JOINER)  // \ + U+2060: libass \N/\n/\h kaçış dizisini kırar
-    .replace(/\n/g, "\\N")
-    .replace(/\{/g, "\\{")
-    .replace(/\}/g, "\\}");
-}
-
-// Saniyeyi ASS zaman formatına çevirir: H:MM:SS.cs (centisaniye, 2 hane).
-function srtZamaniAss(sn) {
-  // Önce MİLİSANİYEYE yuvarla: 5.42 ikili tabanda 5.4199999... ve doğrudan santisaniye
-  // kırpması bunu 5.41 yapıyordu. Kayan nokta artığı kadar (10 ms) sapma, kelime vurgusu
-  // gibi ince zamanlamada gerçek bir hata; değer neyse ASS'e o yazılmalı.
-  const ms = Math.round(sn * 1000);
-  const h  = Math.floor(ms / 3600000);
-  const m  = Math.floor((ms % 3600000) / 60000);
-  const s  = Math.floor((ms % 60000) / 1000);
-  const cs = Math.floor((ms % 1000) / 10);
-  return h + ":" + String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0") + "." + String(cs).padStart(2, "0");
-}
-
 // ASS stil tablosu — üst seviye sabit; test doğrudan Object.keys() ile kontrol eder.
 // Renkler AABBGGRR (ASS): AA=alpha (00=opak, 80=yarı), BB=mavi, GG=yeşil, RR=kırmızı.
 const ALTYAZI_STILLERI = {
@@ -235,123 +173,9 @@ function altyaziStilDegerleri(preset) {
   };
 }
 
-// Cue metninde N. oluşumunu (olusum=0 → ilk) bulur; ASS sarı+kalın etiketleriyle sarar.
-// Eşleşme: noktalama atılır, büyük/küçük harf duyarsız (Türkçe dahil).
-// olusum parametresi tekrar eden kelimelerde doğru token'ı hedeflemek için şart.
-function kelimeVurgula(metin, activeText, olusum) {
-  const norm = (s) => s.toLowerCase().replace(/[^a-z0-9ğüşıöçâêî]/g, "");
-  const hedef = norm(activeText);
-  const n = (olusum == null) ? 0 : olusum;
-  let sayac = 0;
-  return metin.split(/(\s+)/).map((t) => {
-    if (/^\s+$/.test(t)) return t;
-    const esc = assEscape(t);
-    if (norm(t) === hedef) {
-      if (sayac++ === n) return "{\\1c&H0000FFFF&\\b1}" + esc + "{\\r}";
-    }
-    return esc;
-  }).join("");
-}
-
-// active_word modu: her kelime vurgu aralığı için sıralı (örtüşmeyen) Dialogue satırları üretir.
-// Cue metni ekranda sabit kalır; konuşulan kelime sarı+kalın olarak vurgulanır.
-// Tekrar eden kelimelerde olusum sayacı doğru token'ın seçilmesini sağlar.
-//
-// ONCELEME (saniye): vurgu, kelime zamanından bu kadar ÖNCE başlar. Sıfırken vurgu sesin
-// hep bir tık gerisinde kalıyor ve bunun iki birikimli sebebi var:
-//   1. KARE KUANTALAMA — bir olay t anında başlasa bile ekranda ancak PTS'i t'yi GEÇEN ilk
-//      karede görünür. 30 fps'te bu 0-33 ms arası, ortalama ~17 ms sistematik gecikme demek.
-//   2. ALGISAL ÖNCELİK — karaoke tarzı vurguda göz, sesi duymadan hemen önce vurguyu görmek
-//      ister; tam sıfır hizada "geriden geliyor" hissi verir (yayıncılıkta bilinen etki).
-// Varsayılan 0,08 sn ikisini birlikte karşılar. Ayarla değiştirilebilir (kelimeOnceleme).
-function activeWordDiyaloglar(cueler, kelimeZamanlari, fadeTag, onceleme = 0) {
-  const norm = (s) => s.toLowerCase().replace(/[^a-z0-9ğüşıöçâêî]/g, "");
-  const diyaloglar = [];
-  for (const c of cueler) {
-    const tamMetin = assEscape(c.metin);
-    const cueBas   = srtZamaniAss(c.start);
-    const cueSon   = srtZamaniAss(c.end);
-    const cueKw    = kelimeZamanlari.filter((w) => w.end > c.start && w.start < c.end);
-    if (!cueKw.length) {
-      diyaloglar.push(`Dialogue: 0,${cueBas},${cueSon},Default,,0,0,0,,${fadeTag}${tamMetin}`);
-      continue;
-    }
-    const olusumSayaci = new Map();
-    let kursor = c.start;
-    for (const kw of cueKw) {
-      // Vurgu penceresi bir bütün olarak öne çekilir: kelimeler arası süreklilik korunur
-      // (bir kelimenin bitişi sonrakinin başlangıcıdır), yalnızca hepsi birlikte kayar.
-      // ms'ye yuvarla: 5.50-0.08 kayan noktada 5.4199... çıkıyor ve santisaniye kırpması
-      // vurguyu bir 10 ms daha öne alıyordu — telafi miktarı ayarda ne yazıyorsa o olmalı.
-      const ms = (v) => Number(v.toFixed(3));
-      const kBas = Math.max(c.start, ms(kw.start - onceleme));
-      const kSon = Math.min(c.end, Math.max(ms(kw.end - onceleme), ms(kw.start - onceleme) + 0.02));
-      if (kBas >= kSon) continue;
-      if (kursor < kBas - 0.001) {
-        diyaloglar.push(`Dialogue: 0,${srtZamaniAss(kursor)},${srtZamaniAss(kBas)},Default,,0,0,0,,${fadeTag}${tamMetin}`);
-      }
-      const hedef = norm(kw.text);
-      const olusum = olusumSayaci.get(hedef) ?? 0;
-      olusumSayaci.set(hedef, olusum + 1);
-      diyaloglar.push(`Dialogue: 0,${srtZamaniAss(kBas)},${srtZamaniAss(kSon)},Default,,0,0,0,,${fadeTag}${kelimeVurgula(c.metin, kw.text, olusum)}`);
-      kursor = kSon;
-    }
-    if (kursor < c.end - 0.001) {
-      diyaloglar.push(`Dialogue: 0,${srtZamaniAss(kursor)},${srtZamaniAss(c.end)},Default,,0,0,0,,${fadeTag}${tamMetin}`);
-    }
-  }
-  return diyaloglar;
-}
-
-// SRT metnini + stil nesnesini alır, tam ASS dosyası içeriğini döndürür.
-// Render sırasında türetilir; job'daki SRT asıl kaynak olarak korunur.
-function srtToAss(srt, stili, genislik, yukseklik, kelimeZamanlari, kelimeOnceleme = 0) {
-  const preset    = (stili && ALTYAZI_PRESETLERI.has(stili.preset)) ? stili.preset : "classic";
-  const animation = (stili && stili.animation === "fade") ? "fade" : "none";
-  const mode      = (stili && ALTYAZI_MODLARI.has(stili.mode)) ? stili.mode : "phrase";
-  const st        = altyaziPresetStili(preset);
-  // Kullanıcı override'ları: preset varsayılanının üzerine yazar.
-  const fontSize      = (stili?.fontSize != null && Number.isFinite(Number(stili.fontSize))) ? Math.round(Number(stili.fontSize)) : st.fontSize;
-  const primaryColour = (stili?.primaryColour && /^&H[0-9A-Fa-f]{8}$/.test(stili.primaryColour)) ? stili.primaryColour : st.primaryColour;
-  // active_word'de her kelime segmenti ayrı event; kelime başına fade flicker yaratır → kapalı.
-  const fadeTag   = (animation === "fade" && mode !== "active_word") ? "{\\fad(120,100)}" : "";
-  const cueler    = srtParse(srt);
-  if (!cueler.length) throw new Error("ASS: geçerli cue bulunamadı");
-
-  const stilSatiri = "Style: Default," + [
-    st.fontName, fontSize, primaryColour,
-    "&H000000FF", st.outlineColour, st.backColour,
-    st.bold, 0, 0, 0,        // Bold, Italic, Underline, StrikeOut
-    100, 100, 0, 0,           // ScaleX, ScaleY, Spacing, Angle
-    st.borderStyle, st.outline, st.shadow,
-    st.alignment, 10, 10, st.marginV, 1  // MarginL, MarginR, MarginV, Encoding
-  ].join(",");
-
-  const satirlar = [
-    "[Script Info]",
-    "ScriptType: v4.00+",
-    "PlayResX: " + (genislik || 1920),
-    "PlayResY: " + (yukseklik || 1080),
-    "WrapStyle: 0",
-    "",
-    "[V4+ Styles]",
-    "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-    stilSatiri,
-    "",
-    "[Events]",
-    "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text",
-  ];
-  const kz = Array.isArray(kelimeZamanlari) && kelimeZamanlari.length ? kelimeZamanlari : null;
-  const diyaloglar = (mode === "active_word" && kz)
-    ? activeWordDiyaloglar(cueler, kz, fadeTag, Number(kelimeOnceleme) || 0)
-    : cueler.map((c) => "Dialogue: 0," + srtZamaniAss(c.start) + "," + srtZamaniAss(c.end) + ",Default,,0,0,0,," + fadeTag + assEscape(c.metin));
-  return satirlar.concat(diyaloglar).join("\n");
-}
-
 // --- CapCut motoru ------------------------------------------------------------
-// İkinci render motoru. FFmpeg yolu aynen duruyor; CapCut yolu projeyi hazırlayıp operatörün
-// Export'una bırakıyor (ayrıntı: capcut/taslak.js). Aynı iş 238,7 sn yerine 30 sn render
-// ediliyor, karşılığında unattended çalışma kaybediliyor — seçim ayardan yapılıyor.
+// Tek render motoru (FFmpeg yolu 2026-10-15'te kaldırıldı). Proje hazırlanıp operatörün
+// Export'una bırakılıyor (ayrıntı: capcut/taslak.js).
 const evidenceDogrulayici = require("./evidence.js");
 const capcutTaslak = require("./capcut/taslak.js");
 const capcutExport = require("./capcut/export-izle.js");
@@ -478,9 +302,6 @@ function capcutAltyazilari(srt, ayar) {
 
 const metaYolu = (isId) => path.join(YUKLEME_DIR, isId, "meta.json");
 const isKlasoru = (isId) => path.join(YUKLEME_DIR, isId);
-const gorselYolu = (isId, i) => path.join(isKlasoru(isId), "img_" + String(i).padStart(4, "0") + ".bin");
-const sesYolu = (isId) => path.join(isKlasoru(isId), "ses.bin");
-const isIdUret = (jobId) => crypto.createHash("sha256").update(String(jobId)).digest("hex").slice(0, 32);
 const dosyaVar = (p) => { try { return fs.statSync(p).size > 0; } catch (e) { return false; } };
 
 // MEDYA KİRASI. CapCut draft'ı görsellere/sese MUTLAK YOLLA bakıyor: yükleme klasörü
@@ -522,59 +343,10 @@ function metaYaz(isId, meta) {
   fs.renameSync(gecici, hedef);
 }
 
-// --- Render parmak izi ---
-// Başarılı render sonrası iş klasörü (meta.json dahil) siliniyor. Bu yüzden "bu MP4 hangi
-// girdilerle üretildi" bilgisi ÇIKTI klasöründe, MP4'ün yanında ayrı bir dosyada tutulur.
-// Aksi halde sonraki istek eski SRT'yi boş görüp sağlam çıktıyı siler ve her şey yeniden yüklenir.
-const ciktiMetaYolu = (isId) => path.join(CIKTI_DIR, "yt_" + isId + ".meta.json");
-
-// Anahtar sırasından bağımsız, kararlı serileştirme — aynı ayar farklı sırayla gelirse
-// parmak izi değişmesin.
-function kararliJson(v) {
-  if (v === null || typeof v !== "object") return JSON.stringify(v);
-  if (Array.isArray(v)) return "[" + v.map(kararliJson).join(",") + "]";
-  return "{" + Object.keys(v).sort().map((k) => JSON.stringify(k) + ":" + kararliJson(v[k])).join(",") + "}";
-}
-
-function parmakIzi(gorselSayisi, srt, ayar, scenePlan) {
-  // scenePlan'dan sadece imageIndex/cueStart/cueEnd + version hash'e girer.
-  // reason/visualSubject gibi debug alanları değişince cache bozulmasın.
-  let planOzet = null;
-  if (scenePlan && Array.isArray(scenePlan.plan)) {
-    planOzet = {
-      v: scenePlan.scenePlanVersion || 1,
-      p: scenePlan.plan.map((s) => (typeof s.startSec === "number" ? [s.imageIndex, s.startSec] : [s.imageIndex, s.cueStart, s.cueEnd]))
-    };
-  }
-  return crypto.createHash("sha256").update(kararliJson({
-    gorselSayisi: Number(gorselSayisi) || 0,
-    srt: String(srt || ""),
-    ayar: ayar || {},
-    timingRev: TIMING_REV,
-    scenePlan: planOzet
-  })).digest("hex");
-}
-
-function ciktiMetaOku(isId) {
-  try { return JSON.parse(fs.readFileSync(ciktiMetaYolu(isId), "utf8")); } catch (e) { return null; }
-}
-
-function ciktiMetaYaz(isId, veri) {
-  try { fs.writeFileSync(ciktiMetaYolu(isId), JSON.stringify(veri), "utf8"); } catch (e) {}
-}
-
 // Render ayarları uzaktan geliyor; sınırsız kabul edilirse `genislik: 100000` veya `fps: 10000`
 // gibi bir değer makineyi kilitleyebilir. Aralık dışındaki her alan sessizce güvenli değere çekilir.
 const NVENC_PRESETLERI = new Set(["p1", "p2", "p3", "p4", "p5", "p6", "p7"]);
 const X264_PRESETLERI = new Set(["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"]);
-
-// Seçilen encoder için geçerli preset'i verir; kullanıcının ayarı diğer encoder'a aitse
-// varsayılana düşer. Böylece NVENC → CPU fallback'i geçersiz preset yüzünden patlamaz.
-function presetSec(hw, istenen) {
-  const p = String(istenen || "");
-  if (hw) return NVENC_PRESETLERI.has(p) ? p : "p4";
-  return X264_PRESETLERI.has(p) ? p : "veryfast";
-}
 
 function sayiSinirla(deger, min, max, varsayilan) {
   const n = Number(deger);
@@ -667,30 +439,6 @@ function ayarlariSinirla(ham) {
   // ayrıca kontrol edilir (bkz. presetSec); burada yalnızca tanınmayan değer atılır.
   if (!NVENC_PRESETLERI.has(String(a.preset || "")) && !X264_PRESETLERI.has(String(a.preset || ""))) delete a.preset;
   return a;
-}
-
-const KLASIK_ESKI_FORCE_STYLE = "FontName=Arial,FontSize=66,Bold=1,PrimaryColour=&H00FFFFFF&,OutlineColour=&H00000000&,BorderStyle=1,Outline=2,Shadow=0,Alignment=2,MarginV=150";
-
-function klasikEskiRenderYoluMu(stili, kelimeZamanlari) {
-  const preset    = stili && stili.preset    ? stili.preset    : "classic";
-  const animation = stili && stili.animation ? stili.animation : "none";
-  const mode      = stili && stili.mode      ? stili.mode      : "phrase";
-  // fontSize veya primaryColour override varsa ASS yolu gerekir (force_style override desteklemez).
-  const hasOverride = (stili?.fontSize != null) || (stili?.primaryColour != null);
-  return preset === "classic" && animation === "none" && mode === "phrase" && !hasOverride && !(Array.isArray(kelimeZamanlari) && kelimeZamanlari.length);
-}
-
-// Global render kuyruğu: job başına kilit vardı ama farklı job'lar aynı anda ağır ffmpeg
-// süreçleri başlatabiliyordu. Aynı anda en fazla AZAMI_RENDER tanesi çalışır.
-const AZAMI_RENDER = Math.max(1, sayiSinirla(process.env.MAX_RENDER, 1, 4, 1));
-let calisanRender = 0;
-const renderKuyrugu = [];
-
-function yuklemeDurumu(isId, meta) {
-  return {
-    gorseller: Array.from({ length: meta.gorselSayisi }, (_, i) => dosyaVar(gorselYolu(isId, i))),
-    ses: dosyaVar(sesYolu(isId))
-  };
 }
 
 function jsonOku(req, limit = MAKS_JSON) {
@@ -990,11 +738,6 @@ function timingPlani(srt, gorselSayisi, sesSn, gecisHedefSn, scenePlan, bilgi, m
 }
 
 // montajYap / renderla (FFmpeg render) 2026-10-15'te kaldırıldı — tek motor CapCut.
-
-function vtKalite(crf) {
-  const c = sayiSinirla(crf, 0, 51, 23);
-  return Math.min(100, Math.max(30, Math.round(100 - c * 1.4)));
-}
 
 function hostGecerli(req) {
   const ham = String(req.headers.host || "");
@@ -1698,7 +1441,7 @@ if (require.main === module) {
 }
 
 module.exports = {
-  sayiSinirla, ayarlariSinirla, kararliJson, parmakIzi, presetSec, vtKalite,
+  sayiSinirla, ayarlariSinirla,
   altyaziStilDegerleri,
   izinliOrigin, tokenGecerli, hostGecerli,
   _test: {
@@ -1709,7 +1452,6 @@ module.exports = {
     yuklemeDir: () => YUKLEME_DIR,
     eskiYuklemeleriTemizle,
     kiraMs: () => CAPCUT_KIRA_MS,
-    hwEncoder: () => HW_ENCODER,
     srtParse,
     noktalamaSkoru,
     kandidatKesimler,

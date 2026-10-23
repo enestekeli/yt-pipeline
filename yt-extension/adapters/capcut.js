@@ -211,9 +211,6 @@ export async function durum(job) {
   return api(c, `/capcut/${isId}/durum`, {}, 15000);
 }
 
-// Helper isId'yi jobId'den türetiyor; extension aynı anahtarı üretebilmeli.
-// Anahtara montaj revizyonu giriyor: ↺ ile yeniden kurulan montaj AYRI bir iş olmalı, yoksa
-// önceki turun projesi ve export'u yeni iş sanılır.
 // Dashboard'ın kullanabileceği efekt listesi. Uç token istiyor ve token background'da;
 // bu yüzden ekran doğrudan helper'a gitmiyor, buradan geçiyor.
 //
@@ -225,6 +222,9 @@ export async function katalog() {
   return api(c, "/capcut/katalog", {}, 15000);
 }
 
+// Helper isId'yi jobId'den türetiyor; extension aynı anahtarı üretebilmeli.
+// Anahtara montaj revizyonu giriyor: ↺ ile yeniden kurulan montaj AYRI bir iş olmalı, yoksa
+// önceki turun projesi ve export'u yeni iş sanılır.
 export function capcutIsAnahtari(job) {
   return `${job.id}_rev${Number(job.montaj_revizyon || 0)}`;
 }

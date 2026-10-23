@@ -101,8 +101,4 @@ export default async function calistir() {
       dogru(!dizin.includes("\\"), "POSIX'te ters bölü kalmamalı: " + dizin);
     }
   });
-
-  await test("donanım encoder'ı platforma göre seçilir", () => {
-    esit(S._test.hwEncoder(), process.platform === "darwin" ? "h264_videotoolbox" : "h264_nvenc");
-  });
 }

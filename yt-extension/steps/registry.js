@@ -113,8 +113,6 @@ export const ADIMLAR = Object.freeze({
   },
 });
 
-export const ADIM_IDLERI = Object.freeze(Object.keys(ADIMLAR));
-
 export function adimBul(id) {
   return Object.prototype.hasOwnProperty.call(ADIMLAR, id) ? ADIMLAR[id] : null;
 }

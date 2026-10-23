@@ -20,9 +20,6 @@ export const MCP_IZINLI_MESAJLAR = Object.freeze([
   "flowKurtarmaAdayi", "kapakUret", "mcpKapakKaydet", "shortsYaz", "mcpProfilYenile", "mcpAnaliz",
 ]);
 
-// Köprünün kendi cevapladığı okuma komutları (mesaj işleyicisine gitmez).
-export const MCP_OKUMA_MESAJLARI = Object.freeze(["mcpIsler", "mcpIs", "mcpLoglar"]);
-
 // İş şu an Claude'dan (ya da operatörden) ne bekliyor. null = akış kendi ilerliyor.
 export function kararNoktasi(job) {
   if (!job) return null;

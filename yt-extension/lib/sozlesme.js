@@ -83,21 +83,6 @@ export const MONTAJ_DURUMLARI = ["FFMPEG_MONTAJ"];
 export const MONTAJ_MOTORLARI = ["capcut"];
 export const VARSAYILAN_MONTAJ_MOTORU = "capcut";
 
-// render_asama: UI etiketi DEĞİL, restart sonrası karar veren gerçek lifecycle durumu.
-// Worker ölüp iş yeniden ele alındığında "neredeydik" sorusunu bu alan cevaplıyor.
-// Yalnızca GERÇEKTEN kalıcılaşan aşamalar listede. "proje_hazir" ve "dogrulaniyor" gibi
-// ara adımlar tek tik içinde geçiliyor ve hiç yazılmıyor — listede durmaları, restart
-// sonrası karşılaşılabilecek bir durum varmış izlenimi verirdi.
-export const RENDER_ASAMALARI = {
-  // capcut: proje kurulduktan sonra top operatörde — export_bekliyor uzun sürebilir.
-  capcut: ["hazirlik", "medya_yukleniyor", "export_bekliyor", "cikti_yaziliyor", "tamam"],
-};
-
-export function renderAsamasiGecerliMi(motor, asama) {
-  const liste = RENDER_ASAMALARI[motor];
-  return Array.isArray(liste) && liste.includes(asama);
-}
-
 // --- Onay kapıları ----------------------------------------------------------
 
 // A/B testi için seçilecek başlık sayısı. Hem background doğrulaması hem dashboard UI'ı

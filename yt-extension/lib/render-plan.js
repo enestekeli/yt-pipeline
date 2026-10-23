@@ -115,12 +115,3 @@ export function planKur(job, ayarlar) {
     hatalar,
   };
 }
-
-// Render anahtarı: aynı işin farklı montaj turları AYRI iş sayılmalı. Aksi halde önceki
-// turun çıktısı/projesi yeni turun sonucu sanılır.
-export function renderAnahtari(job, motor, filtreRev) {
-  const rev = Number(job.montaj_revizyon || 0);
-  return motor === "capcut"
-    ? `${job.id}_rev${rev}`
-    : `${job.id}_rev${rev}_flt${filtreRev}`;
-}

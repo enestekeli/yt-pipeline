@@ -1,71 +1,61 @@
-# YT Pipeline — FFmpeg Yerel Yardımcısı
+# YT Pipeline — Yerel Yardımcı
 
-Eklentinin montaj adımını **native ffmpeg** ile yapar: hızlı, sağlam, arka planda, penceresiz.
-Görselleri Ken Burns zoom + gömülü altyazı + ses ile birleştirip MP4 üretir.
+Uzantının tarayıcıda yapamadığı işleri yapan ayrı Node.js süreci. Montaj **CapCut Desktop** ile
+yapılır; FFmpeg render yolu 2026-10-15'te kaldırıldı.
 
-## Güvenlik ve dayanıklılık
+Yaptıkları:
 
-- Sunucu ilk bağlanan `chrome-extension://...` origin'ine kilitlenir ve yalnızca ona süreç ömürlü rastgele oturum token'ı verir.
-- Montaj uçları `Authorization: Bearer ...` olmadan çalışmaz; normal web sayfaları localhost render'ı başlatamaz.
-- Görsel ve sesler tek büyük base64 JSON yerine ham dosya akışlarıyla ayrı ayrı yüklenir.
-- Job kimliği SHA-256 ile kararlı hale getirilir. Aynı iş eşzamanlı gelirse tek render paylaşılır.
-- FFmpeg önce geçici `.part.mp4` üretir; video+ses `ffprobe` ile doğrulandıktan sonra atomik olarak asıl ada taşınır.
-- Worker cevabı kaybetse bile sonraki deneme doğrulanmış mevcut MP4'ü döndürür, yeniden render etmez.
+- **CapCut draft'ı** kurar (şablon klonlama), export edilen MP4'ü yakalar ve doğrular, CapCut
+  güncellenince şablonu şema yamasıyla taşır (`capcut/`).
+- **Ses:** parçalı TTS sesini ffmpeg ile birleştirir; bitiş ekranı medyasını üretir; test işleri
+  için yerel seslendirme yapar (`tts_yerel.py`, edge-tts — kredi harcamaz).
+- **Kanal profili** diskte (`kanallar/<kanal>/ayarlar.json`, API anahtarları
+  `secrets/anahtarlar.json`): uzantı açılışta buradan yükler (`kanal.js`).
+- **Kaynak doğrulama** (`evidence.js`) ve **Claude Code köprüsü** (`mcp-kopru.js`, `mcp/sunucu.js`).
 
-## Kurulum (tek seferlik)
+Mimari ayrıntı: kök dizindeki `MIMARI.md` §9. Kurulum: `KURULUM.md`.
 
-1. **Node.js** kurulu olsun (https://nodejs.org — LTS yeter).
-2. **FFmpeg** kurulu ve PATH'te olsun:
-   - Windows: PowerShell'de `winget install Gyan.FFmpeg` (ya da https://ffmpeg.org/download.html → bin klasörünü PATH'e ekle)
-   - Doğrula: yeni bir terminalde `ffmpeg -version` çalışıyor mu.
+## Kurulum
+
+1. **Node.js** (LTS) ve **FFmpeg** PATH'te olsun (`winget install Gyan.FFmpeg`; doğrula: `ffmpeg -version`).
+2. `kur.bat` gerekli kontrolleri yapar. Paneldeki "Yardımcıyı başlat" düğmesi için bir kez
+   `native-host/kur-native-host.bat` çalıştırılır.
 
 ## Çalıştırma
 
-Bu klasörde:
+Her kanalın kendi yardımcısı ve portu var; kanal klasöründeki `baslat-helper.bat` ile başlatılır
+(ör. `kanallar/bible-study/baslat-helper.bat` → 8766, `kanallar/bajo-el-versiculo/baslat-helper.bat` → 8768).
+Genel başlatma: `start.bat` ya da bu klasörde `node server.js` (varsayılan port 8765).
 
-```bash
-node server.js
-```
+`server.js` değişirse yardımcı elle yeniden başlatılmalıdır; uzantıyı yeniden yüklemek onu yeniden başlatmaz.
 
-- `http://127.0.0.1:8765` adresinde dinler.
-- Çıktılar: **İndirilenler/yt-pipeline** klasörüne yazılır.
-- Montaj yolu budur; kapalıysa render adımı hata verir ve yardımcıyı açman istenir.
+## Ayarlar (ortam değişkenleri, opsiyonel)
 
-Kolay başlatma: **start.bat** (çift tıkla).
+- `PORT` — dinlenen port (varsayılan 8765).
+- `YUKLEME_DIR` — medya yükleme klasörü (varsayılan `C:\ytp`; kanallar ayrı klasör kullanır).
+- `FFMPEG`, `FFPROBE` — ffmpeg/ffprobe yolu elle.
+- `CAPCUT_KOK` — CapCut proje kökü elle.
+- `EXTENSION_ID` — oturum anahtarının verileceği uzantı kimliği. Gerekmez: kimlik
+  `uzanti-kimligi.js` ile hesaplanır (manifest'te `key` yoksa klasör yolundan, varsa sabit anahtardan).
+- `STRICT_ORIGIN=1` — oturum anahtarını yalnız `chrome-extension://` origin'ine verir.
 
-## Ayarlar (opsiyonel)
+## Güvenlik
 
-- Port değiştir: `set PORT=9000 && node server.js`
-- FFmpeg yolu elle: `set FFMPEG=C:\ffmpeg\bin\ffmpeg.exe && node server.js`
-- Extension ID'yi baştan sabitle: `set EXTENSION_ID=<32-karakter-extension-id> && node server.js`
-
-### Render hızı / zoom renk uzayı
-
-Zoom (`perspective`) warp'ı varsayılan olarak **yuv420p** üzerinde çalışır. Eski davranış
-RGB (`gbrp`) idi ve her karede üç tam çözünürlüklü düzlem warp ediyordu.
-
-Ölçüm — uçtan uca gerçek `/montaj` akışı, 1080p30, NVENC:
-
-| iş | eski | yeni | kazanç |
-|---|---|---|---|
-| 80 görsel / 5 dk video (üretim ölçeği) | 593,6 sn | 238,7 sn | 2,49x |
-| 24 görsel / 96 sn | 149,4 sn | 79,4 sn | 1,88x |
-
-Kalite: detay enerjisi 1,9336 → 1,9326 · SSIM 0,981 (en kötü kare 0,929).
-
-Keskinlik kaybı ölçülebilir düzeyde değil (%0,05); fark alt-piksel faz kayması. Eski görüntüye
-dönmek isteyen montaj ayarına `zoomRenk: "rgb"` ekler — bu alan render parmak izine girdiği için
-mevcut MP4'ler kendiliğinden yeniden üretilir.
-
-Hız kazancının ikinci yarısı görsel başına **tek decode**: girdiler artık `-loop 1 -t X` ile
-beslenmiyor, tek kare okunup `loop` filtresiyle çoğaltılıyor. Bu değişikliğin çıktısı bit
-düzeyinde aynıdır (SSIM 1,000000).
+- Oturum anahtarı yalnız uzantıya verilir; uçlar `Authorization: Bearer ...` olmadan çalışmaz,
+  normal web sayfaları yardımcıyı kullanamaz.
+- API anahtarı ucu yalnız POST + token + uzantı Origin'i kabul eder; anahtar değerleri loglara ve
+  MCP köprüsüne maskelenerek geçer.
+- Claude köprüsü (`/mcp/claude/*`) ayrı anahtarla çalışır (`.mcp/helper-<port>.json`) ve tarayıcıdan
+  gelen (Origin başlıklı) istekleri reddeder.
 
 ## Uçlar
 
-- `GET /session` → yalnızca extension origin'ine geçici Bearer token
-- `GET /health` → `{ ok, ffmpeg, surum, ciktiDir }`
-- `POST /montaj/hazirla` → job metadata + eksik yükleme listesi
-- `POST /montaj/:isId/gorsel/:indeks` → tek ham görsel akışı
-- `POST /montaj/:isId/ses` → ham ses akışı
-- `POST /montaj/:isId/tamamla` → kilitli/idempotent render ve doğrulanmış MP4 yolu
+- `GET /health`, `GET /session`
+- `POST /capcut/hazirla`, `POST /capcut/:id/gorsel/:n`, `POST /capcut/:id/ses`, `POST /capcut/:id/olustur`,
+  `GET /capcut/:id/durum`, `GET /capcut/katalog`
+- `POST /ses/parca`, `POST /ses/birlestir`
+- `POST /tts`, `GET /tts/:id.mp3`
+- `POST /evidence/dogrula`
+- `GET /kanal`, `/kanal/:k`, `/kanal/:k/is`, `/kanal/:k/is-gorsel`, `/kanal/:k/is-tasi`,
+  `/kanal/:k/duzenlemeler`, `/kanal/:k/duzenleme-sonuc`, `/kanal/:k/referans/:dosya`, `POST /kanal/:k/anahtarlar`
+- `/mcp/uzanti/*`, `/mcp/claude/*` (Claude Code köprüsü)

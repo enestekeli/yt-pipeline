@@ -30,23 +30,21 @@ export default async function calistir() {
   const { createRequire } = await import("node:module");
   const req = createRequire(import.meta.url);
   const kaynak = fs.readFileSync(SUNUCU, "utf8");
-  const KAYNAK = kaynak;
 
   // animasyonAdi: ayarlariSinirla ona bağımlı. Bu koşum fonksiyon gövdelerini kaynaktan ADA
   // GÖRE çıkarıp izole kapsamda değerlendiriyor; bağımlılık listeye eklenmezse "not defined".
-  const isimler = ["sayiSinirla", "altyaziPresetStili", "altyaziStilDegerleri", "animasyonAdi", "ayarlariSinirla", "kararliJson", "parmakIzi", "presetSec"];
+  const isimler = ["sayiSinirla", "altyaziPresetStili", "altyaziStilDegerleri", "animasyonAdi", "ayarlariSinirla"];
   const parcalar = isimler.map((isim) => govdeCikar(kaynak, isim));
-  // ayarlariSinirla preset kümelerine, parmakIzi ise TIMING_REV sabitine bakıyor; kaynaktan al.
+  // ayarlariSinirla preset kümelerine bakıyor; kaynaktan al.
   const kumeler = [
     sabitObjeCikar(kaynak, "ALTYAZI_STILLERI"),
     ...(kaynak.match(/^const (?:NVENC|X264)_PRESETLERI = new Set\(\[[^\]]*\]\);$/gm) || []),
-    ...(kaynak.match(/^const TIMING_REV = \d+;$/gm) || []),
     ...(kaynak.match(/^const ALTYAZI_(?:PRESETLERI|ANIMASYONLARI|MODLARI)\s+= new Set\(\[[^\]]*\]\);$/gm) || [])
   ].join("\n");
-  const S = new Function("crypto", `${kumeler}\n${parcalar.join("\n")}\nreturn { ${isimler.join(", ")} };`)(req("node:crypto"));
+  const S = new Function(`${kumeler}\n${parcalar.join("\n")}\nreturn { ${isimler.join(", ")} };`)();
 
-  // ASS compiler fonksiyonları — ayrı kapsamda kurulur (srtToAss → srtParse bağımlılığı dahil).
-  const assIsimler = ["srtParse", "assEscape", "srtZamaniAss", "altyaziPresetStili", "kelimeVurgula", "activeWordDiyaloglar", "srtToAss"];
+  // Altyazı stil tablosu ve SRT ayrıştırıcı — ayrı kapsamda kurulur (CapCut segmentleri srtParse ister).
+  const assIsimler = ["srtParse", "altyaziPresetStili"];
   const assParcalar = assIsimler.map((isim) => govdeCikar(kaynak, isim));
 
   // Çok satırlı sabit objeyi kaynaktan çıkarır: "const NAME = {" satırından eşleşen "};" satırına dek.
@@ -63,7 +61,6 @@ export default async function calistir() {
 
   const assKumeler = [
     ...(kaynak.match(/^const ALTYAZI_(?:PRESETLERI|ANIMASYONLARI|MODLARI)\s+= new Set\(\[[^\]]*\]\);$/gm) || []),
-    ...(kaynak.match(/^const WORD_JOINER = [^\n]+$/gm) || []),
     sabitObjeCikar(kaynak, "ALTYAZI_STILLERI"),
   ].join("\n");
   const A = new Function(`${assKumeler}\n${assParcalar.join("\n")}\nreturn { ${assIsimler.join(", ")}, ALTYAZI_STILLERI };`)();
@@ -92,16 +89,6 @@ export default async function calistir() {
   await test("beyaz listede olmayan preset düşürülür", () => {
     dogru(!("preset" in S.ayarlariSinirla({ preset: "; rm -rf /" })), "zararlı preset kalmamalı");
     esit(S.ayarlariSinirla({ preset: "veryfast" }).preset, "veryfast", "geçerli preset korunmalı");
-  });
-
-  await test("preset encoder'a göre seçilir — NVENC ayarı CPU fallback'ini patlatmaz", () => {
-    // "p4" yalnızca NVENC'te geçerli. NVENC render sırasında düşüp libx264'e geçilince
-    // aynı preset verilirse fallback de patlıyordu.
-    esit(S.presetSec(true, "p4"), "p4", "NVENC kendi presetini kullanmalı");
-    esit(S.presetSec(false, "p4"), "veryfast", "libx264 geçersiz preseti varsayılana çevirmeli");
-    esit(S.presetSec(true, "veryfast"), "p4", "NVENC x264 presetini kabul etmemeli");
-    esit(S.presetSec(false, "slow"), "slow", "geçerli x264 preseti korunmalı");
-    esit(S.presetSec(false, ""), "veryfast", "boş değer varsayılana düşmeli");
   });
 
   await test("altyaziStili — katalog animasyon adları korunur ve sınırlanır", () => {
@@ -137,18 +124,15 @@ export default async function calistir() {
     dogru(b.altyaziStili.primaryColour === undefined, "geçersiz renk düşmeli");
   });
 
-  await test("altyaziStili — kapatma bayrağı taşınır ve parmak izini değiştirir", () => {
+  await test("altyaziStili — kapatma bayrağı taşınır", () => {
     // Kapalıyken SRT hâlâ gönderiliyor (sahne kesimleri ondan türüyor), dolayısıyla ayrım
-    // YALNIZCA bu bayrakta. Parmak izine girmezse operatör altyazıyı kapatır, iş "aynı girdi"
-    // sayılır ve altyazılı ESKİ MP4 yeniden kullanılırdı.
+    // YALNIZCA bu bayrakta.
     const kapali = S.ayarlariSinirla({ altyaziStili: { preset: "classic", kapali: true } });
     esit(kapali.altyaziStili.kapali, true, "bayrak korunmalı");
     dogru(S.ayarlariSinirla({ altyaziStili: { preset: "classic" } }).altyaziStili.kapali === undefined,
       "istenmeyince bayrak uydurulmamalı");
     dogru(S.ayarlariSinirla({ altyaziStili: { preset: "classic", kapali: "evet" } }).altyaziStili.kapali === undefined,
       "yalnızca gerçek true kabul edilmeli");
-    dogru(S.parmakIzi(3, "s", kapali) !== S.parmakIzi(3, "s", S.ayarlariSinirla({ altyaziStili: { preset: "classic" } })),
-      "kapatma parmak izini değiştirmeli");
   });
 
   await test("altyazı kapalıyken CapCut draft'ına metin segmenti girmez", () => {
@@ -185,46 +169,13 @@ export default async function calistir() {
     esit(S.ayarlariSinirla({ zoomRenk: "; rm -rf /" }).zoomRenk, "yuv", "beyaz liste dışı değer düşmeli");
   });
 
-  await test("zoomRenk parmak izine girer — değişince eski MP4 yeniden üretilir", () => {
-    // Çıktı gerçekten farklı (alt-piksel); iz aynı kalsaydı ayarı değiştiren operatör
-    // önbellekteki eski videoyu geri alır ve değişikliği hiç göremezdi.
-    const yuv = S.parmakIzi(3, "s", S.ayarlariSinirla({ zoomRenk: "yuv" }));
-    const rgb = S.parmakIzi(3, "s", S.ayarlariSinirla({ zoomRenk: "rgb" }));
-    dogru(yuv !== rgb, "renk uzayı değişimi izde görünmeli");
-  });
-
   await test("kanal profili rotaları server.js'te duruyor (2026-10-15: FFmpeg temizliği sessizce silmişti)", () => {
     for (const rota of ['url === "/kanal"', 'url.match(/^\\/kanal\\/([a-z0-9][a-z0-9._-]{0,64})$/)', '/is$/)', '/is-gorsel$/)', '/is-tasi$/)', '/duzenlemeler$/)', '/duzenleme-sonuc$/)', 'referans\\/([a-zA-Z0-9]']) {
       dogru(kaynak.includes(rota), "kanal rotası yok: " + rota);
     }
   });
 
-  grup("helper — render parmak izi");
-
-  await test("aynı girdi aynı izi üretir", () => {
-    const a = S.parmakIzi(3, "srt", { fps: 30, genislik: 1920 });
-    const b = S.parmakIzi(3, "srt", { fps: 30, genislik: 1920 });
-    esit(a, b);
-  });
-
-  await test("anahtar sırası izi değiştirmez", () => {
-    const a = S.parmakIzi(3, "srt", { fps: 30, genislik: 1920 });
-    const b = S.parmakIzi(3, "srt", { genislik: 1920, fps: 30 });
-    esit(a, b, "kararlı serileştirme şart — yoksa cache boşuna geçersiz olur");
-  });
-
-  await test("SRT değişince iz değişir", () => {
-    dogru(S.parmakIzi(3, "a", {}) !== S.parmakIzi(3, "b", {}), "altyazı değişimi yakalanmalı");
-  });
-
-  await test("görsel sayısı ve ayar değişince iz değişir", () => {
-    dogru(S.parmakIzi(3, "s", {}) !== S.parmakIzi(4, "s", {}));
-    dogru(S.parmakIzi(3, "s", { fps: 30 }) !== S.parmakIzi(3, "s", { fps: 60 }));
-  });
-
-  await test("altyazısız ve boş-altyazılı iz aynıdır", () => {
-    esit(S.parmakIzi(3, "", {}), S.parmakIzi(3, null, {}), "null ile boş string aynı sayılmalı");
-  });
+  grup("helper — altyazı stili varsayılanları");
 
   await test("altyaziStili — geçersiz preset classic'e düşer", () => {
     esit(S.ayarlariSinirla({ altyaziStili: { preset: "yok", animation: "fade" } }).altyaziStili.preset, "classic");
@@ -242,68 +193,7 @@ export default async function calistir() {
     esit(a.altyaziStili.animation, "none",  "eski job — animation varsayılanı");
   });
 
-  grup("helper — ASS compiler");
-
-  const ornekSrt = [
-    "1", "00:00:05,000 --> 00:00:08,200", "CIA bu operasyonu gizledi.",
-    "", "2", "00:00:09,000 --> 00:00:11,500", "Tam yirmi yıl."
-  ].join("\n");
-
-  await test("beş preset geçerli ASS üretir", () => {
-    for (const preset of ["classic", "youtube_bold", "documentary", "impact", "box"]) {
-      const ass = A.srtToAss(ornekSrt, { preset, animation: "fade" }, 1920, 1080);
-      dogru(ass.includes("[Script Info]"),     preset + ": Script Info eksik");
-      dogru(ass.includes("[V4+ Styles]"),      preset + ": Styles eksik");
-      dogru(ass.includes("[Events]"),          preset + ": Events eksik");
-      dogru(ass.includes("Dialogue:"),         preset + ": Dialogue satırı eksik");
-      dogru(ass.includes("Style: Default,"),   preset + ": Style satırı eksik");
-    }
-  });
-
-  await test("fade seçilince her Dialogue'da \\fad(120,100) var", () => {
-    const ass = A.srtToAss(ornekSrt, { preset: "classic", animation: "fade" }, 1920, 1080);
-    const satirlar = ass.split("\n").filter((l) => l.startsWith("Dialogue:"));
-    dogru(satirlar.length >= 2, "en az 2 Dialogue satırı olmalı");
-    for (const s of satirlar) dogru(s.includes("{\\fad(120,100)}"), "fade tag eksik: " + s);
-  });
-
-  await test("animation=none seçilince \\fad yok", () => {
-    const ass = A.srtToAss(ornekSrt, { preset: "classic", animation: "none" }, 1920, 1080);
-    dogru(!ass.includes("{\\fad"), "fade tag olmamalı");
-  });
-
-  await test("Türkçe/Almanca ve { \\ karakterleri ASS'i bozmaz", () => {
-    const ozelSrt = "1\n00:00:01,000 --> 00:00:03,000\nŞüpheci {gizli} karar — çok önemli \\ ağır";
-    const ass = A.srtToAss(ozelSrt, { preset: "classic", animation: "none" }, 1920, 1080);
-    const d = ass.split("\n").find((l) => l.startsWith("Dialogue:")) || "";
-    dogru(d.includes("\\{gizli\\}"),         "küme parantezi escape edilmeli");
-    dogru(!d.match(/(?<!\\)\{(?!\\fad)/),    "escape edilmemiş ASS tag açılışı olmamalı");
-    dogru(d.includes("Şüpheci"),             "Türkçe karakter korunmalı");
-    dogru(d.includes("çok önemli"),          "Türkçe karakter 2 korunmalı");
-  });
-
-  await test("ters eğik çizgi (\\) libass \\N dizisini tetiklemez (WORD JOINER yaklaşımı)", () => {
-    const WJ = "⁠"; // U+2060 WORD JOINER
-    const backslashSrt = "1\n00:00:01,000 --> 00:00:03,000\nC:\\TEST\\NEW klasörü";
-    const ass = A.srtToAss(backslashSrt, { preset: "classic", animation: "none" }, 1920, 1080);
-    const d = ass.split("\n").find((l) => l.startsWith("Dialogue:")) || "";
-    // \ + WJ kombinasyonu → libass \N dizisini algılayamaz
-    dogru(d.includes("\\" + WJ + "TEST"), "backslash + WORD JOINER korunmalı");
-    dogru(d.includes("\\" + WJ + "NEW"),  "\\NEW dizisi kırılmalı (libass satır sonu görmemeli)");
-    // Gerçek satır sonu (cue içi \n) hâlâ \N olmalı — bu dokunulmadı
-    const ikiSatirSrt = "1\n00:00:01,000 --> 00:00:03,000\nBirinci satır\nİkinci satır";
-    const ass2 = A.srtToAss(ikiSatirSrt, { preset: "classic", animation: "none" }, 1920, 1080);
-    const d2 = ass2.split("\n").find((l) => l.startsWith("Dialogue:")) || "";
-    dogru(d2.includes("\\N"), "gerçek satır sonu hâlâ \\N olmalı");
-  });
-
-  await test("altyaziStili değişince parmak izi değişir (cache geçersiz olur)", () => {
-    const iz1 = S.parmakIzi(3, ornekSrt, { altyaziStili: { preset: "classic",      animation: "fade" } });
-    const iz2 = S.parmakIzi(3, ornekSrt, { altyaziStili: { preset: "youtube_bold", animation: "fade" } });
-    const iz3 = S.parmakIzi(3, ornekSrt, { altyaziStili: { preset: "classic",      animation: "none" } });
-    dogru(iz1 !== iz2, "preset farkı izi değiştirmeli");
-    dogru(iz1 !== iz3, "animation farkı izi değiştirmeli");
-  });
+  grup("helper — altyazı stil tablosu");
 
   await test("box preset BorderStyle=3 kullanır (kutu efekti)", () => {
     const stil = A.altyaziPresetStili("box");
@@ -319,9 +209,6 @@ export default async function calistir() {
     esit(stil.shadow, 0, "classic eski orijinal Shadow=0 olmalı");
     esit(stil.alignment, 2, "classic eski orijinal Alignment=2 olmalı");
     esit(stil.marginV, 150, "classic eski orijinal MarginV=150 olmalı");
-    dogru(kaynak.includes("KLASIK_ESKI_FORCE_STYLE"), "classic eski force_style sabiti korunmalı");
-    dogru(kaynak.includes("FontName=Arial,FontSize=66,Bold=1,PrimaryColour=&H00FFFFFF&,OutlineColour=&H00000000&,BorderStyle=1,Outline=2,Shadow=0,Alignment=2,MarginV=150"), "classic SRT force_style birebir kalmalı");
-    dogru(kaynak.includes("klasikEskiRenderYoluMu"), "classic/none/phrase eski SRT render yolunu seçmeli");
   });
 
   await test("sahne suresi sabitleri helper ile senkron — tek tarafi degistirmek sessiz V2a demek", () => {
@@ -419,79 +306,7 @@ export default async function calistir() {
     }
   });
 
-  grup("helper — active_word ASS compiler");
-
-  await test("mode=phrase → kelimeZamanlari verilse bile phrase davranışı", () => {
-    const kz = [{ text: "CIA", start: 5.00, end: 5.31 }];
-    const ass = A.srtToAss(ornekSrt, { preset: "classic", animation: "none", mode: "phrase" }, 1920, 1080, kz);
-    const diyaloglar = ass.split("\n").filter((l) => l.startsWith("Dialogue:"));
-    esit(diyaloglar.length, 2, "phrase modda cue başına 1 Dialogue (2 cue = 2 satır)");
-    dogru(!ass.includes("0000FFFF"), "phrase modda vurgu rengi olmamalı");
-  });
-
-  await test("mode=active_word + kelimeZamanlari boş → phrase fallback", () => {
-    const ass = A.srtToAss(ornekSrt, { preset: "classic", animation: "none", mode: "active_word" }, 1920, 1080, []);
-    const diyaloglar = ass.split("\n").filter((l) => l.startsWith("Dialogue:"));
-    esit(diyaloglar.length, 2, "boş kelimeZamanlari → phrase fallback, 2 Dialogue");
-    dogru(!ass.includes("0000FFFF"), "boş kelimeZamanlari → vurgu yok");
-  });
-
-  await test("active_word: her kelime için vurgulu Dialogue satırı üretilir", () => {
-    const kz = [
-      { text: "CIA",       start: 5.00, end: 5.31 },
-      { text: "bu",        start: 5.32, end: 5.47 },
-      { text: "operasyonu",start: 5.48, end: 5.80 },
-      { text: "gizledi",   start: 5.81, end: 6.20 },
-    ];
-    const ass = A.srtToAss(ornekSrt, { preset: "classic", animation: "none", mode: "active_word" }, 1920, 1080, kz);
-    const diyaloglar = ass.split("\n").filter((l) => l.startsWith("Dialogue:"));
-    dogru(diyaloglar.length > 2, "active_word modda birden fazla Dialogue satırı olmalı");
-    const vurgulu = diyaloglar.filter((d) => d.includes("0000FFFF"));
-    dogru(vurgulu.length >= 4, "her kelime için en az 1 vurgulu satır olmalı");
-    dogru(vurgulu.some((d) => d.includes("CIA")),        "CIA vurgulu satırda görünmeli");
-    dogru(vurgulu.some((d) => d.includes("operasyonu")), "operasyonu vurgulu satırda görünmeli");
-  });
-
-  await test("active_word: kelimeler arası boşlukta düz cue satırı çıkar", () => {
-    // 5.31–5.32 arasında gap var → tam metin, vurgusuz bir Dialogue satırı beklenir
-    const kz = [
-      { text: "CIA", start: 5.00, end: 5.31 },
-      { text: "bu",  start: 5.32, end: 5.47 },
-    ];
-    const ass = A.srtToAss(ornekSrt, { preset: "classic", animation: "none", mode: "active_word" }, 1920, 1080, kz);
-    const diyaloglar = ass.split("\n").filter((l) => l.startsWith("Dialogue:"));
-    // CIA vurgulu, gap satırı (düz), bu vurgulu, son kısım (düz) = en az 4
-    dogru(diyaloglar.length >= 4, "gap döneminde ek düz satır oluşmalı");
-  });
-
-  await test("active_word: vurgu ses zamanından ÖNCE başlar (gecikme telafisi)", () => {
-    // 30 fps'te bir olay ancak PTS'i başlangıcı GEÇEN karede görünür: sıfır öncelemede vurgu
-    // sistematik olarak 0-33 ms geriden gelir, üstüne algısal gecikme biner. Öndeki pencere
-    // bunu telafi eder; kelimeler arası süreklilik (birinin bitişi diğerinin başlangıcı) korunur.
-    const kz = [
-      { text: "CIA",        start: 5.50, end: 5.80 },
-      { text: "bu",         start: 5.80, end: 6.00 },
-    ];
-    const cueler = [{ start: 5.00, end: 6.50, metin: "CIA bu operasyonu gizledi." }];
-    const sifir = A.activeWordDiyaloglar(cueler, kz, "", 0);
-    const onceli = A.activeWordDiyaloglar(cueler, kz, "", 0.08);
-    const ilkVurgu = (liste) => liste.find((d) => d.includes("0000FFFF")).split(",")[1];
-    esit(ilkVurgu(sifir), "0:00:05.50", "öncelemesiz vurgu tam kelime zamanında başlar");
-    esit(ilkVurgu(onceli), "0:00:05.42", "önceleme kadar erken başlamalı");
-    // Süreklilik: ikinci vurgu birincinin bittiği anda başlar (arada boşluk/çakışma yok).
-    const vurgular = onceli.filter((d) => d.includes("0000FFFF"));
-    const bitis = vurgular[0].split(",")[2];
-    esit(vurgular[1].split(",")[1], bitis, "kelimeler arası süreklilik korunmalı");
-  });
-
-  await test("active_word: önceleme cue başlangıcının GERİSİNE taşmaz", () => {
-    // İlk kelime cue'nun hemen başındaysa vurgu, metin ekrana gelmeden başlayamaz.
-    const kz = [{ text: "CIA", start: 5.02, end: 5.40 }];
-    const cueler = [{ start: 5.00, end: 6.00, metin: "CIA bu operasyonu gizledi." }];
-    const d = A.activeWordDiyaloglar(cueler, kz, "", 0.30);
-    const vurgu = d.find((x) => x.includes("0000FFFF"));
-    esit(vurgu.split(",")[1], "0:00:05.00", "cue başlangıcına kırpılmalı");
-  });
+  grup("helper — kelime vurgusu ayarı");
 
   await test("kelimeOnceleme ayarı: varsayılan 0,08 sn ve aralığa çekilir", () => {
     esit(S.ayarlariSinirla({}).kelimeOnceleme, 0.08, "varsayılan telafi açık olmalı");
@@ -501,65 +316,4 @@ export default async function calistir() {
     esit(S.ayarlariSinirla({ kelimeOnceleme: "abc" }).kelimeOnceleme, 0.08, "geçersiz değer varsayılana düşer");
   });
 
-  await test("kelimeOnceleme parmak izine girer — değişince MP4 yeniden üretilir", () => {
-    const a = S.parmakIzi(3, "s", S.ayarlariSinirla({ kelimeOnceleme: 0.08 }));
-    const b = S.parmakIzi(3, "s", S.ayarlariSinirla({ kelimeOnceleme: 0.15 }));
-    dogru(a !== b, "telafi değişimi önbelleği geçersiz kılmalı");
-  });
-
-  await test("kelimeVurgula: eşleşen kelime sarı+kalın tag'larıyla sarılır", () => {
-    const sonuc = A.kelimeVurgula("CIA bu operasyonu gizledi.", "bu", 0);
-    dogru(sonuc.includes("{\\1c&H0000FFFF&\\b1}bu{\\r}"), "aktif kelime vurgu etiketleriyle sarılmalı");
-    dogru(!sonuc.includes("{\\1c&H0000FFFF&\\b1}CIA"),        "CIA sarılmamalı");
-    dogru(!sonuc.includes("{\\1c&H0000FFFF&\\b1}operasyonu"), "operasyonu sarılmamalı");
-  });
-
-  await test("kelimeVurgula: kelime bulunamazsa tüm metin düz çıkar", () => {
-    const sonuc = A.kelimeVurgula("CIA bu operasyonu gizledi.", "yokkelime", 0);
-    dogru(!sonuc.includes("0000FFFF"), "bilinmeyen kelime vurgu tag'i içermemeli");
-    dogru(sonuc.includes("CIA"), "metin korunmalı");
-  });
-
-  await test("kelimeVurgula: noktalama işareti eşleşmeyi engellemez", () => {
-    // "gizledi." ← nokta var, activeText "gizledi" (noktasız)
-    const sonuc = A.kelimeVurgula("CIA bu operasyonu gizledi.", "gizledi", 0);
-    dogru(sonuc.includes("{\\1c&H0000FFFF&\\b1}gizledi.{\\r}"), "sondaki nokta eşleşmeyi engellememeli");
-  });
-
-  await test("kelimeVurgula: tekrar eden kelimede olusum=1 → ikinci token vurgulanır", () => {
-    const metin = "bu iş bu kadar kolay değil";
-    // olusum=0 → ilk 'bu' vurgulanır
-    const ilk = A.kelimeVurgula(metin, "bu", 0);
-    dogru(ilk.startsWith("{\\1c&H0000FFFF&\\b1}bu{\\r}"), "olusum=0: ilk 'bu' vurgulanmalı");
-    dogru(!ilk.includes("iş {\\1c"), "ilk oluşumda ikinci 'bu' sarılmamalı");
-    // olusum=1 → ikinci 'bu' vurgulanır
-    const ikinci = A.kelimeVurgula(metin, "bu", 1);
-    dogru(!ikinci.startsWith("{\\1c"), "olusum=1: ilk 'bu' sarılmamalı");
-    dogru(ikinci.includes("iş {\\1c&H0000FFFF&\\b1}bu{\\r} kadar"), "olusum=1: ikinci 'bu' vurgulanmalı");
-  });
-
-  await test("active_word + fade: her Dialogue satırında \\fad tag'i olmamalı (flicker önlemi)", () => {
-    const kz = [
-      { text: "CIA", start: 5.00, end: 5.31 },
-      { text: "bu",  start: 5.32, end: 5.47 },
-    ];
-    const ass = A.srtToAss(ornekSrt, { preset: "classic", animation: "fade", mode: "active_word" }, 1920, 1080, kz);
-    const diyaloglar = ass.split("\n").filter((l) => l.startsWith("Dialogue:"));
-    dogru(diyaloglar.length > 0, "Dialogue satırı üretilmeli");
-    for (const d of diyaloglar) dogru(!d.includes("{\\fad"), "active_word+fade: fad tag olmamalı: " + d);
-  });
-
-  await test("phrase + fade: fad tag korunur (active_word fix phrase'i etkilememeli)", () => {
-    const ass = A.srtToAss(ornekSrt, { preset: "classic", animation: "fade", mode: "phrase" }, 1920, 1080);
-    const diyaloglar = ass.split("\n").filter((l) => l.startsWith("Dialogue:"));
-    for (const d of diyaloglar) dogru(d.includes("{\\fad"), "phrase+fade: her satırda fad olmalı: " + d);
-  });
-
-  await test("kelimeZamanlari parmak izine girer — değişince cache geçersiz olur", () => {
-    const kzA = [{ text: "CIA", start: 5.0, end: 5.31 }];
-    const kzB = [{ text: "CIA", start: 5.0, end: 5.50 }];
-    const izA = S.parmakIzi(3, ornekSrt, { altyaziStili: { mode: "active_word" }, kelimeZamanlari: kzA });
-    const izB = S.parmakIzi(3, ornekSrt, { altyaziStili: { mode: "active_word" }, kelimeZamanlari: kzB });
-    dogru(izA !== izB, "farklı kelimeZamanlari farklı parmak izi vermeli");
-  });
 }
