@@ -1336,6 +1336,22 @@ const sunucu = http.createServer(async (req, res) => {
       return;
     }
 
+    // İş geçmişi diskten (konu tekrar kontrolü, başlık kalıbı sınırı; bkz. kanal.gecmisOku).
+    m = url.match(/^\/kanal\/([a-z0-9][a-z0-9._-]{0,64})\/gecmis$/);
+    if (req.method === "GET" && m) {
+      if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
+      cevap(res, 200, { ok: true, isler: kanal.gecmisOku(REPO_KOK, m[1]) });
+      return;
+    }
+    // Arşivlenmiş işin kelime zamanları (analiz: tutma düşüşünü cümleye eşlemek için).
+    m = url.match(/^\/kanal\/([a-z0-9][a-z0-9._-]{0,64})\/is-kelime$/);
+    if (req.method === "GET" && m) {
+      if (!tokenGecerli(req)) { cevap(res, 401, { ok: false, hata: "yetkisiz" }); return; }
+      const q = new URL(req.url, "http://x").searchParams;
+      cevap(res, 200, { ok: true, kelimeZamanlari: kanal.isKelimeZamanlariOku(REPO_KOK, m[1], q.get("is")) });
+      return;
+    }
+
     // Claude Code'un iş klasörlerine bıraktığı düzenleme dosyaları (bkz. kanal.js).
     m = url.match(/^\/kanal\/([a-z0-9][a-z0-9._-]{0,64})\/duzenlemeler$/);
     if (req.method === "GET" && m) {

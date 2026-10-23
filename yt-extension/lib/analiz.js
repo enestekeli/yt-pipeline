@@ -145,7 +145,7 @@ const temelSatir = (r) => ({
 });
 
 // deps: { analytics: {query}, data: {videos}, reporting: {reportsList, download} | null, reachJobId: async () => id|null,
-//         kelimeZamanlari: async (videoId) => [...]|null, simdi }
+//         kelimeZamanlari: async (videoId, baslik) => [...]|null, simdi }
 export async function analiz(istek, deps) {
   const tur = String((istek && istek.tur) || "");
   if (!ANALIZ_TURLERI.includes(tur)) throw new Error("tur: " + ANALIZ_TURLERI.join(" | "));
@@ -186,7 +186,8 @@ export async function analiz(istek, deps) {
     const bas = b.yayin ? String(b.yayin).slice(0, 10) : aralik.startDate;
     const sat = satirlar(await deps.analytics.query({ ids: "channel==MINE", startDate: bas, endDate: aralik.endDate,
       metrics: "audienceWatchRatio,relativeRetentionPerformance", dimensions: "elapsedVideoTimeRatio", filters: filtre }));
-    const kz = deps.kelimeZamanlari ? await deps.kelimeZamanlari(videoId) : null;
+    // Başlık da verilir: iş uzantıdan temizlendiyse arşivde başlıkla eşlenir (background mcpAnaliz).
+    const kz = deps.kelimeZamanlari ? await deps.kelimeZamanlari(videoId, b.baslik || null) : null;
     const oz = tutmaOzeti(sat.map((r) => ({ oran: Number(r.elapsedVideoTimeRatio), izleme: Number(r.audienceWatchRatio), goreceli: Number(r.relativeRetentionPerformance) })), b.sure_sn || 0, kz);
     sonuc = { tur, video_id: videoId, baslik: b.baslik || null, sure: b.sure_sn ? sureYaz(b.sure_sn) : null, aralik: { startDate: bas, endDate: aralik.endDate },
       kalan_yuzde: oz.kalan, en_dik_dususler: oz.dususler, egri: oz.noktalar,

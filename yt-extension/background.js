@@ -855,9 +855,20 @@ function mesajIsle(msg, sendResponse) {
       // MCP "analiz" aracı: YouTube Analytics/Data/Reporting API, yalnız okuma. Rakam döner, jeton dönmez.
       // Tutma düşüşleri, videoya bağlı işin kelime zamanlarıyla cümleye eşlenir.
       try {
-        const kelimeZamanlari = async (videoId) => {
+        const kelimeZamanlari = async (videoId, baslik) => {
           const is = (await state.tumJoblar()).find((x) => x.youtube_video_id === videoId);
-          return is && Array.isArray(is.kelime_zamanlari) && is.kelime_zamanlari.length ? is.kelime_zamanlari : null;
+          if (is && Array.isArray(is.kelime_zamanlari) && is.kelime_zamanlari.length) return is.kelime_zamanlari;
+          // İş uzantıdan temizlendiyse (ya da video kimliği hiç eşlenmediyse) diskteki arşivde
+          // başlıkla eşlenir; A/B/C varyantları da sayılır (yayındaki başlık kazanan varyant olabilir).
+          if (!baslik) return null;
+          try {
+            const kanal = await kanalIstemci.aktifKanal();
+            const n = (s) => String(s || "").toLowerCase().normalize("NFKD").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+            const hedef = n(baslik);
+            const ad = (await kanalIstemci.gecmisAl(kanal)).find((d) => d.kelime_zamanlari_var
+              && [d.baslik, d.konu, ...(d.baslik_paketleri || []).map((p) => p.baslik)].some((t) => t && n(t) === hedef));
+            return ad ? await kanalIstemci.isKelimeZamanlariAl(kanal, ad.arsiv_klasor) : null;
+          } catch (e) { return null; }
         };
         const sonuc = await analizMotoru.analiz({ tur: msg.tur, videoId: msg.videoId, pencere: msg.pencere, taze: !!msg.taze }, {
           analytics: youtubeAnalytics.googleAnalyticsClient(), data: youtubeAnalytics.youtubeDataClient(),

@@ -40,6 +40,7 @@ import zamanlamaTestleri from "./zamanlama.test.js";
 import promptZenginlestirTestleri from "./prompt-zenginlestir.test.js";
 import essesliTestleri from "./essesli.test.js";
 import telaffuzTestleri from "./telaffuz.test.js";
+import gecmisTestleri from "./gecmis.test.js";
 import ifadeTaramaTestleri from "./ifade-tarama.test.js";
 import anahtarTestleri from "./anahtarlar.test.js";
 import analizTestleri from "./analiz.test.js";
@@ -48,7 +49,7 @@ import analizTestleri from "./analiz.test.js";
 import yasamTestleri from "./yasam.test.js";
 import { regresyonlar, gozlemciTestleri } from "./state.test.js";
 
-const hepsi = [sozlesmeTestleri, orkestraTestleri, artifactTestleri, gorseldbTestleri, rewindTestleri, stateTestleri, regresyonlar, gozlemciTestleri, ayarlarTestleri, sesTestleri, claudeTestleri, sunucuTestleri, guvenlikTestleri, ayristiriciTestleri, timingTestleri, paralelTestleri, saglayiciTestleri, capcutTestleri, kanalTestleri, workflowTestleri, contentIntelligenceTestleri, evidenceAcquisitionTestleri, youtubeOauthToolTestleri, youtubeAnalyticsTestleri, growthAnalyticsTestleri, growthRecordTestleri, baslikKontrolTestleri, gorselKontrolTestleri, kapakTestleri, shortsTestleri, nativeHostTestleri, kayitListesiTestleri, sayfaIstekTestleri, diskDuzenlemeTestleri, mcpKopruTestleri, zamanlamaTestleri, promptZenginlestirTestleri, essesliTestleri, telaffuzTestleri, ifadeTaramaTestleri, anahtarTestleri, analizTestleri, yasamTestleri];
+const hepsi = [sozlesmeTestleri, orkestraTestleri, artifactTestleri, gorseldbTestleri, rewindTestleri, stateTestleri, regresyonlar, gozlemciTestleri, ayarlarTestleri, sesTestleri, claudeTestleri, sunucuTestleri, guvenlikTestleri, ayristiriciTestleri, timingTestleri, paralelTestleri, saglayiciTestleri, capcutTestleri, kanalTestleri, workflowTestleri, contentIntelligenceTestleri, evidenceAcquisitionTestleri, youtubeOauthToolTestleri, youtubeAnalyticsTestleri, growthAnalyticsTestleri, growthRecordTestleri, baslikKontrolTestleri, gorselKontrolTestleri, kapakTestleri, shortsTestleri, nativeHostTestleri, kayitListesiTestleri, sayfaIstekTestleri, diskDuzenlemeTestleri, mcpKopruTestleri, zamanlamaTestleri, promptZenginlestirTestleri, essesliTestleri, telaffuzTestleri, gecmisTestleri, ifadeTaramaTestleri, anahtarTestleri, analizTestleri, yasamTestleri];
 
 hepsi.splice(hepsi.indexOf(claudeTestleri) + 1, 0, flowTestleri);
 for (const calistir of hepsi) await calistir();

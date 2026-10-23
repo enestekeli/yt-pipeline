@@ -398,6 +398,46 @@ function isGorselYolu(repoKok, kanal, is, ad) {
   return path.join(islerDizin(repoKok, adDogrula(kanal, "kanal")), isAd, "gorseller", ad);
 }
 
+// İş GEÇMİŞİ diskten (2026-10-24). Uzantının deposu yalnız çalışan işleri tutmalı: biten işler
+// "Biten işleri temizle" ile silinince konu tekrar kontrolü (mekanizma geçmişi), başlık kalıbı
+// sınırı ve analizin cümle eşleşmesi boş kalıyordu. Arşivde hepsi var. Döner: iş biçiminde küçük
+// özetler (konu/başlık adımlarının okuduğu alanlar); kelime zamanları ayrı uçtan, istenince.
+const jsonOkuSessiz = (yol) => { try { return JSON.parse(fs.readFileSync(yol, "utf8").replace(/^﻿/, "")); } catch (e) { return null; } };
+function gecmisOku(repoKok, kanal) {
+  const d = islerDizin(repoKok, adDogrula(kanal, "kanal"));
+  if (!fs.existsSync(d)) return [];
+  const out = [];
+  for (const e of fs.readdirSync(d, { withFileTypes: true })) {
+    if (!e.isDirectory() || !AD.test(e.name)) continue;
+    const k = path.join(d, e.name);
+    const meta = jsonOkuSessiz(path.join(k, "meta.json")) || {};
+    const secilen = jsonOkuSessiz(path.join(k, "01b-secilen-konu.json"));
+    const paketler = jsonOkuSessiz(path.join(k, "03-secilen-basliklar.json"));
+    const baslikPaketleri = (Array.isArray(paketler) ? paketler : [])
+      .map((p) => String((p && p.baslik) || "").trim()).filter(Boolean).map((baslik) => ({ baslik }));
+    if (!meta.id && !secilen && !baslikPaketleri.length) continue;
+    const s = secilen && typeof secilen === "object" ? secilen : null;
+    out.push({
+      id: meta.id || null,
+      arsiv_klasor: e.name,
+      durum: meta.durum || null,
+      olusturuldu: meta.olusturuldu || null,
+      baslik: meta.baslik || (s && s.baslik) || null,
+      konu: meta.konu || null,
+      secilen_konu: s ? { baslik: s.baslik || null, heroMechanism: s.heroMechanism || null, payoff: s.payoff || null,
+        viewerPayoff: s.viewerPayoff || null, wrongTarget: s.wrongTarget || null } : null,
+      baslik_paketleri: baslikPaketleri,
+      kelime_zamanlari_var: fs.existsSync(path.join(k, "05-kelime-zamanlari.json")),
+    });
+  }
+  return out;
+}
+
+function isKelimeZamanlariOku(repoKok, kanal, is) {
+  const v = jsonOkuSessiz(path.join(islerDizin(repoKok, adDogrula(kanal, "kanal")), adDogrula(is, "iş"), "05-kelime-zamanlari.json"));
+  return Array.isArray(v) ? v : null;
+}
+
 // Konu seçilmeden önce yazılan dosyalar (01a-konu-onerileri) "<tarih>_is" klasörüne düşüyor;
 // konu belli olup klasör adı sabitlenince uzantı buradan taşıma ister. Ölçüldü 2026-10-15:
 // 31 işin 7'si yetim "_is" klasörüydü. Hedef yoksa klasör olduğu gibi yeniden adlandırılır;
@@ -497,4 +537,4 @@ function referansOku(repoKok, ad, dosya = "stil-referansi.png") {
   };
 }
 
-module.exports = { anahtarlarOku, anahtarlarYaz, gizliDegerler, ANAHTAR_SEMASI, slug, liste, oku, yaz, isYaz, isGorselYolu, isKlasoruTasi, referansOku, duzenlemeleriListele, duzenlemeSonucuYaz, kok, kanalDizin, referansDizin, evidenceDizin, policiesDizin, adDogrula };
+module.exports = { anahtarlarOku, anahtarlarYaz, gizliDegerler, ANAHTAR_SEMASI, slug, liste, oku, yaz, isYaz, isGorselYolu, isKlasoruTasi, gecmisOku, isKelimeZamanlariOku, referansOku, duzenlemeleriListele, duzenlemeSonucuYaz, kok, kanalDizin, referansDizin, evidenceDizin, policiesDizin, adDogrula };

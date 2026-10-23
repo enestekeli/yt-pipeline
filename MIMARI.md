@@ -240,6 +240,8 @@ Tüm yazmalar tek bir Promise kuyruğundan geçer (`kilitli()`), böylece `oku �
 
 **İki anahtar (2026-10-23).** Açık işler `jobs`, TAMAM/IPTAL işler `jobs_bitmis` anahtarında. Tek dizide 21 bitmiş işle değer 15 MB'a çıkmıştı (en büyük alanlar `kelime_zamanlari`, `medya_plan`, `channelSnapshot`); her `kaydet`/okuma bu 15 MB'ı taşıyor, Flow grupları arasında 15-30 sn kaybediliyordu. Sıcak yol (`tik`, `kaydet`, `bul`, `acikJoblar`) yalnız açık işlere dokunur; `tumJoblar` (konu/başlık geçmişi, analiz, panel) ikisini birleştirir. Biten iş `kaydet` sırasında arşive, montaj ↺ ile geri çağrılan iş açığa taşınır. HATA açık sayılır (yeniden denenir). Panel arşivi önbellekte tutar, yalnız `jobs_bitmis` değişince yeniden okur.
 
+**Geçmiş diskten (2026-10-24).** Konu tekrar kontrolü (mekanizma geçmişi) ve başlık kalıbı sınırı geçmişi `kanalIstemci.gecmisliJoblar()` ile okur: depodaki işler + diskteki iş arşivinde (`kanallar/<kanal>/isler`, helper `GET /kanal/:k/gecmis`) olup depoda olmayanlar. Analizin tutma düşüşü → cümle eşleşmesi, iş depoda yoksa videonun başlığını arşivdeki başlıklarla (A/B/C dahil) eşleyip kelime zamanlarını oradan alır (`GET /kanal/:k/is-kelime`). "Biten işleri temizle" böylece geçmiş kaybettirmez.
+
 **Kural:** Hiçbir ekran `chrome.storage.local`'a doğrudan job yazmaz. İş düzenleme sayfası `jobPatch` mesajı gönderir, background `state.kaydet()` ile birleştirir. Yazılabilir alanlar `JOB_PATCH_ALANLARI` ile sınırlıdır; `altyazi_stili` (onayVer ile atomik), `montaj_revizyon` ve `final_video` (sistem invariant'ı) bilerek dışarıdadır.
 
 ### 5.2 Şema göçü

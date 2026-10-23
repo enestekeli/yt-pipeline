@@ -9,6 +9,7 @@ import * as state from "../lib/state.js";
 import * as log from "../lib/log.js";
 import * as stepRuntime from "../lib/step-runtime.js";
 import * as youtube from "../adapters/youtube.js";
+import * as kanalIstemci from "../lib/kanal-istemci.js";
 
 async function yasakListesiTopla(job, ctx) {
   let mevcut = [];
@@ -21,8 +22,8 @@ async function yasakListesiTopla(job, ctx) {
   }
 
   const published = mevcut.map((v) => v.title).filter(Boolean);
-  const kanalJoblari = (await state.tumJoblar())
-    .filter((j) => j.id !== job.id && state.ayniKanal(j, job));
+  // Geçmiş: uzantıdaki işler + diskteki iş arşivi (biten işler temizlense de mekanizma tekrarı görünsün).
+  const kanalJoblari = await kanalIstemci.gecmisliJoblar(job);
   const uretilenler = kanalJoblari
     .filter((j) => j.baslik || j.konu)
     .map((j) => j.baslik || j.konu);

@@ -121,6 +121,48 @@ export async function referansOku(dosya = "stil-referansi.png", kanal = null) {
 // --- Diskten düzenleme (Claude Code → uzantı) ---
 // İş klasörlerinde bekleyen duzenle.json dosyaları. Hata YUKARI fırlar (helper kapalı):
 // çağıran sessizce geçer, dosya diskte bekler.
+// İş GEÇMİŞİ diskten (2026-10-24, bkz. ffmpeg-helper/kanal.js gecmisOku). Uzantının deposu yalnız
+// çalışan işleri tutmalı; "Biten işleri temizle" sonrası konu tekrar kontrolü ve başlık kalıbı
+// sınırı geçmişi buradan okur. 10 dk bellekte (konu ve başlık adımı aynı işte ardışık çağırıyor).
+const GECMIS_ONBELLEK_MS = 10 * 60 * 1000;
+const gecmisOnbellek = new Map(); // kanal → { ts, isler }
+
+export async function gecmisAl(kanal) {
+  const o = gecmisOnbellek.get(kanal);
+  if (o && Date.now() - o.ts < GECMIS_ONBELLEK_MS) return o.isler;
+  const c = await cfg();
+  const j = await istek(c, "/kanal/" + encodeURIComponent(kanal) + "/gecmis", { method: "GET" });
+  const isler = Array.isArray(j.isler) ? j.isler : [];
+  gecmisOnbellek.set(kanal, { ts: Date.now(), isler });
+  return isler;
+}
+
+export async function isKelimeZamanlariAl(kanal, klasor) {
+  const c = await cfg();
+  const j = await istek(c, "/kanal/" + encodeURIComponent(kanal) + "/is-kelime?is=" + encodeURIComponent(klasor), { method: "GET" });
+  return Array.isArray(j.kelimeZamanlari) ? j.kelimeZamanlari : null;
+}
+
+// Konu/başlık adımlarının geçmişi: depodaki aynı kanal işleri + diskteki arşivde olup depoda
+// olmayanlar (aynı iş iki yerdeyse depodaki kazanır, daha güncel). Helper kapalıysa yalnız depo.
+export async function gecmisliJoblar(job) {
+  const depo = (await state.tumJoblar()).filter((j) => j.id !== job.id && state.ayniKanal(j, job));
+  const kanal = state.jobKanalId(job);
+  if (!kanal) return depo;
+  let disk;
+  try { disk = await gecmisAl(kanal); }
+  catch (e) {
+    await log.uyari("KANAL", "iş geçmişi diskten okunamadı (yalnız uzantıdaki işler kullanılıyor): " + String((e && e.message) || e), { jobId: job.id });
+    return depo;
+  }
+  const idler = new Set(depo.map((j) => j.id));
+  const klasorler = new Set(depo.map((j) => j.arsiv_klasor).filter(Boolean));
+  const ek = disk.filter((d) => !(d.id && (idler.has(d.id) || d.id === job.id))
+      && !klasorler.has(d.arsiv_klasor) && d.arsiv_klasor !== job.arsiv_klasor)
+    .map((d) => ({ ...d, channelId: kanal }));
+  return [...depo, ...ek];
+}
+
 export async function duzenlemeleriAl(kanal) {
   const c = await cfg();
   const j = await istek(c, "/kanal/" + encodeURIComponent(kanal) + "/duzenlemeler", { method: "GET" });

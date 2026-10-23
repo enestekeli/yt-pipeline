@@ -8,9 +8,9 @@ import * as artifact from "../lib/artifact.js";
 import * as stepRuntime from "../lib/step-runtime.js";
 import * as scriptStep from "./script-step.js";
 import { BASLIK_SECIM_ADEDI } from "../lib/sozlesme.js";
-import * as state from "../lib/state.js";
 import * as youtube from "../adapters/youtube.js";
 import * as baslikKontrol from "../lib/baslik-kontrol.js";
+import * as kanalIstemci from "../lib/kanal-istemci.js";
 
 // Başlık otorite geçmişi. Kalıp kuralları kanal profilinden (format.baslikKurallari); profilde
 // kalıp yoksa geçmiş hiç taranmaz. Tarama başarısızsa durum "bilinmiyor" döner: prompt bloğu boş
@@ -20,7 +20,8 @@ export async function otoriteDurumu(job, ctx, kurallar) {
   let yayinlanan = [];
   try { yayinlanan = (await youtube.kanalBasliklari(false, ctx)).map((v) => v && v.title).filter(Boolean); }
   catch (e) { await log.uyari("BASLIK_VE_PAKET", "yayın geçmişi okunamadı, kalıp sınırı hesaplanamadı: " + String((e && e.message) || e), { jobId: job.id }); }
-  const joblar = (await state.tumJoblar()).filter((j) => j.id !== job.id && state.ayniKanal(j, job));
+  // Uzantıdaki işler + diskteki arşiv (biten işler temizlense de kalıp sınırı geçmişi görsün).
+  const joblar = await kanalIstemci.gecmisliJoblar(job);
   return baslikKontrol.sinirliDurum(baslikKontrol.sonVideolar(yayinlanan, joblar, kurallar), kurallar);
 }
 
