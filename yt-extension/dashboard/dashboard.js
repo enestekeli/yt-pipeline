@@ -1467,9 +1467,18 @@ async function depoGostergesiGuncelle() {
   } catch (e) { /* kotaya erişilemedi; gösterge kozmetik */ }
 }
 
+// Bitmiş işler ayrı anahtarda (jobs_bitmis, bkz. lib/state.js) ve büyük (~15 MB): açık işler her
+// adımda değişirken arşivi yeniden okumamak için önbellekte tutulur, yalnız kendisi değişince tazelenir.
+let arsivOnbellek = null;
+let arsivTazele = true;
 async function load() {
-  const data = await chrome.storage.local.get(["jobs", "loglar", "ayarlar"]);
-  jobs = data.jobs || [];
+  const anahtarlar = ["jobs", "loglar", "ayarlar"];
+  if (arsivTazele || !arsivOnbellek) anahtarlar.push("jobs_bitmis");
+  arsivTazele = false;
+  const data = await chrome.storage.local.get(anahtarlar);
+  if (anahtarlar.includes("jobs_bitmis")) arsivOnbellek = data.jobs_bitmis || [];
+  jobs = [...arsivOnbellek, ...(data.jobs || [])]
+    .sort((a, b) => String(a.olusturuldu || "").localeCompare(String(b.olusturuldu || "")));
   kanalAltyaziVarsayilan = (kanalUygula(data.ayarlar || {}).format || {}).altyaziVarsayilan || null;
   renderLogs(data.loglar || []);
   if (!selectedId || !jobs.some((j) => j.id === selectedId)) selectedId = jobs[0] && jobs[0].id;
@@ -2325,7 +2334,11 @@ function yuklemeyiPlanla() {
   clearTimeout(yuklemeZamanlayici);
   yuklemeZamanlayici = setTimeout(() => { yuklemeZamanlayici = null; load(); }, 200);
 }
-chrome.storage.onChanged.addListener((changes, area) => { if (area === "local" && (changes.jobs || changes.montajDurum || changes.loglar)) yuklemeyiPlanla(); });
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local") return;
+  if (changes.jobs_bitmis) arsivTazele = true;
+  if (changes.jobs || changes.jobs_bitmis || changes.montajDurum || changes.loglar) yuklemeyiPlanla();
+});
 window.addEventListener("beforeunload", () => objectUrls.forEach(URL.revokeObjectURL));
 ayarlariYukle();
 load();

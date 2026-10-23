@@ -234,7 +234,8 @@ export async function eklenti() {
     async baslangicOlayi() { for (const f of dinleyiciler.baslangic) await f(); },
 
     async oku(anahtar) { return (await chrome.storage.local.get(anahtar))[anahtar]; },
-    async job(id) { return ((await api.oku("jobs")) || []).find((j) => j.id === id) || null; },
+    // Açık işler "jobs", bitmişler "jobs_bitmis" anahtarında (lib/state.js).
+    async job(id) { return [...((await api.oku("jobs")) || []), ...((await api.oku("jobs_bitmis")) || [])].find((j) => j.id === id) || null; },
     async durum(id) { const j = await api.job(id); return j && j.durum; },
 
     async jobYaz(job) { await chrome.storage.local.set({ jobs: [job] }); },

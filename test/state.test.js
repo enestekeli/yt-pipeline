@@ -539,4 +539,57 @@ export async function gozlemciTestleri() {
     esit((await state.jobProfiliniTazele({ ...is, channelConfigHash: "x", tur: "shorts" })).degisti, false, "Shorts dokunulmaz");
     esit((await state.jobProfiliniTazele({ ...is, channelConfigHash: "x", channelId: "k2" })).degisti, false, "başka kanal dokunulmaz");
   });
+  grup("state — bitmiş işler ayrı anahtarda (2026-10-23: 15 MB'lık tek dizi her kayıtta yazılıyordu)");
+
+  await test("bitmiş iş okumada arşive taşınır; tik yolu (acikJoblar) arşivi okumaz, tumJoblar sırayı korur", async () => {
+    const c = chromeKur({ jobs: [
+      { id: "eski", durum: "TAMAM", olusturuldu: "2026-10-01T00:00:00Z", schemaVersion: 7 },
+      { id: "aktif", durum: "FLOW_URETIM", olusturuldu: "2026-10-20T00:00:00Z", schemaVersion: 7 },
+      { id: "iptal", durum: "IPTAL", olusturuldu: "2026-10-10T00:00:00Z", schemaVersion: 7 },
+      { id: "hata", durum: "HATA", olusturuldu: "2026-10-15T00:00:00Z", schemaVersion: 7 },
+    ] });
+    const state = await import("../yt-extension/lib/state.js?arsiv1");
+    esit((await state.acikJoblar()).map((j) => j.id), ["aktif", "hata"], "HATA açık sayılır");
+    esit(c._depo.jobs.map((j) => j.id), ["aktif", "hata"]);
+    esit(c._depo.jobs_bitmis.map((j) => j.id).sort(), ["eski", "iptal"]);
+    esit((await state.tumJoblar()).map((j) => j.id), ["eski", "iptal", "hata", "aktif"], "oluşturma sırası");
+    esit((await state.bul("eski")).durum, "TAMAM", "bul arşivde de arar");
+    esit((await state.aktifJob()).id, "aktif");
+  });
+
+  await test("açık işin kaydı arşivi yazmaz; bitince arşive, geri çağrılınca açığa geçer", async () => {
+    const c = chromeKur({ jobs: [{ id: "a", durum: "FLOW_URETIM", olusturuldu: "2026-10-20T00:00:00Z", schemaVersion: 7 }],
+      jobs_bitmis: [{ id: "b", durum: "TAMAM", olusturuldu: "2026-10-01T00:00:00Z", schemaVersion: 7 }] });
+    const state = await import("../yt-extension/lib/state.js?arsiv2");
+    const yazilan = [];
+    const asil = chrome.storage.local.set;
+    chrome.storage.local.set = async (n) => { yazilan.push(...Object.keys(n)); return asil(n); };
+    const a = await state.bul("a");
+    a.flow_index = 9;
+    await state.kaydet(a);
+    esit(yazilan, ["jobs"], "açık iş kaydı yalnız açık diziyi yazar");
+    a.durum = "TAMAM";
+    await state.kaydet(a);
+    esit(c._depo.jobs.length, 0);
+    esit(c._depo.jobs_bitmis.map((j) => j.id).sort(), ["a", "b"], "biten iş arşive geçer");
+    const b = await state.bul("b");
+    b.durum = "FFMPEG_MONTAJ";
+    await state.kaydet(b);
+    esit(c._depo.jobs.map((j) => j.id), ["b"], "montaj ↺ ile geri çağrılan iş açığa döner");
+    esit(c._depo.jobs_bitmis.map((j) => j.id), ["a"]);
+    esit((await state.bul("b")).durum, "FFMPEG_MONTAJ");
+    chrome.storage.local.set = asil;
+  });
+
+  await test("sil ve bitmisleriSil iki anahtarda da çalışır", async () => {
+    const c = chromeKur({ jobs: [{ id: "a", durum: "SIRADA", schemaVersion: 7 }, { id: "h", durum: "HATA", schemaVersion: 7 }],
+      jobs_bitmis: [{ id: "b", durum: "TAMAM", schemaVersion: 7 }, { id: "i", durum: "IPTAL", schemaVersion: 7 }] });
+    const state = await import("../yt-extension/lib/state.js?arsiv3");
+    esit((await state.sil("b")).id, "b");
+    esit(c._depo.jobs_bitmis.map((j) => j.id), ["i"]);
+    esit((await state.bitmisleriSil(["TAMAM", "IPTAL"])).map((j) => j.id), ["i"]);
+    esit(c._depo.jobs_bitmis, []);
+    esit(c._depo.jobs.map((j) => j.id), ["a", "h"], "HATA 'biteni temizle'de kalır");
+    esit(await state.sil("yok"), null);
+  });
 }

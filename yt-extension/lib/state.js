@@ -6,7 +6,17 @@
 import { BITMIS_DURUMLARI, atilBekliyor } from "./sozlesme.js";
 import { birlestir, kanalUygula } from "./ayarlar.js";
 
+// Depo İKİ anahtarda (2026-10-23): "jobs" açık işler, "jobs_bitmis" TAMAM/IPTAL işler. Eskiden
+// hepsi tek dizideydi; 21 bitmiş işle dizi 15 MB'a çıktı ve her kaydet/okuma bu 15 MB'ı taşıyordu
+// (Flow grupları arasında 15-30 sn boşluk; LevelDB dakikada bir 6-7 MB tablo yazıyordu). Akışın
+// sıcak yolu (tik, kaydet, bul) artık yalnız açık işlere dokunur; bitmiş işler geçmiş isteyen
+// yerlerde (tumJoblar) okunur. HATA açık sayılır: yeniden denenir.
 const JOBS_KEY = "jobs";
+const ARSIV_KEY = "jobs_bitmis";
+const ARSIV_DURUMLARI = ["TAMAM", "IPTAL"];
+const arsivlik = (j) => !!j && ARSIV_DURUMLARI.includes(j.durum);
+// Tek dizideki sıra (ekleme = oluşturma sırası) birleşik listede korunur.
+const sirala = (liste) => liste.slice().sort((a, b) => String(a.olusturuldu || "").localeCompare(String(b.olusturuldu || "")));
 const BITMIS = BITMIS_DURUMLARI;
 
 // --- Şema sürümü ---
@@ -182,36 +192,56 @@ function isaretle(job, taban = job) {
   return job;
 }
 
-async function hamJoblar() {
+async function acikHam() {
   return (await chrome.storage.local.get(JOBS_KEY))[JOBS_KEY] || [];
 }
 
-// Okuma yolunda göç: her job en güncel şemaya çekilir ve değişiklik varsa bir kez geri yazılır.
+async function arsivHam() {
+  return (await chrome.storage.local.get(ARSIV_KEY))[ARSIV_KEY] || [];
+}
+
+const gocGerek = (liste) => liste.some((j) => (Number(j.schemaVersion) || 0) < SEMA_SURUMU);
+
+// Okuma yolunda bakım: (1) şema göçü — her job en güncel şemaya çekilir, (2) açık dizide bitmiş
+// iş kalmışsa arşive taşınır (iki anahtara geçiş ve dışarıdan yazılan diziler). Değişiklik varsa
+// bir kez geri yazılır. arsivDahil=false: sıcak yol, arşiv okunmaz (gerekmedikçe).
 //
-// Yazma, diğer tüm yazmalarla AYNI kuyruktan (kilitli) geçer ve dizi kilit içinde YENİDEN
+// Yazma, diğer tüm yazmalarla AYNI kuyruktan (kilitli) geçer ve diziler kilit içinde YENİDEN
 // okunur. Aksi halde göç, kendi okuduğu bayat diziyi komple geri yazıp arada kaydedilmiş
 // alanları (flow_index, ses_task_id...) siliyordu — yani çözdüğümüz tam-dizi yarışının aynısı,
 // bu sefer uzantı güncellemesi anında.
 //
 // NOT: kilit yeniden girişli değil; bu fonksiyon `kilitli()` içinden ÇAĞRILMAMALIDIR.
-// (kaydet/sil/bitmisleriSil hamJoblar kullanır, tumJoblar değil — güvenli.)
-async function gocluJoblar() {
-  const jobs = await hamJoblar();
-  if (!jobs.some((j) => (Number(j.schemaVersion) || 0) < SEMA_SURUMU)) return jobs;
+// (kaydet/sil/bitmisleriSil acikHam/arsivHam kullanır — güvenli.)
+async function bakimliOku(arsivDahil) {
+  const acik = await acikHam();
+  const arsiv = arsivDahil ? await arsivHam() : null;
+  if (!acik.some(arsivlik) && !gocGerek(acik) && !(arsiv && gocGerek(arsiv))) return { acik, arsiv };
 
   return kilitli(async () => {
-    const guncel = await hamJoblar(); // kilit içinde tazele
-    let degisti = false;
-    for (const j of guncel) {
-      try {
-        if (gocUygula(j)) degisti = true;
-      } catch (e) {
-        // Bu job göç edemedi: sürümü ilerlemedi, sonraki açılışta yeniden denenecek.
-        console.error("[YT Pipeline] şema göçü başarısız, iş eski sürümde bırakıldı:", j && j.id, e);
+    let a = await acikHam(); // kilit içinde tazele
+    let r = await arsivHam();
+    const yaz = {};
+    const goc = (liste, anahtar) => {
+      for (const j of liste) {
+        try {
+          if (gocUygula(j)) yaz[anahtar] = liste;
+        } catch (e) {
+          // Bu job göç edemedi: sürümü ilerlemedi, sonraki açılışta yeniden denenecek.
+          console.error("[YT Pipeline] şema göçü başarısız, iş eski sürümde bırakıldı:", j && j.id, e);
+        }
       }
+    };
+    goc(a, JOBS_KEY);
+    goc(r, ARSIV_KEY);
+    if (a.some(arsivlik)) {
+      r = r.concat(a.filter(arsivlik));
+      a = a.filter((j) => !arsivlik(j));
+      yaz[JOBS_KEY] = a;
+      yaz[ARSIV_KEY] = r;
     }
-    if (degisti) await chrome.storage.local.set({ [JOBS_KEY]: guncel });
-    return guncel;
+    if (Object.keys(yaz).length) await chrome.storage.local.set(yaz);
+    return { acik: a, arsiv: arsivDahil ? r : null };
   });
 }
 
@@ -221,8 +251,15 @@ function kilitli(fn) {
   return sonuc;
 }
 
+// Bütün işler (geçmiş isteyen yerler: konu/başlık tekrarı, analiz, panel). Arşivi de okur.
 export async function tumJoblar() {
-  return (await gocluJoblar()).map((j) => isaretle(j));
+  const { acik, arsiv } = await bakimliOku(true);
+  return sirala([...arsiv, ...acik]).map((j) => isaretle(j));
+}
+
+// Akışın sıcak yolu (tik, export yoklaması): yalnız açık işler — arşiv okunmaz.
+export async function acikJoblar() {
+  return (await bakimliOku(false)).acik.map((j) => isaretle(j));
 }
 
 export async function jobEkle(konu, secenekler = {}) {
@@ -252,7 +289,7 @@ export async function jobEkle(konu, secenekler = {}) {
     guncellendi: simdi
   };
   await kilitli(async () => {
-    const jobs = await hamJoblar();
+    const jobs = await acikHam();
     jobs.push(kopyala(job));
     await chrome.storage.local.set({ [JOBS_KEY]: jobs });
   });
@@ -313,7 +350,7 @@ export async function shortsIsiEkle(ana, taslak, sira) {
     guncellendi: simdi
   };
   await kilitli(async () => {
-    const jobs = await hamJoblar();
+    const jobs = await acikHam();
     jobs.push(kopyala(job));
     await chrome.storage.local.set({ [JOBS_KEY]: jobs });
   });
@@ -332,11 +369,14 @@ export function aktifJobSec(liste) {
 // Saf seçim aktifJobSec'te: tik() listeyi zaten okumuş oluyor ve aynı diziyi ikinci kez
 // depodan okuyup her işi yeniden klonlamak her tikte boşa işti.
 export async function aktifJob() {
-  return aktifJobSec(await tumJoblar());
+  return aktifJobSec(await acikJoblar());
 }
 
+// Önce açık işler (sıcak yol); bulunamazsa arşiv. Yalnız bulunan iş işaretlenir (kopyalanır).
 export async function bul(id) {
-  return (await tumJoblar()).find((j) => j.id === id) || null;
+  let j = (await bakimliOku(false)).acik.find((x) => x.id === id);
+  if (!j) j = (await bakimliOku(true)).arsiv.find((x) => x.id === id);
+  return j ? isaretle(j) : null;
 }
 
 // --- Değişim gözlemcileri ---
@@ -351,7 +391,7 @@ const gozlemciler = [];
 export function degisimGozle(fn) { if (typeof fn === "function") gozlemciler.push(fn); }
 export function _gozlemcileriSil() { gozlemciler.length = 0; }
 
-// KİLİDİN DIŞINDA çağrılır. Kilit yeniden girişli değil (bkz. gocluJoblar notu); gözlemci
+// KİLİDİN DIŞINDA çağrılır. Kilit yeniden girişli değil (bkz. bakimliOku notu); gözlemci
 // ayarPatch ya da kaydet çağırırsa kilit içinden çağrılmak KİLİTLENMEYE yol açardı.
 // Beklenmez de: arşiv yazımının gecikmesi üretimi yavaşlatmamalı.
 function bildir(kayit, degisenler) {
@@ -385,8 +425,16 @@ export async function kaydet(job) {
   if (!job || !job.id) throw new Error("state: kaydedilecek job/id yok");
   let bildirim = null;
   const dondu = await kilitli(async () => {
-    const jobs = await hamJoblar();
-    const i = jobs.findIndex((j) => j.id === job.id);
+    // Önce açık dizi (sıcak yol); iş orada yoksa arşiv. Yalnız değişen dizi yazılır.
+    let acik = await acikHam();
+    let arsiv = null;
+    let jobs = acik;
+    let i = acik.findIndex((j) => j.id === job.id);
+    if (i === -1) {
+      arsiv = await arsivHam();
+      jobs = arsiv;
+      i = arsiv.findIndex((j) => j.id === job.id);
+    }
     const gelen = kopyala(job);
     const taban = job[TABAN];
     const onceki = i === -1 ? null : kopyala(jobs[i]);
@@ -420,7 +468,22 @@ export async function kaydet(job) {
       jobs[i] = sonuc;
     }
 
-    await chrome.storage.local.set({ [JOBS_KEY]: jobs });
+    // Yerleşim durumuna göre: biten iş arşive, arşivden geri çağrılan (ör. montaj ↺) açığa.
+    const yaz = {};
+    if (jobs === acik) {
+      if (arsivlik(sonuc)) {
+        acik = acik.filter((_, k) => k !== i);
+        yaz[ARSIV_KEY] = (await arsivHam()).concat([sonuc]);
+      }
+      yaz[JOBS_KEY] = acik;
+    } else {
+      if (!arsivlik(sonuc)) {
+        arsiv = arsiv.filter((_, k) => k !== i);
+        yaz[JOBS_KEY] = sirala(acik.concat([sonuc]));
+      }
+      yaz[ARSIV_KEY] = arsiv;
+    }
+    await chrome.storage.local.set(yaz);
     // Gerçekten DEĞİŞEN alanlar: gözlemci "senaryo yazıldı" ile "iş yeniden kaydedildi"
     // ayrımını yapabilmeli, yoksa her tikte aynı dosya diske tekrar yazılır.
     const degisenler = [];
@@ -440,21 +503,30 @@ export async function kaydet(job) {
 
 export async function sil(id) {
   return kilitli(async () => {
-    const jobs = await hamJoblar();
-    const silinen = jobs.find((j) => j.id === id) || null;
-    if (silinen) await chrome.storage.local.set({ [JOBS_KEY]: jobs.filter((j) => j.id !== id) });
-    return silinen ? isaretle(silinen) : null;
+    for (const [anahtar, oku] of [[JOBS_KEY, acikHam], [ARSIV_KEY, arsivHam]]) {
+      const jobs = await oku();
+      const silinen = jobs.find((j) => j.id === id);
+      if (!silinen) continue;
+      await chrome.storage.local.set({ [anahtar]: jobs.filter((j) => j.id !== id) });
+      return isaretle(silinen);
+    }
+    return null;
   });
 }
 
 export async function bitmisleriSil(durumlar = BITMIS) {
   return kilitli(async () => {
-    const jobs = await hamJoblar();
-    const silinen = jobs.filter((j) => durumlar.includes(j.durum));
-    if (silinen.length) {
-      await chrome.storage.local.set({ [JOBS_KEY]: jobs.filter((j) => !durumlar.includes(j.durum)) });
+    const silinen = [];
+    const yaz = {};
+    for (const [anahtar, oku] of [[ARSIV_KEY, arsivHam], [JOBS_KEY, acikHam]]) {
+      const jobs = await oku();
+      const giden = jobs.filter((j) => durumlar.includes(j.durum));
+      if (!giden.length) continue;
+      silinen.push(...giden);
+      yaz[anahtar] = jobs.filter((j) => !durumlar.includes(j.durum));
     }
-    return silinen.map((j) => isaretle(j));
+    if (silinen.length) await chrome.storage.local.set(yaz);
+    return sirala(silinen).map((j) => isaretle(j));
   });
 }
 

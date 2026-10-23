@@ -156,13 +156,15 @@ export function kareDosyaAdi(idx, blob) {
 }
 
 // Tek komut. `isle` mesaj işleyicisidir (background mesajIsle'nin Promise sarmalı).
-export async function komutCalistir(mesaj, { isle, tumJoblar, loglar, duraklatildi = async () => false, ekBilgi = async () => ({}) }) {
+// bul: tek iş (MCP bekle 10 sn'de bir mcpIs soruyor; bitmiş işleri de okuyan tumJoblar her
+// seferinde ~15 MB taşıyordu). Verilmezse tumJoblar'dan aranır.
+export async function komutCalistir(mesaj, { isle, tumJoblar, bul = null, loglar, duraklatildi = async () => false, ekBilgi = async () => ({}) }) {
   const tip = mesaj && mesaj.tip;
   if (tip === "mcpIsler") {
     return { ok: true, isler: (await tumJoblar()).map(isOzeti), duraklatildi: await duraklatildi() };
   }
   if (tip === "mcpIs") {
-    const j = (await tumJoblar()).find((x) => x.id === mesaj.id);
+    const j = bul ? await bul(mesaj.id) : (await tumJoblar()).find((x) => x.id === mesaj.id);
     // Fren çekiliyken (Chrome yeniden açıldı) akış ilerlemez: bekleyen taraf bunu bilmeli.
     // ekBilgi: iş klasörü ve kanal (draft zamanlama aracı diskteki dosyaları bunlarla bulur).
     return j ? { ok: true, is: { ...isDetayi(j), ...(await ekBilgi(j)) }, duraklatildi: await duraklatildi() } : { ok: false, hata: "iş bulunamadı: " + mesaj.id };

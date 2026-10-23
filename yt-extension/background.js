@@ -170,7 +170,7 @@ async function exportTik() {
   if (tikKilidi) return;
   tikKilidi = true;
   try {
-    const tumu = await state.tumJoblar();
+    const tumu = await state.acikJoblar();
     await exportKuyruguYokla(tumu);
   } catch (e) {
     await log.uyari("FFMPEG_MONTAJ", "export yoklaması (duraklatılmış akış): " + String((e && e.message) || e));
@@ -1183,7 +1183,7 @@ function mesajIsle(msg, sendResponse) {
       const fmt = ctx.format || {};
       const sablon = String(fmt.kapakGorselSablonu || "").trim();
       if (!sablon) { cevapla({ ok: false, hata: "kanal profilinde kapak görsel şablonu yok (format.kapakGorselSablonu)" }); return; }
-      const tumu = await state.tumJoblar();
+      const tumu = await state.acikJoblar();
       if (tumu.some((x) => ["FLOW_URETIM", "GORSEL_DEGISTIRME"].includes(x.durum))) {
         cevapla({ ok: false, hata: "Flow şu an video kareleri üretiyor; o bitince kapak üret" }); return;
       }
@@ -1326,6 +1326,7 @@ const mcpKoprusu = mcpKopru.kopruKur({
   calistir: (mesaj) => mcpKopru.komutCalistir(mesaj, {
     isle: (m) => new Promise((coz) => mesajIsle(m, coz)),
     tumJoblar: () => state.tumJoblar(),
+    bul: (id) => state.bul(id),
     loglar: () => log.oku(),
     duraklatildi: () => yasam.duraklatildiMi(),
     ekBilgi: async (j) => ({ kanal: state.jobKanalId(j) || (await kanalIstemci.aktifKanal()) || null, is_klasoru: kanalIstemci.isKlasorAdi(j),
@@ -1466,7 +1467,9 @@ let sonDiskDuzenlemeKontrol = 0;
 async function diskDuzenlemeleriniUygula(tumu) {
   if (Date.now() - sonDiskDuzenlemeKontrol < DISK_DUZENLEME_ARALIK_MS) return;
   sonDiskDuzenlemeKontrol = Date.now();
-  const kanallar = [...new Set((tumu || []).map((j) => state.jobKanalId(j)).filter(Boolean))];
+  const aktif = await kanalIstemci.aktifKanal().catch(() => "");
+  const kanallar = [...new Set([...(tumu || []).map((j) => state.jobKanalId(j)), aktif].filter(Boolean))];
+  let tamListe = null;
   for (const kanal of kanallar) {
     let bekleyenler;
     try { bekleyenler = await kanalIstemci.duzenlemeleriAl(kanal); }
@@ -1479,7 +1482,9 @@ async function diskDuzenlemeleriniUygula(tumu) {
       continue;
     }
     for (const d of bekleyenler) {
-      const j = (tumu || []).find((x) => state.jobKanalId(x) === kanal && kanalIstemci.isKlasorAdi(x) === d.is);
+      const eslesir = (x) => state.jobKanalId(x) === kanal && kanalIstemci.isKlasorAdi(x) === d.is;
+      let j = (tumu || []).find(eslesir);
+      if (!j) j = (tamListe || (tamListe = await state.tumJoblar())).find(eslesir);
       const bildir = (durum, mesaj) => kanalIstemci.duzenlemeSonucu(kanal, d.is, durum, mesaj, d.mtimeMs).catch(() => {});
       if (!j) { await bildir("reddedildi", "bu klasöre ait iş uzantıda bulunamadı (iş silinmiş olabilir)"); continue; }
       if (d.hata) {
@@ -1784,7 +1789,8 @@ async function tik() {
     // NOT: tamamlanan işlerin medyası artık OTOMATİK silinmiyor — re-montaj (↺) mümkün olsun diye
     // görseller/ses korunuyor. Temizlik yalnızca "Biteni temizle" ile (elle) yapılır.
 
-    const tumu = await state.tumJoblar();
+    // Yalnız açık işler: bitmiş işler ayrı anahtarda (state.js) ve her tikte okunmaz.
+    const tumu = await state.acikJoblar();
     await bildirim.rozetGuncelle(tumu);
     await bildirim.izleriBudama(tumu.map((j) => j.id));
     // Claude Code'un iş klasörlerine bıraktığı düzenlemeler. Adım çalışmadan ÖNCE: bu noktada
@@ -1802,7 +1808,8 @@ async function tik() {
     // Aynı liste: aktifJob() depoyu ikinci kez okuyup her işi yeniden klonluyordu.
     const job = state.aktifJobSec(tumu);
     if (!job) {
-      await analyticsTara(tumu);
+      // Boştayken: analitik taraması yayınlanmış (bitmiş) işlere bakar.
+      await analyticsTara(await state.tumJoblar());
       return;
     }
     aktifJobId = job.id;
@@ -2186,7 +2193,9 @@ async function adimIlerlet(job) {
       const carpan = visualStep.promptCarpani(job);
       await log.bilgi("EK_GORSEL_YAZILIYOR", `Claude'dan ${adet} ek sahne isteniyor`, { jobId: job.id });
       const r = await claude.ekGorselPromptYaz(job.senaryo, job.gorsel_promptlar, adet, job.claudeOturum, carpan);
-      const eklenecekPromptlar = visualStep.flowPromptlariniCogalt(promptZenginlestir.promptlariZenginlestir(r.promptlar, { baglam: job.gorsel_promptlar || [] }).promptlar, carpan);
+      const ctxEk = await jobContext.olustur(job);
+      const eklenecekPromptlar = visualStep.flowPromptlariniCogalt(promptZenginlestir.promptlariZenginlestir(r.promptlar,
+        { baglam: job.gorsel_promptlar || [], karakterler: ctxEk.karakterler }).promptlar, carpan);
       const eklenecekCapalar = visualStep.flowCapalariniCogalt(r.capalar || [], carpan);
       job.gorsel_promptlar = (job.gorsel_promptlar || []).concat(eklenecekPromptlar);
       if (eklenecekCapalar.length === eklenecekPromptlar.length) {

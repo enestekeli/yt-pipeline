@@ -237,6 +237,8 @@ Okunan her job'a görünmez bir **taban kopyası** eklenir. `kaydet()` job'ı k�
 
 Tüm yazmalar tek bir Promise kuyruğundan geçer (`kilitli()`), böylece `oku → değiştir → yaz` yarışları engellenir.
 
+**İki anahtar (2026-10-23).** Açık işler `jobs`, TAMAM/IPTAL işler `jobs_bitmis` anahtarında. Tek dizide 21 bitmiş işle değer 15 MB'a çıkmıştı (en büyük alanlar `kelime_zamanlari`, `medya_plan`, `channelSnapshot`); her `kaydet`/okuma bu 15 MB'ı taşıyor, Flow grupları arasında 15-30 sn kaybediliyordu. Sıcak yol (`tik`, `kaydet`, `bul`, `acikJoblar`) yalnız açık işlere dokunur; `tumJoblar` (konu/başlık geçmişi, analiz, panel) ikisini birleştirir. Biten iş `kaydet` sırasında arşive, montaj ↺ ile geri çağrılan iş açığa taşınır. HATA açık sayılır (yeniden denenir). Panel arşivi önbellekte tutar, yalnız `jobs_bitmis` değişince yeniden okur.
+
 **Kural:** Hiçbir ekran `chrome.storage.local`'a doğrudan job yazmaz. İş düzenleme sayfası `jobPatch` mesajı gönderir, background `state.kaydet()` ile birleştirir. Yazılabilir alanlar `JOB_PATCH_ALANLARI` ile sınırlıdır; `altyazi_stili` (onayVer ile atomik), `montaj_revizyon` ve `final_video` (sistem invariant'ı) bilerek dışarıdadır.
 
 ### 5.2 Şema göçü
@@ -407,7 +409,7 @@ Uzantının yardımcıya giden bütün çağrıları tek istemciden geçer (`ada
 **Güvenlik:**
 - Yalnızca `chrome-extension://` origin'lerine oturum anahtarı verilir; ilk yetkili origin'e kilitlenir. `EXTENSION_ID` verilerek daha sunucu başlamadan sabitlenebilir (önerilir).
 - Origin göndermeyen yerel istekler de anahtar alabilir (uyarı loglanır, sayaç `/health`'ten okunur). `STRICT_ORIGIN=1` ile kapatılır — uzantının render aldığı doğrulandıktan sonra açılmalıdır.
-- Host başlığı doğrulanır; render ayarları (çözünürlük, fps, crf, preset, altyazı stili) sunucuda aralığa çekilir ve beyaz listeden geçirilir.
+- Host başlığı doğrulanır; render ayarları (çözünürlük, fps, zoom, geçiş süresi, altyazı stili) sunucuda aralığa çekilir ve beyaz listeden geçirilir.
 
 **Altyazı:** 7 preset (`classic, youtube_bold, documentary, impact, box, minimal, neon`), 2 animasyon (`none, fade`), 2 mod (`phrase, active_word`). `active_word` konuşulan kelimeyi vurgular ve kelime zamanları gerektirir; yoksa `phrase`'e düşer. Segmentler `capcut/altyazi.js`'te saf fonksiyonlarla üretilir, CapCut alanlarına `capcut/stil.js` çevirir. Preset/animasyon/mod listeleri `lib/sozlesme.js` ile sunucu sabitleri arasında `test/sunucu.test.js` tarafından karşılaştırılır.
 
@@ -580,7 +582,7 @@ altına **yazılmaz**; orası kalıcı kanal korpusu ve yalnız elle beslenir.
 
 ## 14. Bilinen Sınırlar
 
-- **Job storage.** Tüm `jobs` dizisi her güncellemede yeniden yazılır. Arşiv büyüdükçe yazma gecikmesi artar; iş başına ayrı anahtar ya da IndexedDB'ye taşınması gerekir.
+- **Job storage.** Açık işler dizisi (`jobs`) her güncellemede yeniden yazılır; bitmiş işler ayrı anahtarda olduğu için bu birkaç iş kadardır (§5.1). Arşiv (`jobs_bitmis`) yine tek dizi: geçmiş isteyen okumalar (konu/başlık, analiz) onu bütün okur. İş başına anahtar ya da IndexedDB daha ileri adım.
 - **`flow_foto` medya stratejisi yarım.** `MEDYA_MODLARI` sözleşmede tanımlı, `MEDYA_PLAN` durumu ve şema göçü hazır, ama adım `flow_foto` seçilirse "medya araştırma adapteri henüz hazır değil" diye hata veriyor. Bugün yalnızca `full_flow` çalışır.
 - **Görsel promptunun metin üreticisine bağımlılığı.** Yeni `gorsel` şablonu her karede tebeşirle yazılmış metin istiyor. Görsel üreticisi uzun metinde harf hatası yapabilir; prompt bu yüzden başlığı 10 kelimeyle, liste maddelerini 4 kelimeyle sınırlıyor. Hatalı yazılan kareler operatörün storyboard'dan tek tek yenilemesini gerektirir (Flow kredisi harcar).
 - **Flow'un medya CDN'i ve API host'u doğrulanmadı.** Sayfa adresi artık çalışma anında ölçülüyor (§11.1), ama üretim ucu (`aisandbox-pa.googleapis.com/v1/projects/<id>/flowMedia:batchGenerateImages`) ile görsellerin indirildiği host (manifest'te `flow-content.google`) canlı oturumda **yeniden doğrulanmadı**. İkisi de taşınmış olabilir. Belirti ve nerede görüneceği: üretim ucu taşındıysa akış kaydında "Flow üretim ucu bulunamadı (HTTP 404)"; CDN taşındıysa üretim başarılı görünür ama indirme "3 deneme" ile düşer — o durumda kayda yazılan `cdn: <host>` değeri manifest'e eklenmelidir.
