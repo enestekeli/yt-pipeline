@@ -28,6 +28,16 @@ export default async function telaffuzTestleri() {
     esit(metniGeriAl(srt, []), srt, "eşleme yoksa dokunulmaz");
   });
 
+  await test("iyelik eki ('s / ’s) olan biçim de değişir, ek korunur; geri dönüşte de", () => {
+    const s = sozlukHazirla({ kelimeler: { Naaman: "NAY-uh-mun", Elisha: "ee-LIE-shuh", Aaron: "AIR-un" } });
+    const r = telaffuzUygula("Naaman's skin. Elisha’s servant. Aaron's rod and Aaron. Naamanite and Aarons stay.", s);
+    esit(r.metin, "NAY-uh-mun's skin. Ee-LIE-shuh’s servant. AIR-un's rod and AIR-un. Naamanite and Aarons stay.");
+    esit(r.uygulanan.map((u) => `${u.asil}:${u.adet}`).sort(), ["Aaron:2", "Elisha:1", "Naaman:1"]);
+    esit(telaffuzUygula("Naaman's skin", s).metin, "NAY-uh-mun's skin");
+    esit(metniGeriAl("NAY-uh-mun's skin, ee-LIE-shuh’s servant", r.uygulanan), "Naaman's skin, Elisha’s servant");
+    esit(kelimeleriGeriAl([{ text: "NAY-uh-mun's", start: 0, end: 1 }], r.uygulanan), [{ text: "Naaman's", start: 0, end: 1 }]);
+  });
+
   await test("düz nesne biçimi de okunur; bozuk girdi boş sözlük", () => {
     esit(sozlukHazirla({ "tsur": "tsoor" }).length, 1);
     esit(sozlukHazirla(null).length, 0);

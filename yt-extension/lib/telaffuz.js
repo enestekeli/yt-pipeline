@@ -10,7 +10,10 @@
 // SAF: chrome/ağ yok.
 
 const KELIME_KENARI_ONCE = "(?<![\\p{L}\\p{N}'’-])";
-const KELIME_KENARI_SONRA = "(?![\\p{L}\\p{N}'’-])";
+// Kelime sonu: harf/rakam/kesme/tire gelmez — YA DA iyelik eki ('s / ’s) gelir ve ondan sonra
+// kelime biter. Ek eşleşmeye girmez, olduğu gibi kalır: "Naaman's skin" → "NAY-uh-mun's skin"
+// (2026-10-24: İngilizce senaryolarda "Aaron's rod" gibi iyelikler değişmiyordu).
+const KELIME_KENARI_SONRA = "(?=['’]s(?![\\p{L}\\p{N}'’-])|(?![\\p{L}\\p{N}'’-]))";
 const kacir = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // Ham dosya içeriği → [{ asil, tts, re, geriRe }], uzun kelimeler önce (iç içe eşleşme olmasın).
