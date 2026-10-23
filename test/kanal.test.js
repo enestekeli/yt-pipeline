@@ -117,6 +117,19 @@ export default async function kanalTestleri() {
     dogru(!ham.includes("policies"), "policies okuma cache'i ayarlar.json'a gömülmemeli");
   });
 
+  test("karakterler.json profile okunur, ayarlar.json'a yazılmaz; dosya da ezilmez", () => {
+    const kok = gecici();
+    kanal.yaz(kok, "kanal-a", { format: { dil: "English" } });
+    const kYol = path.join(kok, "kanallar", "kanal-a", "karakterler.json");
+    const icerik = { kisiler: { Moses: { kart: "an old man of about eighty with a long white beard" } }, yerler: ["Zin"] };
+    fs.writeFileSync(kYol, JSON.stringify(icerik), "utf8");
+    const geri = kanal.oku(kok, "kanal-a");
+    esit(geri.karakterler, icerik);
+    kanal.yaz(kok, "kanal-a", { ...geri, karakterler: { kisiler: {} } });
+    dogru(!fs.readFileSync(path.join(kok, "kanallar", "kanal-a", "ayarlar.json"), "utf8").includes("karakterler"), "ayarlar.json'a gömülmemeli");
+    esit(JSON.parse(fs.readFileSync(kYol, "utf8")), icerik, "uzantıdan gelen kopya dosyayı ezmemeli");
+  });
+
 
   test("evidence JSON clinical metadata ile evidence role taşıyabilir", () => {
     const kok = gecici();

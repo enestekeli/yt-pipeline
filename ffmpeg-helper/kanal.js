@@ -213,6 +213,14 @@ function oku(repoKok, ad) {
     if (ham) ayarlar.workflow = JSON.parse(ham);
   }
 
+  // Sabit kişi kartları (görsel promptlarına eklenen yaş/saç tarifi; bkz. yt-extension/lib/prompt-zenginlestir.js).
+  // Yalnız okunur: İçerik Claude dosyayı elle düzenler, uzantı yazmaz.
+  const kYol = path.join(kanalDizin(repoKok, ad), "karakterler.json");
+  if (fs.existsSync(kYol)) {
+    const ham = fs.readFileSync(kYol, "utf8").trim();
+    if (ham) ayarlar.karakterler = JSON.parse(ham);
+  }
+
   return ayarlar;
 }
 
@@ -329,11 +337,12 @@ function yaz(repoKok, ad, ayarlar) {
   delete veri.workflow; // workflow.json dosyasına gidiyor
   delete veri.evidenceSources; // evidence/ klasöründen türeyen okuma cache'i ayarlar.json'a gömülmez
   delete veri.policies; // policies/ klasöründen türeyen okuma cache'i ayarlar.json'a gömülmez
+  delete veri.karakterler; // karakterler.json'dan okunur, ayarlar.json'a gömülmez
 
   const birlesik = anahtarAlanlariniAyikla(birlestir(mevcut, veri));
   // Çalışma önbelleği kanal ayarı değil (uzantının flow.referansCache'i); diske yazılmaz.
   if (duz(birlesik.flow)) { delete birlesik.flow.referansCache; if (!Object.keys(birlesik.flow).length) delete birlesik.flow; }
-  for (const k of ["promptlar", "workflow", "evidenceSources", "policies"]) delete birlesik[k];
+  for (const k of ["promptlar", "workflow", "evidenceSources", "policies", "karakterler"]) delete birlesik[k];
   dosyaYaz(ayarYolu(repoKok, ad), JSON.stringify(birlesik, null, 2) + "\n");
 
 

@@ -1,6 +1,6 @@
 // Görsel promptlarına deterministik ekler (lib/prompt-zenginlestir.js).
 import { test, grup, esit, dogru } from "./yardimci.js";
-import { promptZenginlestir, promptlariZenginlestir, sahneHarfi } from "../yt-extension/lib/prompt-zenginlestir.js";
+import { promptZenginlestir, promptlariZenginlestir, sahneHarfi, kareDonemi } from "../yt-extension/lib/prompt-zenginlestir.js";
 
 export default async function promptZenginlestirTestleri() {
   grup("prompt zenginleştirme — şerit, şema, okunmaz yazı, fotoğraf");
@@ -92,5 +92,101 @@ export default async function promptZenginlestirTestleri() {
     // İsa'ya karede yaş zaten yazılmışsa varsayılan eklenmez.
     const yasli = promptlariZenginlestir(["9. His face (B) tight close-up on Jesus, a man of about thirty, eyes closed."]);
     dogru(!/thirty-three/.test(yasli.promptlar[0]), yasli.promptlar[0]);
+  });
+
+  grup("prompt zenginleştirme — 2026-10-23 MCP incelemesi (madde 29 + 31)");
+
+  await test("yer adı kişi sayılmaz: 'Kadesh, an old woman…' kart üretmez; eylem tarifi kesilir", () => {
+    const r = promptlariZenginlestir([
+      "170. The cup (A) At Kadesh, an old woman passing a full cup to her neighbor.",
+      "171. Spring (A) Kadesh, an old woman of about seventy with grey hair, fills a jar at the spring.",
+      "172. Miriam (A) Miriam, an old woman with long grey hair walking beside the tents.",
+    ]);
+    dogru(!("Kadesh" in r.kartlar), JSON.stringify(r.kartlar));
+    esit(r.kartlar.Miriam, "an old woman with long grey hair", "'walking …' kesilmeli");
+  });
+
+  const KARAKTERLER = {
+    kisiler: {
+      Moses: {
+        kart: "an old man of about eighty with long white hair and a long white beard, never dark-haired",
+        ipuclari: ["Horeb", "Exodus", "Pharaoh"],
+        sahneler: [{ ipuclari: ["Kadesh", "Meribah", "Nebo", "Pisgah", "Deuteronomy"],
+          kart: "a very old man of about one hundred twenty with snow-white hair and a snow-white beard" }],
+      },
+      Aaron: { kart: "an old man of about eighty-three with a white beard" },
+      Jesus: { kart: "a man of about thirty-three with dark brown hair and a short dark beard, no grey" },
+    },
+    yerler: ["Zin"],
+  };
+
+  await test("sabit kart (karakterler.json) sahneye göre seçilir; ipucu önceki karelerden taşınır, karşı ipucu keser", () => {
+    const r = promptlariZenginlestir([
+      "1. At Horeb (A) Moses strikes the rock as the elders watch.",
+      "2. Water (A) Moses lifts his staff as water pours out.",
+      "3. Years later at Kadesh (H) the dry camp at Kadesh.",
+      "4. The second rock (A) Moses raises the rod over the crag.",
+      "5. Aaron beside him (A) Aaron and Moses before the people.",
+      "6. Back at Horeb (A) Moses kneels on the mountain.",
+      "7. Mount Nebo (A) Moses looks out over the land.",
+    ], { karakterler: KARAKTERLER });
+    const genc = /Moses is an old man of about eighty with long white hair/;
+    const yasli = /Moses is a very old man of about one hundred twenty with snow-white hair/;
+    dogru(genc.test(r.promptlar[0]) && genc.test(r.promptlar[1]), "Horeb ve ardından: seksen yaş kartı");
+    dogru(!/Moses is/.test(r.promptlar[2]), "mekân karesi kart almaz");
+    dogru(yasli.test(r.promptlar[3]) && yasli.test(r.promptlar[4]), "Kadeş'ten sonraki kareler: yüz yirmi yaş kartı");
+    dogru(/Aaron is an old man of about eighty-three with a white beard/.test(r.promptlar[4]), r.promptlar[4]);
+    dogru(genc.test(r.promptlar[5]), "Horeb ipucu Kadeş'i keser");
+    dogru(yasli.test(r.promptlar[6]), "Nebo: yüz yirmi");
+    esit(JSON.stringify(promptlariZenginlestir(r.promptlar, { karakterler: KARAKTERLER }).promptlar), JSON.stringify(r.promptlar), "ikinci geçişte değişmemeli");
+    esit(r.kartlar.Jesus, KARAKTERLER.kisiler.Jesus.kart, "dosyadaki İsa kartı varsayılanın yerine geçer");
+    // Genç hâl anlatılan karede yaşlı kart eklenmez; ipucu yoksa kişinin kendi kartı.
+    const g = promptlariZenginlestir(["8. In the basket (A) baby Moses in a reed basket among the rushes.",
+      "9. The boy in the temple (A) the boy Jesus, a child of twelve, sits among the teachers."], { karakterler: KARAKTERLER });
+    dogru(!/Moses is/.test(g.promptlar[0]) && !/Jesus is/.test(g.promptlar[1]), JSON.stringify(g.promptlar));
+    // Dosyadaki ek yer adı kişi sayılmaz.
+    dogru(!("Zin" in promptlariZenginlestir(["10. Desert (A) Zin, an old man with a grey beard, stares."], { karakterler: KARAKTERLER }).kartlar));
+  });
+
+  await test("kişi karede yoksa kart eklenmez (MUD: 'Jesus nowhere among them', 'not knowing what Jesus looks like')", () => {
+    const r = promptlariZenginlestir([
+      "20. The crowd (A) villagers at the pool, Jesus nowhere among them.",
+      "21. Washing (A) the man washes his eyes at Siloam, still not knowing what Jesus looks like.",
+      "22. Meeting (A) Jesus finds the man in the street at dusk.",
+    ], { karakterler: KARAKTERLER });
+    dogru(!/Jesus is/.test(r.promptlar[0]) && !/Jesus is/.test(r.promptlar[1]), JSON.stringify(r.promptlar.slice(0, 2)));
+    dogru(/Jesus is a man of about thirty-three/.test(r.promptlar[2]), r.promptlar[2]);
+    dogru(!("Siloam" in r.kartlar));
+    // "about the clay" yaş değildir: varsayılan İsa kartı düşmemeli (MUD 50).
+    const panel = promptlariZenginlestir(["50. Five times (F) four vignettes: Jesus mixing clay; the man telling neighbors about the clay."]);
+    dogru(/Jesus is a man of about thirty-three/.test(panel.promptlar[0]), panel.promptlar[0]);
+  });
+
+  await test("gemi kuralı 'vessel' (çömlek) ile tetiklenmez; ship/boat/sail ile tetiklenir", () => {
+    dogru(!/square sail/.test(promptZenginlestir("30. The potter (A) a potter shapes a clay vessel on his wheel.").prompt), "çömlek gemi değil");
+    dogru(!/square sail/.test(promptZenginlestir("31. Manna jar (I) a small earthen vessel holding manna.").prompt));
+    dogru(/one mast and one square sail/.test(promptZenginlestir("32. Departure (H) a boat leaves the harbour at dawn.").prompt));
+    dogru(/one mast and one square sail/.test(promptZenginlestir("33. Storm (A) the sail tears as waves break over the deck.").prompt));
+    dogru(!/square sail/.test(promptZenginlestir("34. Bethsaida (H) a small fishing village on the shore of a lake, boats drawn up on the beach.").prompt), "göl kıyısı balıkçı tekneleri");
+  });
+
+  await test("Kudüs kuralı döneme göre: Yeni Ahit → Herodes, Davut → tapınak yok, tapınak (ÖA) → Süleyman, Anatot → köy", () => {
+    const yeni = promptZenginlestir("40. Teaching (A) Jesus teaches in the temple courts of Jerusalem.").prompt;
+    dogru(/Herod's flat-topped temple/.test(yeni), yeni);
+    const davut = promptZenginlestir("41. The city (H) David looks over Jerusalem from his roof.").prompt;
+    dogru(/no temple building yet/.test(davut) && !/Herod/.test(davut), davut);
+    const suleyman = promptZenginlestir("42. Dedication (A) Solomon kneels before the temple in Jerusalem.").prompt;
+    dogru(/Solomon's temple is a long rectangular stone sanctuary/.test(suleyman) && !/Herod/.test(suleyman), suleyman);
+    const anatot = promptZenginlestir("43. Home (A) Jeremiah walks the lanes of Anathoth, far from the temple.").prompt;
+    dogru(/small Iron Age village[^.]*no temple/.test(anatot), anatot);
+    // Adsız Kudüs karesi işin dönemine göre: Eski Ahit işinde Herodes yok.
+    const is = promptlariZenginlestir(["44. Siege (A) Babylonians surround the walls.", "45. Jeremiah weeps (B) Jeremiah's face.",
+      "46. The city (H) wide view of Jerusalem at dusk."]);
+    dogru(/Iron Age Jerusalem/.test(is.promptlar[2]) && !/Herod/.test(is.promptlar[2]), is.promptlar[2]);
+    // Eski Ahit işinde haçlı tipoloji paneli Yeni Ahit sayılır (Rock 196); "cross the sea" sayılmaz.
+    const tip = promptlariZenginlestir([...is.promptlar.slice(0, 2), "47. Two exoduses (F) left, Israel crossing the sea; right, a walled city with a small cross silhouette on a hill outside Jerusalem."]);
+    dogru(/Herod's flat-topped temple/.test(tip.promptlar[2]), tip.promptlar[2]);
+    esit(kareDonemi("48. Crossing (A) Moses leads them to cross the sea."), "eski");
+    for (const p of [yeni, davut, suleyman, anatot]) esit(promptZenginlestir(p).degisti, false, "ikinci geçişte değişmemeli");
   });
 }

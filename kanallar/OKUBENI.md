@@ -16,6 +16,7 @@ kanallar/
    │  ├─ konu.txt
    │  └─ senaryo.txt
    ├─ referans/                 stil referans görselleri
+   ├─ karakterler.json          sabit kişi kartları (bkz. "Karakter kartları")
    └─ isler/
       └─ 2026-09-08_bir-video/
          ├─ 01-konu.json        seçilen fikir + elenen 14 öneri
@@ -177,3 +178,40 @@ varsa akış kaydına uyarı düşer ve `is_detay` içinde `aciklama_uyarisi` g�
 Claude'un yapamadıkları (operatörde kalır): iş/geçmiş silme, ayar ve kanal profili yazma, konu
 geçmişini sıfırlama. Claude'un yaptığı her şey dashboard düğmeleriyle aynı kurallardan geçer ve akış
 kaydına düşer.
+
+## Karakter kartları (`karakterler.json`)
+
+Görsel promptlarında kişinin yaşı/saçı her karede yazılmıyor; tarifsiz karede Flow kendi
+varsayılanına kayıyor (Musa koyu sakallı, İsa kır saçlı). Uzantı kişi adının geçtiği her kişi
+sahnesine (A, B, C, E, F) "`<Ad> is <kart>.`" cümlesini ekler. Kart bu dosyadan gelir; dosyada
+olmayan kişinin kartı işin kendi promptlarından çıkarılır.
+
+```json
+{
+  "kisiler": {
+    "Moses": {
+      "kart": "an old man of about eighty with long white hair and a long white beard, never dark-haired",
+      "ipuclari": ["Horeb", "Sinai", "Exodus"],
+      "sahneler": [
+        { "ipuclari": ["Kadesh", "Nebo", "Deuteronomy"],
+          "kart": "a very old man of about one hundred twenty with snow-white hair and a snow-white beard" }
+      ]
+    }
+  },
+  "yerler": ["Zin"]
+}
+```
+
+- **Ad** promptta geçtiği gibi, İngilizce (`Moses`, `Jesus`). **kart** "X is …" cümlesinin devamı:
+  yaş + saç/sakal RENGİ açıkça ("never dark-haired", "no grey"); yaş tek başına Flow'u yenemiyor.
+- **sahneler**: aynı kişinin başka dönemi. Kart, karenin kendisinde ya da önceki 5 karede geçen
+  ilk ipucundan seçilir (anlatı sıralı: Kadeş bölümündeki her kare "Kadesh" demiyor). Kişi
+  düzeyindeki `ipuclari` varsayılan kartı geri getirir (Horeb'e dönünce seksen yaş).
+  Kart metninde başka bir sahnenin ipucu kelimesi geçmesin.
+- **yerler**: kişi adı sanılmaması gereken ek yer adları (yerleşik liste Kadesh, Horeb, Jericho,
+  Siloam, Anathoth, Bethsaida… içerir).
+- Kart eklenmez: kişinin olmadığını söyleyen kare ("Jesus nowhere among them", "not knowing what
+  Jesus looks like"), genç hâli anlatan kare ("baby Moses", "the boy Jesus, a child of twelve"),
+  nesne/mekân/şema kareleri (D, G, H, I, J).
+- Dosya yalnız okunur; uzantı yazmaz. Değişiklik yeni işlerde ve kanal "Yükle"den sonra geçerli;
+  süren bir işin promptlarına uygulamak için MCP `profil_yenile`, sonra görsel promptlarını yeniden yazdır.

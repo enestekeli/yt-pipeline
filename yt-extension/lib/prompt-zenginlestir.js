@@ -14,7 +14,18 @@ const SERIT_KURALI = "The ribbon is one smooth gentle arc with no loops or twist
 const SEMA_KURALI = "Only the elements described appear on the page: no extra figures, no extra vignettes, no blank tags.";
 const YAZI_KURALI = "Any writing on objects inside the painting is shown only as faint unreadable lines.";
 // Kudüs/tapınak geçen karelerde kubbe-minare anakronizmi (2026-10-20: her işte 6–8 kare yeniden üretim).
+// Tarif DÖNEME göre (2026-10-23): Herodes'in tapınağı yalnız Yeni Ahit sahnelerinde doğru; Davut'un
+// Kudüs'ünde tapınak yok, Süleyman'ın tapınağı başka bir yapı, Anatot bir köy.
 const KUDUS_KURALI = "First-century Jerusalem only: flat-roofed stone houses and Herod's flat-topped temple, no domes, no minarets, no spires.";
+const KUDUS_SULEYMAN = "Iron Age Jerusalem: flat-roofed stone houses; Solomon's temple is a long rectangular stone sanctuary with a porch and two free-standing bronze pillars in front; no domes, no minarets, no spires.";
+const KUDUS_DAVUT = "Iron Age Jerusalem under David: a small walled hilltop town of flat-roofed stone houses with no temple building yet; no domes, no minarets, no spires.";
+const KUDUS_DEMIR = "Iron Age Jerusalem: a walled hilltop city of flat-roofed stone houses; no domes, no minarets, no spires.";
+const KUDUS_KOY = "A small Iron Age village of flat-roofed stone houses with no temple; no domes, no minarets, no spires.";
+const KUDUS_NOTR = "Ancient Jerusalem: flat-roofed stone houses; no domes, no minarets, no spires.";
+// Dönem ipuçları. Yeni Ahit adı geçen kare Yeni Ahit sayılır (Başkalaşım'da Musa İsa'nın yanında);
+// Eski Ahit karesinde Yeni Ahit adı yalnız tipoloji vinyetinde geçer, o da ayrı karedir.
+const YENI_AHIT = /\b(Jesus|Christ|disciples?|apostles?|Peter|Paul|John the Baptist|Pharisees?|Sadducees?|Pilate|centurion|Romans?|Zacchaeus|Lazarus|Nicodemus|Judas|Mary Magdalene|Magi|wise men|Gethsemane|Golgotha|Calvary|Capernaum|Nazareth|Bethany|Emmaus|Pentecost|crucif\w*|three crosses)\b|\b(?:a|the|small|wooden|empty) cross\b(?!\s+(?:the|over|into|from)\b)/;
+const ESKI_AHIT = /\b(Moses|Aaron|Joshua|Gideon|Samuel|Saul|David|Solomon|Elijah|Elisha|Isaiah|Jeremiah|Ezekiel|Daniel|Hezekiah|Josiah|Zedekiah|Nehemiah|Ezra|Nebuchadnezzar|Babylonians?|Assyrians?|Abraham|Isaac|Jacob|Israelites|ark of the covenant|tabernacle|Anathoth)\b/;
 // İsa'nın kartı işin promptlarında yoksa bu kullanılır (yaş tanımsız kare gri sakallı yaşlıya kayıyor).
 const ISA_VARSAYILAN = "a man of about thirty-three with dark brown hair and a short dark beard, no grey";
 const KUDUS = /\bJerusalem\b|\bthe temple\b|\btemple mount\b|\bMount Zion\b/i;
@@ -30,8 +41,10 @@ const SAVAS = /\b(soldiers?|warriors?|army|armies|fighting men|spears?|swords?|b
 const YABANCI_ORDU = /\b(Roman|Romans|centurion|legion|Pilate|Herod|Philistines?|Goliath|Egyptians?|Assyrians?|Babylonians?|Greek soldiers?)\b/;
 const KIYAFET_ZATEN = /no Roman or Greek armou?r|Bronze Age clothing/i;
 const GEMI_KURALI = "The ship is an ancient merchant ship with one mast and one square sail: no second mast, no bowsprit, no jib.";
-const GEMI = /\bships?\b|\bvessels?\b|\bgalley\b/i;
-const GEMI_HARIC = /\bfishing boat\b|\bGalilee\b/i;
+// "vessel" tek başına gemi DEĞİL: çömlek/kap demek (2026-10-23: çömlekçi karelerinin 9'una yelken eklendi).
+const GEMI = /\bships?\b|\bboats?\b|\bsails?\b|\bgalley\b/i;
+// Göl/balıkçı sahnesi ticaret gemisi değil (2026-10-23: Bethsaida'da kıyıya çekilmiş teknelere eklendi).
+const GEMI_HARIC = /\bfishing (?:boats?|village)\b|\bGalilee\b|\blake\b|\bBethsaida\b|\bCapernaum\b|\bGennesaret\b|\bTiberias\b/i;
 const GEMI_ZATEN = /one square sail|no second mast/i;
 const BALIK_KURALI = "The great fish is a huge scaled fish with a vertical fish tail, not a whale, not a dolphin.";
 const BALIK = /\b(great|big|huge|enormous|giant) fish\b|\bsea monster\b/i;
@@ -59,7 +72,27 @@ export function seritYazilari(prompt) {
   return out;
 }
 
-export function promptZenginlestir(prompt) {
+// Karenin dönemi: önce karenin kendi adları, yoksa işin geneli (secenekler.donem).
+export function kareDonemi(prompt, varsayilan = null) {
+  const duz = tirnaksiz(prompt);
+  if (YENI_AHIT.test(duz)) return "yeni";
+  if (ESKI_AHIT.test(duz)) return "eski";
+  return varsayilan;
+}
+
+function kudusKurali(prompt, donem) {
+  const duz = tirnaksiz(prompt);
+  if (/\bAnathoth\b/.test(duz) && !/\bJerusalem\b/i.test(duz)) return KUDUS_KOY;
+  if (donem === "yeni") return KUDUS_KURALI;
+  if (donem === "eski") {
+    if (/\bDavid\b/.test(duz) && !/\bSolomon\b/.test(duz)) return KUDUS_DAVUT;
+    if (/\bSolomon\b|\bthe temple\b|\btemple mount\b/i.test(duz)) return KUDUS_SULEYMAN;
+    return KUDUS_DEMIR;
+  }
+  return KUDUS_NOTR;
+}
+
+export function promptZenginlestir(prompt, secenekler = {}) {
   let p = String(prompt || "");
   if (!p.trim()) return { prompt: p, degisti: false, uyarilar: [] };
   const once = p;
@@ -72,7 +105,7 @@ export function promptZenginlestir(prompt) {
   if (harf === "E" && !/single line|one smooth gentle arc/i.test(p)) p = ekle(p, SERIT_KURALI);
   if (harf === "G" && !/no extra figures|only the elements described/i.test(p)) p = ekle(p, SEMA_KURALI);
   if (YAZI_RISKLI.test(p) && !YAZI_ZATEN.test(p)) p = ekle(p, YAZI_KURALI);
-  if (KUDUS.test(p) && !KUDUS_ZATEN.test(p)) p = ekle(p, KUDUS_KURALI);
+  if (KUDUS.test(p) && !KUDUS_ZATEN.test(p)) p = ekle(p, kudusKurali(p, kareDonemi(p, secenekler.donem || null)));
   if (SANDAL.test(p) && !SANDAL_ZATEN.test(p)) p = ekle(p, SANDAL_KURALI);
   if (ISRAIL_SAVASCI.test(p) && SAVAS.test(p) && !YABANCI_ORDU.test(p) && !KIYAFET_ZATEN.test(p)) p = ekle(p, KIYAFET_KURALI);
   if (GEMI.test(p) && !GEMI_HARIC.test(p) && !GEMI_ZATEN.test(p)) p = ekle(p, GEMI_KURALI);
@@ -99,16 +132,41 @@ const TARIF = /\b([A-Z][a-z]{2,}),\s+(an?\s+(?:[a-z-]+\s+){0,4}(?:man|woman|boy|
 const TARIF_YAS_SAC = /\b(about|around|aged|years old|young|old|elderly|middle-aged|grey|gray|white|dark|black|brown|bald)\b/i;
 const SAC = /\b(hair|beard|bald)\b/i;
 const tirnaksiz = (p) => String(p || "").replace(/["“][^"”]*["”]/g, " ");
+const kacir = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const adDeseni = (ad) => new RegExp("\\b" + kacir(ad) + "\\b");
 
-export function karakterKartlari(promptlar) {
+// Yer adı kişi sanılmasın (2026-10-22: "Kadesh, an old woman passing a full cup…" cümlesinden
+// "Kadesh is an old woman" kartı çıktı, Kadeş sahnesine kadın çizildi). Liste + edat kontrolü
+// ("at Kadesh, …"); kanalın karakterler.json'u "yerler" ile liste genişletir.
+const YER_ADLARI = new Set(["Kadesh", "Horeb", "Sinai", "Jericho", "Siloam", "Anathoth", "Bethsaida", "Rephidim",
+  "Meribah", "Massah", "Egypt", "Jerusalem", "Bethlehem", "Nazareth", "Galilee", "Capernaum", "Bethany", "Jordan",
+  "Canaan", "Moab", "Nebo", "Pisgah", "Zion", "Babylon", "Nineveh", "Tarshish", "Joppa", "Bethel", "Hebron",
+  "Samaria", "Edom", "Midian", "Gilgal", "Shiloh", "Gethsemane", "Golgotha", "Calvary", "Emmaus", "Jezreel",
+  "Carmel", "Gaza", "Damascus", "Rome", "Tyre", "Sidon", "Gilead", "Paran", "Goshen", "Haran", "Mamre", "Peniel",
+  "Shechem", "Dothan", "Zin", "Marah", "Elim", "Kidron", "Bethesda", "Cana", "Nain", "Jabbok", "Ararat", "Shinar"]);
+const YER_EDATI = /\b(?:at|in|from|to|near|toward|towards|outside|inside|beyond|across|into|by|of|leave|leaves|left|reach|reaches|reached)\s+$/i;
+// "-ing" ile başlayan eylem tarifi keser ("an old woman passing a full cup" → "an old woman").
+const ING_HARIC = /^(?:king|ring|wing|string|sibling|offspring|darling|morning|evening|clothing|nothing|something|everything|building|thing)$/i;
+
+function tarifKes(tarif) {
+  let t = tarif.trim().replace(/\s+/g, " ");
+  // Kart yalnız yaş ve saç taşır: "with a staff", "in leather armour", "holding …" kesilir;
+  // "with long white hair…" ve "in his late thirties" kalır.
+  t = t.replace(/\s+(?:in|wearing|holding|carrying|clutching|leaning)\s+(?!his\b|her\b|their\b).*$/i, "");
+  t = t.replace(/\s+with\s+(?!.*\b(?:hair|beard|bald)\b).*$/i, "");
+  const kelimeler = t.split(" ");
+  const kes = kelimeler.findIndex((k, i) => i > 1 && /^[a-z]+ing$/i.test(k) && !ING_HARIC.test(k));
+  return kes > 0 ? kelimeler.slice(0, kes).join(" ") : t;
+}
+
+export function karakterKartlari(promptlar, yerler = []) {
+  const yerSet = new Set([...YER_ADLARI, ...yerler]);
   const adaylar = new Map(); // ad → Map(tarif → sayı)
   for (const p of promptlar || []) {
-    for (const m of tirnaksiz(p).matchAll(TARIF)) {
-      // Kart yalnız yaş ve saç taşır: "with a staff", "in leather armour", "holding …" kesilir;
-      // "with long white hair…" ve "in his late thirties" kalır.
-      let tarif = m[2].trim().replace(/\s+/g, " ");
-      tarif = tarif.replace(/\s+(?:in|wearing|holding|carrying|clutching|leaning)\s+(?!his\b|her\b|their\b).*$/i, "");
-      tarif = tarif.replace(/\s+with\s+(?!.*\b(?:hair|beard|bald)\b).*$/i, "");
+    const metin = tirnaksiz(p);
+    for (const m of metin.matchAll(TARIF)) {
+      if (yerSet.has(m[1]) || YER_EDATI.test(metin.slice(Math.max(0, m.index - 12), m.index))) continue;
+      const tarif = tarifKes(m[2]);
       if (!TARIF_YAS_SAC.test(tarif)) continue;
       if (!adaylar.has(m[1])) adaylar.set(m[1], new Map());
       const t = adaylar.get(m[1]);
@@ -129,33 +187,124 @@ export function karakterKartlari(promptlar) {
 // anlamına gelmiyor; kart cümlesi Flow'u o kişiyi kareye koymaya iter.
 const KARTLI_SAHNE = new Set(["A", "B", "C", "E", "F"]);
 
+// Kişi karede YOKSA kart eklenmez (2026-10-23: "Jesus nowhere among them", "still not knowing what
+// Jesus looks like" karelerine İsa kartı eklenmişti; kart Flow'u İsa'yı çizmeye iter).
+function kisiYokMu(duz, ad) {
+  const a = kacir(ad);
+  const once = new RegExp("\\b(?:without|no sign of|absence of|not knowing what|no one (?:sees|has seen)|never (?:having )?(?:seen|met|saw)|(?:has|have|had) not (?:yet )?seen|cannot see|can't see)\\s+(?:[\\w'-]+\\s+){0,3}" + a + "\\b", "i");
+  const sonra = new RegExp("\\b" + a + "\\b(?:\\s+(?:is|was|remains))?\\s+(?:nowhere|absent|missing|unseen|not (?:shown|visible|present|there|in (?:the )?(?:frame|scene|picture))|out of (?:sight|frame)|off-?(?:frame|screen)|never appears|does not appear)", "i");
+  return once.test(duz) || sonra.test(duz);
+}
+
+const SAYI_KELIMESI = "(?:\\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|a hundred|one hundred)";
+const YAS_YAZILI = new RegExp("\\bJesus\\b[^.;]{0,80}(?:\\b(?:about|around|aged)\\s+" + SAYI_KELIMESI + "\\b|\\byears old\\b)", "i");
+
+// Karede kişinin genç hâli anlatılıyorsa (bebek Musa, oniki yaşında İsa) yaşlı kart eklenmez.
+function gencMi(duz, ad) {
+  const a = kacir(ad);
+  return new RegExp("\\b(?:young|baby|infant|child|boy|youthful|teenage)\\s+" + a + "\\b", "i").test(duz)
+    || new RegExp("\\b" + a + "\\b,?\\s+(?:as\\s+)?an?\\s+(?:[a-z-]+\\s+){0,2}(?:young|baby|infant|child|boy|youth|teenager)\\b", "i").test(duz)
+    || new RegExp("\\b" + a + "\\b[^.]{0,60}\\b(?:in (?:his|her) (?:twenties|thirties|forties)|of (?:about |around )?(?:twelve|twenty|thirty|forty)\\b)", "i").test(duz);
+}
+
+// Kanalın sabit kişi kartları (kanallar/<kanal>/karakterler.json, 2026-10-23, madde 29+31):
+//   { "kisiler": { "Moses": { "kart": "…", "ipuclari": ["Horeb", …],
+//                             "sahneler": [{ "ipuclari": ["Kadesh", "Nebo", …], "kart": "…" }] } },
+//     "yerler": ["…"] }
+// kart: "X is …" cümlesinin devamı ("an old man of about eighty with a long white beard, never
+// dark-haired"). Sahne, karenin kendisinde ya da önceki SAHNE_PENCERESI karede geçen ilk ipucundan
+// seçilir (anlatı sıralı: Kadeş bölümündeki her kare "Kadesh" demiyor); ipucu yoksa kişinin kartı.
+const SAHNE_PENCERESI = 5;
+const KART_AZAMI = 240;
+
+export function sabitKartlar(karakterler) {
+  const out = new Map();
+  const kisiler = karakterler && typeof karakterler === "object" ? karakterler.kisiler : null;
+  if (!kisiler || typeof kisiler !== "object") return out;
+  const ipucuDeseni = (liste) => {
+    const temiz = (Array.isArray(liste) ? liste : []).map((x) => String(x || "").trim()).filter(Boolean);
+    return temiz.length ? new RegExp("\\b(?:" + temiz.map(kacir).join("|") + ")\\b", "i") : null;
+  };
+  const kartTemiz = (k) => String(k || "").replace(/\s+/g, " ").trim().replace(/[.]+$/, "").slice(0, KART_AZAMI);
+  for (const [ad, tanim] of Object.entries(kisiler)) {
+    if (!/^[A-Z][A-Za-z' -]{1,40}$/.test(ad) || !tanim || typeof tanim !== "object") continue;
+    const kart = kartTemiz(tanim.kart);
+    if (!kart) continue;
+    const adaylar = [];
+    for (const s of Array.isArray(tanim.sahneler) ? tanim.sahneler : []) {
+      const re = ipucuDeseni(s && s.ipuclari), k = kartTemiz(s && s.kart);
+      if (re && k) adaylar.push({ re, kart: k });
+    }
+    const varsayilanRe = ipucuDeseni(tanim.ipuclari);
+    if (varsayilanRe) adaylar.push({ re: varsayilanRe, kart });
+    out.set(ad, { kart, adaylar });
+  }
+  return out;
+}
+
+function sahneKarti(tanim, metinler, i) {
+  for (let j = i; j >= Math.max(0, i - SAHNE_PENCERESI); j--) {
+    for (const a of tanim.adaylar) if (a.re.test(metinler[j])) return a.kart;
+  }
+  return tanim.kart;
+}
+
 function kartUygula(prompt, kartlar) {
   const harf = sahneHarfi(prompt);
   if (harf && !KARTLI_SAHNE.has(harf)) return prompt;
   let p = prompt;
   const duz = tirnaksiz(p);
   for (const [ad, kart] of kartlar) {
-    if (!new RegExp("\\b" + ad + "\\b").test(duz)) continue;
+    if (!adDeseni(ad).test(duz)) continue;
     if (p.includes(kart)) continue;
-    // Jesus için kart varsayılansa ve karede zaten bir yaş yazılmışsa dokunma.
-    if (ad === "Jesus" && kart === ISA_VARSAYILAN && /\bJesus\b[^.]{0,80}\b(about|around|aged|years old)\b/i.test(duz)) continue;
+    if (kisiYokMu(duz, ad)) continue;
+    // Jesus için kart varsayılansa ve karede zaten bir yaş yazılmışsa dokunma. Yaş = sayıyla:
+    // "about the clay" yaş değil (2026-10-23: MUD 50. karede İsa kartı bu yüzden düşüyordu).
+    if (ad === "Jesus" && kart === ISA_VARSAYILAN && YAS_YAZILI.test(duz)) continue;
     p = ekle(p, `${ad} is ${kart}.`);
   }
   return p;
 }
 
-// baglam: işin mevcut promptları (sahne ekle yolunda kart oradan da çıkarılır).
+// İşin genel dönemi: Kudüs karesi kendi adını taşımıyorsa bu kullanılır. Açık çoğunluk yoksa null.
+function isDonemi(promptlar) {
+  let yeni = 0, eski = 0;
+  for (const p of promptlar) {
+    const d = kareDonemi(p);
+    if (d === "yeni") yeni++; else if (d === "eski") eski++;
+  }
+  if (yeni >= 2 * eski && yeni > 0) return "yeni";
+  if (eski >= 2 * yeni && eski > 0) return "eski";
+  return null;
+}
+
+// baglam: işin mevcut promptları (sahne ekle yolunda kart ve sahne ipucu oradan da okunur).
+// karakterler: kanalın karakterler.json'u (yoksa kartlar yalnız işin kendi promptlarından çıkar).
 export function promptlariZenginlestir(promptlar, secenekler = {}) {
   let degisen = 0;
   const uyarilar = [];
-  const kartlar = karakterKartlari([...(secenekler.baglam || []), ...(promptlar || [])]);
+  const baglam = secenekler.baglam || [];
+  const karakterler = secenekler.karakterler || null;
+  const yerler = Array.isArray(karakterler && karakterler.yerler) ? karakterler.yerler.map(String) : [];
+  const sabit = sabitKartlar(karakterler);
+  const turetilen = karakterKartlari([...baglam, ...(promptlar || [])], yerler);
+  // Sabit kart kazanır; İsa sabit dosyada varsa varsayılan tarif devreye girmez.
+  for (const ad of sabit.keys()) turetilen.delete(ad);
+  const metinler = [...baglam, ...(promptlar || [])].map((x) => tirnaksiz(x));
+  const donem = isDonemi(metinler);
   const liste = (promptlar || []).map((x, i) => {
+    const sira = baglam.length + i;
+    const duz = metinler[sira];
+    // Sabit kartlar sahneye göre seçilir; genç hâl anlatılan karede eklenmez.
+    const kartlar = new Map(turetilen);
+    for (const [ad, tanim] of sabit) if (adDeseni(ad).test(duz) && !gencMi(duz, ad)) kartlar.set(ad, sahneKarti(tanim, metinler, sira));
     // Önce kart, sonra kurallar: kart cümlesi ("Joshua is a grey-bearded commander") kural tetikleyebilir.
-    const r = promptZenginlestir(kartUygula(String(x || ""), kartlar));
+    const r = promptZenginlestir(kartUygula(String(x || ""), kartlar), { donem });
     const sonuc = r.prompt;
     if (sonuc !== String(x || "")) degisen++;
     for (const u of r.uyarilar || []) uyarilar.push(`${i + 1}. kare: ${u}`);
     return sonuc;
   });
-  return { promptlar: liste, degisen, uyarilar, kartlar: Object.fromEntries(kartlar) };
+  const kartlar = Object.fromEntries([...turetilen, ...[...sabit].map(([ad, t]) => [ad, t.kart])]);
+  return { promptlar: liste, degisen, uyarilar, kartlar };
 }
