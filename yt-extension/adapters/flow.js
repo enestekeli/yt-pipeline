@@ -126,7 +126,7 @@ const URETIM_TIMEOUT = 180000; // 6'lı batch için 3 dk; aşılırsa sonuç bel
 // Arkada kalan Flow penceresinin öne gelmesi için tanınan süre (bkz. flowRpaCoklu/pencereyiBekle).
 let pencereBekleme = { sureMs: 10000, aralikMs: 1000 };
 export function _pencereBeklemeAyarla(sureMs, aralikMs) { pencereBekleme = { sureMs, aralikMs }; }
-let rpaSekmeYenileme = { aralik: 9, molaMs: 15000, yuklemeEkMs: 5000 };
+let rpaSekmeYenileme = { aralik: 18, molaMs: 15000, yuklemeEkMs: 5000 };
 // Son yenilemeden bu yana o sekmede üretilen görsel sayısı. Depoda: worker ölümünden ve
 // grup çağrılarından bağımsız. Sekme değişirse (kapandı, yenisi açıldı) sayaç sıfırdan başlar.
 const SEKME_SAYAC_KEY = "flowRpaSekmeSayaci";

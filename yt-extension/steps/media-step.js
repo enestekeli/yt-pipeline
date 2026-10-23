@@ -13,7 +13,7 @@ import * as stepRuntime from "../lib/step-runtime.js";
 // Flow'u fazla zorlamadan paralellik sağlar. Dönen URL'ler Flow cevabındaki sıraya göre aynı indekslere yazılır.
 export const FLOW_GRUP = 3;
 // Gruplar arası minimum bekleme: Flow'un "Resource exhausted" oran limitine takılmamak için.
-export const FLOW_GRUP_ARALIK_MS = 10_000;
+export const FLOW_GRUP_ARALIK_MS = 5_000;
 // Grup içi indirme eşzamanlılığı. Grup 6 kare taşıyor; 3 ile süre yarıya iner ve karşı tarafa aynı anda 6 istek gitmez.
 export const FLOW_INDIRME_ESZAMANLI = 3;
 
