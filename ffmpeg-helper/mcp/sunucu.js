@@ -509,6 +509,16 @@ const ARACLAR = [
     },
   },
   {
+    name: "aciklama_yenile",
+    description: "YouTube açıklamasını ve bölümleri yeniden üretir (Claude, kredisiz); ses, altyazı ve montaj projesine dokunmaz. Açıklama üretilemeyip iş açıklamasız ONAY_BEKLIYOR_VIDEO'ya geçtiyse ya da açıklama beğenilmediyse. Ses ve altyazı hazır olmalı; iş bitince ONAY_BEKLIYOR_VIDEO'ya döner.",
+    inputSchema: { type: "object", properties: { ...IS, ...KANAL }, required: ["is_id"] },
+    async calistir(a) {
+      const h = await secici(a.kanal);
+      cevapOk(await komut(h, { tip: "artifactYenile", id: a.is_id, dan: "aciklama" }), "aciklama_yenile");
+      return "Açıklama yeniden üretiliyor; bekle ile izle (ONAY_BEKLIYOR_VIDEO'ya döner).";
+    },
+  },
+  {
     name: "flow_kurtar",
     description: "flow_belirsiz HATA'sında Flow projesinde bu denemeye ait üretilmiş kare var mı bakar (kredisiz). Bulursa mediaId döner: yeniden_dene'ye flow_uretilen_media_id olarak ver. Bulamazsa yeniden_dene'yi flow_uretimi_yok_onayi: true ile çağır.",
     inputSchema: { type: "object", properties: { ...IS, ...KANAL }, required: ["is_id"] },
@@ -747,7 +757,7 @@ const REHBER = `YT Pipeline: Chrome uzantısının video üretim akışını yö
    - baslik_sec: başlık önerilerinden birbirinden farklı açılar taşıyan en güçlü 3 tanesini seç; 'yasak' uyarılı başlıkları seçme. siralar'ın SIRASI A/B/C'dir (ilk eleman A). Kendi yazdığın karşı-çerçeveli A başlığı için a_basligi ver; ayrıca duzenle {baslik} gerekmez.
    - prompt_onayi: gorsel_kontrol'ü ve promptları parça parça (prompt_araligi "1-60", "61-120"...) incele; videoya özgü tekrar eden kişi (adı olmayan kör adam, Müsrif Oğul, Naaman) varsa ÖNCE kisi_karti ile tek tarif ver (yaş + saç rengi + kıyafet); bozuk/eksik/kurala aykırı promptları duzenle ile düzelt (x2 çarpanında çiftlerin ikisini de), sonra onayla. Kontrol engeli kalırsa ve düzeltemiyorsan kontrol_ragmen: true.
    - gorsel_onayi: ÖNCE gorselleri_kaydet ile kareleri diske yazdır (klasör + ad kalıbı döner: kare-012.jpg) ve hepsini Read ile incele (parça parça). Birden çok kareyi gorsel_degistir siralar: "17-36" ile tek çağrıda yenilet (3'erli gruplarla üretir, bitene kadar bekler, Flow reddinde durup yenilenen/kalan kareleri söyler). Promptu düzelttiğin ama kareyi eski hâliyle tutacağın karede duzenle'ye bayat_isaretleme: false ver (ya da artifact_kurtar), yoksa render "images[i] stale" ile durur. Ara: yanlış dilde ya da yazım hatalı yazı (kanal dilinden farklı yazı), konuya/döneme aykırı sembol (ör. İncil sahnesinde Mısır Horus gözü), bozuk anatomi, okunmaz metin. Sorunlu karenin promptunu duzenle ile düzelt, sonra gorsel_degistir; yeni kare gelince (bekle/is_detay) tekrar gorselleri_kaydet ile o kareye bak. Hepsi temizse onayla — onayla GenAIPro kredisini kontrol eder; "kredi_engeli" dönerse DUR ve kullanıcıya kredi yüklemesini söyle.
-   - video_onayi: is_detay(alanlar: ["video"]) ile altyazi_stili'ne bak. Stil seçilmemişse kanalın varsayılanı (ayarlar.json format.altyaziVarsayilan) uygulanır. Kanal altyazısız yayınlıyorsa (SRT ayrı yüklenir) ve stil kapali değilse onayla'ya altyazi_stili: {"kapali": true} ver. Draft yanlış stille kurulmuşsa: adima_don ONAY_BEKLIYOR_VIDEO → onayla(altyazi_stili doğru) — stil değişince proje yeni turda yeniden kurulur.
+   - video_onayi: açıklama boşsa (akis_kaydi "açıklama üretilemedi") ÖNCE aciklama_yenile (kredisiz) ve bekle. is_detay(alanlar: ["video"]) ile altyazi_stili'ne bak. Stil seçilmemişse kanalın varsayılanı (ayarlar.json format.altyaziVarsayilan) uygulanır. Kanal altyazısız yayınlıyorsa (SRT ayrı yüklenir) ve stil kapali değilse onayla'ya altyazi_stili: {"kapali": true} ver. Draft yanlış stille kurulmuşsa: adima_don ONAY_BEKLIYOR_VIDEO → onayla(altyazi_stili doğru) — stil değişince proje yeni turda yeniden kurulur.
    - takildi (isler/is_detay/bekle): akış işe dokunmuyor — sebep alanını oku; duraklatılmışsa ilerlet, "yarıda kalan işlem izi" varsa ilerlet (iş HATA'ya düşer) sonra flow_kurtar.
    - hata: is_detay + akis_kaydi ile sebebi anla. Tek kare yenilemesi Flow reddiyle düşerse iş HATA'ya gitmez, onay kapısına döner ve is_detay son_kare_yenileme_hatasi gösterir; kalan kareleri daha sonra dene. Geçici hatada (zaman aşımı, oturum, meşgul) yeniden_dene; flow_belirsiz ise ÖNCE flow_kurtar: aday varsa yeniden_dene(flow_uretilen_media_id), yoksa yeniden_dene(flow_uretimi_yok_onayi: true). Komut "almadı — Chrome açık mı?" derse süresi dolan komut iptal edilmiştir, Chrome açılınca aynı çağrıyı bir kez daha yap. Aynı hata 3 kez tekrarlarsa dur ve kullanıcıya sebebiyle bildir. Kredi/bakiye hatasında yeniden deneme; kullanıcıya söyle.
    - Analiz: kanal verisi için önce analiz aracı (tarayıcı açmadan, yalnız okuma). Studio'ya yalnız API'de olmayanlar için bak: A/B testi, "normalden %X" karşılaştırmaları, yayının ilk saatlerinin canlı verisi.

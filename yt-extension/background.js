@@ -160,9 +160,27 @@ chrome.alarms.onAlarm.addListener(async (a) => {
   // Chrome açılışında ve yeniden yüklemede akışı duraklatıyor; MCP adımları "ilerlet" ile yürüttüğü
   // için bu görünmüyordu, ama export bekleyen işi kimse ilerletmiyordu (2026-10-20: iki export
   // masaüstünde ~24 saat yakalanmadı, iş elle bitirildi).
-  if (await yasam.duraklatildiMi()) { exportTik(); return; }
+  if (await yasam.duraklatildiMi() && !(await frendeSurenIsVarMi())) { exportTik(); return; }
   tik();
 });
+
+// Fren çekiliyken yalnız KREDİSİZ adımlar sürer (2026-10-26: ses gece hazır oldu, Chrome yeniden
+// açılınca akış duraklatılmış kaldı, iş 9 saat bekledi). SESLENDIRME'de ses_task_id bütün parçalar
+// başladıktan SONRA yazılır: o andan itibaren adım yalnız yoklar, yeni TTS başlatmaz. Açıklama
+// Claude'la yazılır. İş video onayına gelince zaten durur; sıradaki iş Flow'a ya da yeni TTS'e
+// geçemez, çünkü fren hâlâ çekili. Yarıda kalan ücretli işlem izi (op) varsa sürmez.
+function frendeSurebilirMi(j) {
+  if (!j || j.op) return false;
+  if (j.durum === "ACIKLAMA_YAZILIYOR") return true;
+  return j.durum === "SESLENDIRME" && !!j.ses_task_id;
+}
+
+const frendeBildirilen = new Set(); // iş+durum başına bir log satırı (tik başına değil)
+
+async function frendeSurenIsVarMi() {
+  try { return frendeSurebilirMi(state.aktifJobSec(await state.acikJoblar())); }
+  catch (e) { return false; }
+}
 
 // Yalnız export yoklaması (akış duraklatılmışken). tik ile aynı kilidi kullanır: ikisi aynı anda
 // aynı işi yoklamasın.
@@ -1048,6 +1066,12 @@ function mesajIsle(msg, sendResponse) {
         cevapla({ ok: false, hata: "bu iş akışında o adım yok: " + dan + " (" + hedefDurum + ")" });
         return;
       }
+      // Açıklama bölümleri SRT'den çıkarır; sesten önceki bir işi ACIKLAMA'ya atmak seslendirmeyi
+      // atlatırdı (MCP aciklama_yenile, 2026-10-26).
+      if (dan === "aciklama" && !altyaziyaDonulebilir(j)) {
+        cevapla({ ok: false, hata: "ses ve altyazı hazır olmadan açıklama yeniden üretilemez" });
+        return;
+      }
 
       // Artifact-özel sıfırlama.
       if (dan === "ses") {
@@ -1719,7 +1743,7 @@ async function takilmaDurumu(j) {
   const dk = (ms) => Math.round(ms / 60000);
   const bas = adimBaslangici.get(j.id);
   if (bas) return simdi - bas > ADIM_UZUN_MS ? { sebep: `adım ${dk(simdi - bas)} dk'dır sürüyor (${j.durum})`, dk: dk(simdi - bas) } : null;
-  if (await yasam.duraklatildiMi()) return { sebep: "akış duraklatılmış (uzantı yeniden yüklendi ya da Chrome açıldı) — ilerlet çağır" };
+  if (await yasam.duraklatildiMi() && !frendeSurebilirMi(j)) return { sebep: "akış duraklatılmış (uzantı yeniden yüklendi ya da Chrome açıldı) — ilerlet çağır" };
   // Sırada başka iş öndeyse bu iş beklemede, takılmış değil.
   const onde = state.aktifJobSec(await state.acikJoblar());
   if (!onde || onde.id !== j.id) return null;
@@ -1864,8 +1888,9 @@ async function tik() {
     // Fren çekiliyse ZİNCİR de durur. Eskiden bu bayrağa yalnızca alarm bakıyordu; tik kendini
     // zincirlediği için duraklatma emri SÜREN bir akışı durdurmuyordu — "durdurdum" denen sistem
     // adım adım ilerlemeye devam ediyordu. ilerlet() freni önce bıraktığı için operatör
-    // aksiyonları bu kapıdan etkilenmez.
-    if (await yasam.duraklatildiMi()) return;
+    // aksiyonları bu kapıdan etkilenmez. Kredisiz yoklama adımları frende de sürer (frendeSurebilirMi).
+    const frende = await yasam.duraklatildiMi();
+    if (frende && !(await frendeSurenIsVarMi())) return;
     // NOT: tamamlanan işlerin medyası artık OTOMATİK silinmiyor — re-montaj (↺) mümkün olsun diye
     // görseller/ses korunuyor. Temizlik yalnızca "Biteni temizle" ile (elle) yapılır.
 
@@ -1887,6 +1912,12 @@ async function tik() {
     for (const j of tumu) if (j.bitir_istendi && j.durum !== "TAMAM") await isiBitir(j, "operatör");
     // Aynı liste: aktifJob() depoyu ikinci kez okuyup her işi yeniden klonluyordu.
     const job = state.aktifJobSec(tumu);
+    // Kapıdan sonra aktif iş değişmiş olabilir (düzenleme, isiBitir): frende yeniden bak.
+    if (frende && !frendeSurebilirMi(job)) return;
+    if (frende && !frendeBildirilen.has(job.id + job.durum)) {
+      frendeBildirilen.add(job.id + job.durum);
+      await log.bilgi(job.durum, "akış duraklatılmış; kredisiz adım sürüyor (yeni Flow/TTS yok)", { jobId: job.id });
+    }
     if (!job) {
       // Boştayken: analitik taraması yayınlanmış (bitmiş) işlere bakar.
       await analyticsTara(await state.tumJoblar());

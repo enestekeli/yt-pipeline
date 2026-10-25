@@ -189,4 +189,59 @@ export default async function promptZenginlestirTestleri() {
     esit(kareDonemi("48. Crossing (A) Moses leads them to cross the sea."), "eski");
     for (const p of [yeni, davut, suleyman, anatot]) esit(promptZenginlestir(p).degisti, false, "ikinci geçişte değişmemeli");
   });
+
+  grup("prompt zenginleştirme — 2026-10-26 MCP notları (Five Stones, Arcoíris)");
+
+  await test("gemi kuralı 'sail' fiiliyle ve olumsuz anılışla tetiklenmez", () => {
+    dogru(!/square sail/.test(promptZenginlestir("120. A stone gone wide (A) a slinger watches his stone sail past a wooden target post.").prompt), "taş 'sail past'");
+    dogru(!/square sail/.test(promptZenginlestir("121. Miss (A) the stone sails through the air. No sea, no water, no ship anywhere in the scene.").prompt), "olumsuz anılış");
+    dogru(/one square sail/.test(promptZenginlestir("122. Harbour (H) a boat with a sail rocks at the quay.").prompt), "isim olarak sail");
+    dogru(/one square sail/.test(promptZenginlestir("123. Away (H) the ship sails away from Joppa.").prompt), "fiil ama gemi adı geçiyor");
+  });
+
+  await test("kişi kartı: yalnız iyelik, uzak figür ve çelişen kendi yaşı kart almaz; rol adı başlıkta aranmaz", () => {
+    const k = { kisiler: {
+      Noah: { kart: "an old man of about seventy with a long grey-white beard" },
+      Ezekiel: { kart: "a priest of about thirty with short dark hair" },
+      "the young shepherd": { eslesme: ["the shepherd", "a young shepherd"], kart: "a beardless youth of about seventeen with tousled reddish-brown hair" },
+      David: { kart: "a man of about thirty with a short dark beard" },
+    } };
+    const r = promptlariZenginlestir([
+      "58. Family under the bow (A) Noah's three sons and their wives stand together on a hillside.",
+      "120. Fear of the storm (B) tight close-up. A woman of Noah's family looks up at the darkening sky.",
+      "121. The altar (A) Noah's sons watch as Noah lifts his hands over the altar.",
+      "75. The throne vision (A) wide shot, a throne of radiant light, Ezekiel tiny below.",
+      "76. By the river (A) Ezekiel sits by the river among the captives.",
+      "126. Following the shepherd (A) a column of slingers walks behind David, a bearded man of about forty in a worn cloak.",
+      "127. The pasture (A) the shepherd sits on a rock with his sling.",
+      "128. Elisha listens (B) tight close-up on the elderly prophet's weathered face.",
+    ], { karakterler: { ...k, kisiler: { ...k.kisiler, Elisha: { kart: "an old man of about seventy with a bald head" } } } });
+    const p = r.promptlar;
+    dogru(!/Noah is/.test(p[0]) && !/Noah is/.test(p[1]), "yalnız iyelik: " + p[0] + " | " + p[1]);
+    dogru(/Noah is an old man of about seventy/.test(p[2]), "kişi de geçiyor: " + p[2]);
+    dogru(!/Ezekiel is/.test(p[3]), "uzak figür: " + p[3]);
+    dogru(/Ezekiel is a priest of about thirty/.test(p[4]), p[4]);
+    dogru(!/shepherd is/i.test(p[5]) && !/David is/.test(p[5]), "başlıktaki rol + çelişen yaş: " + p[5]);
+    dogru(/The shepherd is a beardless youth/.test(p[6]), "rol gövdede: " + p[6]);
+    dogru(/Elisha is an old man/.test(p[7]), "özel ad başlıkta da geçerli: " + p[7]);
+  });
+
+  await test("Eski Ahit dönem satırı: riskli kelimede, çağ adı kişiden; Yeni Ahit ve risksiz kareye girmez", () => {
+    const d = promptZenginlestir("60. The king's hall (A) Saul sits on a throne in a torchlit hall, a crown on his head.").prompt;
+    dogru(/Iron Age Israel: no medieval plate armour[^.]*no wall torches or sconces[^.]*no European crowns, no covered wagons\./.test(d), d);
+    dogru(!/Israelite figures wear/.test(d), "asker yokken kıyafet kuralı girmez (satırın kendi 'armour' kelimesi sayılmaz)");
+    const m = promptZenginlestir("61. In the tent (A) Moses reads by lamplight in the tent of meeting.").prompt;
+    dogru(/Bronze Age Near East: no medieval plate armour/.test(m), m);
+    const g = promptZenginlestir("62. The champion (A) Goliath in bronze armour faces the Israelites, soldiers on both slopes.").prompt;
+    dogru(/Israelite soldiers wear no crested helmets/.test(g) && !/Israelite figures wear/.test(g), "Goliath karesi: kıyafet kuralı yok, miğfer cümlesi var: " + g);
+    dogru(!/no medieval plate armour/.test(promptZenginlestir("63. Arrest (A) Roman soldiers lead Jesus away with torches.").prompt), "Yeni Ahit");
+    dogru(!/no medieval plate armour/.test(promptZenginlestir("64. Pasture (A) David watches the sheep on the hillside.").prompt), "riskli kelime yok");
+    const is = promptlariZenginlestir(["70. Camp (A) Saul's soldiers rest by their tents.", "71. Feeling unworthy (J) a present-day woman at a kitchen table, a small lamp glowing.",
+      "72. Commentators (A) three medieval Jewish commentators at wooden desks by lamplight.", "73. Inside the ark (A) Noah sits by a small oil lamp in the hold."]).promptlar;
+    dogru(!/no medieval plate armour/.test(is[1]) && !/no medieval plate armour/.test(is[2]), "bugün sahnesi ve ortaçağ karesi: " + is[1] + " | " + is[2]);
+    dogru(/Ancient Near East: no medieval plate armour/.test(is[3]), "çağ adı yoksa Yakın Doğu: " + is[3]);
+    const j = promptZenginlestir("65. Ranks (A) David's men with spears and shields stand in battle line.").prompt;
+    dogru(/Iron Age clothing/.test(j), "Davut'un askerleri Demir Çağı: " + j);
+    for (const x of [d, m, g, j]) esit(promptZenginlestir(x).degisti, false, "ikinci geçişte değişmemeli");
+  });
 }

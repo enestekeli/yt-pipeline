@@ -1284,7 +1284,8 @@ export function aciklamaTutarlilik(aciklama, senaryo, dil = "") {
   const sR = sayilariRakamla(s, dil);
   for (const m of sR.matchAll(/\b(?:chapter|cap[ií]tulo|kapitel|cap\.)?\s*(\d{1,3})\s*,?\s*(?:and\s+)?(?:verses?|vers[ií]culos?|vers|v\.)\s+(\d{1,3})(?:\s*(?:to|-|–|and|a|y|bis|und)\s*(\d{1,3}))?/gi)) {
     senaryoAyetler.add(m[1] + ":" + m[2]);
-    if (m[3]) senaryoAyetler.add(m[1] + ":" + m[3]);
+    // Aralığın tamamı ("verses 5 to 8" → 5, 6, 7, 8), uçları değil.
+    if (m[3]) for (let v = Number(m[2]) + 1; v <= Number(m[3]) && v - Number(m[2]) <= 30; v++) senaryoAyetler.add(m[1] + ":" + v);
   }
   // "In the first chapter of Hebrews, at verse 10": bölüm numarası "verse N"in hemen önünde
   // (60 karakter içinde) bir sayıysa o da kabul edilir. Yanlış alarm, kaçırmadan pahalı: açıklama
@@ -1293,7 +1294,20 @@ export function aciklamaTutarlilik(aciklama, senaryo, dil = "") {
     const once = sR.slice(Math.max(0, m.index - 60), m.index);
     for (const c of once.match(/\b\d{1,3}\b/g) || []) senaryoAyetler.add(c + ":" + m[1]);
   }
-  const ayetler = [...ayetAl(a)].filter((x) => !senaryoAyetler.has(x));
+  // 2026-10-26 ES yanlış alarmı: senaryo "Génesis capítulo 8, versículo 20 dice…" deyip 21. ayeti
+  // okumaya devam ediyor, açıklama 8:21 yazıyor. Anılan ayetin bir yanındaki ayet kabul; bölüm ayetsiz
+  // anılıyorsa ("capítulo 9 la escuchaba…") o bölümün ayetleri kabul (hangi ayet olduğu senaryodan
+  // çıkmıyor, İncil metni elimizde yok). İki ayet öteye kayma ("13:5" dendi, "13:7" yazıldı) yakalanır.
+  const yalnizBolum = new Set();
+  for (const m of sR.matchAll(/\b(?:chapter|cap[ií]tulo|kapitel)\s+(\d{1,3})\b|\b(\d{1,3})\s+(?:chapter|cap[ií]tulo|kapitel)\b/gi)) {
+    const sonra = sR.slice(m.index + m[0].length, m.index + m[0].length + 60);
+    if (!/\b(?:verses?|vers[ií]culos?|vers)\s+\d|\bv\.\s*\d/i.test(sonra)) yalnizBolum.add(m[1] || m[2]);
+  }
+  const kabul = (x) => {
+    const [b, v] = x.split(":").map(Number);
+    return senaryoAyetler.has(x) || yalnizBolum.has(String(b)) || senaryoAyetler.has(`${b}:${v - 1}`) || senaryoAyetler.has(`${b}:${v + 1}`);
+  };
+  const ayetler = [...ayetAl(a)].filter((x) => !kabul(x));
   return { sayilar, ayetler };
 }
 

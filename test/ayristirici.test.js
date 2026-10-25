@@ -420,6 +420,12 @@ KAPAK1_EN: Cover one
     esit(aciklamaTutarlilik("Genesis 6:5", "In the sixth chapter of Genesis, at verse 5, the text says.", "English").ayetler, []);
     esit(aciklamaTutarlilik("Todas las citas son de la Reina-Valera 1960.\nRenovado © Sociedades Bíblicas Unidas, 1988.", "Jonás oró.", "Spanish").sayilar, []);
     esit(aciklamaTutarlilik("See Judges 13:7.", "Judges chapter 13, verse 5.", "English").ayetler, ["13:7"], "söylenmeyen ayet yine yakalanır");
+    // 2026-10-26 ES: senaryo 8:20'yi anıp 21. ayeti okumaya devam ediyor; bölüm ayetsiz de anılıyor;
+    // aralığın ortası da senaryoda.
+    const es = "Génesis capítulo 8, versículo 20 dice que lo primero que hace Noé es un altar. Génesis capítulo 9 la escuchaba con todo ese peso.";
+    esit(aciklamaTutarlilik("Génesis 8:21 y Génesis 9:16.", es, "Spanish").ayetler, [], "komşu ayet ve ayetsiz bölüm");
+    esit(aciklamaTutarlilik("Génesis 8:23.", es, "Spanish").ayetler, ["8:23"], "iki ayet öte yine yakalanır");
+    esit(aciklamaTutarlilik("Genesis 6:6.", "Genesis chapter 6 verses 5 to 8.", "English").ayetler, [], "aralığın ortası");
   });
 
   await test("bölüm zamanı damganın düştüğü paragrafın başına GERİ çekilir; geçiş paragrafı öncelikli, kanal çağrısı atlanır, sıra korunur", () => {

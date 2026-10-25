@@ -218,7 +218,14 @@ olmayan kişinin kartı işin kendi promptlarından çıkarılır.
   Siloam, Anathoth, Bethsaida… içerir).
 - Kart eklenmez: kişinin olmadığını söyleyen kare ("Jesus nowhere among them", "not knowing what
   Jesus looks like"), genç hâli anlatan kare ("baby Moses", "the boy Jesus, a child of twelve"),
-  nesne/mekân/şema kareleri (D, G, H, I, J).
+  nesne/mekân/şema kareleri (D, G, H, I, J). Ayrıca (2026-10-26):
+  - ad yalnız akrabalık iyeliğiyle geçiyorsa ("Noah's sons", "a woman of Noah's family"); "Noah's
+    hands" kişiyi gösterir, kart girer;
+  - kişi uzak/küçük figürse ("Ezekiel tiny below", "a tiny figure of Moses");
+  - kare kişiye kartınkinden FARKLI bir yaş yazıyorsa ("David, a bearded man of about thirty" ↔ kart
+    "about seventeen"): karenin tarifi kazanır. Yaş aynıysa kart yine girer (saç tarifini kart taşır);
+  - rol adı (küçük harfli eslesme: "the shepherd") yalnız sahne BAŞLIĞINDA geçiyorsa ("Following the
+    shepherd (A) …"). Özel ad başlıkta da geçerli ("Elisha listens (B) …").
 - Dosya yalnız okunur; uzantı yazmaz. Değişiklik yeni işlerde ve kanal "Yükle"den sonra geçerli;
   süren bir işin promptlarına uygulamak için MCP `profil_yenile`, sonra görsel promptlarını yeniden yazdır.
 

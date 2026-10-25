@@ -5,17 +5,33 @@ import * as providerRuntime from "../lib/provider-runtime.js";
 import * as stepRuntime from "../lib/step-runtime.js";
 import * as parsers from "../lib/parsers.js";
 
+// Claude sekmesi zamanında yüklenmeyince açıklama sessizce boş kalıyordu (2026-10-26 EN): iki kez
+// daha denenir. Claude kredisiz; üçü de olmazsa iş eskisi gibi açıklamasız sürer (adima_don
+// ACIKLAMA_YAZILIYOR yalnız açıklamayı yeniden üretir).
+const ACIKLAMA_DENEME = 3;
+const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
+
 export async function calistir(job, runtime) {
-  const { adimiCalistir, sonrakiDurum } = stepRuntime.gerekli(runtime, ["adimiCalistir", "sonrakiDurum"]);
+  const { adimiCalistir, sonrakiDurum, zamanlama } = stepRuntime.gerekli(runtime, ["adimiCalistir", "sonrakiDurum", "zamanlama"]);
+  const araMs = zamanlama.aciklamaAraMs;
 
   // Tek YouTube açıklaması + bölümlendirme. Bölüm zaman damgaları SRT'den çıkarılır, bu
   // yüzden adım seslendirmeden ÖNCE çalışamaz. Açıklama üretilemezse iş durmaz: video
   // hazır, açıklama elle yazılabilir — render'ı metin yüzünden bloklamak kaliteyi düşürmez.
   try {
     let dil = "";
-    const { sonuc: r } = await adimiCalistir("aciklama", job, "aciklama",
-      (s, ctx) => { dil = String((ctx && ctx.format && ctx.format.dil) || ""); return providerRuntime.adapterAl(s).aciklamaUret(job.senaryo, job.gemini_notu, job.baslik, job.altyazi_srt, ctx); },
-      (x) => x && x.aciklama);
+    let r = null;
+    for (let deneme = 1; !r; deneme++) {
+      try {
+        ({ sonuc: r } = await adimiCalistir("aciklama", job, "aciklama",
+          (s, ctx) => { dil = String((ctx && ctx.format && ctx.format.dil) || ""); return providerRuntime.adapterAl(s).aciklamaUret(job.senaryo, job.gemini_notu, job.baslik, job.altyazi_srt, ctx); },
+          (x) => x && x.aciklama));
+      } catch (e) {
+        if (deneme >= ACIKLAMA_DENEME) throw e;
+        await log.uyari("ACIKLAMA_YAZILIYOR", `açıklama denemesi ${deneme}/${ACIKLAMA_DENEME} olmadı, ${Math.round(araMs / 1000)} sn sonra yeniden: ` + String((e && e.message) || e), { jobId: job.id });
+        await bekle(araMs);
+      }
+    }
     job.aciklama = r.aciklama;
     job.kaynakca = r.kaynakca || "";
     job.bolumler = r.bolumler;

@@ -35,17 +35,49 @@ const SERIT_YAZI_AZAMI = 6;
 const SANDAL_KURALI = "Any sandal is a plain ancient leather sandal: flat sole, simple thongs, no buckles, no velcro, no modern tread.";
 const SANDAL = /\b(sandals?|shoes?|footwear)\b/i;
 const SANDAL_ZATEN = /no buckles|plain ancient leather sandal/i;
-const KIYAFET_KURALI = "Israelite figures wear Bronze Age clothing: a plain knee-length tunic and a leather belt, no Roman or Greek armor, no crested helmet, no cape.";
+// Çağ adı karedeki kişilerden (2026-10-26): Davut dönemi (MÖ ~1000) Demir Çağı, Musa/atalar Tunç Çağı.
+// İkisi birden ya da hiçbiri yoksa çağ adı yazılmaz.
+const TUNC_CAGI = /\b(Abraham|Isaac|Jacob|Moses|Aaron|Miriam|Joshua|Caleb|Pharaoh)\b/;
+const DEMIR_CAGI = /\b(Saul|David|Solomon|Goliath|Jonathan|Samuel|Elijah|Elisha|Naaman|Isaiah|Jeremiah|Ezekiel|Daniel|Hezekiah|Josiah|Zedekiah|Nehemiah|Ezra|Jonah|Ahab|Jezebel|Nebuchadnezzar|Philistines?)\b/;
+function cagAdi(duz) {
+  const t = TUNC_CAGI.test(duz), d = DEMIR_CAGI.test(duz);
+  return t && !d ? "Bronze Age" : d && !t ? "Iron Age" : null;
+}
+const kiyafetKurali = (cag) => `Israelite figures wear ${cag || "ancient"} clothing: a plain knee-length tunic and a leather belt, no Roman or Greek armor, no crested helmet, no cape.`;
 const ISRAIL_SAVASCI = /\b(Joshua|Gideon|Israelites?|Hebrews?|David's men|mighty men|Saul|Jonathan|Caleb)\b/;
 const SAVAS = /\b(soldiers?|warriors?|army|armies|fighting men|spears?|swords?|battle|commander|armou?r|helmets?|troops)\b/i;
 const YABANCI_ORDU = /\b(Roman|Romans|centurion|legion|Pilate|Herod|Philistines?|Goliath|Egyptians?|Assyrians?|Babylonians?|Greek soldiers?)\b/;
-const KIYAFET_ZATEN = /no Roman or Greek armou?r|Bronze Age clothing/i;
+const KIYAFET_ZATEN = /no Roman or Greek armou?r|(?:Bronze Age|Iron Age|ancient) clothing/i;
+// Eski Ahit karesinde ortaçağ/Avrupa sızıntısı (2026-10-26 Five Stones: yeniden üretilen 20 karenin
+// çoğu plaka zırh, çadır yerine taş salon, duvar meşalesi, gaz feneri, metal matara, Avrupa tacı,
+// üstü örtülü araba). Her kareye değil, riskli kelime geçen kareye eklenir. Goliath/Filistin
+// karesinde kıyafet kuralı atlanıyor (yabancı ordu); miğfer cümlesi İsrailli askere sızmayı keser.
+const ESKI_DONEM_RISK = /\b(armou?r|crowns?|crowned|lanterns?|lamps?|lamplight|torch(?:es|lit)?|sconces?|flasks?|canteens?|wagons?|carts?|halls?|palace|castle|throne room|helmets?)\b/i;
+const ESKI_DONEM_ZATEN = /no medieval plate armou?r/i;
+// Sonraki çağı kendisi anlatan kare (ortaçağ yorumcuları, çevirmenler, bugün sahnesi) ve ayet kartı /
+// şema / bugün sahnesi (D, G, J) satır almaz: işin genel dönemi "eski" olsa da bu kareler değil.
+const SONRAKI_CAG = /\b(medieval|present-day|modern|today|nowadays|renaissance|century AD|printing|commentators?|translators?|rabbis?|monks?)\b/i;
+const DONEMSIZ_SAHNE = new Set(["D", "G", "J"]);
+// Satırın kendisi asker/zırh kelimesi taşıyor; kıyafet ve dönem denetimi onu görmesin.
+const ESKI_DONEM_SATIRI = /\s*(?:Iron Age Israel|Bronze Age Near East|Ancient Near East): no medieval plate armou?r[^.]*\./g;
+const donemSatirsiz = (p) => p.replace(ESKI_DONEM_SATIRI, " ");
+function eskiDonemKurali(duz) {
+  const cag = cagAdi(duz);
+  const bas = cag === "Iron Age" ? "Iron Age Israel" : cag === "Bronze Age" ? "Bronze Age Near East" : "Ancient Near East";
+  const asker = ISRAIL_SAVASCI.test(duz) && SAVAS.test(duz) ? "; Israelite soldiers wear no crested helmets" : "";
+  return `${bas}: no medieval plate armour, no castle halls, no wall torches or sconces, no lanterns, no metal flasks, no European crowns, no covered wagons${asker}.`;
+}
 const GEMI_KURALI = "The ship is an ancient merchant ship with one mast and one square sail: no second mast, no bowsprit, no jib.";
 // "vessel" tek başına gemi DEĞİL: çömlek/kap demek (2026-10-23: çömlekçi karelerinin 9'una yelken eklendi).
 const GEMI = /\bships?\b|\bboats?\b|\bsails?\b|\bgalley\b/i;
 // Göl/balıkçı sahnesi ticaret gemisi değil (2026-10-23: Bethsaida'da kıyıya çekilmiş teknelere eklendi).
 const GEMI_HARIC = /\bfishing (?:boats?|village)\b|\bGalilee\b|\blake\b|\bBethsaida\b|\bCapernaum\b|\bGennesaret\b|\bTiberias\b/i;
 const GEMI_ZATEN = /one square sail|no second mast/i;
+// "sail" fiil olarak ("his stone sail past a target post") ve olumsuz anılış ("no ship anywhere")
+// gemi değil (2026-10-26: iç bölgedeki sapan karesine deniz ve gemi çizildi).
+const GEMI_FIIL = /\bsails?\s+(?:past|through|across|away|over|into|off|beyond|toward|towards|along|around|wide|clear)\b/gi;
+const GEMI_OLUMSUZ = /\bno\s+(?:[\w-]+\s+){0,2}?(?:ships?|boats?|sails?|galleys?)\b/gi;
+const gemiMetni = (p) => p.replace(GEMI_OLUMSUZ, " ").replace(GEMI_FIIL, " ");
 const BALIK_KURALI = "The great fish is a huge scaled fish with a vertical fish tail, not a whale, not a dolphin.";
 const BALIK = /\b(great|big|huge|enormous|giant) fish\b|\bsea monster\b/i;
 const BALIK_ZATEN = /not a whale/i;
@@ -107,8 +139,17 @@ export function promptZenginlestir(prompt, secenekler = {}) {
   if (YAZI_RISKLI.test(p) && !YAZI_ZATEN.test(p)) p = ekle(p, YAZI_KURALI);
   if (KUDUS.test(p) && !KUDUS_ZATEN.test(p)) p = ekle(p, kudusKurali(p, kareDonemi(p, secenekler.donem || null)));
   if (SANDAL.test(p) && !SANDAL_ZATEN.test(p)) p = ekle(p, SANDAL_KURALI);
-  if (ISRAIL_SAVASCI.test(p) && SAVAS.test(p) && !YABANCI_ORDU.test(p) && !KIYAFET_ZATEN.test(p)) p = ekle(p, KIYAFET_KURALI);
-  if (GEMI.test(p) && !GEMI_HARIC.test(p) && !GEMI_ZATEN.test(p)) p = ekle(p, GEMI_KURALI);
+  // Dönem satırı ve çağ adı karenin KENDİ metninden: eklenen kurallar ("no Roman or Greek armor")
+  // riskli kelime sayılmasın.
+  const kendi = donemSatirsiz(tirnaksiz(once));
+  const savasMetni = donemSatirsiz(p);
+  if (ISRAIL_SAVASCI.test(savasMetni) && SAVAS.test(savasMetni) && !YABANCI_ORDU.test(savasMetni) && !KIYAFET_ZATEN.test(p)) p = ekle(p, kiyafetKurali(cagAdi(kendi)));
+  if (kareDonemi(once, secenekler.donem || null) === "eski" && !ESKI_DONEM_ZATEN.test(p)
+      && !DONEMSIZ_SAHNE.has(harf) && !SONRAKI_CAG.test(kendi)
+      && (ESKI_DONEM_RISK.test(kendi) || (ISRAIL_SAVASCI.test(kendi) && SAVAS.test(kendi) && YABANCI_ORDU.test(kendi)))) {
+    p = ekle(p, eskiDonemKurali(kendi));
+  }
+  if (GEMI.test(gemiMetni(p)) && !GEMI_HARIC.test(p) && !GEMI_ZATEN.test(p)) p = ekle(p, GEMI_KURALI);
   if (BALIK.test(p) && !BALIK_ZATEN.test(p)) p = ekle(p, BALIK_KURALI);
   // (G) vinyetlerinin altına promptun İngilizce açıklaması yazı olarak sızıyordu (ES 110).
   if (harf === "G" && !/no captions/i.test(p)) p = ekle(p, VINYET_YAZI_KURALI);
@@ -237,7 +278,8 @@ export function sabitKartlar(karakterler) {
     }
     const varsayilanRe = ipucuDeseni(tanim.ipuclari);
     if (varsayilanRe) adaylar.push({ re: varsayilanRe, kart });
-    out.set(ad, { kart, adaylar, desen: kisiDeseni([ad, ...(Array.isArray(tanim.eslesme) ? tanim.eslesme : [])]) });
+    const adlar = [ad, ...(Array.isArray(tanim.eslesme) ? tanim.eslesme : [])];
+    out.set(ad, { kart, adaylar, desen: kisiDeseni(adlar), ozelDesen: kisiDeseni(adlar.filter((x) => /^[A-Z]/.test(String(x).trim()))) });
   }
   return out;
 }
@@ -265,6 +307,48 @@ export function karakterleriBirlestir(kanal, is) {
   };
 }
 
+// Sahne başlığı ("126. Following the shepherd (A)") ve gövde. Rol adı ("the shepherd", "the king")
+// başlıkta çoğu zaman mecaz: kişi yalnız GÖVDEDE aranır (2026-10-26: "Following the shepherd"
+// başlıklı, gövdesinde yetişkin Davut olan kareye genç çoban kartı eklendi). Özel ad başlıkta da
+// geçerli: "Elisha listens (B)" karesinin gövdesi adı değil "the elderly prophet"i yazıyor.
+const SAHNE_BASLIGI = /^\s*(?:\d+\s*[.)]\s*)?[^()\n]{0,160}?\([A-J]\)/;
+function basligiAyir(metin) {
+  const m = String(metin || "").match(SAHNE_BASLIGI);
+  return m ? { baslik: m[0], govde: metin.slice(m[0].length) } : { baslik: "", govde: String(metin || "") };
+}
+
+const bayrak = (ad) => (/^[A-Z]/.test(ad) ? "" : "i");
+
+// Ad yalnız akrabalık iyeliğiyle geçiyorsa kişi karede değil (2026-10-26 ES: "Noah's sons",
+// "a woman of Noah's family" karelerine Nuh kartı eklendi). "Noah's hands" kişiyi gösterir, sayılmaz.
+const AKRABA = "(?:sons?|daughters?|family|wife|wives|house|household|children|descendants|servants?|brothers?|sisters?|grandsons?|granddaughters?|kin|kinsmen|relatives|tribe|clan|mother|father|parents|sons-in-law|daughters-in-law)";
+function yalnizIyelikMi(duz, ad) {
+  const a = kacir(ad), f = "g" + bayrak(ad);
+  const hepsi = (duz.match(new RegExp("\\b" + a + "\\b", f)) || []).length;
+  const iyelik = (duz.match(new RegExp("\\b" + a + "(?:['’]s|['’])\\s+(?:(?:two|three|four|eldest|youngest|elder|younger|own|whole|entire|grown)\\s+)?" + AKRABA + "\\b", f)) || []).length;
+  return hepsi > 0 && iyelik === hepsi;
+}
+
+// Kişi uzak/küçük figürse yüz tarifi gereksiz ve Flow'u yakın plana itebilir ("Ezekiel tiny below").
+function uzakFigurMu(duz, ad) {
+  const a = kacir(ad), f = bayrak(ad);
+  return new RegExp("\\b" + a + "\\b,?\\s+(?:(?:stands?|sits?|kneels?|walks?|appears?|shown|seen|as|is|only)\\s+)?(?:an?\\s+)?(?:tiny|silhouetted|silhouette|speck|far below|far off|in the far distance)\\b", f).test(duz)
+    || new RegExp("\\b(?:tiny|silhouetted|distant)\\s+(?:(?:figure|silhouette)\\s+of\\s+)?" + a + "\\b", f).test(duz);
+}
+
+// Kare kişiyi kendi yaşıyla tarif ediyor ve bu yaş kartınkiyle ÇELİŞİYORSA karenin tarifi kazanır
+// (2026-10-26: "David, a bearded man of about thirty" karesine on yedi yaş kartı eklendi). Yaş aynıysa
+// kart yine eklenir: saç tarifini kart taşıyor, tarifsiz karede Flow saçı karartıyordu.
+function yasAnahtari(metin) {
+  const m = String(metin || "").match(/\b(?:about|around|aged)\s+((?:a|one)\s+hundred(?:\s+and)?(?:\s+[a-z]+(?:-[a-z]+)?)?|[\w-]+)/i);
+  return m ? m[1].toLowerCase().replace(/\s+(?:with|in|and|who)$/, "") : null;
+}
+function kendiYasiCelisirMi(duz, ad, kart) {
+  const m = duz.match(new RegExp("\\b" + kacir(ad) + "\\b,?\\s+(?:now\\s+|still\\s+)?(an?\\s+[^,.;]{2,120})", bayrak(ad)));
+  const kendi = m && yasAnahtari(m[1]), kartin = yasAnahtari(kart);
+  return !!(kendi && kartin && kendi !== kartin);
+}
+
 function sahneKarti(tanim, metinler, i) {
   for (let j = i; j >= Math.max(0, i - SAHNE_PENCERESI); j--) {
     for (const a of tanim.adaylar) if (a.re.test(metinler[j])) return a.kart;
@@ -280,7 +364,7 @@ function kartUygula(prompt, kartlar) {
   for (const [ad, kart] of kartlar) {
     if (!adDeseni(ad).test(duz)) continue;
     if (p.includes(kart)) continue;
-    if (kisiYokMu(duz, ad)) continue;
+    if (kisiYokMu(duz, ad) || yalnizIyelikMi(duz, ad) || uzakFigurMu(duz, ad) || kendiYasiCelisirMi(duz, ad, kart)) continue;
     // Jesus için kart varsayılansa ve karede zaten bir yaş yazılmışsa dokunma. Yaş = sayıyla:
     // "about the clay" yaş değil (2026-10-23: MUD 50. karede İsa kartı bu yüzden düşüyordu).
     if (ad === "Jesus" && kart === ISA_VARSAYILAN && YAS_YAZILI.test(duz)) continue;
@@ -320,8 +404,9 @@ export function promptlariZenginlestir(promptlar, secenekler = {}) {
     const duz = metinler[sira];
     // Sabit kartlar sahneye göre seçilir; genç hâl anlatılan karede eklenmez.
     const kartlar = new Map(turetilen);
+    const { baslik, govde } = basligiAyir(duz);
     for (const tanim of sabit.values()) {
-      const m = tanim.desen && tanim.desen.exec(duz);
+      const m = (tanim.desen && tanim.desen.exec(govde)) || (tanim.ozelDesen && tanim.ozelDesen.exec(baslik));
       if (m && !gencMi(duz, m[0])) kartlar.set(m[0], sahneKarti(tanim, metinler, sira));
     }
     // Önce kart, sonra kurallar: kart cümlesi ("Joshua is a grey-bearded commander") kural tetikleyebilir.

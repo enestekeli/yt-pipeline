@@ -25,6 +25,7 @@ export const ZAMANLAMA = Object.freeze({
   altyaziAzamiBeklemeMs: 12 * 60 * 1000,    // SESLENDIRME'de altyazı (eskiden 12 tik × ~60 sn)
   altyaziTekrarAralikMs: 4 * 60 * 1000,     // altyazı export'u periyodik yeniden POST edilir
   altyaziKurtarmaSuresiMs: 6 * 60 * 1000,   // FFMPEG_MONTAJ yedek penceresi (eskiden 6 tik)
+  aciklamaAraMs: 15000,                     // açıklama denemeleri arası (Claude sekmesi yüklenmedi)
 });
 
 // Adımın istediği alan gerçekten var mı? Kurulumda bir kez doğrulanıyor ama adım kendi

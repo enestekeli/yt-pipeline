@@ -97,6 +97,27 @@ export default async function calistir() {
     esit(await e.durum("job_pause"), "SIRADA", "duraklatılmış sistem adım atmamalı");
   });
 
+  await test("fren çekiliyken BAŞLAMIŞ sesin yoklaması sürer; görev başlamamışsa (yeni TTS) adım atılmaz", async () => {
+    // 2026-10-26: ses gece hazır oldu, Chrome yeniden açılınca akış duraklatılmış kaldı, iş 9 saat bekledi.
+    const surdu = async (id) => ((await e.oku("loglar")) || []).some((k) => k.jobId === id && /kredisiz adım sürüyor/.test(k.mesaj));
+    const yokla = montajJobu("job_ses_yokla");
+    yokla.durum = "SESLENDIRME"; // ses_task_id: "task1" — görev başlamış, adım yalnız yoklar
+    await e.sifirla({ duraksatildi: true, jobs: [yokla] });
+    await e.alarmAtes();
+    await kosulBekle("kredisiz yoklama sürdü", () => surdu("job_ses_yokla"));
+    esit(await e.oku("duraksatildi"), true, "fren bırakılmamalı");
+
+    const yeni = montajJobu("job_ses_yeni");
+    yeni.durum = "SESLENDIRME";
+    delete yeni.ses_task_id; // görev yok: adım kredi harcayıp TTS başlatırdı
+    await e.sifirla({ duraksatildi: true, jobs: [yeni] });
+    await e.alarmAtes();
+    await bekle(300);
+    dogru(!(await surdu("job_ses_yeni")), "görevi başlamamış ses frende sürmemeli");
+    const j = await e.job("job_ses_yeni");
+    dogru(!j.ses_task_id && !j.hata, "adım hiç çalışmamalı: " + JSON.stringify({ hata: j.hata, task: j.ses_task_id }));
+  });
+
   await test("operatör onayı freni MERKEZÎ olarak bırakır (yalnızca 'Devam ettir' değil)", async () => {
     // Asıl hata buydu: reload sonrası fren çekili kalıyor, operatör onay veriyor, iş doğru duruma
     // geçiyor ama alarm her seferinde duraklatma kontrolünden geri döndüğü için hiçbir şey olmuyordu.
@@ -422,6 +443,15 @@ export default async function calistir() {
     const ok = await e.mesaj({ tip: "artifactYenile", id: "job_akis_disi", dan: "ses" });
     dogru(ok.ok, "akıştaki adım (audio) kapıdan geçmeli: " + JSON.stringify(ok));
     esit(await e.durum("job_akis_disi"), "SESLENDIRME");
+  });
+
+  await test("açıklamayı yeniden üretmek (MCP aciklama_yenile) sesten önceki işi seslendirmesiz ilerletmez", async () => {
+    const job = montajJobu("job_aciklama_erken");
+    job.durum = "ONAY_BEKLIYOR_GORSEL";
+    await e.sifirla({ duraksatildi: true, jobs: [job] });
+    const c = await e.mesaj({ tip: "artifactYenile", id: "job_aciklama_erken", dan: "aciklama" });
+    dogru(!c.ok && /ses ve altyazı hazır olmadan/.test(c.hata), JSON.stringify(c));
+    esit(await e.durum("job_aciklama_erken"), "ONAY_BEKLIYOR_GORSEL", "durum değişmemeli");
   });
 
   grup("yaşam döngüsü — işi bitir");
