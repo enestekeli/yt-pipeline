@@ -235,7 +235,7 @@ export default async function calistir() {
   });
 
   await test("Dr Ernest evidence policy kanal paketinde durur, core'a gömülmez", () => {
-    const ayar = JSON.parse(fs.readFileSync("kanallar/dr-ernest-clyde/ayarlar.json", "utf8"));
+    const ayar = JSON.parse(fs.readFileSync("test/fixtures/ornek-kanal/ayarlar.json", "utf8"));
     dogru(ayar.evidencePolicy && ayar.evidencePolicy.failOnEvidencePolicyViolation === true, "Dr Ernest policy kanal ayarında olmalı");
     esit(ayar.evidencePolicy.requiredEvidenceRoleForSupportedClaims, "evidence", "supported claim için scientific evidence role istenmeli");
     esit(ayar.evidencePolicy.minIndependentSourcesForHighImpactClaims, 2, "high-impact claim iki bağımsız kaynak istemeli");

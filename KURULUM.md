@@ -43,7 +43,7 @@ Kısaca neyin nerede yaşadığı:
 ## 2. Projeyi getir
 
 - [ ] `git clone <repo> C:\Users\Windows\Desktop\youtube-pipeline` (klasör adı serbest).
-- [ ] Yedekteki `kanallar\` içeriğini yeni klasördeki `kanallar\` içine kopyala (`OKUBENI.md` ve `dr-ernest-clyde` zaten repoda).
+- [ ] Yedekteki `kanallar\` içeriğini yeni klasördeki `kanallar\` içine kopyala (repoda yalnız `OKUBENI.md` var; kanal klasörleri yedekten gelir).
 - [ ] Uzantı kimliği sabit mi: `yt-extension\manifest.json` içinde `"key"` var mı bak. Yoksa:
   ```
   node ffmpeg-helper/kimlik-sabitle.js

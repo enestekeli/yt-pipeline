@@ -12,7 +12,7 @@ const ESKI = [
 ];
 const YENI = `Arm below heart (D) wide side view. A white chalk arm hangs below heart level beside a chair, a dotted light-blue line marks heart height. lettering reads "THE READING CAN CHANGE WHEN YOUR ARM HANGS DOWN" with the word "ARM" in light blue, placed on the right side of the board as short stacked lines. A worn charcoal chalkboard with white and light-blue chalk under flat, even classroom light, shot straight-on in 16:9.`;
 
-const KANAL = JSON.parse(fs.readFileSync("kanallar/dr-ernest-clyde/ayarlar.json", "utf8")).format;
+const KANAL = JSON.parse(fs.readFileSync("test/fixtures/ornek-kanal/ayarlar.json", "utf8")).format;
 
 export default async function calistir() {
   grup("görsel prompt kontrolü");

@@ -49,11 +49,7 @@ ffmpeg-helper/capcut/.sablon-yedek/
 kanallar/*
 !kanallar/.gitkeep
 !kanallar/OKUBENI.md
-!kanallar/dr-ernest-clyde/
-!kanallar/dr-ernest-clyde/**
-# Stil referans gorseli baska bir kanalin videosundan alinmis bir kare: diskte durur
-# (flow.js onu burada arar), repoya girmez. e182d04 ile ayni ilke.
-kanallar/dr-ernest-clyde/referans/
+# Testlerin örnek kanal profili test/fixtures/ornek-kanal/ altında (eski dr-ernest-clyde dosyaları).
 
 # Claude Code koprusu: yardimcinin calisirken yazdigi gecici MCP anahtarlari (ffmpeg-helper/mcp-kopru.js).
 .mcp/
@@ -63,6 +59,6 @@ kanallar/*/isler/*/gorseller/
 # Native host manifesti: kur-native-host.bat her makinede o anki konumdan üretir, içinde mutlak yol var.
 ffmpeg-helper/native-host/com.ytpipeline.helper.json
 
-# API anahtarları: kanallar/<kanal>/secrets/anahtarlar.json. kanallar/* kuralı yetmiyor:
-# yukarıdaki !kanallar/dr-ernest-clyde/** istisnası secrets/'i geri alırdı. EN SONDA durmalı.
+# API anahtarları: kanallar/<kanal>/secrets/anahtarlar.json. kanallar/* kuralı tek başına yeter;
+# ileride bir kanal klasörü istisnayla repoya alınırsa secrets/'i geri almasın diye EN SONDA durur.
 **/secrets/

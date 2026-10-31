@@ -639,7 +639,7 @@ export default async function calistir() {
   await test("açık teaser konu kapsülüne girer, ilk BENZER fikir onu kapatır", async () => {
     const fs = await import("node:fs");
     const { acikTeaserlar } = await import("../yt-extension/steps/topic-step.js");
-    const format = JSON.parse(fs.readFileSync("kanallar/dr-ernest-clyde/ayarlar.json", "utf8")).format;
+    const format = JSON.parse(fs.readFileSync("test/fixtures/ornek-kanal/ayarlar.json", "utf8")).format;
     const acik = acikTeaserlar({ format });
     dogru(acik.some((t) => t.id === "T13"), "en yeni teaser (T13) profilde açık");
     dogru(!acik.some((t) => t.id === "T12"), "üretimdeki teaser (T12) konu önerisine yeniden girmez");

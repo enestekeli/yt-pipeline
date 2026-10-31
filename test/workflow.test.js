@@ -180,7 +180,7 @@ export default async function calistir() {
   // Kaynak toplama PubMed tabanlı yeniden yazılınca açılacak — o zaman bu test de geri döner.
   await test("Dr Ernest kanal workflow'u geçerli; araştırma ve anlatı şimdilik kapalı", async () => {
     const fs = await import("node:fs");
-    const ham = fs.readFileSync("kanallar/dr-ernest-clyde/workflow.json", "utf8");
+    const ham = fs.readFileSync("test/fixtures/ornek-kanal/workflow.json", "utf8");
     const tanim = JSON.parse(ham);
     esit(workflow.dogrula(tanim).length, 0, "Dr Ernest workflow geçerli olmalı");
     dogru(!tanim.adimlar.includes("research") && !tanim.adimlar.includes("narrative"), "research/narrative kapalı (kanal kararı)");

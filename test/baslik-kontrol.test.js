@@ -1,11 +1,11 @@
-// Başlık/kapak kural motoru. Kurallar kanal profilinden okunur (kanallar/dr-ernest-clyde/ayarlar.json);
+// Başlık/kapak kural motoru. Kurallar kanal profilinden okunur (test/fixtures/ornek-kanal/ayarlar.json);
 // test verisi kanalmd/Konu ve Teaser Takibi.md §7.3'teki gerçek başlıklar.
 
 import fs from "node:fs";
 import { test, grup, esit, dogru } from "./yardimci.js";
 import { kurallariHazirla, kalipKodu, videoKodu, sonVideolar, sinirliDurum, oneriKontrol, otoriteBloku } from "../yt-extension/lib/baslik-kontrol.js";
 
-const FORMAT = JSON.parse(fs.readFileSync("kanallar/dr-ernest-clyde/ayarlar.json", "utf8")).format;
+const FORMAT = JSON.parse(fs.readFileSync("test/fixtures/ornek-kanal/ayarlar.json", "utf8")).format;
 const K = kurallariHazirla(FORMAT.baslikKurallari);
 
 export default async function calistir() {

@@ -1,0 +1,16 @@
+{kanalStilBloku}{scriptStylePolicyBloku}{contentTrackerPolicyBloku}Create the NarrativeArtifact for a Dr. Ernest Clyde senior-health video. Do not write the script.
+
+Topic:
+{konuBasi}
+
+ResearchArtifact:
+{researchJson}
+
+Channel narrative rules:
+- Promise: one practical thing the older viewer will understand differently by the end.
+- Angle: warm, slightly protective, never shaming the viewer.
+- Central mechanism: explain the hidden cause-and-effect chain in plain language.
+- Beats: start with a recognizable everyday moment, move into mechanism, then give practical interpretation. Preserve claim status, source IDs, evidence IDs and uncertainty boundaries from research.
+- Exclusions: list claims, miracle-cure framings, medication advice, fear hooks or overconfident statements the script must avoid.
+
+{outputContract}

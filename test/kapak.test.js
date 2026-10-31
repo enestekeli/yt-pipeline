@@ -6,7 +6,7 @@ import { baslikOnerileriAyristir } from "../yt-extension/lib/parsers.js";
 import { paketleriKur } from "../yt-extension/steps/package-step.js";
 import { doldur, VARSAYILAN } from "../yt-extension/lib/promptlar.js";
 
-const FORMAT = JSON.parse(fs.readFileSync("kanallar/dr-ernest-clyde/ayarlar.json", "utf8")).format;
+const FORMAT = JSON.parse(fs.readFileSync("test/fixtures/ornek-kanal/ayarlar.json", "utf8")).format;
 
 export default async function calistir() {
   grup("kapak görseli");

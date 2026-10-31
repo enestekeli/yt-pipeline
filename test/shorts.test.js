@@ -56,7 +56,7 @@ METIN:
   });
 
   await test("kanal profili Shorts aralığını ve kapanışını taşır", () => {
-    const f = JSON.parse(fs.readFileSync("kanallar/dr-ernest-clyde/ayarlar.json", "utf8")).format;
+    const f = JSON.parse(fs.readFileSync("test/fixtures/ornek-kanal/ayarlar.json", "utf8")).format;
     dogru(f.shortsKelimeMin < f.shortsKelimeMax && typeof f.shortsKapanis === "string" && f.shortsKapanis.length > 5);
   });
 

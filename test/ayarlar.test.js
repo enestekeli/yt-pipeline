@@ -209,7 +209,7 @@ export default async function calistir() {
   await test("kanal override promptları da policy bloklarını tüketir (gerçek dosyalar)", async () => {
     const kok = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
     const oku = (ad) => fs.readFileSync(
-      path.join(kok, "kanallar", "dr-ernest-clyde", "promptlar", ad + ".txt"), "utf8");
+      path.join(kok, "test", "fixtures", "ornek-kanal", "promptlar", ad + ".txt"), "utf8");
     const overrideler = { research: oku("research"), narrative: oku("narrative") };
 
     chromeKur({ ayarlar: { aktifKanal: "baska-kanal", kanalOnbellek: {
@@ -273,7 +273,7 @@ export default async function calistir() {
   });
 
   await test("gerçek kanal dosyaları: görsel promptunda thumbnail kararı yok, başlıkta var", async () => {
-    const dizin = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "kanallar", "dr-ernest-clyde");
+    const dizin = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures", "ornek-kanal");
     const oku = (ad) => ({ content: fs.readFileSync(path.join(dizin, "policies", ad + ".md"), "utf8") });
     const profil = JSON.parse(fs.readFileSync(path.join(dizin, "ayarlar.json"), "utf8"));
     chromeKur({ ayarlar: {} });
