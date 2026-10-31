@@ -58,7 +58,10 @@ export async function flowUret(job, runtime) {
   let bekleyen = job.flow_bekleyen;
   if (!bekleyen || bekleyen.idx !== idx || !Array.isArray(bekleyen.urller) || !bekleyen.urller.length) {
     // Oran limiti üretim istekleri arasında ölçülür. Bekleme burada uyuyarak değil, tik zincirine bırakılarak yapılır.
-    const kalanBekleme = orkestra.beklemeKalani(job.flow_son_istek, FLOW_GRUP_ARALIK_MS);
+    // Kanal kendi aralığını verebilir (ayarlar.json flow.grupAralikMs): ES hesabı sık
+    // "olağan dışı etkinlik" reddi aldığı için daha yavaş gidiyor.
+    const grupAralik = Number(ctx.ayarlar?.flow?.grupAralikMs) || FLOW_GRUP_ARALIK_MS;
+    const kalanBekleme = orkestra.beklemeKalani(job.flow_son_istek, grupAralik);
     if (kalanBekleme > 0) {
       job.sonrakiKontrol = Date.now() + kalanBekleme;
       await state.kaydet(job);

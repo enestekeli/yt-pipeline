@@ -2241,12 +2241,14 @@ async function adimIlerlet(job) {
       }
       if (!bekleyen) {
         // Oran limiti ana üretimle aynı: uyumadan, tik zincirine bırakılarak beklenir.
-        const kalanBekleme = orkestra.beklemeKalani(job.flow_son_istek, FLOW_GRUP_ARALIK_MS);
+        // Kanal aralığı (flow.grupAralikMs) media-step ile aynı.
+        const ctxKare = await jobContext.olustur(job);
+        const grupAralik = Number(ctxKare.ayarlar?.flow?.grupAralikMs) || FLOW_GRUP_ARALIK_MS;
+        const kalanBekleme = orkestra.beklemeKalani(job.flow_son_istek, grupAralik);
         if (kalanBekleme > 0) { job.sonrakiKontrol = Date.now() + kalanBekleme; break; }
         const grup = kuyruk.slice(0, FLOW_GRUP);
         const promptlar = grup.map((i) => job.gorsel_promptlar[i]);
         // Her kare kendi sahne tipinin referansıyla üretilir (media-step ile aynı kural).
-        const ctxKare = await jobContext.olustur(job);
         const referansDosyalari = promptlar.map((p) => flow.sahneReferansi(p, ctxKare.format));
         const islemId = degistirIslemId(job, grup[0]);
         await log.bilgi("GORSEL_DEGISTIRME", (grup.length === 1 ? `gorsel ${grup[0] + 1}` : `kare ${kareListesi(grup)}`)

@@ -137,6 +137,11 @@ async function sekmeSayaciOku(tabId) {
 async function sekmeSayaciYaz(tabId, sayac) {
   await chrome.storage.local.set({ [SEKME_SAYAC_KEY]: { tabId, sayac } });
 }
+// Kanal ayarı (flow.sekmeYenilemeAralik) varsa o kazanır; yoksa genel değer.
+function sekmeAraligi(ctx) {
+  const kanalAralik = Number(ctx?.ayarlar?.flow?.sekmeYenilemeAralik);
+  return kanalAralik > 0 ? kanalAralik : rpaSekmeYenileme.aralik;
+}
 export function _rpaSekmeYenilemeAyarla(aralik, molaMs = 15000, yuklemeEkMs = 5000) {
   rpaSekmeYenileme = { aralik: Number(aralik) || 0, molaMs: Number(molaMs) || 0, yuklemeEkMs: Number(yuklemeEkMs) || 0 };
 }
@@ -519,7 +524,7 @@ async function flowRpaCoklu(tabId, cfg, promptlar, ctx, secenekler, enBoy) {
       + " sonuç gecikirse Chrome'daki Flow penceresini öne getir");
   };
   const sekmeyiYenileVeBekle = async () => {
-    await log.bilgi("FLOW_URETIM", `${rpaSekmeYenileme.aralik} başarılı Flow görselinden sonra sekme yenileniyor; sıradaki üretim temiz arayüzle başlayacak`);
+    await log.bilgi("FLOW_URETIM", `${sekmeAraligi(ctx)} başarılı Flow görselinden sonra sekme yenileniyor; sıradaki üretim temiz arayüzle başlayacak`);
     try {
       if (!chrome.tabs.reload) throw new Error("chrome.tabs.reload yok");
       await chrome.tabs.reload(tabId);
@@ -863,7 +868,7 @@ async function flowRpaCoklu(tabId, cfg, promptlar, ctx, secenekler, enBoy) {
   while (urller.length < promptlar.length) {
     // Yenileme ÜRETİMDEN ÖNCE, sayaç çağrılar arasında kalıcı: media-step her çağrıda en
     // fazla 3 prompt veriyor, çağrı içi sayaç 9'a hiç ulaşmıyordu ve yenileme hiç olmuyordu.
-    const aralik = rpaSekmeYenileme.aralik;
+    const aralik = sekmeAraligi(ctx);
     if (aralik > 0 && (await sekmeSayaciOku(tabId)) >= aralik) await sekmeyiYenileVeBekle();
     const bas = urller.length;
     const son = Math.min(promptlar.length, bas + Math.max(1, rpaEszamanli));
