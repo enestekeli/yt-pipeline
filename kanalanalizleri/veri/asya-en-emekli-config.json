@@ -1,0 +1,43 @@
+{
+ "ad": "asya-en-emekli",
+ "filtreler": [
+  "relevance",
+  "views_year"
+ ],
+ "nisDeseni": "\b(60|65|70|75)\b|retire|senior|elderly|old age|over 50|grandpa|pension",
+ "zenginlestir": 40,
+ "aramalar": [
+  {
+   "q": "retired at 60 vs 65",
+   "dil": "en"
+  },
+  {
+   "q": "life lessons for seniors",
+   "dil": "en"
+  },
+  {
+   "q": "habits of people over 60",
+   "dil": "en"
+  },
+  {
+   "q": "retirement regrets stories",
+   "dil": "en"
+  },
+  {
+   "q": "things to stop doing after 60",
+   "dil": "en"
+  },
+  {
+   "q": "old man wisdom life lessons",
+   "dil": "en"
+  },
+  {
+   "q": "retirement mistakes stories",
+   "dil": "en"
+  },
+  {
+   "q": "happiest retirees habits",
+   "dil": "en"
+  }
+ ]
+}

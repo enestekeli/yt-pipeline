@@ -19,6 +19,75 @@ const JOB = {
 export default async function calistir() {
   grup("disk-düzenleme — duzenle.json çözücü");
 
+  await test("gorsel_ice_aktar: aralık ve ad biçimi çözülür, geçersiz numara ve yol reddedilir", () => {
+    const r = duzenlemeyiCoz({ gorsel_ice_aktar: "1-2" }, JOB);
+    dogru(r.ok, r.hata);
+    esit(r.iceAktar, [{ idx: 0 }, { idx: 1 }]);
+    esit(Object.keys(r.degisiklikler).length, 0, "yalnız içe aktarma metin alanına dokunmaz");
+    const r2 = duzenlemeyiCoz({ gorsel_ice_aktar: { "3": "kare3.png" } }, JOB);
+    esit(r2.iceAktar, [{ idx: 2, ad: "kare3.png" }]);
+    dogru(!duzenlemeyiCoz({ gorsel_ice_aktar: "1-4" }, JOB).ok, "aralık dışı numara");
+    dogru(!duzenlemeyiCoz({ gorsel_ice_aktar: "1,1" }, JOB).ok, "çift numara");
+    dogru(!duzenlemeyiCoz({ gorsel_ice_aktar: { "1": "../x.jpg" } }, JOB).ok, "klasör dışına çıkan ad");
+    dogru(!duzenlemeyiCoz({ gorsel_ice_aktar: { "1": "x.gif" } }, JOB).ok, "görsel olmayan uzantı");
+    const r3 = duzenlemeyiCoz({ gorsel_promptlar: ["a", "b", "c", "d"], gorsel_ice_aktar: "4" }, JOB);
+    dogru(r3.ok, "aynı dosyadaki yeni prompt listesinin uzunluğu esas alınır");
+  });
+
+  await test("ice-aktar: kare numarasıyla dosya bulunur, klasör dışı ve belirsiz ad reddedilir", () => {
+    const kok = fs.mkdtempSync(path.join(os.tmpdir(), "ytp-ice-"));
+    const d = path.join(kok, "kanallar", "deneme", "isler", "2026-11-06_is", "ice-aktar");
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, "001.jpg"), Buffer.from([1, 2, 3]));
+    fs.writeFileSync(path.join(d, "2 - sahne.png"), Buffer.from([4]));
+    fs.writeFileSync(path.join(d, "3.jpg"), Buffer.from([5]));
+    fs.writeFileSync(path.join(d, "03.png"), Buffer.from([6]));
+    const a = kanal.iceAktarOku(kok, "deneme", "2026-11-06_is", { no: 1 });
+    esit(a.ad, "001.jpg"); esit(a.mime, "image/jpeg"); esit(Buffer.from(a.base64, "base64").length, 3);
+    esit(kanal.iceAktarOku(kok, "deneme", "2026-11-06_is", { no: 2 }).mime, "image/png");
+    let hata = "";
+    try { kanal.iceAktarOku(kok, "deneme", "2026-11-06_is", { no: 3 }); } catch (e) { hata = e.message; }
+    dogru(/birden fazla/.test(hata), "aynı numaralı iki dosya belirsiz sayılmalı: " + hata);
+    hata = "";
+    try { kanal.iceAktarOku(kok, "deneme", "2026-11-06_is", { ad: "../../x.jpg" }); } catch (e) { hata = e.message; }
+    dogru(/geçersiz/.test(hata), "klasör dışı ad reddedilmeli");
+    hata = "";
+    try { kanal.iceAktarOku(kok, "deneme", "2026-11-06_is", { no: 9 }); } catch (e) { hata = e.message; }
+    dogru(/dosya yok/.test(hata), "olmayan kare");
+    fs.rmSync(kok, { recursive: true, force: true });
+  });
+
+  await test("FLOW_URETIM: içe aktarılmış kareler atlanır, prompt değişince kare yeniden üretilecek sayılır", async () => {
+    const mediaStep = await import("../yt-extension/steps/media-step.js");
+    const artifact = await import("../yt-extension/lib/artifact.js");
+    const job = { id: "ice-test", gorsel_promptlar: ["a", "b", "c", "d"], flow_x2: true, flow_index: 0, video_urller: [] };
+    for (const i of [0, 1, 3]) {
+      artifact.gorselUretildi(job, i, artifact.hash(job.gorsel_promptlar[i]));
+      job.video_urller[i] = "ice-aktar:" + (i + 1) + ".jpg";
+    }
+    dogru(mediaStep.iceAktarilmis(job, 0) && !mediaStep.iceAktarilmis(job, 2));
+    const runtime = { state: { kaydet: async () => {} }, opBasla: async () => {}, opBitir: async () => {}, blobIndir: async () => { throw new Error("indirme olmamalı"); } };
+    await mediaStep.flowUret(job, runtime);
+    esit(job.flow_index, 2, "1-2 atlanmalı, Flow 3. kareden başlamalı");
+    job.gorsel_promptlar[3] = "d yeni";
+    dogru(!mediaStep.iceAktarilmis(job, 3), "promptu değişen kare artık içe aktarılmış sayılmaz");
+  });
+
+  await test("promptlari_hazir: tam prompt+çapa dizisiyle kabul, eksikte reddedilir; adım kapanınca iş prompt onayına geçer", async () => {
+    const r = duzenlemeyiCoz({ promptlari_hazir: true, gorsel_promptlar: ["a", "b"], gorsel_capalar: ["x", "y"] }, { gorsel_promptlar: [] });
+    dogru(r.ok && r.promptlariHazir, r.hata);
+    dogru(!duzenlemeyiCoz({ promptlari_hazir: true, gorsel_promptlar: { "1": "a" } }, JOB).ok, "numaralı düzenleme yetmez");
+    dogru(!duzenlemeyiCoz({ promptlari_hazir: true, gorsel_promptlar: ["a", "b"] }, JOB).ok, "çapasız reddedilir");
+    const visualStep = await import("../yt-extension/steps/visual-step.js");
+    const job = { id: "hazir", durum: "HATA", hata_durum: "GORSEL_PROMPT", hata: "x", gorsel_promptlar: ["a (A) wide shot. x", "b (I) close. y"], gorsel_capalar: ["c1", "c2"] };
+    visualStep.hazirPromptlariKapat(job, { flowCarpan: 1 });
+    esit(job.durum, "ONAY_BEKLIYOR_PROMPT"); esit(job.hata, null); esit(job.flow_index, 0); esit(job.flow_x2, true);
+    esit(job.gorsel_promptlar.length, 2, "promptlar olduğu gibi kalır");
+    let hata = "";
+    try { visualStep.hazirPromptlariKapat({ gorsel_promptlar: ["a"] }, { flowCarpan: 2 }); } catch (e) { hata = e.message; }
+    dogru(/x2/.test(hata), "x2 kanalda reddedilir");
+  });
+
   await test("numaralı prompt düzenlemesi tam listeye çevrilir, çapalar korunur", () => {
     const r = duzenlemeyiCoz({ gorsel_promptlar: { "2": " yeni p2 " }, not: "kadraj hatası" }, JOB);
     dogru(r.ok, r.hata);

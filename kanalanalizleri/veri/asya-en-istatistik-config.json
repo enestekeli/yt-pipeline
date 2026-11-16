@@ -1,0 +1,43 @@
+{
+ "ad": "asya-en-istatistik",
+ "filtreler": [
+  "relevance",
+  "views_year"
+ ],
+ "nisDeseni": "statistic|data|census|by age|generation|never marr|paycheck|wages|net worth|percent|average american",
+ "zenginlestir": 40,
+ "aramalar": [
+  {
+   "q": "what happens to people who never marry statistics",
+   "dil": "en"
+  },
+  {
+   "q": "statistically the luckiest generation",
+   "dil": "en"
+  },
+  {
+   "q": "what happens to men who never marry",
+   "dil": "en"
+  },
+  {
+   "q": "net worth by age data",
+   "dil": "en"
+  },
+  {
+   "q": "where did your paycheck go since 1970",
+   "dil": "en"
+  },
+  {
+   "q": "what the data says about growing old alone",
+   "dil": "en"
+  },
+  {
+   "q": "the average american at 70",
+   "dil": "en"
+  },
+  {
+   "q": "data shows what happens to",
+   "dil": "en"
+  }
+ ]
+}

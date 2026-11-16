@@ -1,0 +1,41 @@
+﻿cat,topic,nFormat,nF<=1y,nF>=100K,bestF,bestFch,age,best1y,best1yCh,bestAnyVideo
+tech,operating system,19,19,5,2.3M,Byte Sized Explainer,365,2.3M,Byte Sized Explainer,8.0M
+tech,programming language,24,20,10,1.1M,The PrimeTime,730,1.0M,Just Explained,1.1M
+tech,computer virus,18,15,2,2.3M,The Paint Explainer,730,961K,Byte Sized Explainer,5.9M
+tech,file format,6,6,1,269K,Byte Sized Explainer,365,269K,Byte Sized Explainer,2.0M
+tech,cpu,20,20,9,2.1M,Byte Sized Explainer,365,2.1M,Byte Sized Explainer,3.3M
+tech,gpu,15,15,5,2.1M,Byte Sized Explainer,213,2.1M,Byte Sized Explainer,7.8M
+tech,ssd,18,17,2,1.8M,Greg Salazar,2555,454K,explainerguy01 and Expla,3.6M
+tech,cable,9,9,1,124K,Prime Explained,334,124K,Prime Explained,3.2M
+tech,connector,6,4,0,88K,Irsa Explains Audio,182,88K,Irsa Explains Audio,2.3M
+tech,network protocol,3,3,1,341K,Explainer Chris and expl,152,341K,Explainer Chris and expl,1.3M
+tech,encryption,9,9,0,5K,Prime Explained,14,5K,Prime Explained,1.7M
+tech,ai model,20,20,5,1.0M,Explainer Chris and expl,182,1.0M,Explainer Chris and expl,1.0M
+tech,robot,10,7,1,243K,Echo,365,243K,Echo,6.5M
+tech,sensor,10,9,3,8.0M,driving 4 answers,1825,575K,ElectrArc240,8.0M
+tech,electric motor,7,7,1,387K,Techs Explained,21,387K,Techs Explained,25.9M
+tech,power plant,5,5,0,1K,The explainer,30,1K,The explainer,7.4M
+tech,nuclear reactor,3,3,0,34K,FeynBox,152,34K,FeynBox,5.0M
+tech,satellite,10,10,0,35K,krisis LOGS,152,35K,krisis LOGS,1.7M
+tech,rocket engine,2,2,0,10K,The Space Explained,152,10K,The Space Explained,6.8M
+tech,3d printer,1,1,0,1K,Chief Technical,61,1K,Chief Technical,4.3M
+vehicle,airplane,9,9,0,38K,Geo Explained,91,38K,Geo Explained,2.7M
+vehicle,helicopter,20,20,1,105K,krisis LOGS,182,105K,krisis LOGS,4.6M
+vehicle,fighter jet,19,16,5,541K,Military Summary in 10 M,730,326K,Blitzkrieg,3.0M
+vehicle,tank,29,27,4,248K,Gunversity,122,248K,Gunversity,65.0M
+vehicle,submarine,27,25,1,123K,H I Sutton,1825,38K,Legion Lab,16.1M
+vehicle,warship,28,26,3,9.5M,Not What You Think,1825,193K,ExplainTory,9.5M
+vehicle,train,21,20,1,155K,Preschool Genius - Educa,1095,62K,roughly,2.0M
+vehicle,truck,27,27,2,317K,Beyond Truck Unfolding™ ,182,317K,Beyond Truck Unfolding™ ,6.9M
+vehicle,car engine,9,9,3,765K,Bladed Angel,334,765K,Bladed Angel,19.6M
+vehicle,transmission,12,10,3,8.0M,The Engineers Post,1825,331K,Kitty Explains Cars,15.0M
+vehicle,bicycle,5,4,0,40K,Harry Explained,213,40K,Harry Explained,1.3M
+vehicle,motorcycle,23,21,6,5.2M,FortNine,1095,726K,Burned Rubber,9.5M
+vehicle,bullet,14,14,4,899K,Armory Professor and 2 m,91,899K,Armory Professor and 2 m,2.9M
+vehicle,firearm,3,3,1,210K,Cowball ,30,210K,Cowball ,270K
+vehicle,missile,20,19,0,51K,Unclassified,304,51K,Unclassified,7.8M
+vehicle,bomb,7,7,1,199K,War Thunder. Official ch,365,199K,War Thunder. Official ch,32.9M
+vehicle,sword,22,20,7,589K,Linfamy,2190,399K,Swords Explained,2.9M
+vehicle,armor,18,17,2,689K,Explainatron,365,689K,Explainatron,1.8M
+vehicle,bridge,22,20,2,2.5M,Practical Engineering,730,188K,Anything Explained,2.6M
+vehicle,skyscraper,3,3,0,15K,Sahari,365,15K,Sahari,4.7M

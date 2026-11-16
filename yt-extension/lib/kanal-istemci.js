@@ -169,6 +169,51 @@ export async function duzenlemeleriAl(kanal) {
   return Array.isArray(j.duzenlemeler) ? j.duzenlemeler : [];
 }
 
+// İş klasörünün ice-aktar/ alt klasöründen tek görsel → Blob. hedef: { no } (dosya adının
+// başındaki kare numarası) ya da { ad }.
+export async function iceAktarOku(kanal, is, hedef) {
+  const c = await cfg();
+  const j = await istek(c, "/kanal/" + encodeURIComponent(kanal) + "/ice-aktar", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ is, ...hedef }),
+  }, 60000);
+  const ikili = atob(String(j.base64 || ""));
+  const bayt = new Uint8Array(ikili.length);
+  for (let i = 0; i < ikili.length; i++) bayt[i] = ikili.charCodeAt(i);
+  return { ad: j.ad, blob: new Blob([bayt], { type: j.mime || "image/jpeg" }) };
+}
+
+// Dışarıdan alınan seslendirme: iş klasöründe harici-ses.* varsa helper onu senaryoya hizalar
+// (kelime düzeyi SRT) ve sesi döndürür. Dosya yoksa null. Hizalama uzun sürebilir (≤40 dk).
+export async function hariciSesAl(kanal, is, metin, dil) {
+  const c = await cfg();
+  const j = await istek(c, "/kanal/" + encodeURIComponent(kanal) + "/harici-ses", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ is, metin, dil }),
+  }, 45 * 60 * 1000);
+  if (j.yok) return null;
+  const ikili = atob(String(j.sesB64 || ""));
+  const bayt = new Uint8Array(ikili.length);
+  for (let i = 0; i < ikili.length; i++) bayt[i] = ikili.charCodeAt(i);
+  const blob = new Blob([bayt], { type: "audio/mpeg" });
+  if (!blob.size || !j.srt) throw new Error("harici ses: helper boş döndü");
+  return { blob, srt: j.srt, sure: j.sure, kelime: j.kelime, eslesme: j.eslesme, dosya: j.dosya };
+}
+
+// Yerel TTS (Masaüstü\tts): üretimi başlatır ya da durumunu döndürür (idempotent).
+// Dönen durum.asama: sirada | ses | hizalama | bitti | hata.
+export async function yerelTts(kanal, is, girdi) {
+  const c = await cfg();
+  const j = await istek(c, "/kanal/" + encodeURIComponent(kanal) + "/yerel-tts", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ is, ...girdi }),
+  }, 30000);
+  return j.durum || {};
+}
+
 export async function duzenlemeSonucu(kanal, is, durum, mesaj, mtimeMs) {
   const c = await cfg();
   return istek(c, "/kanal/" + encodeURIComponent(kanal) + "/duzenleme-sonuc", {

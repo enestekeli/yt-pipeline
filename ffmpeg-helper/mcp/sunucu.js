@@ -235,10 +235,49 @@ function detaySuz(is, alanlar, promptAraligi) {
   return out;
 }
 
+// Ayet kontrolü: senaryodaki alıntıları kanalın kendi İncil metniyle (kanallar/<kanal>/kaynak/
+// ayet-kontrol.json) karşılaştırır — kalite raporu yapay zekânın bilgisinden çalıştığı için bu
+// adım gerçek metne dayanan ikinci denetim. Rapor iş klasörüne 02e-ayet-kontrol.txt olarak yazılır.
+function ayetKontrolu(is) {
+  if (!is || !is.kanal || !is.senaryo) return null;
+  const kanalKaynak = path.join(REPO_KOK, "kanallar", is.kanal, "kaynak", "ayet-kontrol.json");
+  if (!fs.existsSync(kanalKaynak)) return null;
+  const { execFileSync } = require("child_process");
+  const gecici = path.join(require("os").tmpdir(), `ayet-kontrol-${process.pid}-${Date.now()}.txt`);
+  const isKlasoru = is.is_klasoru ? path.join(REPO_KOK, "kanallar", is.kanal, "isler", is.is_klasoru) : null;
+  try {
+    fs.writeFileSync(gecici, String(is.senaryo), "utf8");
+    const arg = ["-I", path.join(REPO_KOK, "kanallar", "araclar", "ayet-kontrol.py"), gecici, "--kanal", is.kanal];
+    if (isKlasoru && fs.existsSync(isKlasoru)) arg.push("--rapor", path.join(isKlasoru, "02e-ayet-kontrol.txt"));
+    const cikti = execFileSync("python", arg, { encoding: "utf8", timeout: 60000, windowsHide: true,
+      env: { ...process.env, PYTHONIOENCODING: "utf-8" } });
+    const satirlar = cikti.split(/\r?\n/);
+    return {
+      ozet: (satirlar.find((s) => s.startsWith("Özet:")) || "").trim(),
+      sorunlar: satirlar.filter((s) => /^\[(KRİTİK|UYARI)\]/.test(s)).slice(0, 40),
+      not: "Gerçek metne karşı denetim. KRİTİK satırları kalite raporuyla birlikte duzenle 'degistir' ile düzelt; UYARI'ları göz at.",
+    };
+  } catch (e) {
+    return { hata: String(e.message || e).slice(0, 300) };
+  } finally {
+    try { fs.unlinkSync(gecici); } catch {}
+  }
+}
+
 // GenAIPro kredisi yetiyor mu. Seslendirme senaryonun karakter sayısı kadar kredi harcıyor
 // (Lot: ~25 bin). Test işleri yerel TTS kullanır, kredi harcamaz.
+// Kanal yerel TTS kullanıyorsa (ayarlar.json yerelTts.aktif) GenAIPro kredisi gerekmez.
+function yerelTtsAktif(kanalAd) {
+  try {
+    if (!kanalAd || !/^[a-z0-9][a-z0-9._-]{0,64}$/.test(String(kanalAd))) return false;
+    const a = JSON.parse(fs.readFileSync(path.join(REPO_KOK, "kanallar", kanalAd, "ayarlar.json"), "utf8"));
+    return !!(a && a.yerelTts && a.yerelTts.aktif);
+  } catch (e) { return false; }
+}
+
 async function sesKredisiYeterMi(h, is) {
   if (is.test) return { yeter: true };
+  if (yerelTtsAktif(is.kanal)) return { yeter: true, yerel: true };
   const ihtiyac = Math.ceil((Number(is.senaryo_karakter) || 0) * 1.05);
   const c = await komut(h, { tip: "kredi" }, 3 * 60 * 1000);
   // Okunamadı ≠ yetersiz: uyuyan sekme / geçici ağ hatası onayı "kredi yükle" talimatıyla durdurmamalı.
@@ -287,7 +326,12 @@ const ARACLAR = [
     async calistir(a) {
       const h = await secici(a.kanal);
       const is = cevapOk(await komut(h, { tip: "mcpIs", id: a.is_id }), "is_detay").is;
-      return detaySuz(is, a.alanlar, a.prompt_araligi);
+      const out = detaySuz(is, a.alanlar, a.prompt_araligi);
+      if (!(a.alanlar && a.alanlar.length) || a.alanlar.includes("kalite_raporu")) {
+        const ak = ayetKontrolu(is);
+        if (ak) out.ayet_kontrolu = ak;
+      }
+      return out;
     },
   },
   {
@@ -753,7 +797,7 @@ const REHBER = `YT Pipeline: Chrome uzantısının video üretim akışını yö
 2. yeni_video → is_id al. Sonra döngü: bekle(is_id) → gelen "karar"a göre davran → tekrar bekle. İş listesi için isler sadece_aktif: true (bitmişler gelmez). 'karar: null' dönerse yeniden bekle çağır; "duraklatildi" derse ilerlet.
 3. Kararlar:
    - konu_sec: is_detay(alanlar: ["konu_onerileri"]) ile 15 öneriyi oku. Kanalın profiline (kanallar/<kanal>/ klasöründeki ayarlar.json'daki kanalStil, analiz/strateji dosyaları) ve geçmiş videolara en uygun, en güçlü vaadi olanı seç → konu_sec. Hiçbiri uygun değilse bir kez konu_yenile.
-   - kalite_karari: kalite_karari "duzelt" KULLANMA (senaryoyu baştan yazdırır). Bunun yerine: is_detay(alanlar: ["kalite_raporu", "senaryo"]) oku, raporu kanal klasöründeki analiz dersleriyle (kanallar/<kanal>/ altındaki analiz/ders dosyaları) birlikte uygula; her sorun için duzenle aracında hedefli "degistir" adımları ({alan: "senaryo", eski: tam bir kez geçen parça, yeni: düzeltilmiş hali}). Bitince kalite_karari "devam".
+   - kalite_karari: kalite_karari "duzelt" KULLANMA (senaryoyu baştan yazdırır). Bunun yerine: is_detay(alanlar: ["kalite_raporu", "senaryo"]) oku, raporu kanal klasöründeki analiz dersleriyle (kanallar/<kanal>/ altındaki analiz/ders dosyaları) birlikte uygula; her sorun için duzenle aracında hedefli "degistir" adımları ({alan: "senaryo", eski: tam bir kez geçen parça, yeni: düzeltilmiş hali}). is_detay cevabındaki ayet_kontrolu (kanalın gerçek İncil metnine karşı alıntı denetimi; rapor iş klasöründe 02e-ayet-kontrol.txt) KRİTİK satırlarını da aynı duzenle turunda düzelt. Bitince kalite_karari "devam".
    - baslik_sec: başlık önerilerinden birbirinden farklı açılar taşıyan en güçlü 3 tanesini seç; 'yasak' uyarılı başlıkları seçme. siralar'ın SIRASI A/B/C'dir (ilk eleman A). Kendi yazdığın karşı-çerçeveli A başlığı için a_basligi ver; ayrıca duzenle {baslik} gerekmez.
    - prompt_onayi: gorsel_kontrol'ü ve promptları parça parça (prompt_araligi "1-60", "61-120"...) incele; videoya özgü tekrar eden kişi (adı olmayan kör adam, Müsrif Oğul, Naaman) varsa ÖNCE kisi_karti ile tek tarif ver (yaş + saç rengi + kıyafet); bozuk/eksik/kurala aykırı promptları duzenle ile düzelt (x2 çarpanında çiftlerin ikisini de), sonra onayla. Kontrol engeli kalırsa ve düzeltemiyorsan kontrol_ragmen: true.
    - gorsel_onayi: ÖNCE gorselleri_kaydet ile kareleri diske yazdır (klasör + ad kalıbı döner: kare-012.jpg) ve hepsini Read ile incele (parça parça). Birden çok kareyi gorsel_degistir siralar: "17-36" ile tek çağrıda yenilet (3'erli gruplarla üretir, bitene kadar bekler, Flow reddinde durup yenilenen/kalan kareleri söyler). Promptu düzelttiğin ama kareyi eski hâliyle tutacağın karede duzenle'ye bayat_isaretleme: false ver (ya da artifact_kurtar), yoksa render "images[i] stale" ile durur. Ara: yanlış dilde ya da yazım hatalı yazı (kanal dilinden farklı yazı), konuya/döneme aykırı sembol (ör. İncil sahnesinde Mısır Horus gözü), bozuk anatomi, okunmaz metin. Sorunlu karenin promptunu duzenle ile düzelt, sonra gorsel_degistir; yeni kare gelince (bekle/is_detay) tekrar gorselleri_kaydet ile o kareye bak. Hepsi temizse onayla — onayla GenAIPro kredisini kontrol eder; "kredi_engeli" dönerse DUR ve kullanıcıya kredi yüklemesini söyle.

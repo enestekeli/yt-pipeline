@@ -11,6 +11,14 @@ export async function olustur(job) {
   const canlı = await state.hamAyarlar();
   const snapshot = duzNesne(job && job.channelSnapshot) ? kopyala(job.channelSnapshot) : null;
   const ayarlar = snapshot ? kanalUygula({ ...canlı, kanalOnbellek: snapshot }) : canlı;
+  // Flow hız ayarları işletim düğmesi, içerik değil: açık işte de canlı profilden okunur
+  // (2026-11-08: sekmeYenilemeAralik 0'a çekildi ama çalışan iş pinli 18'le yenilemeye devam etti).
+  const canliFlow = duzNesne(canlı.kanalOnbellek) && duzNesne(canlı.kanalOnbellek.flow) ? canlı.kanalOnbellek.flow : null;
+  if (snapshot && canliFlow) {
+    for (const k of ["sekmeYenilemeAralik", "grupAralikMs"]) {
+      if (canliFlow[k] !== undefined) ayarlar.flow = { ...(duzNesne(ayarlar.flow) ? ayarlar.flow : {}), [k]: canliFlow[k] };
+    }
+  }
   return {
     jobId: job && job.id,
     channelId: state.jobKanalId(job),

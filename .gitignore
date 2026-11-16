@@ -62,3 +62,6 @@ ffmpeg-helper/native-host/com.ytpipeline.helper.json
 # API anahtarları: kanallar/<kanal>/secrets/anahtarlar.json. kanallar/* kuralı tek başına yeter;
 # ileride bir kanal klasörü istisnayla repoya alınırsa secrets/'i geri almasın diye EN SONDA durur.
 **/secrets/
+
+# Extension packaging (private signing key and built package)
+*.pem

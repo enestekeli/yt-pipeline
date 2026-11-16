@@ -398,6 +398,48 @@ function isGorselYolu(repoKok, kanal, is, ad) {
   return path.join(islerDizin(repoKok, adDogrula(kanal, "kanal")), isAd, "gorseller", ad);
 }
 
+// Görsel içe aktarma (2026-11-06): operatörün elle ürettiği kareler iş klasörünün ice-aktar/
+// alt klasörüne konur, duzenle.json "gorsel_ice_aktar" ile o karelerin görseli yapılır.
+// Kare numarasıyla aranır: dosya adının BAŞINDAKİ sayı kare numarasıdır ("001.jpg", "7.png",
+// "12 - karanlik.webp"). Ad doğrudan da verilebilir. Yalnız ice-aktar/ içinden, yalnız görsel.
+const ICE_AKTAR = "ice-aktar";
+const ICE_AKTAR_UZANTI = /\.(jpe?g|png|webp)$/i;
+const ICE_AKTAR_MIME = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp" };
+const ICE_AKTAR_AZAMI = 25 * 1024 * 1024;
+function iceAktarOku(repoKok, kanal, is, { no, ad } = {}) {
+  const klasor = path.join(islerDizin(repoKok, adDogrula(kanal, "kanal")), adDogrula(is, "iş"), ICE_AKTAR);
+  if (!fs.existsSync(klasor)) throw new Error(`${ICE_AKTAR}/ klasörü yok (${is})`);
+  let dosya;
+  if (ad != null) {
+    const s = String(ad);
+    if (!ICE_AKTAR_UZANTI.test(s) || /[\\/]/.test(s) || s.includes("..")) throw new Error("dosya adı geçersiz: " + s.slice(0, 60));
+    dosya = s;
+  } else {
+    const n = Number(no);
+    if (!Number.isInteger(n) || n < 1) throw new Error("kare numarası geçersiz: " + no);
+    const adaylar = fs.readdirSync(klasor).filter((f) => ICE_AKTAR_UZANTI.test(f) && Number((f.match(/^\s*(\d+)/) || [])[1]) === n);
+    if (!adaylar.length) throw new Error(`kare ${n} için ${ICE_AKTAR}/ içinde dosya yok`);
+    if (adaylar.length > 1) throw new Error(`kare ${n} için birden fazla dosya var: ${adaylar.join(", ")}`);
+    dosya = adaylar[0];
+  }
+  const yol = path.join(klasor, dosya);
+  const st = fs.statSync(yol);
+  if (!st.isFile()) throw new Error("dosya değil: " + dosya);
+  if (st.size > ICE_AKTAR_AZAMI) throw new Error(`${dosya} çok büyük (en çok 25 MB)`);
+  const uz = dosya.split(".").pop().toLowerCase();
+  return { ad: dosya, mime: ICE_AKTAR_MIME[uz], base64: fs.readFileSync(yol).toString("base64") };
+}
+
+// Dışarıdan alınan seslendirme (2026-11-09): iş klasöründe "harici-ses.<uzantı>" varsa
+// seslendirme adımı GenAIPro yerine onu kullanır (kredi harcanmaz). Döner: tam yol ya da null.
+const HARICI_SES = /^harici-ses\.(mp3|mpeg|wav|m4a)$/i;
+function hariciSesYolu(repoKok, kanal, is) {
+  const klasor = path.join(islerDizin(repoKok, adDogrula(kanal, "kanal")), adDogrula(is, "iş"));
+  if (!fs.existsSync(klasor)) return null;
+  const ad = fs.readdirSync(klasor).find((d) => HARICI_SES.test(d));
+  return ad ? path.join(klasor, ad) : null;
+}
+
 // İş GEÇMİŞİ diskten (2026-10-24). Uzantının deposu yalnız çalışan işleri tutmalı: biten işler
 // "Biten işleri temizle" ile silinince konu tekrar kontrolü (mekanizma geçmişi), başlık kalıbı
 // sınırı ve analizin cümle eşleşmesi boş kalıyordu. Arşivde hepsi var. Döner: iş biçiminde küçük
@@ -537,4 +579,4 @@ function referansOku(repoKok, ad, dosya = "stil-referansi.png") {
   };
 }
 
-module.exports = { anahtarlarOku, anahtarlarYaz, gizliDegerler, ANAHTAR_SEMASI, slug, liste, oku, yaz, isYaz, isGorselYolu, isKlasoruTasi, gecmisOku, isKelimeZamanlariOku, referansOku, duzenlemeleriListele, duzenlemeSonucuYaz, kok, kanalDizin, referansDizin, evidenceDizin, policiesDizin, adDogrula };
+module.exports = { anahtarlarOku, anahtarlarYaz, gizliDegerler, ANAHTAR_SEMASI, slug, liste, oku, yaz, isYaz, isGorselYolu, iceAktarOku, hariciSesYolu, isKlasoruTasi, gecmisOku, isKelimeZamanlariOku, referansOku, duzenlemeleriListele, duzenlemeSonucuYaz, kok, kanalDizin, referansDizin, evidenceDizin, policiesDizin, adDogrula };

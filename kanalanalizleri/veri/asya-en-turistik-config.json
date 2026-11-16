@@ -1,0 +1,39 @@
+{
+ "ad": "asya-en-turistik",
+ "filtreler": [
+  "relevance",
+  "views_year"
+ ],
+ "nisDeseni": "tourist|resort|attraction|abandoned|dying|decline|dead|theme park|vacation|town",
+ "zenginlestir": 40,
+ "aramalar": [
+  {
+   "q": "dying tourist towns",
+   "dil": "en"
+  },
+  {
+   "q": "abandoned tourist attractions america",
+   "dil": "en"
+  },
+  {
+   "q": "why tourists stopped going to",
+   "dil": "en"
+  },
+  {
+   "q": "the decline of tourist town",
+   "dil": "en"
+  },
+  {
+   "q": "what happened to this resort town",
+   "dil": "en"
+  },
+  {
+   "q": "dead resort towns",
+   "dil": "en"
+  },
+  {
+   "q": "forgotten vacation spots",
+   "dil": "en"
+  }
+ ]
+}

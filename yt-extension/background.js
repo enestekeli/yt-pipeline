@@ -1043,6 +1043,7 @@ function mesajIsle(msg, sendResponse) {
       if (!j) { cevapla({ ok: false, hata: "iş bulunamadı" }); return; }
       const cozum = diskDuzenleme.duzenlemeyiCoz(msg.icerik, j);
       if (!cozum.ok) { cevapla({ ok: false, hata: cozum.hata }); return; }
+      if (cozum.iceAktar) { cevapla({ ok: false, hata: "gorsel_ice_aktar yalnız iş klasörüne bırakılan duzenle.json ile yapılır (dosyalar ice-aktar/ klasöründen okunur)" }); return; }
       const r = jobDuzenlemesiUygula(j, cozum.degisiklikler, { bayatIsaretleme: cozum.bayatIsaretleme });
       if (!r.ok) { cevapla({ ok: false, mesgul: !!r.mesgul, hata: r.hata || "akış bu iş üzerinde çalışıyor; birazdan tekrar dene" }); return; }
       await state.kaydet(j);
@@ -1537,6 +1538,71 @@ function jobDuzenlemesiUygula(j, degisiklikler, secenekler = {}) {
 // okunup çözülür (lib/disk-duzenleme.js) ve dashboard düzenlemesiyle AYNI kurallardan
 // geçirilir. Sonuç dosyanın yanına yazılır, akış kaydına düşer. Biçim: kanallar/OKUBENI.md.
 // Yardımcıya her tikte gitmemek için yoklama aralıklı; helper kapalıysa sessizce geçer.
+// --- Görsel içe aktarma (2026-11-06) ----------------------------------------------------
+// Operatörün elle ürettiği kareler iş klasörünün ice-aktar/ alt klasöründen alınır ve o
+// karelerin görseli olur (duzenle.json "gorsel_ice_aktar"). Kare "üretildi" sayılır, Flow
+// atlar (media-step.iceAktarilmis). Kredi harcanmaz. Önce HEPSİ okunur ve doğrulanır, sonra
+// yazılır: yarım içe aktarma, hiç yapılmamış olandan daha tehlikeli.
+const ICE_AKTAR_DURUMLARI = ["ONAY_BEKLIYOR_PROMPT", "FLOW_URETIM", "ONAY_BEKLIYOR_GORSEL"];
+
+function iceAktarKontrol(j, liste, durumOlacak = j.durum, hazirPrompt = false) {
+  if (!ICE_AKTAR_DURUMLARI.includes(durumOlacak)) {
+    return { ok: false, hata: `görsel içe aktarma yalnız prompt onayı, Flow üretimi ya da görsel onayında yapılır (iş: ${j.durum})` };
+  }
+  if (calisiyor.has(j.id)) return { ok: false, mesgul: true, hata: "akış şu anda bu işte çalışıyor" };
+  // Hazır promptlarda çarpanı hazirPromptlariKapat kanal ayarından sabitler (x1 değilse reddeder).
+  if (!hazirPrompt && visualStep.promptCarpani(j) > 1 && !j.flow_x2) {
+    return { ok: false, hata: "Flow x2 açıkken numaralar çiftlenir; içe aktarmadan önce x2'yi kapat" };
+  }
+  const b = j.flow_bekleyen;
+  if (b && Array.isArray(b.urller) && liste.some((x) => x.idx >= b.idx && x.idx < b.idx + b.urller.length)) {
+    return { ok: false, mesgul: true, hata: "içe aktarılacak bir kare Flow'da indirilmeyi bekleyen grupta" };
+  }
+  return { ok: true };
+}
+
+async function iceAktarUygula(j, kanal, isKlasor, liste) {
+  const fmt = (await jobContext.olustur(j)).format || {};
+  const okunan = [];
+  for (const x of liste) {
+    let r;
+    try { r = await kanalIstemci.iceAktarOku(kanal, isKlasor, x.ad ? { ad: x.ad } : { no: x.idx + 1 }); }
+    catch (e) { return { ok: false, hata: `kare ${x.idx + 1}: ${String((e && e.message) || e).replace(/^kanal: /, "")}` }; }
+    if (typeof createImageBitmap === "function") {
+      let bmp;
+      try { bmp = await createImageBitmap(r.blob); }
+      catch (e) { return { ok: false, hata: `kare ${x.idx + 1}: ${r.ad} görsel olarak açılamadı` }; }
+      const { width, height } = bmp;
+      if (bmp.close) bmp.close();
+      const dikey = fmt.enBoy === "dikey";
+      if (dikey ? !(height > width) : !(width > height)) {
+        return { ok: false, hata: `kare ${x.idx + 1}: ${r.ad} ${width}x${height}; bu kanal ${dikey ? "dikey (9:16)" : "yatay (16:9)"} kare bekliyor` };
+      }
+    }
+    okunan.push({ idx: x.idx, ad: r.ad, blob: r.blob });
+  }
+  j.video_urller = j.video_urller || [];
+  const revizyonlar = Object.assign({}, j.gorsel_revizyonlar);
+  for (const o of okunan) {
+    await gorseldb.ekle(j.id, j.image_generation ?? null, o.idx, o.blob);
+    artifact.gorselUretildi(j, o.idx, artifact.hash(j.gorsel_promptlar[o.idx]));
+    j.video_urller[o.idx] = "ice-aktar:" + o.ad;
+    revizyonlar[o.idx] = Number(revizyonlar[o.idx] || 0) + 1;
+  }
+  j.gorsel_revizyonlar = revizyonlar;
+  if (j.durum === "ONAY_BEKLIYOR_GORSEL") {
+    j.medya_degisti = true;
+    montajTuruYenile(j);
+  } else {
+    // Üretim sırası içe aktarılmış karelerin üstünden geçer (Flow kaldığı yerden devam eder).
+    const set = new Set(okunan.map((o) => o.idx));
+    let fi = Number(j.flow_index || 0);
+    while (fi < j.gorsel_promptlar.length && set.has(fi)) fi++;
+    j.flow_index = fi;
+  }
+  return { ok: true, adet: okunan.length, kareler: kareListesi(okunan.map((o) => o.idx)) };
+}
+
 const DISK_DUZENLEME_ARALIK_MS = 10000;
 let sonDiskDuzenlemeKontrol = 0;
 
@@ -1574,15 +1640,60 @@ async function diskDuzenlemeleriniUygula(tumu) {
         await log.uyari(j.durum, "Claude düzenlemesi reddedildi: " + cozum.hata, { jobId: j.id });
         continue;
       }
-      const r = jobDuzenlemesiUygula(j, cozum.degisiklikler, { bayatIsaretleme: cozum.bayatIsaretleme });
-      if (!r.ok && r.mesgul) continue; // dosya diskte kalır, akış boşalınca uygulanır
-      if (!r.ok) {
-        await bildir("reddedildi", r.hata);
-        await log.uyari(j.durum, "Claude düzenlemesi reddedildi: " + r.hata, { jobId: j.id });
-        continue;
+      if (cozum.promptlariHazir) {
+        const uygun = j.durum === "GORSEL_PROMPT" || (j.durum === "HATA" && j.hata_durum === "GORSEL_PROMPT");
+        if (!uygun) {
+          const msj = `promptlari_hazir yalnız görsel prompt adımında (GORSEL_PROMPT ya da onun HATA'sı) verilir (iş: ${j.durum}); sonrasında promptları "gorsel_promptlar" ile düzenle`;
+          await bildir("reddedildi", msj);
+          await log.uyari(j.durum, "Claude düzenlemesi reddedildi: " + msj, { jobId: j.id });
+          continue;
+        }
+        if (calisiyor.has(j.id)) continue; // sağlayıcı şu an yazıyor; adım bitince/hata verince uygulanır
+      }
+      if (cozum.iceAktar) {
+        const k = iceAktarKontrol(j, cozum.iceAktar, cozum.promptlariHazir ? "ONAY_BEKLIYOR_PROMPT" : j.durum, !!cozum.promptlariHazir);
+        if (!k.ok && k.mesgul) continue;
+        if (!k.ok) {
+          await bildir("reddedildi", k.hata);
+          await log.uyari(j.durum, "Claude düzenlemesi reddedildi: " + k.hata, { jobId: j.id });
+          continue;
+        }
+      }
+      let r = { ok: true };
+      if (Object.keys(cozum.degisiklikler).length) {
+        r = jobDuzenlemesiUygula(j, cozum.degisiklikler, { bayatIsaretleme: cozum.bayatIsaretleme });
+        if (!r.ok && r.mesgul) continue; // dosya diskte kalır, akış boşalınca uygulanır
+        if (!r.ok) {
+          await bildir("reddedildi", r.hata);
+          await log.uyari(j.durum, "Claude düzenlemesi reddedildi: " + r.hata, { jobId: j.id });
+          continue;
+        }
+      }
+      if (cozum.promptlariHazir) {
+        try { visualStep.hazirPromptlariKapat(j, (await jobContext.olustur(j)).format || {}); }
+        catch (e) {
+          await state.kaydet(j);
+          const msj = "promptlar yazıldı ama adım kapatılamadı: " + String((e && e.message) || e);
+          await bildir("reddedildi", msj);
+          await log.uyari(j.durum, "Claude düzenlemesi: " + msj, { jobId: j.id });
+          continue;
+        }
+      }
+      let iceNot = "";
+      if (cozum.iceAktar) {
+        const ia = await iceAktarUygula(j, kanal, d.is, cozum.iceAktar);
+        if (!ia.ok) {
+          // Metin düzenlemesi bu turda uygulandıysa iş kaydedilir; içe aktarma hiç yazılmadı.
+          if (Object.keys(cozum.degisiklikler).length) await state.kaydet(j);
+          const msj = "görsel içe aktarma yapılmadı: " + ia.hata + (Object.keys(cozum.degisiklikler).length ? " (metin düzenlemesi uygulandı)" : "");
+          await bildir("reddedildi", msj);
+          await log.uyari(j.durum, "Claude düzenlemesi: " + msj, { jobId: j.id });
+          continue;
+        }
+        iceNot = ` · ${ia.adet} kare içe aktarıldı (${ia.kareler})` + (j.durum !== "ONAY_BEKLIYOR_GORSEL" ? `, Flow ${Number(j.flow_index || 0) + 1}. kareden devam eder` : "");
       }
       await state.kaydet(j);
-      const ozet = cozum.ozet.join(" · ") + (cozum.not ? ` — not: ${cozum.not}` : "");
+      const ozet = cozum.ozet.join(" · ") + iceNot + (cozum.not ? ` — not: ${cozum.not}` : "");
       const bayat = r.degisenPromptlar && r.degisenPromptlar.length
         ? ` · ${r.degisenPromptlar.length} görsel bayat işaretlendi (yenileme senin onayınla, storyboard'dan)` : "";
       await bildir("uygulandi", ozet + bayat);

@@ -10,6 +10,7 @@ import * as jobContext from "../lib/job-context.js";
 import * as stepRuntime from "../lib/step-runtime.js";
 import { ifadeUyarisiYaz } from "../lib/ifade-tarama.js";
 import * as telaffuz from "../lib/telaffuz.js";
+import * as kanalIstemci from "../lib/kanal-istemci.js";
 
 export async function seslendir(job, runtime) {
   const { state, opBasla, opBitir, blobIndir, sonrakiDurum, zamanlama } =
@@ -50,6 +51,77 @@ if (job.test_modu) {
   artifact.uretildi(job, "ses", { senaryoRev: job.artifacts?.senaryo?.rev || 0 });
   job.durum = sonrakiDurum(job, "ACIKLAMA_YAZILIYOR");
   return;
+}
+
+// DIŞARIDAN SES (2026-11-09): iş klasöründe harici-ses.* varsa GenAIPro'ya hiç gidilmez.
+// Helper sesi senaryoya kelime kelime hizalar (faster-whisper) ve GenAIPro mikro-SRT'siyle aynı
+// şekilde SRT döndürür; aşağıdaki ayrıştırma hattı aynen kullanılır. Telaffuz sözlüğü uygulanmaz
+// (ses zaten hazır). Dosya yoksa ya da helper ulaşılamazsa normal yola düşülür.
+if (!job.ses_task_id && !(Array.isArray(job.ses_parcalar) && job.ses_parcalar.length)) {
+  let harici = null;
+  const ctxH = await jobContext.olustur(job);
+  const yerelAyar = ctxH.ayarlar && ctxH.ayarlar.yerelTts && typeof ctxH.ayarlar.yerelTts === "object" ? ctxH.ayarlar.yerelTts : null;
+  const yerelAktif = !!(yerelAyar && yerelAyar.aktif && !job.test_modu);
+  const fH = await claude.formatOku(ctxH);
+  const dilAd = String(fH.dil || "").toLowerCase();
+  const dil = (yerelAyar && /^[a-z]{2}$/.test(String(yerelAyar.dil || ""))) ? yerelAyar.dil
+    : dilAd.startsWith("ispanyol") || dilAd.startsWith("span") || dilAd.startsWith("es") ? "es"
+    : dilAd.startsWith("türk") || dilAd.startsWith("turk") ? "tr" : dilAd.startsWith("alm") || dilAd.startsWith("ger") ? "de" : "en";
+  try {
+    if (ctxH.channelId) harici = await kanalIstemci.hariciSesAl(ctxH.channelId, kanalIstemci.isKlasorAdi(job), job.anlatim, dil);
+  } catch (e) {
+    // Yerel TTS açıkken sessizce GenAIPro'ya düşmek kredi harcatır: hata olarak dur.
+    if (yerelAktif) throw new Error("YEREL_TTS: yardımcıya ulaşılamadı — " + (e && e.message ? e.message : e));
+    await log.uyari("SESLENDIRME", "harici ses denetlenemedi, GenAIPro yoluna geçiliyor: " + (e && e.message ? e.message : e), { jobId: job.id });
+  }
+  // YEREL TTS (2026-11-13, kanal ayarlar.yerelTts.aktif): Masaüstü	ts Chatterbox motoru arka planda
+  // sesi üretir ve Whisper ile hizalar; bitince yukarıdaki dış ses yolu dosyaları önbellekten alır.
+  // Burada yalnız başlat/durum sor ve 30 sn sonra tekrar bak. GenAIPro kredisi harcanmaz.
+  if (!harici && yerelAktif && ctxH.channelId) {
+    const telY = telaffuz.telaffuzUygula(job.anlatim, telaffuz.sozlukHazirla(ctxH.telaffuz));
+    const d = await kanalIstemci.yerelTts(ctxH.channelId, kanalIstemci.isKlasorAdi(job), {
+      metin: job.anlatim, ttsMetin: telY.metin, dil, ses: yerelAyar.ses || null,
+      dizin: yerelAyar.dizin || undefined, ayar: yerelAyar.ayar || {}, yeniden: !!job.yerel_tts_yeniden,
+    });
+    delete job.yerel_tts_yeniden;
+    if (d.asama === "hata") {
+      job.yerel_tts_yeniden = true; // yeniden_dene bir sonraki turda üretimi baştan başlatsın
+      throw new Error("YEREL_TTS: " + (d.hata || "üretim başarısız"));
+    }
+    if (d.asama !== "bitti") {
+      const ozet = d.asama === "sirada" ? `sırada (GPU'yu ${d.bekledigi || "başka iş"} kullanıyor)`
+        : d.asama === "hizalama" ? "Whisper hizalaması" : `ses üretiliyor${d.ilerleme ? " " + d.ilerleme : ""}`;
+      if (job.yerel_tts_son_ozet !== ozet) {
+        job.yerel_tts_son_ozet = ozet;
+        await log.bilgi("SESLENDIRME", `yerel TTS (${yerelAyar.ses || "varsayılan ses"}, ${dil}): ${ozet}`, { jobId: job.id });
+      }
+      job.sonrakiKontrol = Date.now() + 30000;
+      await state.kaydet(job);
+      return;
+    }
+    // bitti ama dış ses dosyası okunamadı: bir sonraki turda tekrar dene
+    job.sonrakiKontrol = Date.now() + 10000;
+    await state.kaydet(job);
+    return;
+  }
+  if (harici) {
+    await gorseldb.sesEkle(job.id, harici.blob);
+    delete job.ses_url;
+    delete job.telaffuz_uygulanan;
+    const mikro = parsers.yapisikKelimeleriAyir(harici.srt, job.anlatim).srt;
+    const kelimeZ = parsers.kelimeZamanlariSrtden(mikro);
+    if (kelimeZ && kelimeZ.length) job.kelime_zamanlari = kelimeZ; else delete job.kelime_zamanlari;
+    job.altyazi_srt = parsers.mikroSrtToNormalSrt(mikro);
+    job.altyazi_kaynak_mod = "active_word";
+    job.harici_ses = { dosya: harici.dosya, eslesme: harici.eslesme, sure: harici.sure };
+    delete job.yerel_tts_son_ozet;
+    if (!parsers.srtCueSayisi(job.altyazi_srt)) throw new Error("SES_ALTYAZI_YOK: harici ses hizalaması geçerli SRT üretmedi");
+    await log.basari("SESLENDIRME", `DIŞARIDAN SES (${harici.dosya}): ${Math.round(harici.sure)} sn, ${harici.kelime} kelime, Whisper eşleşmesi %${Math.round((harici.eslesme || 0) * 100)} — GenAIPro kredisi harcanmadı`, { jobId: job.id });
+    if ((harici.eslesme || 0) < 0.8) await log.uyari("SESLENDIRME", "harici ses eşleşmesi %80'in altında — ses senaryodan sapıyor olabilir, draft_zamanlama'yı dikkatle kontrol et", { jobId: job.id });
+    artifact.uretildi(job, "ses", { senaryoRev: job.artifacts?.senaryo?.rev || 0 });
+    job.durum = sonrakiDurum(job, "ACIKLAMA_YAZILIYOR");
+    return;
+  }
 }
 
 // 1) İş henüz başlatılmadıysa: önce KREDİ KONTROLÜ, sonra başlat ve task_id'yi HEMEN kaydet.

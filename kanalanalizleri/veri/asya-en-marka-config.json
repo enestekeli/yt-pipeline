@@ -1,0 +1,39 @@
+{
+ "ad": "asya-en-marka",
+ "filtreler": [
+  "relevance",
+  "views_year"
+ ],
+ "nisDeseni": "what happened to|whatever happened|who owns|zombie brand|brand|bankrupt|after the company",
+ "zenginlestir": 40,
+ "aramalar": [
+  {
+   "q": "what happened to the brand after the company went bankrupt",
+   "dil": "en"
+  },
+  {
+   "q": "who owns the brand now",
+   "dil": "en"
+  },
+  {
+   "q": "zombie brands",
+   "dil": "en"
+  },
+  {
+   "q": "brands that outlived their company",
+   "dil": "en"
+  },
+  {
+   "q": "whatever happened to the brand",
+   "dil": "en"
+  },
+  {
+   "q": "dead company brands still sold",
+   "dil": "en"
+  },
+  {
+   "q": "what happened to after bankruptcy",
+   "dil": "en"
+  }
+ ]
+}

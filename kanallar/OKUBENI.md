@@ -105,6 +105,21 @@ dosyaları (04-gorsel-promptlar.txt vb.) kendiliğinden güncellenir.
 - Akış o an montaj yapıyorsa dosya diskte bekler ve akış boşalınca uygulanır.
 - İzinli alanlar: `yt-extension/lib/sozlesme.js` → `JOB_PATCH_ALANLARI`.
 
+### Elle üretilmiş görselleri içe aktarma (2026-11-06)
+
+Operatör bazı kareleri kendisi ürettiyse (Flow'da elle, başka yerde) pipeline onları yeniden üretmez:
+1. Görselleri iş klasöründe `ice-aktar/` alt klasörüne koy. Dosya adının BAŞINDAKİ sayı kare
+   numarasıdır: `001.jpg`, `7.png`, `12 - sahne.webp` (jpg/png/webp, en çok 25 MB, kanalın en-boyunda).
+2. `duzenle.json`: `{ "gorsel_ice_aktar": "1-60" }` (virgülle birden çok aralık: `"1-60,72"`) ya da
+   adla `{ "gorsel_ice_aktar": { "12": "benim-karem.jpg" } }`. Aynı dosyada `gorsel_promptlar` tam
+   listesi de verilebilir; numaralar o yeni listeye göredir.
+- Yalnız **prompt onayı, Flow üretimi ya da görsel onayı** sırasında. Flow x2 açıksa reddedilir.
+- Önce bütün dosyalar okunup doğrulanır (açılabiliyor mu, en-boy doğru mu); biri bile tutmazsa
+  hiçbiri yazılmaz. Kare "üretildi" sayılır, kredi harcanmaz.
+- Flow üretimi içe aktarılmış kareleri atlar ve kaldığı yerden devam eder. O karenin promptu
+  sonradan değişirse kare bayatlar ve yeniden üretilir.
+- MCP `duzenle` aracıyla yapılmaz (dosyalar diskten okunur); yalnız duzenle.json.
+
 ## Claude Code ile tam otomatik video (MCP köprüsü)
 
 Repo kökündeki `.mcp.json`, Claude Code'a `yt-pipeline` MCP sunucusunu tanıtır

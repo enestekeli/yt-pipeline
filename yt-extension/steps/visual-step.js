@@ -50,6 +50,26 @@ export function flowX2Uygula(job) {
   return true;
 }
 
+// Operatörün hazır promptları (duzenle.json "promptlari_hazir": true, 2026-11-06): GORSEL_PROMPT
+// adımı sağlayıcıya gitmeden kapanır ve iş prompt onayına geçer. Promptlar olduğu gibi kalır
+// (zenginleştirme eklenmez: operatör kareleri bu metinle üretmiş olabilir). jobDuzenlemesiUygula
+// promptları ve çapaları zaten yazmıştır; burada adımın kapanış işleri yapılır.
+export function hazirPromptlariKapat(job, fmt) {
+  const carpan = job.test_modu ? 1 : Math.max(1, Number(fmt && fmt.flowCarpan) || FLOW_PROMPT_CARPAN);
+  if (carpan > 1) throw new Error(`kanalın Flow çarpanı x${carpan}; hazır promptlar yalnız x1 kanalda verilir`);
+  // Önceki nesil temizlenir (flow_index, bekleyen grup, kare kayıtları, x2 işareti), sonra işaretlenir.
+  gorselRuntimeTemizle(job);
+  job.flow_prompt_carpan = carpan;
+  job.gorsel_adet = (job.gorsel_promptlar || []).length;
+  job.flow_x2 = true;
+  delete job._gorsel_format_hata;
+  artifact.uretildi(job, "gorselPromptlar", { senaryoRev: job.artifacts?.senaryo?.rev || 0, geminiRev: job.artifacts?.gemini?.rev || 0, kaynak: "operator" });
+  job.gorsel_kontrol = gorselKontrol.topluKontrol(job.gorsel_promptlar, fmt || {}, carpan);
+  job.deneme = 0; job.buyukDeneme = 0; job.hata = null; job.hata_durum = null;
+  job.onayIstendi = false;
+  job.durum = "ONAY_BEKLIYOR_PROMPT";
+}
+
 // GORSEL_PROMPT. Görsel promptları seçili sağlayıcıyla üretir; state kaydı orkestratörde kalır.
 export async function promptlariHazirla(job, runtime) {
   stepRuntime.gerekli(runtime, ["saglayiciCoz", "saglayiciCalistir"]);

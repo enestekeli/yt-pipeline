@@ -1,0 +1,51 @@
+{
+ "ad": "asya-en-yukseklik",
+ "filtreler": [
+  "relevance",
+  "views_year"
+ ],
+ "nisDeseni": "elevation|terrain|flat|mountain|hills|sea level|drain|drained|below sea|topograph|valley|plateau|basin|3d map|geograph",
+ "zenginlestir": 40,
+ "aramalar": [
+  {
+   "q": "elevation data explained",
+   "dil": "en"
+  },
+  {
+   "q": "why is this region so flat",
+   "dil": "en"
+  },
+  {
+   "q": "why is denver so high",
+   "dil": "en"
+  },
+  {
+   "q": "what if we drained the ocean",
+   "dil": "en"
+  },
+  {
+   "q": "if we drained the great lakes",
+   "dil": "en"
+  },
+  {
+   "q": "why does florida have no hills",
+   "dil": "en"
+  },
+  {
+   "q": "why is this city below sea level",
+   "dil": "en"
+  },
+  {
+   "q": "terrain explained geography",
+   "dil": "en"
+  },
+  {
+   "q": "why are there no mountains in",
+   "dil": "en"
+  },
+  {
+   "q": "3d map geography explained",
+   "dil": "en"
+  }
+ ]
+}

@@ -39,7 +39,17 @@ export function kurallariAyikla(senaryoPromptu) {
       imza.push({ ifade: t.replace(/[.!?…]+$/, "").trim(), sadeceSonra3: sonra3.has(k) });
     }
   }
-  return { kopru, imza, kelimeSiniri };
+  // BANNED TEMPLATE LINES (2026-11-13, YPP "tekrar eden içerik" reddi): eski videolarda her seferinde
+  // aynı geçen kalıp cümleler. Videonun HİÇBİR yerinde geçemez. "…" ile biten ifade önektir.
+  const sablon = [];
+  const sablonSatiri = metin.split("\n").find((l) => /BANNED TEMPLATE LINES/.test(l));
+  if (sablonSatiri) {
+    const i = sablonSatiri.indexOf(":");
+    for (const t of tirnaklar(i >= 0 ? sablonSatiri.slice(i + 1) : sablonSatiri)) {
+      sablon.push({ ifade: t.replace(/(\.\.\.|…)$/, "").replace(/[.!?]+$/, "").trim() });
+    }
+  }
+  return { kopru, imza, kelimeSiniri, sablon };
 }
 
 // Metindeki her geçişin kelime konumu (0 tabanlı). Büyük/küçük harf duyarsız; önekse kelime sınırı
@@ -73,6 +83,11 @@ export function senaryoTara(senaryo, kurallar) {
     const yerler = konumlar(senaryo, ifade);
     if (yerler.length > 1) bulgular.push({ tur: "imza_tekrar", ifade, kelime: yerler[1], mesaj: `"${ifade}" ${yerler.length} kez (kanal imzası, videoda en çok 1; kelime ${yerler.join(", ")})` });
     if (sadeceSonra3 && yerler.length && yerler[0] < sinir) bulgular.push({ tur: "imza_erken", ifade, kelime: yerler[0], mesaj: `"${ifade}" ${yerler[0]}. kelimede (yalnız 3. dakikadan, ~${sinir}. kelimeden sonra)` });
+  }
+  for (const { ifade } of k.sablon || []) {
+    if (!ifade) continue;
+    const yerler = konumlar(senaryo, ifade);
+    if (yerler.length) bulgular.push({ tur: "sablon", ifade, kelime: yerler[0], mesaj: `"${ifade}" — yasak şablon cümle (eski videolarda hep aynıydı; YPP tekrar eden içerik), kelime ${yerler.join(", ")}: kendi sözlerinle, konuya özgü yaz` });
   }
   return bulgular.sort((a, b) => a.kelime - b.kelime);
 }

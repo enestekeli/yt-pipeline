@@ -13,6 +13,7 @@
 //     "gorsel_capalar":   { "12": "senaryodan birebir alıntı" },
 //     "degistir": [ { "alan": "senaryo", "eski": "tam bir kez geçen parça", "yeni": "…" } ],
 //     "senaryo": "tam metin", "baslik": "…", "aciklama": "…", …   // alanın tamamı
+//     "gorsel_ice_aktar": "1-60"  ya da  { "12": "kare12.jpg" }    // ice-aktar/ klasöründen kare
 //   }
 // Numaralar iş klasöründeki 04-gorsel-promptlar.txt ile aynıdır (x2 açıksa çiftler dahil).
 
@@ -30,7 +31,7 @@ export function duzenlemeyiCoz(icerik, job) {
   const degisiklikler = {};
   const ozet = [];
   // bayat_isaretleme: false → prompt metni değişse de üretilmiş kare kabul edilir (bkz. background jobDuzenlemesiUygula).
-  const bilinen = new Set(["not", "degistir", "bayat_isaretleme", ...JOB_PATCH_ALANLARI]);
+  const bilinen = new Set(["not", "degistir", "bayat_isaretleme", "gorsel_ice_aktar", "promptlari_hazir", ...JOB_PATCH_ALANLARI]);
   const bilinmeyen = Object.keys(icerik).filter((k) => !bilinen.has(k));
   if (bilinmeyen.length) {
     return { ok: false, hata: `tanınmayan alan: ${bilinmeyen.join(", ")} — izinli: ${[...bilinen].join(", ")}` };
@@ -106,8 +107,56 @@ export function duzenlemeyiCoz(icerik, job) {
     ozet.push(`${icerik.degistir.length} parça değişikliği (${alanlar.join(", ")})`);
   }
 
-  if (!Object.keys(degisiklikler).length) return { ok: false, hata: "düzenlenecek bir şey yok" };
+  // 4) Görsel içe aktarma: elle üretilmiş kareler iş klasörünün ice-aktar/ alt klasöründen
+  // (dosyaları background.js iceAktarUygula okur). Numaralar 1'den başlar.
+  let iceAktar = null;
+  if ("gorsel_ice_aktar" in icerik) {
+    const adet = (degisiklikler.gorsel_promptlar || job.gorsel_promptlar || []).length;
+    if (!adet) return { ok: false, hata: "gorsel_ice_aktar: işte henüz görsel promptu yok" };
+    const deger = icerik.gorsel_ice_aktar;
+    const liste = [];
+    const ekle = (no, ad) => {
+      if (!Number.isInteger(no) || no < 1 || no > adet) throw new Error(`gorsel_ice_aktar: ${no} geçersiz numara (1-${adet})`);
+      if (liste.some((x) => x.idx === no - 1)) throw new Error(`gorsel_ice_aktar: ${no} iki kez verilmiş`);
+      liste.push(ad ? { idx: no - 1, ad } : { idx: no - 1 });
+    };
+    try {
+      if (typeof deger === "string") {
+        for (const parca of deger.split(",").map((x) => x.trim()).filter(Boolean)) {
+          const m = parca.match(/^(\d+)(?:\s*-\s*(\d+))?$/);
+          if (!m) throw new Error(`gorsel_ice_aktar: "${parca}" anlaşılmadı ("1-60,72" biçimi)`);
+          const a = Number(m[1]), b = Number(m[2] || m[1]);
+          if (b < a) throw new Error(`gorsel_ice_aktar: "${parca}" ters aralık`);
+          for (let n = a; n <= b; n++) ekle(n);
+        }
+      } else if (duzNesne(deger)) {
+        for (const [anahtar, ad] of Object.entries(deger)) {
+          if (typeof ad !== "string" || !/^[^\\/]+\.(jpe?g|png|webp)$/i.test(ad) || ad.includes("..")) throw new Error(`gorsel_ice_aktar: ${anahtar} için dosya adı geçersiz`);
+          ekle(Number(anahtar), ad);
+        }
+      } else throw new Error('gorsel_ice_aktar: "1-60" metni ya da {"numara": "dosya.jpg"} nesnesi olmalı');
+    } catch (e) { return { ok: false, hata: e.message }; }
+    if (!liste.length) return { ok: false, hata: "gorsel_ice_aktar: kare yok" };
+    iceAktar = liste.sort((a, b) => a.idx - b.idx);
+    ozet.push(`${liste.length} kare içe aktarılacak`);
+  }
+
+  // 5) Hazır promptlar: GORSEL_PROMPT adımı sağlayıcıya gitmeden kapanır (background.js).
+  let promptlariHazir = false;
+  if ("promptlari_hazir" in icerik) {
+    if (icerik.promptlari_hazir !== true) return { ok: false, hata: "promptlari_hazir yalnız true olabilir" };
+    if (!Array.isArray(icerik.gorsel_promptlar) || !icerik.gorsel_promptlar.length) {
+      return { ok: false, hata: "promptlari_hazir: gorsel_promptlar tam liste (dizi) olarak verilmeli" };
+    }
+    if (!Array.isArray(icerik.gorsel_capalar) || icerik.gorsel_capalar.length !== icerik.gorsel_promptlar.length) {
+      return { ok: false, hata: "promptlari_hazir: gorsel_capalar prompt sayısıyla aynı uzunlukta dizi olmalı (zamanlama çapası)" };
+    }
+    promptlariHazir = true;
+    ozet.push("hazır promptlar: prompt yazma adımı atlanır");
+  }
+
+  if (!Object.keys(degisiklikler).length && !iceAktar) return { ok: false, hata: "düzenlenecek bir şey yok" };
   const not = typeof icerik.not === "string" ? icerik.not.trim().slice(0, 300) : "";
   const bayatIsaretleme = icerik.bayat_isaretleme === false ? false : true;
-  return { ok: true, degisiklikler, ozet, not, bayatIsaretleme };
+  return { ok: true, degisiklikler, ozet, not, bayatIsaretleme, iceAktar, promptlariHazir };
 }

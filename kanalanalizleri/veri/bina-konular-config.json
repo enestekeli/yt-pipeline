@@ -1,0 +1,131 @@
+{
+ "ad": "bina-konular",
+ "filtreler": [
+  "relevance",
+  "views_year"
+ ],
+ "nisDeseni": "house|home|building",
+ "zenginlestir": 0,
+ "aramalar": [
+  {
+   "q": "why do american houses have basements",
+   "dil": "en"
+  },
+  {
+   "q": "why do british houses have two taps",
+   "dil": "en"
+  },
+  {
+   "q": "why did houses stop having front porches",
+   "dil": "en"
+  },
+  {
+   "q": "why did bathrooms have carpet",
+   "dil": "en"
+  },
+  {
+   "q": "why did old houses have milk doors",
+   "dil": "en"
+  },
+  {
+   "q": "why don't british homes have air conditioning",
+   "dil": "en"
+  },
+  {
+   "q": "why are american houses made of wood",
+   "dil": "en"
+  },
+  {
+   "q": "why did houses stop having parlors",
+   "dil": "en"
+  },
+  {
+   "q": "why do british doors have letterboxes",
+   "dil": "en"
+  },
+  {
+   "q": "why did houses have laundry chutes",
+   "dil": "en"
+  },
+  {
+   "q": "why do american sinks have garbage disposals",
+   "dil": "en"
+  },
+  {
+   "q": "why don't americans use electric kettles",
+   "dil": "en"
+  },
+  {
+   "q": "why do new houses not have fireplaces",
+   "dil": "en"
+  },
+  {
+   "q": "why do british bathrooms have pull cord light switches",
+   "dil": "en"
+  },
+  {
+   "q": "why do american houses have window screens",
+   "dil": "en"
+  },
+  {
+   "q": "why do british houses have net curtains",
+   "dil": "en"
+  },
+  {
+   "q": "why do american houses have garages in front",
+   "dil": "en"
+  },
+  {
+   "q": "why did split level houses disappear",
+   "dil": "en"
+  },
+  {
+   "q": "why did houses stop using wallpaper",
+   "dil": "en"
+  },
+  {
+   "q": "why did popcorn ceilings disappear",
+   "dil": "en"
+  },
+  {
+   "q": "why did sunken living rooms disappear",
+   "dil": "en"
+  },
+  {
+   "q": "why are ceilings 8 feet high",
+   "dil": "en"
+  },
+  {
+   "q": "why does britain have terraced houses",
+   "dil": "en"
+  },
+  {
+   "q": "why do american suburbs have no sidewalks",
+   "dil": "en"
+  },
+  {
+   "q": "why did old houses have servant staircases",
+   "dil": "en"
+  },
+  {
+   "q": "why did houses have root cellars",
+   "dil": "en"
+  },
+  {
+   "q": "why is the toilet in a separate room uk",
+   "dil": "en"
+  },
+  {
+   "q": "why do american toilet stalls have gaps",
+   "dil": "en"
+  },
+  {
+   "q": "why are washing machines in the kitchen uk",
+   "dil": "en"
+  },
+  {
+   "q": "why do abandoned houses decay so fast",
+   "dil": "en"
+  }
+ ]
+}

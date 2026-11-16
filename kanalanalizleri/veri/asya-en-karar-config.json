@@ -1,0 +1,43 @@
+{
+ "ad": "asya-en-karar",
+ "filtreler": [
+  "relevance",
+  "views_year"
+ ],
+ "nisDeseni": "years later|what happened|what happens|bought|regret|the truth about|after d+ years",
+ "zenginlestir": 40,
+ "aramalar": [
+  {
+   "q": "i bought an rv at 62",
+   "dil": "en"
+  },
+  {
+   "q": "5 years later what happened",
+   "dil": "en"
+  },
+  {
+   "q": "what happens if you buy a timeshare",
+   "dil": "en"
+  },
+  {
+   "q": "bought a $1 house in italy what happened",
+   "dil": "en"
+  },
+  {
+   "q": "retired to a cheap country what happened",
+   "dil": "en"
+  },
+  {
+   "q": "bought a used luxury car years later",
+   "dil": "en"
+  },
+  {
+   "q": "bought a cheap house what happened",
+   "dil": "en"
+  },
+  {
+   "q": "sold everything to live in a van years later",
+   "dil": "en"
+  }
+ ]
+}

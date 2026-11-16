@@ -1,0 +1,86 @@
+[
+ {
+  "ad": "yukseklik",
+  "sinif": "BOŞ-TALEPLİ (izlenme var, adanmış kanal az)",
+  "video": 315,
+  "nisV": 130,
+  "v100": 38,
+  "v1m": 17,
+  "adanmis": 1,
+  "genc": 1,
+  "gencBasarili": 0,
+  "dev": 0
+ },
+ {
+  "ad": "simulasyon",
+  "sinif": "DOLU (devler var, genç kazanan yok)",
+  "video": 230,
+  "nisV": 180,
+  "v100": 107,
+  "v1m": 51,
+  "adanmis": 13,
+  "genc": 1,
+  "gencBasarili": 0,
+  "dev": 3
+ },
+ {
+  "ad": "istatistik",
+  "sinif": "BOŞ-TALEPLİ (izlenme var, adanmış kanal az)",
+  "video": 210,
+  "nisV": 69,
+  "v100": 12,
+  "v1m": 0,
+  "adanmis": 0,
+  "genc": 0,
+  "gencBasarili": 0,
+  "dev": 0
+ },
+ {
+  "ad": "emekli",
+  "sinif": "BOŞ-TALEPLİ (izlenme var, adanmış kanal az)",
+  "video": 276,
+  "nisV": 148,
+  "v100": 64,
+  "v1m": 9,
+  "adanmis": 22,
+  "genc": 1,
+  "gencBasarili": 0,
+  "dev": 0
+ },
+ {
+  "ad": "karar",
+  "sinif": "BOŞ-TALEPLİ (izlenme var, adanmış kanal az)",
+  "video": 240,
+  "nisV": 73,
+  "v100": 23,
+  "v1m": 8,
+  "adanmis": 1,
+  "genc": 1,
+  "gencBasarili": 0,
+  "dev": 0
+ },
+ {
+  "ad": "marka",
+  "sinif": "BOŞ-TALEPLİ (izlenme var, adanmış kanal az)",
+  "video": 245,
+  "nisV": 184,
+  "v100": 40,
+  "v1m": 0,
+  "adanmis": 8,
+  "genc": 4,
+  "gencBasarili": 0,
+  "dev": 0
+ },
+ {
+  "ad": "turistik",
+  "sinif": "DOLU (devler var, genç kazanan yok)",
+  "video": 235,
+  "nisV": 187,
+  "v100": 82,
+  "v1m": 23,
+  "adanmis": 12,
+  "genc": 2,
+  "gencBasarili": 0,
+  "dev": 2
+ }
+]

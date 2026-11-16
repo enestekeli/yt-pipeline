@@ -33,6 +33,14 @@ export async function planla(job) {
   job.durum = "FLOW_URETIM";
 }
 
+// Kare operatörün içe aktardığı görsel mi, ve hâlâ güncel promptunun ürünü sayılıyor mu.
+export function iceAktarilmis(job, i) {
+  const url = (job.video_urller || [])[i];
+  if (typeof url !== "string" || !url.startsWith("ice-aktar:")) return false;
+  const kayit = job.artifacts && job.artifacts.images && job.artifacts.images[String(i)];
+  return !!kayit && !kayit.stale && kayit.source && kayit.source.promptHash === artifact.hash((job.gorsel_promptlar || [])[i]);
+}
+
 export async function flowUret(job, runtime) {
   const { state, opBasla, opBitir, blobIndir } = stepRuntime.gerekli(runtime, ["state", "opBasla", "opBitir", "blobIndir"]);
 
@@ -51,9 +59,21 @@ export async function flowUret(job, runtime) {
     return;
   }
 
+  // İçe aktarılmış kareler (operatörün elle ürettiği, duzenle.json gorsel_ice_aktar) üretilmez:
+  // sıradaki kare içe aktarılmışsa atlanır, grup da bir sonraki içe aktarılmış karede kesilir.
+  // Yoksa Flow o kareyi yeniden üretip operatörün görselinin üstüne yazardı (kredi de giderdi).
+  if (!job.flow_bekleyen && iceAktarilmis(job, idx)) {
+    let atla = idx;
+    while (atla < job.gorsel_promptlar.length && iceAktarilmis(job, atla)) atla++;
+    job.flow_index = atla;
+    await log.bilgi("FLOW_URETIM", `içe aktarılmış kareler atlandı: ${idx + 1}-${atla} (toplam ${atla}/${job.gorsel_promptlar.length})`, { jobId: job.id });
+    return;
+  }
+
   // Her kare kendi sahne tipi referansını alır; farklı stiller aynı 3'lü Flow grubunda üretilebilir.
   const ctx = await jobContext.olustur(job);
-  const son = Math.min(idx + FLOW_GRUP, job.gorsel_promptlar.length);
+  let son = Math.min(idx + FLOW_GRUP, job.gorsel_promptlar.length);
+  for (let k = idx + 1; k < son; k++) if (iceAktarilmis(job, k)) { son = k; break; }
   const grup = job.gorsel_promptlar.slice(idx, son);
   let bekleyen = job.flow_bekleyen;
   if (!bekleyen || bekleyen.idx !== idx || !Array.isArray(bekleyen.urller) || !bekleyen.urller.length) {

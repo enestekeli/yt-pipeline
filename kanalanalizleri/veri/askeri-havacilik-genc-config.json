@@ -1,0 +1,257 @@
+{
+ "ad": "askeri-havacilik-genc",
+ "filtreler": [
+  "views_month",
+  "views_week"
+ ],
+ "nisDeseni": "fighter|jet|aircraft|airplane|plane|bomber|\\bf-\\d+|\\bsu-\\d+|\\bj-\\d+|\\bb-\\d+|\\bmig|missile|drone|stealth|navy|air force|carrier|submarine|tank\\b|tanks|military|helicopter|hypersonic|radar|warship|destroyer|battleship|weapon|artillery|army|avion|caza|kampfjet|panzer|milit|caça|aereo|sottomarino",
+ "zenginlestir": 120,
+ "aramalar": [
+  {
+   "q": "fighter jet explained",
+   "dil": "en"
+  },
+  {
+   "q": "why the fighter jet",
+   "dil": "en"
+  },
+  {
+   "q": "6th generation fighter explained",
+   "dil": "en"
+  },
+  {
+   "q": "f-35 explained",
+   "dil": "en"
+  },
+  {
+   "q": "f-22 raptor explained",
+   "dil": "en"
+  },
+  {
+   "q": "su-57 explained",
+   "dil": "en"
+  },
+  {
+   "q": "j-20 explained",
+   "dil": "en"
+  },
+  {
+   "q": "sr-71 blackbird explained",
+   "dil": "en"
+  },
+  {
+   "q": "b-52 bomber explained",
+   "dil": "en"
+  },
+  {
+   "q": "b-2 stealth bomber explained",
+   "dil": "en"
+  },
+  {
+   "q": "a-10 warthog explained",
+   "dil": "en"
+  },
+  {
+   "q": "how stealth works",
+   "dil": "en"
+  },
+  {
+   "q": "how fighter jets work",
+   "dil": "en"
+  },
+  {
+   "q": "aircraft carrier explained",
+   "dil": "en"
+  },
+  {
+   "q": "how aircraft carriers work",
+   "dil": "en"
+  },
+  {
+   "q": "submarine explained",
+   "dil": "en"
+  },
+  {
+   "q": "nuclear submarine how it works",
+   "dil": "en"
+  },
+  {
+   "q": "battleship explained",
+   "dil": "en"
+  },
+  {
+   "q": "destroyer warship explained",
+   "dil": "en"
+  },
+  {
+   "q": "tank explained",
+   "dil": "en"
+  },
+  {
+   "q": "why the abrams tank",
+   "dil": "en"
+  },
+  {
+   "q": "hypersonic missile explained",
+   "dil": "en"
+  },
+  {
+   "q": "how missiles work",
+   "dil": "en"
+  },
+  {
+   "q": "military drone explained",
+   "dil": "en"
+  },
+  {
+   "q": "attack helicopter explained",
+   "dil": "en"
+  },
+  {
+   "q": "military technology explained",
+   "dil": "en"
+  },
+  {
+   "q": "military aviation documentary",
+   "dil": "en"
+  },
+  {
+   "q": "cold war aircraft documentary",
+   "dil": "en"
+  },
+  {
+   "q": "ww2 aircraft explained",
+   "dil": "en"
+  },
+  {
+   "q": "spitfire vs bf 109",
+   "dil": "en"
+  },
+  {
+   "q": "f-16 vs mig-29",
+   "dil": "en"
+  },
+  {
+   "q": "why russia keeps losing",
+   "dil": "en"
+  },
+  {
+   "q": "why china built",
+   "dil": "en"
+  },
+  {
+   "q": "us air force explained",
+   "dil": "en"
+  },
+  {
+   "q": "us navy explained",
+   "dil": "en"
+  },
+  {
+   "q": "radar explained military",
+   "dil": "en"
+  },
+  {
+   "q": "air defense system explained",
+   "dil": "en"
+  },
+  {
+   "q": "ejection seat explained",
+   "dil": "en"
+  },
+  {
+   "q": "jet engine explained",
+   "dil": "en"
+  },
+  {
+   "q": "the plane that",
+   "dil": "en"
+  },
+  {
+   "q": "worst fighter jet ever",
+   "dil": "en"
+  },
+  {
+   "q": "fastest plane ever built",
+   "dil": "en"
+  },
+  {
+   "q": "secret military aircraft",
+   "dil": "en"
+  },
+  {
+   "q": "military engineering explained",
+   "dil": "en"
+  },
+  {
+   "q": "naval history documentary",
+   "dil": "en"
+  },
+  {
+   "q": "aviones de combate explicado",
+   "dil": "es"
+  },
+  {
+   "q": "por qué el avión militar",
+   "dil": "es"
+  },
+  {
+   "q": "submarino explicado",
+   "dil": "es"
+  },
+  {
+   "q": "kampfjet erklärt",
+   "dil": "de"
+  },
+  {
+   "q": "warum der kampfjet",
+   "dil": "de"
+  },
+  {
+   "q": "u-boot erklärt",
+   "dil": "de"
+  },
+  {
+   "q": "caças explicados",
+   "dil": "pt"
+  },
+  {
+   "q": "avion de chasse expliqué",
+   "dil": "fr"
+  },
+  {
+   "q": "aereo militare spiegato",
+   "dil": "it"
+  }
+ ],
+ "kaliplar": [
+  [
+   "vs",
+   "\\bvs\\.?\\b|versus"
+  ],
+  [
+   "what_if",
+   "what if|qué pasaría|was wäre"
+  ],
+  [
+   "why",
+   "^why|\\bwhy\\b|por qué|warum"
+  ],
+  [
+   "how_works",
+   "how .{1,40} works?|how does|explained|explicado|erklärt"
+  ],
+  [
+   "superlative",
+   "worst|best|fastest|deadliest|most |biggest|largest"
+  ],
+  [
+   "story",
+   "the plane that|the jet that|story of|history of|the day"
+  ]
+ ],
+ "haberDeseni": "\\b(2026|2025|just|now|today|breaking|ukraine|ukrainian|russia's|iran|israel|gaza|taiwan|putin|trump|nato|houthi|venezuela|kaliningrad)\\b|china.s new",
+ "haricDosyalar": [
+  "C:\\Users\\Tekeli\\Desktop\\Youtube Pipeline\\kanalanalizleri\\veri\\askeri-havacilik-2026-11-07.json"
+ ]
+}

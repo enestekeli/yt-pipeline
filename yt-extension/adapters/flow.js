@@ -138,8 +138,12 @@ async function sekmeSayaciYaz(tabId, sayac) {
   await chrome.storage.local.set({ [SEKME_SAYAC_KEY]: { tabId, sayac } });
 }
 // Kanal ayarı (flow.sekmeYenilemeAralik) varsa o kazanır; yoksa genel değer.
+// Kanal ayarı açıkça 0 ise sekme hiç yenilenmez (2026-11-08: "olağan dışı etkinlik" retleri
+// yenilemenin hemen ardından geliyordu); ret sonrası yeniden deneme de yenilemesiz bekler.
 function sekmeAraligi(ctx) {
-  const kanalAralik = Number(ctx?.ayarlar?.flow?.sekmeYenilemeAralik);
+  const ham = ctx?.ayarlar?.flow?.sekmeYenilemeAralik;
+  if (ham === 0 || ham === "0") return 0;
+  const kanalAralik = Number(ham);
   return kanalAralik > 0 ? kanalAralik : rpaSekmeYenileme.aralik;
 }
 export function _rpaSekmeYenilemeAyarla(aralik, molaMs = 15000, yuklemeEkMs = 5000) {
@@ -715,8 +719,13 @@ async function flowRpaCoklu(tabId, cfg, promptlar, ctx, secenekler, enBoy) {
           await log.uyari("FLOW_URETIM", `Flow olağandışı etkinlik reddi verdi${retNotu(ret)}; ${i + 1}. görsel için 30 saniye beklenip yeniden denenecek`);
           await new Promise((resolve) => setTimeout(resolve, 30_000));
         } else if (olağandisiSayisi === 2) {
-          await log.uyari("FLOW_URETIM", `Flow ${i + 1}. görseli yeniden reddetti; sayfa yenilenip bir kez daha denenecek`);
-          await sekmeyiYenileVeBekle();
+          if (sekmeAraligi(ctx) > 0) {
+            await log.uyari("FLOW_URETIM", `Flow ${i + 1}. görseli yeniden reddetti; sayfa yenilenip bir kez daha denenecek`);
+            await sekmeyiYenileVeBekle();
+          } else {
+            await log.uyari("FLOW_URETIM", `Flow ${i + 1}. görseli yeniden reddetti; sekme yenileme kapalı, 90 saniye beklenip bir kez daha denenecek`);
+            await new Promise((resolve) => setTimeout(resolve, 90_000));
+          }
         } else {
           throw e;
         }

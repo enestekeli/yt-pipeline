@@ -1,7 +1,7 @@
 {
  "id": "6365414B-ED8D-421f-8236-414787A1ADBD",
  "version": 360000,
- "new_version": "189.0.0",
+ "new_version": "193.0.0",
  "name": "",
  "duration": 15000000,
  "create_time": 0,
@@ -79,6 +79,7 @@
        "y": 1
       },
       "rotation": 0,
+      "rotation3d": [],
       "transform": {
        "x": 0,
        "y": 0
@@ -102,8 +103,8 @@
       "8A8309F8-8922-4a14-998E-0D0C1DEA3C67",
       "D147510C-874D-459d-A4A5-1E1EBFB1870F",
       "86C3CFC5-AEA1-4c06-89EB-8DEA9D0AE1E7",
-      "02395E9F-F10A-415d-8FC9-B5B404695FD3",
-      "DC6B989F-23C0-48e8-9346-51ED8317AD64"
+      "4FDD5F32-856E-4804-A490-05A29857B765",
+      "136B8395-564C-4a7a-BFEA-068691338A34"
      ],
      "render_index": 0,
      "keyframe_refs": [],
@@ -192,7 +193,8 @@
      "enable_mask_stroke": false,
      "enable_mask_shadow": false,
      "enable_color_adjust_pro": false,
-     "segment_color_tag": ""
+     "segment_color_tag": "",
+     "lumi_occlusion": null
     },
     {
      "id": "2209AD64-FA26-4562-ADE8-FEB42AA8B5C7",
@@ -224,6 +226,7 @@
        "y": 1
       },
       "rotation": 0,
+      "rotation3d": [],
       "transform": {
        "x": 0,
        "y": 0
@@ -247,8 +250,8 @@
       "AD84C606-68C5-4111-BDF8-3B3793413D61",
       "4ACE611F-8E2B-4e35-814D-B7123AC7F86C",
       "B09A27CD-5B56-4e90-8425-AD95C629DDE1",
-      "A4A4F6D4-DB6F-4f81-9224-953115D8D00A",
-      "1B70F761-1A40-4a54-8803-D4C66A16365D"
+      "8986C870-6EDC-4b41-93E4-AB6E641873EC",
+      "7EF0664A-E7C1-4d56-892B-72EBAB9238DE"
      ],
      "render_index": 0,
      "keyframe_refs": [],
@@ -337,7 +340,8 @@
      "enable_mask_stroke": false,
      "enable_mask_shadow": false,
      "enable_color_adjust_pro": false,
-     "segment_color_tag": ""
+     "segment_color_tag": "",
+     "lumi_occlusion": null
     },
     {
      "id": "73AA589A-CF1C-4094-841A-65066E1F0BFA",
@@ -369,6 +373,7 @@
        "y": 1
       },
       "rotation": 0,
+      "rotation3d": [],
       "transform": {
        "x": 0,
        "y": 0
@@ -391,8 +396,8 @@
       "A16929FF-839A-4684-909C-C2A94975D35C",
       "37E3D37D-4758-4b12-84A3-84B8D1E0E287",
       "C11EBFDF-BF2E-410d-B0AB-1FD3F7B46F41",
-      "BB8C3F7C-758A-4f80-9407-54A784A037A0",
-      "248BA8E9-2974-42c5-9E7D-45DB5254FABD"
+      "64A8930D-1A39-4fd6-9821-E8DEFBF7899E",
+      "63A8E2DD-8D20-49ab-9775-2A235B75F159"
      ],
      "render_index": 0,
      "keyframe_refs": [],
@@ -437,7 +442,8 @@
      "enable_mask_stroke": false,
      "enable_mask_shadow": false,
      "enable_color_adjust_pro": false,
-     "segment_color_tag": ""
+     "segment_color_tag": "",
+     "lumi_occlusion": null
     }
    ],
    "flag": 0,
@@ -476,6 +482,7 @@
        "y": 0.5
       },
       "rotation": 0,
+      "rotation3d": [],
       "transform": {
        "x": 0,
        "y": -0.7223322425569807
@@ -534,7 +541,8 @@
      "enable_mask_stroke": false,
      "enable_mask_shadow": false,
      "enable_color_adjust_pro": false,
-     "segment_color_tag": ""
+     "segment_color_tag": "",
+     "lumi_occlusion": null
     },
     {
      "id": "8AD3C0FC-1FB2-4d99-B34D-8D82C997DFFC",
@@ -563,6 +571,7 @@
        "y": 0.5
       },
       "rotation": 0,
+      "rotation3d": [],
       "transform": {
        "x": 0,
        "y": -0.7223322425569807
@@ -620,7 +629,8 @@
      "enable_mask_stroke": false,
      "enable_mask_shadow": false,
      "enable_color_adjust_pro": false,
-     "segment_color_tag": ""
+     "segment_color_tag": "",
+     "lumi_occlusion": null
     },
     {
      "id": "0069AFE3-4A48-4162-A0EF-3D5F9E7FA071",
@@ -649,6 +659,7 @@
        "y": 0.5
       },
       "rotation": 0,
+      "rotation3d": [],
       "transform": {
        "x": 0,
        "y": -0.7223322425569807
@@ -706,7 +717,8 @@
      "enable_mask_stroke": false,
      "enable_mask_shadow": false,
      "enable_color_adjust_pro": false,
-     "segment_color_tag": ""
+     "segment_color_tag": "",
+     "lumi_occlusion": null
     }
    ],
    "flag": 0,
@@ -750,8 +762,8 @@
       "90B09C8D-D209-49cb-8AFF-F9B9D24F50C3",
       "35A67571-F3FB-41c5-85B6-7CBB30C6EA57",
       "0FB7DBEA-8AC9-49c3-9DDC-1FE93AC89CAF",
-      "914E1453-1379-464e-8993-5E0D09217CC2",
-      "67C29BBE-4088-4626-BC2C-A487AB75551C"
+      "50489A8A-642C-4485-8A03-B4A4DAD9BB34",
+      "0566C368-1C51-4661-A2B6-F0C552076A3A"
      ],
      "render_index": 0,
      "keyframe_refs": [],
@@ -792,7 +804,8 @@
      "enable_mask_stroke": false,
      "enable_mask_shadow": false,
      "enable_color_adjust_pro": false,
-     "segment_color_tag": ""
+     "segment_color_tag": "",
+     "lumi_occlusion": null
     }
    ],
    "flag": 0,
@@ -862,7 +875,8 @@
      "enable_matting_stroke": false,
      "is_clould": false,
      "mask_video_path": "",
-     "cloud_product_fps": 0
+     "cloud_product_fps": 0,
+     "usage": ""
     },
     "source": 0,
     "source_platform": 0,
@@ -1016,7 +1030,8 @@
      "enable_matting_stroke": false,
      "is_clould": false,
      "mask_video_path": "",
-     "cloud_product_fps": 0
+     "cloud_product_fps": 0,
+     "usage": ""
     },
     "source": 0,
     "source_platform": 0,
@@ -1170,7 +1185,8 @@
      "enable_matting_stroke": false,
      "is_clould": false,
      "mask_video_path": "",
-     "cloud_product_fps": 0
+     "cloud_product_fps": 0,
+     "usage": ""
     },
     "source": 0,
     "source_platform": 0,
@@ -1357,7 +1373,7 @@
     "recognize_model": "",
     "punc_model": "",
     "type": "text",
-    "content": "{\"text\":\"test test test test test test eetest test \",\"styles\":[{\"fill\":{\"content\":{\"render_type\":\"solid\",\"solid\":{\"color\":[1,1,1]}}},\"font\":{\"path\":\"%KULLANICI_KOK%/AppData/Local/CapCut/Apps/9.6.0.4097/Resources/Font/SystemFont/en.ttf\",\"id\":\"\"},\"size\":12,\"useLetterColor\":true,\"range\":[0,42]}]}",
+    "content": "{\"text\":\"test test test test test test eetest test  a\",\"styles\":[{\"fill\":{\"content\":{\"render_type\":\"solid\",\"solid\":{\"color\":[1,1,1]}}},\"font\":{\"path\":\"%KULLANICI_KOK%/AppData/Local/CapCut/Apps/9.6.0.4097/Resources/Font/SystemFont/en.ttf\",\"id\":\"\"},\"size\":12,\"useLetterColor\":true,\"range\":[0,44]}]}",
     "base_content": "",
     "words": {
      "start_time": [],
@@ -1887,7 +1903,10 @@
      "beauty_face_auto_retouch_id": ""
     },
     "smart_color_mode": 0,
-    "is_from_intelligent_quality": false
+    "is_from_intelligent_quality": false,
+    "transparent_params": "",
+    "is_aigc_filter": false,
+    "aigc_current_artifact_path": ""
    }
   ],
   "stickers": [],
@@ -1938,6 +1957,8 @@
     "resource_id": "6724845717472416269",
     "third_resource_id": "6724845717472416269",
     "source_platform": 1,
+    "sub_type": 0,
+    "adjust_params": [],
     "path": "%KULLANICI_KOK%/AppData/Local/CapCut/User Data/Cache/effect/6724845717472416269/7b53f4c008c4c684fccf8c7d4d46cc92",
     "duration": 733333,
     "is_overlap": true,
@@ -1957,6 +1978,8 @@
     "resource_id": "6724845717472416269",
     "third_resource_id": "6724845717472416269",
     "source_platform": 1,
+    "sub_type": 0,
+    "adjust_params": [],
     "path": "%KULLANICI_KOK%/AppData/Local/CapCut/User Data/Cache/effect/6724845717472416269/7b53f4c008c4c684fccf8c7d4d46cc92",
     "duration": 733333,
     "is_overlap": true,
@@ -2308,7 +2331,7 @@
   "audio_track_indexes": [],
   "loudnesses": [
    {
-    "id": "02395E9F-F10A-415d-8FC9-B5B404695FD3",
+    "id": "4FDD5F32-856E-4804-A490-05A29857B765",
     "enable": false,
     "time_range": null,
     "file_id": "",
@@ -2316,7 +2339,7 @@
     "loudness_param": null
    },
    {
-    "id": "A4A4F6D4-DB6F-4f81-9224-953115D8D00A",
+    "id": "8986C870-6EDC-4b41-93E4-AB6E641873EC",
     "enable": false,
     "time_range": null,
     "file_id": "",
@@ -2324,7 +2347,7 @@
     "loudness_param": null
    },
    {
-    "id": "BB8C3F7C-758A-4f80-9407-54A784A037A0",
+    "id": "64A8930D-1A39-4fd6-9821-E8DEFBF7899E",
     "enable": false,
     "time_range": null,
     "file_id": "",
@@ -2332,7 +2355,7 @@
     "loudness_param": null
    },
    {
-    "id": "914E1453-1379-464e-8993-5E0D09217CC2",
+    "id": "50489A8A-642C-4485-8A03-B4A4DAD9BB34",
     "enable": false,
     "time_range": null,
     "file_id": "",
@@ -2343,7 +2366,7 @@
   "vocal_beautifys": [],
   "vocal_separations": [
    {
-    "id": "DC6B989F-23C0-48e8-9346-51ED8317AD64",
+    "id": "136B8395-564C-4a7a-BFEA-068691338A34",
     "type": "vocal_separation",
     "choice": 0,
     "removed_sounds": [],
@@ -2353,7 +2376,7 @@
     "enter_from": ""
    },
    {
-    "id": "1B70F761-1A40-4a54-8803-D4C66A16365D",
+    "id": "7EF0664A-E7C1-4d56-892B-72EBAB9238DE",
     "type": "vocal_separation",
     "choice": 0,
     "removed_sounds": [],
@@ -2363,7 +2386,7 @@
     "enter_from": ""
    },
    {
-    "id": "248BA8E9-2974-42c5-9E7D-45DB5254FABD",
+    "id": "63A8E2DD-8D20-49ab-9775-2A235B75F159",
     "type": "vocal_separation",
     "choice": 0,
     "removed_sounds": [],
@@ -2373,7 +2396,7 @@
     "enter_from": ""
    },
    {
-    "id": "67C29BBE-4088-4626-BC2C-A487AB75551C",
+    "id": "0566C368-1C51-4661-A2B6-F0C552076A3A",
     "type": "vocal_separation",
     "choice": 0,
     "removed_sounds": [],
@@ -2413,9 +2436,9 @@
  },
  "last_modified_platform": {
   "os": "windows",
-  "os_version": "10.0.19045",
+  "os_version": "10.0.26300",
   "app_id": 359289,
-  "app_version": "9.6.0",
+  "app_version": "9.8.0",
   "app_source": "cc",
   "device_id": "00000000000000000000000000000000",
   "hard_disk_id": "00000000000000000000000000000000",

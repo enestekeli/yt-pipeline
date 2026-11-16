@@ -30,7 +30,7 @@ const duzNesne = (d) => d != null && typeof d === "object" && !Array.isArray(d);
 // birleştirme yerel değeri silmediği için uzantıdaki anahtar korunur. ffmpeg.port: her kanalın
 // yardımcısı kendi portunda (bible-study 8766, bajo-el-versiculo 8768), port da kanalın.
 export const KANAL_ALANLARI = ["format", "promptlar", "videoQuality", "youtube", "policies", "evidencePolicy", "evidenceSources",
-  "claude", "flow", "genaipro", "ffmpeg", "karakterler", "telaffuz"];
+  "claude", "flow", "genaipro", "ffmpeg", "karakterler", "telaffuz", "yerelTts"];
 
 // Diske yazılan kanal bölümleri ("Diske kaydet" ve Bağlantılar "Kaydet"). Okuma önbellekleri
 // (policies, evidence*, karakterler, telaffuz) diskte ayrı dosyalardan gelir, buradan yazılmaz.

@@ -1,0 +1,137 @@
+{
+ "ad": "bina-sirlari",
+ "filtreler": [
+  "relevance",
+  "views_year"
+ ],
+ "nisDeseni": "house|houses|home|homes|building|buildings|architect|roof|window|wall|basement|apartment|floor|door|mall|hotel|skyscraper|bridge|design",
+ "zenginlestir": 110,
+ "aramalar": [
+  {
+   "q": "why did houses stop having",
+   "dil": "en"
+  },
+  {
+   "q": "why don't houses have anymore",
+   "dil": "en"
+  },
+  {
+   "q": "why do old houses have",
+   "dil": "en"
+  },
+  {
+   "q": "why are modern houses",
+   "dil": "en"
+  },
+  {
+   "q": "why did this disappear from homes",
+   "dil": "en"
+  },
+  {
+   "q": "why american houses have",
+   "dil": "en"
+  },
+  {
+   "q": "why british houses have",
+   "dil": "en"
+  },
+  {
+   "q": "why do houses have",
+   "dil": "en"
+  },
+  {
+   "q": "why are buildings designed",
+   "dil": "en"
+  },
+  {
+   "q": "hidden design of buildings explained",
+   "dil": "en"
+  },
+  {
+   "q": "architecture explained why",
+   "dil": "en"
+  },
+  {
+   "q": "why are malls designed",
+   "dil": "en"
+  },
+  {
+   "q": "why are apartment walls thin",
+   "dil": "en"
+  },
+  {
+   "q": "why do basements exist",
+   "dil": "en"
+  },
+  {
+   "q": "why are windows smaller",
+   "dil": "en"
+  },
+  {
+   "q": "why do roofs",
+   "dil": "en"
+  },
+  {
+   "q": "everyday design explained",
+   "dil": "en"
+  },
+  {
+   "q": "house design secrets explained",
+   "dil": "en"
+  },
+  {
+   "q": "why homes are built like this",
+   "dil": "en"
+  },
+  {
+   "q": "the real reason houses",
+   "dil": "en"
+  },
+  {
+   "q": "why are new houses so",
+   "dil": "en"
+  },
+  {
+   "q": "why abandoned houses decay",
+   "dil": "en"
+  },
+  {
+   "q": "building science explained",
+   "dil": "en"
+  },
+  {
+   "q": "why do skyscrapers",
+   "dil": "en"
+  },
+  {
+   "q": "why are hotels designed",
+   "dil": "en"
+  },
+  {
+   "q": "why do bridges",
+   "dil": "en"
+  },
+  {
+   "q": "urban design explained why",
+   "dil": "en"
+  }
+ ],
+ "kaliplar": [
+  [
+   "why_disappear",
+   "why did .{1,40} (disappear|stop|vanish)|why don.t .{1,40} anymore|no longer"
+  ],
+  [
+   "why",
+   "^why|\\bwhy\\b"
+  ],
+  [
+   "how",
+   "\\bhow\\b"
+  ],
+  [
+   "story",
+   "story|history"
+  ]
+ ]
+}

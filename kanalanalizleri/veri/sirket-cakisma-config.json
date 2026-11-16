@@ -1,0 +1,32 @@
+{
+  "ad": "sirket-cakisma",
+  "filtreler": ["relevance", "views_year"],
+  "nisDeseni": "history|story|rise|fall|empire|how .{1,40} became|documentary",
+  "zenginlestir": 0,
+  "aramalar": [
+    { "q": "entire history of maersk", "dil": "en" },
+    { "q": "history of maersk", "dil": "en" },
+    { "q": "entire history of 3m company", "dil": "en" },
+    { "q": "history of 3m company", "dil": "en" },
+    { "q": "entire history of procter and gamble", "dil": "en" },
+    { "q": "history of procter and gamble", "dil": "en" },
+    { "q": "entire history of foxconn", "dil": "en" },
+    { "q": "history of foxconn", "dil": "en" },
+    { "q": "entire history of michelin", "dil": "en" },
+    { "q": "history of michelin", "dil": "en" },
+    { "q": "entire history of caterpillar company", "dil": "en" },
+    { "q": "history of caterpillar inc", "dil": "en" },
+    { "q": "entire history of john deere", "dil": "en" },
+    { "q": "history of john deere", "dil": "en" },
+    { "q": "entire history of unilever", "dil": "en" },
+    { "q": "history of unilever", "dil": "en" },
+    { "q": "entire history of home depot", "dil": "en" },
+    { "q": "history of home depot", "dil": "en" },
+    { "q": "entire history of ups company", "dil": "en" },
+    { "q": "history of ups united parcel service", "dil": "en" },
+    { "q": "entire history of heineken", "dil": "en" },
+    { "q": "history of heineken", "dil": "en" },
+    { "q": "entire history of berkshire hathaway", "dil": "en" },
+    { "q": "history of berkshire hathaway", "dil": "en" }
+  ]
+}

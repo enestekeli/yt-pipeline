@@ -1,0 +1,43 @@
+{
+ "ad": "asya-en-simulasyon",
+ "filtreler": [
+  "relevance",
+  "views_year"
+ ],
+ "nisDeseni": "simulat|evolution|natural selection|game theory|altruism|agents|evolve",
+ "zenginlestir": 40,
+ "aramalar": [
+  {
+   "q": "evolution simulation",
+   "dil": "en"
+  },
+  {
+   "q": "simulating the evolution of",
+   "dil": "en"
+  },
+  {
+   "q": "simulating natural selection",
+   "dil": "en"
+  },
+  {
+   "q": "game theory simulation",
+   "dil": "en"
+  },
+  {
+   "q": "agent based simulation",
+   "dil": "en"
+  },
+  {
+   "q": "simulating altruism",
+   "dil": "en"
+  },
+  {
+   "q": "why cooperation evolved simulation",
+   "dil": "en"
+  },
+  {
+   "q": "simulating a society",
+   "dil": "en"
+  }
+ ]
+}
