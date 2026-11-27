@@ -15,6 +15,14 @@ Kullanım:  ses_hizala.py <ses> <metin.txt> <cikti.srt> <dil:es|en|tr> [model]
 Çalıştırma ortamı: C:\\Users\\<kullanıcı>\\.ytp-whisper (Python 3.12; 3.15'te ctranslate2 yok).
 """
 import difflib, json, re, sys, unicodedata
+import os
+from pathlib import Path
+_service_root = Path.home() / "Desktop" / "tts"
+if (_service_root / "local_service.py").is_file():
+    sys.path.insert(0, str(_service_root))
+    if __name__ == "__main__" and os.environ.get("YTP_SERVICE_WORKER") != "whisper":
+        from local_service import dispatch_script
+        raise SystemExit(dispatch_script("whisper", __file__, sys.argv[1:]))
 
 
 def srt_zaman(sn):
@@ -35,7 +43,10 @@ def main():
     ses_yolu, metin_yolu, srt_yolu, dil = sys.argv[1:5]
     model_adi = sys.argv[5] if len(sys.argv) > 5 else "small"
     try:
-        from faster_whisper import WhisperModel
+        if os.environ.get("YTP_SERVICE_WORKER") == "whisper":
+            from local_service import whisper_model as WhisperModel
+        else:
+            from faster_whisper import WhisperModel
     except ImportError as e:
         print(json.dumps({"ok": False, "hata": "faster-whisper yok (" + str(e) + ") — .ytp-whisper ortamıyla çalıştır"}))
         return 3
@@ -58,6 +69,8 @@ def main():
     parcalar, bilgi = model.transcribe(dalga, language=dil, word_timestamps=True, vad_filter=False)
     duyulan = []
     for p in parcalar:
+        if os.environ.get("YTP_SERVICE_WORKER") == "whisper":
+            print("HIZALAMA %.1f" % p.end, flush=True)
         for w in (p.words or []):
             n = norm(w.word)
             if n:

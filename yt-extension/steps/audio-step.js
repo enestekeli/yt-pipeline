@@ -76,7 +76,8 @@ if (!job.ses_task_id && !(Array.isArray(job.ses_parcalar) && job.ses_parcalar.le
   }
   // YEREL TTS (2026-11-13, kanal ayarlar.yerelTts.aktif): Masaüstü	ts Chatterbox motoru arka planda
   // sesi üretir ve Whisper ile hizalar; bitince yukarıdaki dış ses yolu dosyaları önbellekten alır.
-  // Burada yalnız başlat/durum sor ve 30 sn sonra tekrar bak. GenAIPro kredisi harcanmaz.
+  // Burada yalnız başlat/durum sor. Bu yerel loopback isteği sağlayıcı kotası tüketmez;
+  // kısa yoklama, biten TTS/Whisper sonucunun akışta 30 sn boşuna beklemesini önler.
   if (!harici && yerelAktif && ctxH.channelId) {
     const telY = telaffuz.telaffuzUygula(job.anlatim, telaffuz.sozlukHazirla(ctxH.telaffuz));
     const d = await kanalIstemci.yerelTts(ctxH.channelId, kanalIstemci.isKlasorAdi(job), {
@@ -95,12 +96,12 @@ if (!job.ses_task_id && !(Array.isArray(job.ses_parcalar) && job.ses_parcalar.le
         job.yerel_tts_son_ozet = ozet;
         await log.bilgi("SESLENDIRME", `yerel TTS (${yerelAyar.ses || "varsayılan ses"}, ${dil}): ${ozet}`, { jobId: job.id });
       }
-      job.sonrakiKontrol = Date.now() + 30000;
+      job.sonrakiKontrol = Date.now() + 2000;
       await state.kaydet(job);
       return;
     }
     // bitti ama dış ses dosyası okunamadı: bir sonraki turda tekrar dene
-    job.sonrakiKontrol = Date.now() + 10000;
+    job.sonrakiKontrol = Date.now() + 2000;
     await state.kaydet(job);
     return;
   }
