@@ -35,7 +35,7 @@ for (const service of [false, true]) {
       return p;
     };
     const context = { module: { exports: {} }, __dirname: path.resolve(__dirname, '../ffmpeg-helper'), process,
-      require(name) { return name === 'child_process' ? { spawn } : name === 'os' ? { homedir: () => home } : require(name); } };
+      require(name) { if (name === './baseline.js') return { yaz() {} }; return name === 'child_process' ? { spawn } : name === 'os' ? { homedir: () => home } : require(name); } };
     vm.runInNewContext(fs.readFileSync(path.resolve(__dirname, '../ffmpeg-helper/yerel-tts.js'), 'utf8'), context);
     try {
       const api = context.module.exports;

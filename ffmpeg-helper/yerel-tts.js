@@ -77,7 +77,7 @@ function basla(girdi) {
   }
   if (calisan.has(klasor)) return d || { asama: "ses" };
   const sahip = klasor;
-  const kilit = kilitAl(dizin, sahip);
+  const kilit = fs.existsSync(path.join(dizin, "local_service.py")) ? null : kilitAl(dizin, sahip);
   if (kilit) {
     const s = { asama: "sirada", metinHash, bekledigi: path.basename(kilit.sahip), zaman: Date.now() };
     yaz(durumYolu, s);
@@ -108,12 +108,15 @@ function basla(girdi) {
     });
     if (!fs.existsSync(mp3)) throw new Error("yerel tts: ses dosyası oluşmadı");
     // Eski dış ses varsa silinmez, yanına kaldırılır.
+    const ttsBitti = Date.now();
     const hedef = path.join(klasor, "harici-ses.mp3");
     for (const ad of fs.readdirSync(klasor)) {
       if (/^harici-ses\.(mp3|mpeg|wav|m4a)$/i.test(ad)) fs.renameSync(path.join(klasor, ad), path.join(klasor, ad + ".eski-" + Date.now()));
     }
     fs.renameSync(mp3, hedef);
-    guncelle({ asama: "hizalama", ilerleme: null });
+    kilitBirak(dizin, sahip);
+    guncelle({ asama: "hizalama", ilerleme: null, ttsDuvarSn: Math.round((ttsBitti - durum.basladi) / 100) / 10 });
+    const hizalamaBasladi = Date.now();
     baseline.yaz("tts_stage_end", { id: olcumId, asama, sonuc: "ok", sureMs: Date.now() - asamaBaslangic });
     asama = "hizalama"; asamaBaslangic = Date.now();
     baseline.yaz("tts_stage_start", { id: olcumId, asama });
@@ -126,7 +129,8 @@ function basla(girdi) {
     if (!ozet.ok) throw new Error("yerel tts: hizalama — " + (ozet.hata || "başarısız"));
     yaz(path.join(klasor, "harici-ses.ozet.json"), ozet);
     yaz(path.join(klasor, "harici-ses.kaynak.json"), { kaynak: "yerel-tts", metinHash, ses: girdi.ses, dil: girdi.dil, zaman: Date.now() });
-    guncelle({ asama: "bitti", bitti: Date.now(), sure: ozet.sure, eslesme: ozet.eslesme });
+    const bitti = Date.now();
+    guncelle({ asama: "bitti", bitti, sure: ozet.sure, eslesme: ozet.eslesme, hizalamaSn: Math.round((bitti - hizalamaBasladi) / 100) / 10, toplamSn: Math.round((bitti - durum.basladi) / 100) / 10 });
     baseline.yaz("tts_stage_end", { id: olcumId, asama, sonuc: "ok", sureMs: Date.now() - asamaBaslangic });
     baseline.yaz("tts_end", { id: olcumId, sonuc: "ok", sureMs: Date.now() - baslangic, sesSn: ozet.sure, eslesme: ozet.eslesme });
   })().catch((e) => {
