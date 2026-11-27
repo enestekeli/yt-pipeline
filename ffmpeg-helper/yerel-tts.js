@@ -13,6 +13,7 @@ const path = require("path");
 const os = require("os");
 const crypto = require("crypto");
 const { spawn } = require("child_process");
+const baseline = require("./baseline.js");
 
 const VARSAYILAN_DIZIN = path.join(os.homedir(), "Desktop", "tts");
 const WHISPER_PY = path.join(os.homedir(), ".ytp-whisper", "Scripts", "python.exe");
@@ -80,11 +81,16 @@ function basla(girdi) {
   if (kilit) {
     const s = { asama: "sirada", metinHash, bekledigi: path.basename(kilit.sahip), zaman: Date.now() };
     yaz(durumYolu, s);
+    baseline.yaz("tts_gpu_wait", { sonuc: "sirada" });
     return s;
   }
   const durum = { asama: "ses", metinHash, dil: girdi.dil, ses: girdi.ses, pid: process.pid, basladi: Date.now(), ilerleme: null };
   yaz(durumYolu, durum);
   const guncelle = (ek) => { Object.assign(durum, ek, { zaman: Date.now() }); yaz(durumYolu, durum); };
+  const olcumId = crypto.randomBytes(8).toString("hex");
+  const baslangic = Date.now();
+  let asama = "ses", asamaBaslangic = baslangic;
+  baseline.yaz("tts_start", { id: olcumId, karakter: String(girdi.metin).length });
   const is = (async () => {
     const ttsYolu = path.join(klasor, "yerel-tts.metin.txt");
     fs.writeFileSync(ttsYolu, girdi.ttsMetin || girdi.metin, "utf8");
@@ -98,7 +104,7 @@ function basla(girdi) {
     let sonYaz = 0;
     await calistir(py, args, dizin, (l) => {
       const m = l.match(/^\s*\[(\d+)\/(\d+)\]/);
-      if (m && Date.now() - sonYaz > 5000) { sonYaz = Date.now(); guncelle({ ilerleme: `${m[1]}/${m[2]}` }); }
+      if (m && Date.now() - sonYaz > 5000) { sonYaz = Date.now(); guncelle({ ilerleme: `${m[1]}/${m[2]}` }); baseline.yaz("tts_progress", { id: olcumId, ilerleme: Number(m[1]), toplam: Number(m[2]) }); }
     });
     if (!fs.existsSync(mp3)) throw new Error("yerel tts: ses dosyası oluşmadı");
     // Eski dış ses varsa silinmez, yanına kaldırılır.
@@ -108,6 +114,9 @@ function basla(girdi) {
     }
     fs.renameSync(mp3, hedef);
     guncelle({ asama: "hizalama", ilerleme: null });
+    baseline.yaz("tts_stage_end", { id: olcumId, asama, sonuc: "ok", sureMs: Date.now() - asamaBaslangic });
+    asama = "hizalama"; asamaBaslangic = Date.now();
+    baseline.yaz("tts_stage_start", { id: olcumId, asama });
     const orijinal = String(girdi.metin).trim();
     const metinYolu = path.join(klasor, "harici-ses.metin.txt");
     fs.writeFileSync(metinYolu, orijinal, "utf8");
@@ -118,7 +127,13 @@ function basla(girdi) {
     yaz(path.join(klasor, "harici-ses.ozet.json"), ozet);
     yaz(path.join(klasor, "harici-ses.kaynak.json"), { kaynak: "yerel-tts", metinHash, ses: girdi.ses, dil: girdi.dil, zaman: Date.now() });
     guncelle({ asama: "bitti", bitti: Date.now(), sure: ozet.sure, eslesme: ozet.eslesme });
-  })().catch((e) => guncelle({ asama: "hata", hata: String((e && e.message) || e).slice(0, 800) }))
+    baseline.yaz("tts_stage_end", { id: olcumId, asama, sonuc: "ok", sureMs: Date.now() - asamaBaslangic });
+    baseline.yaz("tts_end", { id: olcumId, sonuc: "ok", sureMs: Date.now() - baslangic, sesSn: ozet.sure, eslesme: ozet.eslesme });
+  })().catch((e) => {
+    baseline.yaz("tts_stage_end", { id: olcumId, asama, sonuc: "hata", sureMs: Date.now() - asamaBaslangic });
+    baseline.yaz("tts_end", { id: olcumId, sonuc: "hata", sureMs: Date.now() - baslangic });
+    guncelle({ asama: "hata", hata: String((e && e.message) || e).slice(0, 800) });
+  })
     .finally(() => { calisan.delete(klasor); kilitBirak(dizin, sahip); });
   calisan.set(klasor, is);
   return durum;

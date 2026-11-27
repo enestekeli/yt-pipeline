@@ -16,6 +16,7 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const baseline = require("./baseline.js");
 
 const CLAUDE_AKTIF_MS = 15 * 60 * 1000; // bu süre içinde Claude geldiyse uzantı sık yoklar
 const KAYIP_MS = 20 * 60 * 1000;        // teslim edilip sonucu gelmeyen komut (en uzun araç bütçesi 15 dk'dan büyük)
@@ -55,6 +56,7 @@ function kopruOlustur({ simdi = () => Date.now() } = {}) {
     const k = komutlar.get(id);
     if (!k || k.durum === "bitti") return false;
     k.durum = "bitti"; k.cevap = cevap; k.bitis = simdi();
+    baseline.yaz("mcp_end", { id, sonuc: cevap.kayip ? "kayip" : cevap.suresiDoldu ? "suresi_doldu" : cevap.ok ? "ok" : "hata", sureMs: k.bitis - k.olusma, ...(k.alinma != null ? { islemMs: k.bitis - k.alinma } : {}) });
     for (const coz of bekleyenler.get(id) || []) coz();
     bekleyenler.delete(id);
     return true;
@@ -92,6 +94,7 @@ function kopruOlustur({ simdi = () => Date.now() } = {}) {
       const id = crypto.randomBytes(8).toString("hex");
       const toplam = Number(enFazlaMs) > 0 ? Number(enFazlaMs) : 4 * 60 * 1000;
       komutlar.set(id, { id, mesaj, durum: "bekliyor", olusma: simdi(), sonGecerlilik: simdi() + toplam + TESLIM_PAYI_MS });
+      baseline.yaz("mcp_enqueue", { id, bekleyen: [...komutlar.values()].filter(k => k.durum === "bekliyor").length });
       for (const uyandir of uzantiBekleyenler) uyandir();
       uzantiBekleyenler.clear();
       await sonucBekle(id, Number(bekleMs) || 0);
@@ -127,7 +130,7 @@ function kopruOlustur({ simdi = () => Date.now() } = {}) {
       if (typeof kanal === "string") uzantiKanal = kanal;
       temizle();
       const verilecek = [...komutlar.values()].filter((k) => k.durum === "bekliyor");
-      for (const k of verilecek) { k.durum = "alindi"; k.alinma = simdi(); }
+      for (const k of verilecek) { k.durum = "alindi"; k.alinma = simdi(); baseline.yaz("mcp_deliver", { id: k.id, kuyrukMs: k.alinma - k.olusma }); }
       return { ok: true, komutlar: verilecek.map((k) => ({ id: k.id, mesaj: k.mesaj })),
         claudeAktif: simdi() - sonClaude < CLAUDE_AKTIF_MS, uzunYoklama: true };
     },

@@ -10,6 +10,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { spawn } = require("child_process");
 const yerelTts = require("./yerel-tts.js");
+const baseline = require("./baseline.js");
 const kanal = require("./kanal.js");
 const mcpKopruModul = require("./mcp-kopru.js");
 
@@ -813,6 +814,7 @@ const sunucu = http.createServer(async (req, res) => {
   }
   const origin = corsAyarla(req, res);
   const url = (req.url || "").split("?")[0];
+  baseline.httpOlc(req, res, url);
   try {
     if (req.method === "OPTIONS") {
       if (!origin) { cevap(res, 403, { ok: false, hata: "origin reddedildi" }); return; }
@@ -1510,6 +1512,7 @@ sunucu.on("error", (e) => {
 
 if (require.main === module) {
   sunucu.listen(PORT, "127.0.0.1", async () => {
+    baseline.baslat();
     eskiYuklemeleriTemizle();
     const surum = await ffmpegSurum();
     console.log("YT Pipeline FFmpeg yardımcısı → http://127.0.0.1:" + PORT);
