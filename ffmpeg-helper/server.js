@@ -10,6 +10,8 @@ const path = require("path");
 const crypto = require("crypto");
 const { spawn } = require("child_process");
 const yerelTts = require("./yerel-tts.js");
+const baseline = require("./baseline.js");
+const storageManager=require("./storage-manager.js");
 const kanal = require("./kanal.js");
 const mcpKopruModul = require("./mcp-kopru.js");
 
@@ -24,7 +26,7 @@ const FFPROBE = process.env.FFPROBE || "ffprobe";
 const TOKEN = crypto.randomBytes(32).toString("hex");
 // Claude Code köprüsü (bkz. mcp-kopru.js): MCP sunucusunun anahtarı uzantınınkinden ayrı.
 const MCP_ANAHTAR = crypto.randomBytes(32).toString("hex");
-const mcpKopru = mcpKopruModul.kopruOlustur();
+let mcpKopru = require.main === module ? null : mcpKopruModul.kopruOlustur();
 const EXTENSION_ORIGIN = /^chrome-extension:\/\/[a-p]{32}$/;
 const ENV_EXTENSION_ID = String(process.env.EXTENSION_ID || "").trim();
 // Uzantı kimliği helper'ın kendi konumundan hesaplanır (bkz. uzanti-kimligi.js): manifest'te key
@@ -336,7 +338,7 @@ function metaOku(isId) {
 function metaYaz(isId, meta) {
   const klasor = isKlasoru(isId);
   fs.mkdirSync(klasor, { recursive: true });
-  const gecici = path.join(klasor, "meta." + crypto.randomBytes(6).toString("hex") + ".tmp");
+  const gecici = path.join(klasor, "meta.p"+process.pid+"." + crypto.randomBytes(6).toString("hex") + ".tmp");
   fs.writeFileSync(gecici, JSON.stringify(meta), "utf8");
   const hedef = metaYolu(isId);
   // rename hedefin üzerine yazar (Windows'ta da); önce silmek meta'nın yok olduğu bir pencere
@@ -455,7 +457,7 @@ function jsonOku(req, limit = MAKS_JSON) {
 // İstek gövdesini bellekte toplamadan doğrudan geçici dosyaya aktarır ve atomik olarak yerine koyar.
 function akisiDosyayaYaz(req, hedef, limit = MAKS_DOSYA) {
   return new Promise((resolve, reject) => {
-    const gecici = hedef + "." + crypto.randomBytes(6).toString("hex") + ".upload";
+    const gecici = hedef + ".p"+process.pid+"." + crypto.randomBytes(6).toString("hex") + ".upload";
     const out = fs.createWriteStream(gecici, { flags: "wx" });
     let boyut = 0, bitti = false;
     const temizle = () => { try { fs.rmSync(gecici, { force: true }); } catch (e) {} };
@@ -478,7 +480,6 @@ function akisiDosyayaYaz(req, hedef, limit = MAKS_DOSYA) {
       if (bitti) return;
       if (!boyut) { hata(new Error("boş dosya")); return; }
       try {
-        if (fs.existsSync(hedef)) fs.rmSync(hedef, { force: true });
         fs.renameSync(gecici, hedef);
         bitti = true;
         resolve(boyut);
@@ -773,37 +774,13 @@ function cevap(res, status, govde) {
   res.end(JSON.stringify(govde));
 }
 
+let storageLastSweep=null;
 function eskiYuklemeleriTemizle() {
-  const sinir = Date.now() - 48 * 60 * 60 * 1000;
   try {
-    for (const ad of fs.readdirSync(YUKLEME_DIR)) {
-      if (aktifRenderlar.has(ad)) continue;
-      const p = path.join(YUKLEME_DIR, ad);
-      // tts/ ve ses-parca/ kapsayıcı klasörler: her yeni dosyayla mtime'ları tazelendiği için
-      // 48 saat sınırına hiç düşmüyor, içleri birikiyordu. İçindekiler tek tek yaşlandırılır.
-      if (ad === "tts" || ad === "ses-parca") {
-        try {
-          for (const alt of fs.readdirSync(p)) {
-            const q = path.join(p, alt);
-            try { if (fs.statSync(q).mtimeMs < sinir) fs.rmSync(q, { recursive: true, force: true }); } catch (e) {}
-          }
-        } catch (e) {}
-        continue;
-      }
-      try {
-        if (fs.statSync(p).mtimeMs >= sinir) continue;
-        // Kirası süren CapCut işi: operatörün açık bir draft'ı bu dosyalara bakıyor olabilir.
-        const m = metaOku(ad);
-        if (m && m.motor === "capcut" && Number(m.kiraSonu || 0) > Date.now()) continue;
-        if (m && m.motor === "capcut") {
-          // Sessizce silmek, sonradan "CapCut medyayı bulamıyor" gizemine dönüşüyor.
-          console.log("[capcut] medya kirası doldu → " + (m.projeAdi || ad) + " medyası siliniyor;"
-            + " projeyi yeniden kurmak gerekecek");
-        }
-        fs.rmSync(p, { recursive: true, force: true });
-      } catch (e) {}
-    }
-  } catch (e) {}
+    storageLastSweep={...storageManager.sweep(YUKLEME_DIR),time:Date.now()};
+    if(storageLastSweep.removed)console.log("[storage] removed "+storageLastSweep.removed+" abandoned temporary files ("+storageLastSweep.removedBytes+" bytes)");
+    return storageLastSweep;
+  }catch(e){console.warn("[storage] cleanup skipped:",e.message);return null;}
 }
 
 const sunucu = http.createServer(async (req, res) => {
@@ -813,6 +790,7 @@ const sunucu = http.createServer(async (req, res) => {
   }
   const origin = corsAyarla(req, res);
   const url = (req.url || "").split("?")[0];
+  baseline.httpOlc(req, res, url);
   try {
     if (req.method === "OPTIONS") {
       if (!origin) { cevap(res, 403, { ok: false, hata: "origin reddedildi" }); return; }
@@ -827,7 +805,9 @@ const sunucu = http.createServer(async (req, res) => {
       // yoksa sunucu `*` dönüyor ve tarayıcı bunu kabul ediyor. Bu alanlar ölçüm sağlar:
       // bagliOrigin doluysa extension gerçekten Origin gönderiyor demektir.
       cevap(res, 200, { ok: true, ffmpeg: !!surum, surum, ciktiDir: CIKTI_DIR,
-        origin: { kati: KATI_ORIGIN, bagli: bagliOrigin || null, originsizOturum } });
+        origin: { kati: KATI_ORIGIN, bagli: bagliOrigin || null, originsizOturum },
+        resources:yerelTts.resourceSnapshot(),
+        storage:{upload:storageManager.usage(YUKLEME_DIR),output:storageManager.usage(CIKTI_DIR),lastSweep:storageLastSweep} });
       return;
     }
     if (req.method === "GET" && url === "/session") {
@@ -1383,7 +1363,19 @@ const sunucu = http.createServer(async (req, res) => {
         const metin = String(veri.metin || "").trim();
         if (!metin) throw new Error("harici ses: senaryo metni boş");
         // Yerel TTS'in eski bir metinle ürettiği ses: senaryo değiştiyse kullanılmaz (yeniden üretilir).
-        if (yerelTts.yerelTtsEskiMi(path.dirname(sesYolu), metin)) { cevap(res, 200, { ok: true, yok: true, eski: true }); return; }
+        if (yerelTts.hariciSesHazirDegilMi(path.dirname(sesYolu))) {
+          baseline.yaz("harici_ses_yerel_bekle", {});
+          cevap(res, 200, { ok: true, yok: true });
+          return;
+        }
+        if (yerelTts.yerelTtsEskiMi(path.dirname(sesYolu), metin,
+          veri.yerelTts && typeof veri.yerelTts==="object"?{
+            ttsMetin:veri.yerelTts.ttsMetin?String(veri.yerelTts.ttsMetin):null,
+            dil:/^[a-z]{2}$/.test(String(veri.dil||""))?veri.dil:"en",
+            ses:veri.yerelTts.ses?String(veri.yerelTts.ses):null,
+            dizin:veri.yerelTts.dizin?String(veri.yerelTts.dizin):undefined,
+            ayar:veri.yerelTts.ayar&&typeof veri.yerelTts.ayar==="object"?veri.yerelTts.ayar:{}
+          }:null)) { cevap(res, 200, { ok: true, yok: true, eski: true }); return; }
         const dil = /^[a-z]{2}$/.test(String(veri.dil || "")) ? veri.dil : "en";
         const klasor = path.dirname(sesYolu);
         const srtYolu = path.join(klasor, "harici-ses.srt");
@@ -1422,9 +1414,32 @@ const sunucu = http.createServer(async (req, res) => {
           });
         }
         console.log("[harici-ses] " + m[1] + "/" + veri.is + " · " + ozet.kelime + " kelime · eşleşme " + ozet.eslesme + (taze ? " (önbellek)" : ""));
-        cevap(res, 200, { ok: true, sesB64: fs.readFileSync(mp3).toString("base64"), srt: fs.readFileSync(srtYolu, "utf8"),
-          sure: ozet.sure, kelime: ozet.kelime, eslesme: ozet.eslesme, dosya: path.basename(sesYolu) });
-      } catch (e) { cevap(res, 400, { ok: false, hata: String((e && e.message) || e) }); }
+        const meta={ok:true,srt:fs.readFileSync(srtYolu,"utf8"),sure:ozet.sure,kelime:ozet.kelime,eslesme:ozet.eslesme,dosya:path.basename(sesYolu)};
+        const transferStart=Date.now();
+        // Negotiated binary framing: uint32 BE JSON length, JSON UTF-8, raw MP3.
+        // Old extensions keep receiving the original JSON/base64 contract.
+        if(veri.binary===1){
+          const head=Buffer.from(JSON.stringify(meta),"utf8");
+          if(head.length>8*1024*1024)throw Error("harici ses: metadata too large");
+          const fd=await fs.promises.open(mp3,"r");
+          try {
+            const st=await fd.stat();
+            if(!st.isFile()||!st.size)throw Error("harici ses: empty MP3");
+            if(res.destroyed)return;
+            const prefix=Buffer.alloc(4);prefix.writeUInt32BE(head.length);
+            res.writeHead(200,{"Content-Type":"application/vnd.ytp.audio-v1","Cache-Control":"no-store",
+              "Content-Length":4+head.length+st.size});
+            res.write(prefix);res.write(head);
+            const {pipeline}=require("node:stream/promises");
+            await pipeline(fd.createReadStream({autoClose:false}),res);
+            baseline.yaz("audio_transfer",{sonuc:"binary",sureMs:Date.now()-transferStart,audioBytes:st.size});
+          }finally{await fd.close();}
+        }else{
+          const audio=fs.readFileSync(mp3);
+          cevap(res,200,{...meta,sesB64:audio.toString("base64")});
+          baseline.yaz("audio_transfer",{sonuc:"base64",sureMs:Date.now()-transferStart,audioBytes:audio.length});
+        }
+      } catch (e) { if(res.headersSent||res.destroyed){if(!res.destroyed)res.destroy();}else cevap(res, 400, { ok: false, hata: String((e && e.message) || e) }); }
       return;
     }
     // Yerel TTS (Masaüstü	ts, Chatterbox): arka planda üret + Whisper ile hizala; çağrı her
@@ -1489,6 +1504,7 @@ const sunucu = http.createServer(async (req, res) => {
       return;
     }
 
+    if (url.startsWith("/mcp/") && !mcpKopru) { cevap(res,503,{ok:false,hata:"MCP journal unavailable"}); return; }
     if (await mcpKopruModul.rota(req, res, url, {
       kopru: mcpKopru, mcpAnahtar: MCP_ANAHTAR, jsonOku, cevap,
       // Uzantının MCP'ye döndürdüğü her sonuçta diskteki anahtar değerleri maskelenir.
@@ -1510,6 +1526,9 @@ sunucu.on("error", (e) => {
 
 if (require.main === module) {
   sunucu.listen(PORT, "127.0.0.1", async () => {
+    baseline.baslat();
+    try { mcpKopru = mcpKopruModul.kopruOlustur({journalDir:path.join(REPO_KOK,".mcp","journal-"+PORT)}); }
+    catch(e) { console.error("[mcp] Durable journal unavailable; MCP disabled:", e.message); }
     eskiYuklemeleriTemizle();
     const surum = await ffmpegSurum();
     console.log("YT Pipeline FFmpeg yardımcısı → http://127.0.0.1:" + PORT);
@@ -1517,6 +1536,7 @@ if (require.main === module) {
     console.log("Çıktı klasörü: " + CIKTI_DIR);
     console.log(surum ? ("FFmpeg: " + surum) : "⚠️ FFmpeg BULUNAMADI — winget install Gyan.FFmpeg");
     try {
+      if (!mcpKopru) throw Error("MCP journal unavailable");
       const dosya = mcpKopruModul.anahtarDosyasiYaz(REPO_KOK, PORT, MCP_ANAHTAR);
       console.log("Claude Code köprüsü hazır → " + dosya);
     } catch (e) { console.log("⚠️ Claude Code köprü anahtarı yazılamadı: " + e.message); }

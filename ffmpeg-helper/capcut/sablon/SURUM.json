@@ -1,15 +1,15 @@
 {
- "capcut_surum": "9.8.0",
+ "capcut_surum": "9.9.0",
  "draft_version": 360000,
- "draft_new_version": "193.0.0",
- "cikarildi": "2026-11-14T11:24:27.207Z",
- "kaynak_proje": "por_qu_jes_s_ten_a_que_pasar_po_e77c080f",
+ "draft_new_version": "195.0.0",
+ "cikarildi": "2026-11-26T01:33:52.777Z",
+ "kaynak_proje": "davut_magarada_saul_un_canini_b_77f552e4",
  "yama": {
   "tur": "goc",
-  "eski_surum": "9.7.1",
-  "kaynak": "por_qu_jes_s_ten_a_que_pasar_po_e77c080f",
-  "kural": 2,
-  "uygulanan": 10,
+  "eski_surum": "9.8.0",
+  "kaynak": "davut_magarada_saul_un_canini_b_77f552e4",
+  "kural": 0,
+  "uygulanan": 0,
   "atlanan": [],
   "kapsanmayan": [
    "id",
@@ -53,8 +53,8 @@
    "draft_type"
   ],
   "dogrulandi": true,
-  "tarih": "2026-11-14T11:24:27.207Z",
-  "dogrulayan": "neden_o_nun_giysisinin_etegine_a2ffaf45",
-  "dogrulama_tarihi": "2026-11-14T11:34:20.403Z"
+  "tarih": "2026-11-26T01:33:52.777Z",
+  "dogrulayan": "davut_magarada_saul_un_canini_b_77f552e4",
+  "dogrulama_tarihi": "2026-11-26T01:34:05.835Z"
  }
 }

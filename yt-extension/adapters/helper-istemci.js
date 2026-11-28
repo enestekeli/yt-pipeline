@@ -7,7 +7,7 @@
 
 import * as state from "../lib/state.js";
 
-let yetkiToken = null;
+const yetkiToken = new Map();
 
 export async function cfg() {
   const a = await state.ayarlar();
@@ -31,18 +31,18 @@ async function tokenAl(c) {
   catch (e) { throw new Error("oturum: yardımcıya bağlanılamadı (server.js açık mı?)"); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.token) throw new Error("yardımcı yetkilendirmesi başarısız: " + (j.hata || ("HTTP " + r.status)));
-  yetkiToken = j.token;
-  return yetkiToken;
+  yetkiToken.set(taban(c),j.token);
+  return j.token;
 }
 
 // Token süresi dolduğunda (401) BİR kez yenileyip tekrar dener. İkinci 401 gerçek bir
 // yetki sorunudur; sonsuz döngüye girmemek için orada durulur.
 // etiket: hatanın hangi motordan geldiğini gösterir. İki motor aynı istemciyi paylaştığı için
 // "HTTP 500" gibi bir mesajın kaynağı yoksa akış kaydından teşhis edilemiyor.
-export async function api(c, yol, secenekler = {}, timeoutMs = 60000, etiket = "") {
+export async function api(c, yol, secenekler = {}, timeoutMs = 60000, etiket = "", oku = null) {
   const on = etiket ? etiket + ": " : "";
   for (let deneme = 0; deneme < 2; deneme++) {
-    const token = yetkiToken || await tokenAl(c);
+    const token = yetkiToken.get(taban(c)) || await tokenAl(c);
     const headers = new Headers(secenekler.headers || {});
     headers.set("Authorization", "Bearer " + token);
     let r;
@@ -52,8 +52,8 @@ export async function api(c, yol, secenekler = {}, timeoutMs = 60000, etiket = "
       // "oturum:" öneki sınıflandırma için ŞART (bkz. orkestra.hataSinifla) — etiket sonra gelir.
       throw new Error("oturum: " + on + "yardımcıya bağlantı koptu — " + String((e && e.message) || e));
     }
-    if (r.status === 401 && deneme === 0) { yetkiToken = null; continue; }
-    const j = await r.json().catch(() => ({}));
+    if (r.status === 401 && deneme === 0) { if(yetkiToken.get(taban(c))===token) yetkiToken.delete(taban(c)); continue; }
+    const j = r.ok && oku ? await oku(r) : await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) throw new Error(on + (j.hata || ("HTTP " + r.status)));
     return j;
   }
@@ -81,4 +81,4 @@ export async function saglik() {
 }
 
 // Test kancası: token önbelleğini sıfırlar.
-export function _tokenSifirla() { yetkiToken = null; }
+export function _tokenSifirla() { yetkiToken.clear(); }

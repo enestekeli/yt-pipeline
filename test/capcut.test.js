@@ -1202,7 +1202,7 @@ export default async function calistir() {
     esit(fs.readFileSync(kopya, "utf8"), fs.readFileSync(path.join(r.klasor, "draft_content.json"), "utf8"), "birebir kopya");
   });
 
-  await test("medya kirası: CapCut klasörü 48 saatlik temizlikte SİLİNMEZ", () => {
+  await test("storage: expired CapCut and unproven legacy project media are retained", () => {
     // CapCut draft'ı görsellere MUTLAK YOLLA bakıyor. Klasör silinirse operatörün elindeki
     // proje sessizce bozulur ve sebebi anlaşılmaz. FFmpeg yolunda böyle bir bağ yok.
     const kok = fs.mkdtempSync(path.join(os.tmpdir(), "kira-"));
@@ -1226,8 +1226,8 @@ export default async function calistir() {
       const srv = require(path.join(KOK, "ffmpeg-helper", "server.js"));
       srv._test.eskiYuklemeleriTemizle();
       dogru(fs.existsSync(kiraliCapcut), "kirası SÜREN CapCut medyası korunmalı");
-      dogru(!fs.existsSync(kirasiDolmus), "kirası DOLAN CapCut medyası temizlenmeli");
-      dogru(!fs.existsSync(ffmpegIsi), "FFmpeg işinde kira yok: eski klasör temizlenmeli");
+      dogru(fs.existsSync(kirasiDolmus), "expired draft may still reference media");
+      dogru(fs.existsSync(ffmpegIsi), "legacy project ownership is not proven");
     } finally {
       if (eskiDir === undefined) delete process.env.YUKLEME_DIR; else process.env.YUKLEME_DIR = eskiDir;
       delete require.cache[require.resolve(path.join(KOK, "ffmpeg-helper", "server.js"))];

@@ -35,6 +35,11 @@ export default async function calistir() {
     esit(hataSinifla("SES_ALTYAZI_YOK: altyazı alınamadı"), SINIF.SES_DURDUR);
   });
 
+  await test("local TTS quarantine and watchdog stop automatic retries",()=>{
+    esit(hataSinifla("YEREL_TTS_DURDU: YEREL_TTS_LOCK_UNCERTAIN"),SINIF.SES_DURDUR);
+    esit(hataMetni("YEREL_TTS_DURDU: timeout"),"timeout");
+  });
+
   await test("oturum hatası sayaç ilerletmeyen sınıfa düşer", () => {
     esit(hataSinifla("oturum: Claude yetki hatası (403)"), SINIF.OTURUM);
     esit(hataSinifla("gemini sekmesi zamanında yüklenmedi (giriş yapılmamış olabilir)"), SINIF.GENEL);

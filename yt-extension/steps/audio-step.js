@@ -67,8 +67,12 @@ if (!job.ses_task_id && !(Array.isArray(job.ses_parcalar) && job.ses_parcalar.le
   const dil = (yerelAyar && /^[a-z]{2}$/.test(String(yerelAyar.dil || ""))) ? yerelAyar.dil
     : dilAd.startsWith("ispanyol") || dilAd.startsWith("span") || dilAd.startsWith("es") ? "es"
     : dilAd.startsWith("türk") || dilAd.startsWith("turk") ? "tr" : dilAd.startsWith("alm") || dilAd.startsWith("ger") ? "de" : "en";
+  const yerelGirdi=yerelAktif?{
+    metin:job.anlatim,ttsMetin:telaffuz.telaffuzUygula(job.anlatim,telaffuz.sozlukHazirla(ctxH.telaffuz)).metin,
+    dil,ses:yerelAyar.ses||null,dizin:yerelAyar.dizin||undefined,ayar:yerelAyar.ayar||{}
+  }:null;
   try {
-    if (ctxH.channelId) harici = await kanalIstemci.hariciSesAl(ctxH.channelId, kanalIstemci.isKlasorAdi(job), job.anlatim, dil);
+    if (ctxH.channelId) harici = await kanalIstemci.hariciSesAl(ctxH.channelId, kanalIstemci.isKlasorAdi(job), job.anlatim, dil,yerelGirdi);
   } catch (e) {
     // Yerel TTS açıkken sessizce GenAIPro'ya düşmek kredi harcatır: hata olarak dur.
     if (yerelAktif) throw new Error("YEREL_TTS: yardımcıya ulaşılamadı — " + (e && e.message ? e.message : e));
@@ -76,31 +80,34 @@ if (!job.ses_task_id && !(Array.isArray(job.ses_parcalar) && job.ses_parcalar.le
   }
   // YEREL TTS (2026-11-13, kanal ayarlar.yerelTts.aktif): Masaüstü	ts Chatterbox motoru arka planda
   // sesi üretir ve Whisper ile hizalar; bitince yukarıdaki dış ses yolu dosyaları önbellekten alır.
-  // Burada yalnız başlat/durum sor ve 30 sn sonra tekrar bak. GenAIPro kredisi harcanmaz.
+  // Burada yalnız başlat/durum sor. Bu yerel loopback isteği sağlayıcı kotası tüketmez;
+  // kısa yoklama, biten TTS/Whisper sonucunun akışta 30 sn boşuna beklemesini önler.
   if (!harici && yerelAktif && ctxH.channelId) {
-    const telY = telaffuz.telaffuzUygula(job.anlatim, telaffuz.sozlukHazirla(ctxH.telaffuz));
     const d = await kanalIstemci.yerelTts(ctxH.channelId, kanalIstemci.isKlasorAdi(job), {
-      metin: job.anlatim, ttsMetin: telY.metin, dil, ses: yerelAyar.ses || null,
-      dizin: yerelAyar.dizin || undefined, ayar: yerelAyar.ayar || {}, yeniden: !!job.yerel_tts_yeniden,
+      ...yerelGirdi,yeniden:!!job.yerel_tts_yeniden,
     });
     delete job.yerel_tts_yeniden;
     if (d.asama === "hata") {
       job.yerel_tts_yeniden = true; // yeniden_dene bir sonraki turda üretimi baştan başlatsın
-      throw new Error("YEREL_TTS: " + (d.hata || "üretim başarısız"));
+      const hata=String(d.hata||"üretim başarısız");
+      // A quarantined GPU or an uncertain watchdog outcome requires inspection,
+      // not repeated automatic production attempts.
+      if(/YEREL_TTS_LOCK_UNCERTAIN|YEREL_TTS_PROCESS_TIMEOUT/i.test(hata))throw new Error("YEREL_TTS_DURDU: "+hata);
+      throw new Error("YEREL_TTS: "+hata);
     }
     if (d.asama !== "bitti") {
-      const ozet = d.asama === "sirada" ? `sırada (GPU'yu ${d.bekledigi || "başka iş"} kullanıyor)`
-        : d.asama === "hizalama" ? "Whisper hizalaması" : `ses üretiliyor${d.ilerleme ? " " + d.ilerleme : ""}`;
+      const ozet = d.asama === "sirada" ? (d.bekledigi==="low_ram"?"sırada (RAM bekleniyor)":d.bekledigi==="tts_queue"?"sırada (TTS kapasitesi)":`sırada (GPU'yu ${d.bekledigi || "başka iş"} kullanıyor)`)
+        : d.asama === "hizalama" ? (d.bekledigi==="whisper_queue"?"Whisper sırası":"Whisper hizalaması") : `ses üretiliyor${d.ilerleme ? " " + d.ilerleme : ""}`;
       if (job.yerel_tts_son_ozet !== ozet) {
         job.yerel_tts_son_ozet = ozet;
         await log.bilgi("SESLENDIRME", `yerel TTS (${yerelAyar.ses || "varsayılan ses"}, ${dil}): ${ozet}`, { jobId: job.id });
       }
-      job.sonrakiKontrol = Date.now() + 30000;
+      job.sonrakiKontrol = Date.now() + Math.max(2000,Math.min(15000,Number(d.retryAfterMs)||2000));
       await state.kaydet(job);
       return;
     }
     // bitti ama dış ses dosyası okunamadı: bir sonraki turda tekrar dene
-    job.sonrakiKontrol = Date.now() + 10000;
+    job.sonrakiKontrol = Date.now() + 2000;
     await state.kaydet(job);
     return;
   }

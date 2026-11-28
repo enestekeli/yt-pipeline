@@ -14,6 +14,7 @@ import * as saglik from "./lib/saglik.js";
 import * as saglayici from "./lib/saglayici.js";
 import * as format from "./lib/format.js";
 import * as orkestra from "./lib/orkestra.js";
+import {planla as schedulerPlanla} from "./lib/scheduler.js";
 import * as bildirim from "./lib/bildirim.js";
 import * as kanalIstemci from "./lib/kanal-istemci.js";
 import * as yasam from "./lib/yasam.js";
@@ -21,6 +22,7 @@ import { AKIS_DURUMLARI, TEST_ATLANAN_DURUMLAR, ONAY_DURUMLARI, BITMIS_DURUMLARI
 import * as artifact from "./lib/artifact.js";
 import * as gorselKontrol from "./lib/gorsel-kontrol.js";
 import * as promptlar from "./lib/promptlar.js";
+import * as kapakKalip from "./lib/kapak-kalip.js";
 import * as parsers from "./lib/parsers.js";
 import { adimaDon, montajTuruYenile, ekSahneEklenebilir, altyaziyaDonulebilir } from "./lib/rewind.js";
 import * as workflowEngine from "./lib/workflow-engine.js";
@@ -41,6 +43,7 @@ import * as paralel from "./lib/paralel.js";
 import * as jobContext from "./lib/job-context.js";
 import * as diskDuzenleme from "./lib/disk-duzenleme.js";
 import * as mcpKopru from "./lib/mcp-kopru.js";
+import { outboxOlustur } from "./lib/mcp-outbox.js";
 import { cfg as helperCfg, api as helperApi } from "./adapters/helper-istemci.js";
 
 const MAX_DENEME = 3;   // aynı adımda hızlı deneme sayısı
@@ -161,7 +164,7 @@ chrome.alarms.onAlarm.addListener(async (a) => {
   // için bu görünmüyordu, ama export bekleyen işi kimse ilerletmiyordu (2026-10-20: iki export
   // masaüstünde ~24 saat yakalanmadı, iş elle bitirildi).
   if (await yasam.duraklatildiMi() && !(await frendeSurenIsVarMi())) { exportTik(); return; }
-  tik();
+  tik({forceExport:true});
 });
 
 // Fren çekiliyken yalnız KREDİSİZ adımlar sürer (2026-10-26: ses gece hazır oldu, Chrome yeniden
@@ -178,7 +181,7 @@ function frendeSurebilirMi(j) {
 const frendeBildirilen = new Set(); // iş+durum başına bir log satırı (tik başına değil)
 
 async function frendeSurenIsVarMi() {
-  try { return frendeSurebilirMi(state.aktifJobSec(await state.acikJoblar())); }
+  try { return (await state.acikJoblar()).some(j=>!BITMIS_DURUMLARI.includes(j.durum)&&frendeSurebilirMi(j)); }
   catch (e) { return false; }
 }
 
@@ -189,7 +192,7 @@ async function exportTik() {
   tikKilidi = true;
   try {
     const tumu = await state.acikJoblar();
-    await exportKuyruguYokla(tumu);
+    await exportKuyruguYokla(tumu,true);
   } catch (e) {
     await log.uyari("FFMPEG_MONTAJ", "export yoklaması (duraklatılmış akış): " + String((e && e.message) || e));
   } finally {
@@ -471,6 +474,7 @@ function mesajIsle(msg, sendResponse) {
         j.buyukDeneme = 0;
         j.hata = null;
         j.oturumBildirildi = false;
+        delete j.schedulerCooldownUntil;
         j.flow_belirsiz = false;
         j.ses_belirsiz = false;
         j.op_belirsiz = false;
@@ -1258,7 +1262,7 @@ function mesajIsle(msg, sendResponse) {
       const ctx = await jobContext.olustur({ ...j, channelSnapshot: await state.sonradanIslemSnapshotu(j) });
       const fmt = ctx.format || {};
       const sablon = String(fmt.kapakGorselSablonu || "").trim();
-      if (!sablon) { cevapla({ ok: false, hata: "kanal profilinde kapak görsel şablonu yok (format.kapakGorselSablonu)" }); return; }
+      if (!sablon && !fmt.kapakGorselSablonlari) { cevapla({ ok: false, hata: "kanal profilinde kapak görsel şablonu yok (format.kapakGorselSablonlari / kapakGorselSablonu)" }); return; }
       const tumu = await state.acikJoblar();
       if (tumu.some((x) => ["FLOW_URETIM", "GORSEL_DEGISTIRME"].includes(x.durum))) {
         cevapla({ ok: false, hata: "Flow şu an video kareleri üretiyor; o bitince kapak üret" }); return;
@@ -1275,7 +1279,11 @@ function mesajIsle(msg, sendResponse) {
         if (!paketler.length) { cevapla({ ok: false, hata: "yayın paketi yok — önce A/B/C başlıklarını seç" }); return; }
         const eksik = paketler.map((p, i) => (String(p.kapakSahne || "").trim() ? null : ["A", "B", "C"][i] || i + 1)).filter(Boolean);
         if (eksik.length) { cevapla({ ok: false, hata: `kapak sahnesi eksik (${eksik.join(", ")}) — bu paketler kapak sahnesi alanından önce üretildi; başlık adımını yeniden çalıştır ya da paketlere kapakSahne yaz` }); return; }
-        const kapakPromptlari = paketler.map((p) => promptlar.doldur(sablon, { UST: p.kapakYazisi || "", ALT: p.kapakYazisi2 || "", SAHNE: p.kapakSahne }));
+        // K1–K6: paketin kalıbına göre kanal profilindeki kalıp şablonu; kalıp yoksa eski tek şablon.
+        const kurulan = paketler.map((p) => kapakKalip.kapakPromptuKur(fmt, p, promptlar.doldur));
+        const kurHata = kurulan.map((r, i) => (r.hata ? `${["A", "B", "C"][i] || i + 1}: ${r.hata}` : null)).filter(Boolean);
+        if (kurHata.length) { cevapla({ ok: false, hata: kurHata.join(" · ") }); return; }
+        const kapakPromptlari = kurulan.map((r) => r.prompt);
         paketSirasi = paketler.map((_, i) => i);
         j.kapak_uretim = { durum: "uretiliyor", uretimNo, baslangic: Date.now(), promptlar: kapakPromptlari, paketSirasi };
         await state.kaydet(j);
@@ -1385,18 +1393,25 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 // --- Claude Code köprüsü -------------------------------------------------------------------
 // Komutlar yerel yardımcının kuyruğundan alınır, mesajIsle'den geçer, sonuç geri yazılır.
 const mcpKoprusu = mcpKopru.kopruKur({
+  outbox: outboxOlustur({storage:{
+    getKeys: () => chrome.storage.local.getKeys ? chrome.storage.local.getKeys() : chrome.storage.local.get(null).then(Object.keys),
+    get: k => chrome.storage.local.get(k),
+    set: v => chrome.storage.local.set(v),
+    remove: k => chrome.storage.local.remove(k),
+  }}),
   al: async (bekleMs = 0) => {
     const c = await helperCfg();
     const kanal = await kanalIstemci.aktifKanal().catch(() => "");
     // Uzun yoklamada istek bekleme süresi kadar açık kalır; zaman aşımı ondan uzun olmalı.
-    return helperApi(c, "/mcp/uzanti/komutlar", {
+    const r = await helperApi(c, "/mcp/uzanti/komutlar", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kanal, bekleMs }),
     }, bekleMs + 10000, "köprü");
+    return { ...r, hedef: { port: c.port || 8765, ...(r.journalId?{journalId:r.journalId}:{}) } };
   },
-  bildir: async (id, cevap) => {
-    const c = await helperCfg();
-    await helperApi(c, "/mcp/uzanti/sonuc", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, cevap }),
+  bildir: async (id, cevap, hedef) => {
+    const c = hedef || await helperCfg();
+    return helperApi(c, "/mcp/uzanti/sonuc", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, cevap, journalId:hedef?.journalId }),
     }, 10000, "köprü");
   },
   calistir: (mesaj) => mcpKopru.komutCalistir(mesaj, {
@@ -1774,10 +1789,10 @@ async function opDogrula(job) {
 // doğrudan sorulunca "hazir" diyordu). Park edilmiş işin yoklanması için yeniden onay gerekmiyor;
 // onay, projeyi yeniden kurma riski taşıyordu.
 const EXPORT_YOKLANAN_DURUMLAR = new Set(["FFMPEG_MONTAJ", "ONAY_BEKLIYOR_VIDEO"]);
-async function exportKuyruguYokla(tumu) {
+async function exportKuyruguYokla(tumu,force=false) {
   for (const j of tumu || []) {
     if (!EXPORT_YOKLANAN_DURUMLAR.has(j.durum) || j.render_asama !== "export_bekliyor" || !j.capcut_is_id) continue;
-    if (calisiyor.has(j.id) || (j.sonrakiKontrol && Date.now() < Number(j.sonrakiKontrol))) continue;
+    if (calisiyor.has(j.id) || (!force&&!j.render_iptal&&j.sonrakiKontrol && Date.now() < Number(j.sonrakiKontrol))) continue;
     if ((await renderStep.montajMotoru(j, state)) !== "capcut") continue;
     calisiyor.add(j.id);
     const oncekiDurum = j.durum;
@@ -1981,7 +1996,7 @@ async function iptalTuket(job, t0) {
   return true;
   }
 
-async function tik() {
+async function tik({forceExport=false}={}) {
   if (tikKilidi) return;
   tikKilidi = true;
   // Bekleyen zincir varsa iptal: ŞU AN çalışan tik onun yerine geçiyor.
@@ -2016,13 +2031,15 @@ async function tik() {
     // CapCut export bekleyen işler kuyruğu tutmaz (atilBekliyor) ama export'ları yine izlenmeli.
     // Kendi try'ında: yoklama patlarsa (2026-10-18: FFmpeg temizliğinde silinen montajMotoru'na
     // çıplak başvuru ReferenceError veriyordu) tik'in geri kalanı — aktif iş, onaylar — ölmesin.
-    try { await exportKuyruguYokla(tumu); }
+    try { await exportKuyruguYokla(tumu,forceExport); }
     catch (e) { await log.uyari("FFMPEG_MONTAJ", "export kuyruğu yoklaması: " + String((e && e.message) || e)); }
     // "İşi bitir" bir adım sürerken istendiyse bayrak bırakılmıştı; hiçbir adım işi tutmuyorken
     // (tik başı) uygulanır. Liste yerinde güncellenir ki aktif iş seçimi bitmişi atlasın.
     for (const j of tumu) if (j.bitir_istendi && j.durum !== "TAMAM") await isiBitir(j, "operatör");
     // Aynı liste: aktifJob() depoyu ikinci kez okuyup her işi yeniden klonluyordu.
-    const job = state.aktifJobSec(tumu);
+    const plan=schedulerPlanla(tumu,{izin:j=>!frende||frendeSurebilirMi(j),mesgul:j=>calisiyor.has(j.id)});
+    const job=plan.job;
+    if(!job&&plan.bekleMs!=null){zincirle=true;zincirMs=Math.min(plan.bekleMs,SES_POLL_ARALIK_MS);return;}
     // Kapıdan sonra aktif iş değişmiş olabilir (düzenleme, isiBitir): frende yeniden bak.
     if (frende && !frendeSurebilirMi(job)) return;
     if (frende && !frendeBildirilen.has(job.id + job.durum)) {
@@ -2072,6 +2089,7 @@ async function tik() {
       job.buyukDeneme = 0; // adım ilerledi → soğuma sayacı sıfırlanır
       job.hata = null;
       job.oturumBildirildi = false;
+      delete job.schedulerCooldownUntil;
       // Adım sonucu: durum değiştiyse geçişi yaz. Onay bekleyen durumlar tik başına
       // "devam ediyor" spam yapmasın — operatör tıklayana kadar sessiz kalır.
       const sure = Date.now() - t0;
@@ -2202,12 +2220,28 @@ async function tik() {
       // geliyordu: SES_POLL_ARALIK_MS 15 sn yazmasına rağmen gerçek yoklama aralığı 60 sn'ydi.
       // Ses ya da altyazı hazır olduktan sonra ortalama 30 sn boşuna bekleniyordu, üstelik
       // bu iki kez oluyordu (ses, sonra altyazı).
+      if(job.durum!==oncekiDurum) {
+        // Poll deadlines belong to the preceding state, never delay a new stage.
+        if(job.sonrakiKontrol) {delete job.sonrakiKontrol;await state.kaydet(job);}
+      }
       const kalanPoll = Number(job.sonrakiKontrol || 0) - Date.now();
       // Oturum hatası ya da soğuma turunda hızlı zincirleme yok — alarmı bekle (~1 dk).
       if (!bekliyor && !bitti && !oturumHatasi && !bekleCooldown) {
         zincirle = true;
         // Bekleme varsa tam süresi kadar uyu; yoksa adımlar arası hızlı geçiş.
         zincirMs = kalanPoll > 0 ? Math.min(kalanPoll, SES_POLL_ARALIK_MS) : 250;
+      }
+      // Reconsider other ready jobs immediately instead of sleeping behind this job.
+      // Cooldown/connection errors get a real per-job deadline before yielding.
+      if((oturumHatasi||bekleCooldown)&&!bitti){
+        job.schedulerCooldownUntil=Date.now()+60000;
+        await state.kaydet(job);
+      }
+      if(!frende||frendeSurebilirMi(job)){
+        const others=tumu.filter(j=>j.id!==job.id);
+        const next=schedulerPlanla(others,{izin:j=>!frende||frendeSurebilirMi(j),mesgul:j=>calisiyor.has(j.id)});
+        if(next.job){zincirle=true;zincirMs=250;}
+        else if(next.bekleMs!=null){zincirMs=zincirle?Math.min(zincirMs,next.bekleMs):next.bekleMs;zincirle=true;}
       }
     }
   } finally {

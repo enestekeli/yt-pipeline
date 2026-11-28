@@ -562,6 +562,14 @@ export function baslikOnerileriAyristir(metin) {
       kapaklar,
       // Kapak görselinin yazı dışındaki tek odak sahnesi (İngilizce). Kapak görsel şablonuna girer.
       kapakSahne: al("KAPAK_SAHNE_EN"),
+      // 2026-11-27 kapak kalıpları (lib/kapak-kalip.js): model kalıbı ve ışığı seçer, kelime
+      // kalıbında (K5/K6) orijinal dil kelimesini nikudlu verir. Eski cevaplarda bu satırlar yok → "".
+      kapakKalip: al("KAPAK_KALIP"),
+      kapakIsik: al("KAPAK_ISIK_EN"),
+      kapakKelime: al("KAPAK_KELIME").replace(/^(?:YOK|NONE|-)$/i, ""),
+      kapakOkunus: al("KAPAK_OKUNUS").replace(/^(?:YOK|NONE|-)$/i, ""),
+      kapakAnlam: al("KAPAK_ANLAM").replace(/^(?:YOK|NONE|-)$/i, ""),
+      kapakKanit: al("KAPAK_KANIT"),
       kaynak: /OZGUN|ÖZGÜN|OZGÜN/i.test(al("KAYNAK")) ? "ozgun" : "proje"
     });
   }
@@ -573,7 +581,7 @@ export function baslikOnerileriAyristir(metin) {
   // "KAPAK1_DE: Sadece bir" gibi satırlar seçim ekranına başlık olarak düşüyordu.
   // BASLIK_DE değeri gerçek bir aday; diğer etiketler (KAYNAK, BASLIK_EN, KAPAK*) atılır.
   if (oneriler.length < 3) {
-    const ALAN_SATIRI = /^\s*(KAYNAK|BASLIK_(?:DE|KANAL)|BASLIK_EN|KAPAK\d+_(?:DE|KANAL)|KAPAK\d+_EN|KAPAK_SAHNE_EN)\s*:\s*(.*)$/i;
+    const ALAN_SATIRI = /^\s*(KAYNAK|BASLIK_(?:DE|KANAL)|BASLIK_EN|KAPAK\d+_(?:DE|KANAL)|KAPAK\d+_EN|KAPAK_SAHNE_EN|KAPAK_(?:KALIP|ISIK_EN|KELIME|OKUNUS|ANLAM|KANIT))\s*:\s*(.*)$/i;
     const adaylar = [];
     for (const satir of ham.split("\n")) {
       if (/^\s*###/.test(satir)) continue;
