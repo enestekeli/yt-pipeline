@@ -20,6 +20,7 @@ import gorseldbTestleri from "./gorseldb.test.js";
 import rewindTestleri from "./rewind.test.js";
 import timingTestleri from "./timing.test.js";
 import paralelTestleri from "./paralel.test.js";
+import schedulerTestleri from "./scheduler.test.js";
 import saglayiciTestleri from "./saglayici.test.js";
 import capcutTestleri from "./capcut.test.js";
 import kanalTestleri from "./kanal.test.js";
@@ -56,7 +57,7 @@ import { regresyonlar, gozlemciTestleri } from "./state.test.js";
 const hepsi = [sozlesmeTestleri, orkestraTestleri, artifactTestleri, gorseldbTestleri, rewindTestleri, stateTestleri, regresyonlar, gozlemciTestleri, ayarlarTestleri, sesTestleri, claudeTestleri, sunucuTestleri, guvenlikTestleri, ayristiriciTestleri, timingTestleri, paralelTestleri, saglayiciTestleri, capcutTestleri, kanalTestleri, workflowTestleri, contentIntelligenceTestleri, evidenceAcquisitionTestleri, youtubeOauthToolTestleri, youtubeAnalyticsTestleri, growthAnalyticsTestleri, growthRecordTestleri, baslikKontrolTestleri, gorselKontrolTestleri, kapakTestleri, kapakKalipTestleri, shortsTestleri, nativeHostTestleri, kayitListesiTestleri, sayfaIstekTestleri, diskDuzenlemeTestleri, mcpKopruTestleri, zamanlamaTestleri, promptZenginlestirTestleri, essesliTestleri, telaffuzTestleri, gecmisTestleri, ifadeTaramaTestleri, anahtarTestleri, analizTestleri, yasamTestleri];
 
 hepsi.splice(hepsi.indexOf(claudeTestleri) + 1, 0, flowTestleri);
-hepsi.unshift(baselineTestleri);
+hepsi.unshift(baselineTestleri,schedulerTestleri);
 // Separate processes isolate the node:test suite from legacy global fetch/chrome stubs.
 grup("engine fault injection and transport regression");
 for (const name of ["mcp-transport.test.cjs","mcp-outbox.test.cjs","mcp-recovery.test.cjs","yerel-tts-servis.test.cjs","tts-runtime.test.cjs"]) {

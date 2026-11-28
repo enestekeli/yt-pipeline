@@ -49,3 +49,14 @@ test("quarantined GPU ownership stays visible; no second owner",async t=>{
   const lock=acquire(dir,"job");assert.equal(quarantine(lock,"uncertain"),true);
   const other=acquire(dir,"other");assert.equal(other.busy.blocked,true);assert.equal(other.owner,null);
 });
+
+test("machine admission shares slots but CPU and GPU lanes are independent",async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"ytp-resources-"));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+  const {manager}=require("../ffmpeg-helper/resource-manager.js");
+  const options={root:dir,free:()=>1024*1024*1024,minFreeMiB:512,ttsSlots:1,whisperSlots:1};
+  const a=manager(options),b=manager(options);
+  const gpu=a.admit("tts"),cpu=b.admit("whisper");
+  assert.ok(gpu.ok&&cpu.ok);assert.equal(b.admit("tts").reason,"tts_queue");assert.equal(a.admit("whisper").reason,"whisper_queue");
+  gpu.release();const next=b.admit("tts");assert.ok(next.ok);next.release();cpu.release();
+  assert.equal(manager({...options,free:()=>0}).admit("tts").reason,"low_ram");
+});

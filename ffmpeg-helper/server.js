@@ -829,7 +829,8 @@ const sunucu = http.createServer(async (req, res) => {
       // yoksa sunucu `*` dönüyor ve tarayıcı bunu kabul ediyor. Bu alanlar ölçüm sağlar:
       // bagliOrigin doluysa extension gerçekten Origin gönderiyor demektir.
       cevap(res, 200, { ok: true, ffmpeg: !!surum, surum, ciktiDir: CIKTI_DIR,
-        origin: { kati: KATI_ORIGIN, bagli: bagliOrigin || null, originsizOturum } });
+        origin: { kati: KATI_ORIGIN, bagli: bagliOrigin || null, originsizOturum },
+        resources:yerelTts.resourceSnapshot() });
       return;
     }
     if (req.method === "GET" && url === "/session") {

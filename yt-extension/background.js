@@ -14,6 +14,7 @@ import * as saglik from "./lib/saglik.js";
 import * as saglayici from "./lib/saglayici.js";
 import * as format from "./lib/format.js";
 import * as orkestra from "./lib/orkestra.js";
+import {planla as schedulerPlanla} from "./lib/scheduler.js";
 import * as bildirim from "./lib/bildirim.js";
 import * as kanalIstemci from "./lib/kanal-istemci.js";
 import * as yasam from "./lib/yasam.js";
@@ -180,7 +181,7 @@ function frendeSurebilirMi(j) {
 const frendeBildirilen = new Set(); // iş+durum başına bir log satırı (tik başına değil)
 
 async function frendeSurenIsVarMi() {
-  try { return frendeSurebilirMi(state.aktifJobSec(await state.acikJoblar())); }
+  try { return (await state.acikJoblar()).some(j=>!BITMIS_DURUMLARI.includes(j.durum)&&frendeSurebilirMi(j)); }
   catch (e) { return false; }
 }
 
@@ -473,6 +474,7 @@ function mesajIsle(msg, sendResponse) {
         j.buyukDeneme = 0;
         j.hata = null;
         j.oturumBildirildi = false;
+        delete j.schedulerCooldownUntil;
         j.flow_belirsiz = false;
         j.ses_belirsiz = false;
         j.op_belirsiz = false;
@@ -2035,7 +2037,9 @@ async function tik() {
     // (tik başı) uygulanır. Liste yerinde güncellenir ki aktif iş seçimi bitmişi atlasın.
     for (const j of tumu) if (j.bitir_istendi && j.durum !== "TAMAM") await isiBitir(j, "operatör");
     // Aynı liste: aktifJob() depoyu ikinci kez okuyup her işi yeniden klonluyordu.
-    const job = state.aktifJobSec(tumu);
+    const plan=schedulerPlanla(tumu,{izin:j=>!frende||frendeSurebilirMi(j),mesgul:j=>calisiyor.has(j.id)});
+    const job=plan.job;
+    if(!job&&plan.bekleMs!=null){zincirle=true;zincirMs=Math.min(plan.bekleMs,SES_POLL_ARALIK_MS);return;}
     // Kapıdan sonra aktif iş değişmiş olabilir (düzenleme, isiBitir): frende yeniden bak.
     if (frende && !frendeSurebilirMi(job)) return;
     if (frende && !frendeBildirilen.has(job.id + job.durum)) {
@@ -2085,6 +2089,7 @@ async function tik() {
       job.buyukDeneme = 0; // adım ilerledi → soğuma sayacı sıfırlanır
       job.hata = null;
       job.oturumBildirildi = false;
+      delete job.schedulerCooldownUntil;
       // Adım sonucu: durum değiştiyse geçişi yaz. Onay bekleyen durumlar tik başına
       // "devam ediyor" spam yapmasın — operatör tıklayana kadar sessiz kalır.
       const sure = Date.now() - t0;
@@ -2215,12 +2220,28 @@ async function tik() {
       // geliyordu: SES_POLL_ARALIK_MS 15 sn yazmasına rağmen gerçek yoklama aralığı 60 sn'ydi.
       // Ses ya da altyazı hazır olduktan sonra ortalama 30 sn boşuna bekleniyordu, üstelik
       // bu iki kez oluyordu (ses, sonra altyazı).
+      if(job.durum!==oncekiDurum) {
+        // Poll deadlines belong to the preceding state, never delay a new stage.
+        if(job.sonrakiKontrol) {delete job.sonrakiKontrol;await state.kaydet(job);}
+      }
       const kalanPoll = Number(job.sonrakiKontrol || 0) - Date.now();
       // Oturum hatası ya da soğuma turunda hızlı zincirleme yok — alarmı bekle (~1 dk).
       if (!bekliyor && !bitti && !oturumHatasi && !bekleCooldown) {
         zincirle = true;
         // Bekleme varsa tam süresi kadar uyu; yoksa adımlar arası hızlı geçiş.
         zincirMs = kalanPoll > 0 ? Math.min(kalanPoll, SES_POLL_ARALIK_MS) : 250;
+      }
+      // Reconsider other ready jobs immediately instead of sleeping behind this job.
+      // Cooldown/connection errors get a real per-job deadline before yielding.
+      if((oturumHatasi||bekleCooldown)&&!bitti){
+        job.schedulerCooldownUntil=Date.now()+60000;
+        await state.kaydet(job);
+      }
+      if(!frende||frendeSurebilirMi(job)){
+        const others=tumu.filter(j=>j.id!==job.id);
+        const next=schedulerPlanla(others,{izin:j=>!frende||frendeSurebilirMi(j),mesgul:j=>calisiyor.has(j.id)});
+        if(next.job){zincirle=true;zincirMs=250;}
+        else if(next.bekleMs!=null){zincirMs=zincirle?Math.min(zincirMs,next.bekleMs):next.bekleMs;zincirle=true;}
       }
     }
   } finally {

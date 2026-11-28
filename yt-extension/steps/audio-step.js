@@ -96,13 +96,13 @@ if (!job.ses_task_id && !(Array.isArray(job.ses_parcalar) && job.ses_parcalar.le
       throw new Error("YEREL_TTS: "+hata);
     }
     if (d.asama !== "bitti") {
-      const ozet = d.asama === "sirada" ? `sırada (GPU'yu ${d.bekledigi || "başka iş"} kullanıyor)`
-        : d.asama === "hizalama" ? "Whisper hizalaması" : `ses üretiliyor${d.ilerleme ? " " + d.ilerleme : ""}`;
+      const ozet = d.asama === "sirada" ? (d.bekledigi==="low_ram"?"sırada (RAM bekleniyor)":d.bekledigi==="tts_queue"?"sırada (TTS kapasitesi)":`sırada (GPU'yu ${d.bekledigi || "başka iş"} kullanıyor)`)
+        : d.asama === "hizalama" ? (d.bekledigi==="whisper_queue"?"Whisper sırası":"Whisper hizalaması") : `ses üretiliyor${d.ilerleme ? " " + d.ilerleme : ""}`;
       if (job.yerel_tts_son_ozet !== ozet) {
         job.yerel_tts_son_ozet = ozet;
         await log.bilgi("SESLENDIRME", `yerel TTS (${yerelAyar.ses || "varsayılan ses"}, ${dil}): ${ozet}`, { jobId: job.id });
       }
-      job.sonrakiKontrol = Date.now() + 2000;
+      job.sonrakiKontrol = Date.now() + Math.max(2000,Math.min(15000,Number(d.retryAfterMs)||2000));
       await state.kaydet(job);
       return;
     }

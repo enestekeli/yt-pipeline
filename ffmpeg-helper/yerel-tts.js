@@ -17,6 +17,7 @@ const { spawn } = require("child_process");
 const baseline = require("./baseline.js");
 const {runChild}=require("./process-watchdog.js");
 const gpuLock=require("./tts-lock.js");
+const resources=require("./resource-manager.js").manager({root:path.join(os.homedir(),".ytp-resource-v1")});
 
 const VARSAYILAN_DIZIN = path.join(os.homedir(), "Desktop", "tts");
 const WHISPER_PY = path.join(os.homedir(), ".ytp-whisper", "Scripts", "python.exe");
@@ -168,10 +169,18 @@ function baslaKilitli(girdi,klasor,jobLock) {
   const checkpoint = checkpointOku(klasor, kimlik) || (d?.asama==="bitti" ? finalSestenCheckpoint(klasor,d,kimlik):null);
   const sharedTts=fs.existsSync(path.join(dizin,"local_service.py"));
   const sharedWhisper=fs.existsSync(path.join(VARSAYILAN_DIZIN,"local_service.py"));
-  const lock=!checkpoint&&!sharedTts?gpuLock.acquire(dizin,klasor):null;
+  const admission=checkpoint?null:resources.admit("tts",{shared:sharedTts});
+  if(admission&&!admission.ok){
+    const s={asama:"sirada",metinHash,uretimKimligi:kimlik,bekledigi:admission.reason,zaman:Date.now(),retryAfterMs:5000};
+    atomikYaz(durumYolu,s);baseline.yaz("resource_wait",{asama:"ses",sonuc:admission.reason});return s;
+  }
+  const releaseAdmission=()=>{if(admission?.ok)try{admission.release();}catch(e){baseline.yaz("resource_release_failed",{});}};
+  let lock;
+  try{lock=!checkpoint&&!sharedTts?gpuLock.acquire(dizin,klasor):null;}catch(e){releaseAdmission();throw e;}
   let gpuReleased=false,gpuUncertain=false;
   const gpuBirak=()=>{if(!gpuReleased&&!gpuUncertain&&lock?.owner){gpuReleased=true;lockRelease(lock);}};
   if(lock?.busy) {
+    releaseAdmission();
     const kilit=lock.busy;
     const alive=canli(kilit.pid)&&!kilit.blocked;
     const s = { asama: alive?"sirada":"hata", metinHash, uretimKimligi: kimlik, bekledigi: path.basename(String(kilit.sahip||"unknown")), zaman: Date.now(),
@@ -181,7 +190,7 @@ function baslaKilitli(girdi,klasor,jobLock) {
     return s;
   }
   const durum = { asama: checkpoint ? "hizalama" : "ses", metinHash, uretimKimligi: kimlik, dil: girdi.dil, ses: girdi.ses, pid: process.pid, basladi: Date.now(), ilerleme: null };
-  try { atomikYaz(durumYolu, durum); } catch (e) { gpuBirak(); throw e; }
+  try { atomikYaz(durumYolu, durum); } catch (e) { gpuBirak(); releaseAdmission(); throw e; }
   const guncelle = (ek) => {
     const next={...durum,...ek,zaman:Date.now()};
     atomikYaz(durumYolu,next);Object.assign(durum,next);
@@ -217,6 +226,7 @@ function baslaKilitli(girdi,klasor,jobLock) {
       }
       throw e;
     }
+    releaseAdmission();
     const imza = sesImzasi(mp3);
     // Check the audio container and stream before committing a reusable checkpoint.
     const probe = JSON.parse(await calistir('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=codec_name:format=duration', '-of', 'json', mp3], __dirname));
@@ -237,7 +247,22 @@ function baslaKilitli(girdi,klasor,jobLock) {
     const metinYolu = path.join(klasor, 'yerel-hizalama.' + olcumId + '.txt');
     fs.writeFileSync(metinYolu, orijinal, "utf8");
     const srt = path.join(klasor, 'yerel-hizalama.' + olcumId + '.srt');
-    const cikti = await calistir(WHISPER_PY, ["-I", path.join(__dirname, "ses_hizala.py"), mp3, metinYolu, srt, girdi.dil || "en", "small"], __dirname,undefined,sharedWhisper?SHARED_CLIENT_MS:DIRECT_WHISPER_MS);
+    let cpuAdmission;
+    const queueStarted=Date.now();
+    // Completed audio is already checkpointed. Never wait for free RAM here:
+    // a warm idle model may itself hold memory. The service serializes CPU work.
+    for(;;){
+      cpuAdmission=resources.admit("whisper",{shared:sharedWhisper,checkMemory:false});
+      if(cpuAdmission.ok)break;
+      if(durum.bekledigi!==cpuAdmission.reason)guncelle({bekledigi:cpuAdmission.reason});
+      if(Date.now()-queueStarted>SHARED_CLIENT_MS)throw Error("YEREL_TTS: Whisper admission timeout");
+      await new Promise(r=>setTimeout(r,2000));
+    }
+    baseline.yaz("resource_queue",{id:olcumId,asama:"hizalama",sureMs:Date.now()-queueStarted});
+    if(durum.bekledigi)guncelle({bekledigi:null});
+    let cikti;
+    try{cikti=await calistir(WHISPER_PY, ["-I", path.join(__dirname, "ses_hizala.py"), mp3, metinYolu, srt, girdi.dil || "en", "small"], __dirname,undefined,sharedWhisper?SHARED_CLIENT_MS:DIRECT_WHISPER_MS);}
+    finally{try{cpuAdmission.release();}catch(e){baseline.yaz("resource_release_failed",{});}}
     const ozet = JSON.parse(String(cikti).trim().split(/\r?\n/).filter((x) => x.trim().startsWith("{")).pop());
     if(typeof ozet.whisper_cache==="boolean")baseline.yaz("whisper_performance",{
       id:olcumId,sonuc:ozet.whisper_cache?"cache":"inference",decodeMs:ozet.decode_ms,
@@ -281,7 +306,7 @@ function baslaKilitli(girdi,klasor,jobLock) {
     try{guncelle({ asama: "hata", hata: String((e && e.message) || e).slice(0, 800) });}
     catch(writeError){baseline.yaz("tts_state_write_failed",{});}
   })
-    .finally(() => { gpuBirak(); lockRelease(jobLock); calisan.delete(klasor); });
+    .finally(() => { releaseAdmission(); gpuBirak(); lockRelease(jobLock); calisan.delete(klasor); });
   calisan.set(klasor, is);
   return durum;
 }
@@ -310,4 +335,4 @@ function yerelTtsEskiMi(klasor, metin, beklenen=null) {
   return k.uretimKimligi!==uretimKimligi({...beklenen,metin},beklenen.dizin||VARSAYILAN_DIZIN);
 }
 
-module.exports = { hariciSesHazirDegilMi, uretimSuruyorMu, basla, durumOku, yerelTtsEskiMi, VARSAYILAN_DIZIN };
+module.exports = { resourceSnapshot:()=>({...resources.snapshot(),localJobs:calisan.size}), hariciSesHazirDegilMi, uretimSuruyorMu, basla, durumOku, yerelTtsEskiMi, VARSAYILAN_DIZIN };
