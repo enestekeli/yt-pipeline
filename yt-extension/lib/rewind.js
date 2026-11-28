@@ -176,6 +176,8 @@ export const REWIND_POLITIKASI = {
 // Motor da burada düşüyor: motor seçimi ancak yeni turda yeniden yapılabilsin (süren iş
 // motor değiştirmemeli, ama ↺ diyen operatör ayarı değiştirdiyse onu görmeli).
 export function renderRuntimeTemizle(job) {
+  delete job.sonrakiKontrol;
+  delete job.schedulerCooldownUntil;
   delete job.render_motoru;
   delete job.render_asama;
   delete job.capcut_is_id;

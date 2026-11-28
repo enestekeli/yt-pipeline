@@ -164,7 +164,7 @@ chrome.alarms.onAlarm.addListener(async (a) => {
   // için bu görünmüyordu, ama export bekleyen işi kimse ilerletmiyordu (2026-10-20: iki export
   // masaüstünde ~24 saat yakalanmadı, iş elle bitirildi).
   if (await yasam.duraklatildiMi() && !(await frendeSurenIsVarMi())) { exportTik(); return; }
-  tik();
+  tik({forceExport:true});
 });
 
 // Fren çekiliyken yalnız KREDİSİZ adımlar sürer (2026-10-26: ses gece hazır oldu, Chrome yeniden
@@ -192,7 +192,7 @@ async function exportTik() {
   tikKilidi = true;
   try {
     const tumu = await state.acikJoblar();
-    await exportKuyruguYokla(tumu);
+    await exportKuyruguYokla(tumu,true);
   } catch (e) {
     await log.uyari("FFMPEG_MONTAJ", "export yoklaması (duraklatılmış akış): " + String((e && e.message) || e));
   } finally {
@@ -1789,10 +1789,10 @@ async function opDogrula(job) {
 // doğrudan sorulunca "hazir" diyordu). Park edilmiş işin yoklanması için yeniden onay gerekmiyor;
 // onay, projeyi yeniden kurma riski taşıyordu.
 const EXPORT_YOKLANAN_DURUMLAR = new Set(["FFMPEG_MONTAJ", "ONAY_BEKLIYOR_VIDEO"]);
-async function exportKuyruguYokla(tumu) {
+async function exportKuyruguYokla(tumu,force=false) {
   for (const j of tumu || []) {
     if (!EXPORT_YOKLANAN_DURUMLAR.has(j.durum) || j.render_asama !== "export_bekliyor" || !j.capcut_is_id) continue;
-    if (calisiyor.has(j.id) || (j.sonrakiKontrol && Date.now() < Number(j.sonrakiKontrol))) continue;
+    if (calisiyor.has(j.id) || (!force&&!j.render_iptal&&j.sonrakiKontrol && Date.now() < Number(j.sonrakiKontrol))) continue;
     if ((await renderStep.montajMotoru(j, state)) !== "capcut") continue;
     calisiyor.add(j.id);
     const oncekiDurum = j.durum;
@@ -1996,7 +1996,7 @@ async function iptalTuket(job, t0) {
   return true;
   }
 
-async function tik() {
+async function tik({forceExport=false}={}) {
   if (tikKilidi) return;
   tikKilidi = true;
   // Bekleyen zincir varsa iptal: ŞU AN çalışan tik onun yerine geçiyor.
@@ -2031,7 +2031,7 @@ async function tik() {
     // CapCut export bekleyen işler kuyruğu tutmaz (atilBekliyor) ama export'ları yine izlenmeli.
     // Kendi try'ında: yoklama patlarsa (2026-10-18: FFmpeg temizliğinde silinen montajMotoru'na
     // çıplak başvuru ReferenceError veriyordu) tik'in geri kalanı — aktif iş, onaylar — ölmesin.
-    try { await exportKuyruguYokla(tumu); }
+    try { await exportKuyruguYokla(tumu,forceExport); }
     catch (e) { await log.uyari("FFMPEG_MONTAJ", "export kuyruğu yoklaması: " + String((e && e.message) || e)); }
     // "İşi bitir" bir adım sürerken istendiyse bayrak bırakılmıştı; hiçbir adım işi tutmuyorken
     // (tik başı) uygulanır. Liste yerinde güncellenir ki aktif iş seçimi bitmişi atlasın.

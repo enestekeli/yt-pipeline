@@ -11,6 +11,7 @@ const crypto = require("crypto");
 const { spawn } = require("child_process");
 const yerelTts = require("./yerel-tts.js");
 const baseline = require("./baseline.js");
+const storageManager=require("./storage-manager.js");
 const kanal = require("./kanal.js");
 const mcpKopruModul = require("./mcp-kopru.js");
 
@@ -337,7 +338,7 @@ function metaOku(isId) {
 function metaYaz(isId, meta) {
   const klasor = isKlasoru(isId);
   fs.mkdirSync(klasor, { recursive: true });
-  const gecici = path.join(klasor, "meta." + crypto.randomBytes(6).toString("hex") + ".tmp");
+  const gecici = path.join(klasor, "meta.p"+process.pid+"." + crypto.randomBytes(6).toString("hex") + ".tmp");
   fs.writeFileSync(gecici, JSON.stringify(meta), "utf8");
   const hedef = metaYolu(isId);
   // rename hedefin üzerine yazar (Windows'ta da); önce silmek meta'nın yok olduğu bir pencere
@@ -456,7 +457,7 @@ function jsonOku(req, limit = MAKS_JSON) {
 // İstek gövdesini bellekte toplamadan doğrudan geçici dosyaya aktarır ve atomik olarak yerine koyar.
 function akisiDosyayaYaz(req, hedef, limit = MAKS_DOSYA) {
   return new Promise((resolve, reject) => {
-    const gecici = hedef + "." + crypto.randomBytes(6).toString("hex") + ".upload";
+    const gecici = hedef + ".p"+process.pid+"." + crypto.randomBytes(6).toString("hex") + ".upload";
     const out = fs.createWriteStream(gecici, { flags: "wx" });
     let boyut = 0, bitti = false;
     const temizle = () => { try { fs.rmSync(gecici, { force: true }); } catch (e) {} };
@@ -479,7 +480,6 @@ function akisiDosyayaYaz(req, hedef, limit = MAKS_DOSYA) {
       if (bitti) return;
       if (!boyut) { hata(new Error("boş dosya")); return; }
       try {
-        if (fs.existsSync(hedef)) fs.rmSync(hedef, { force: true });
         fs.renameSync(gecici, hedef);
         bitti = true;
         resolve(boyut);
@@ -774,37 +774,13 @@ function cevap(res, status, govde) {
   res.end(JSON.stringify(govde));
 }
 
+let storageLastSweep=null;
 function eskiYuklemeleriTemizle() {
-  const sinir = Date.now() - 48 * 60 * 60 * 1000;
   try {
-    for (const ad of fs.readdirSync(YUKLEME_DIR)) {
-      if (aktifRenderlar.has(ad)) continue;
-      const p = path.join(YUKLEME_DIR, ad);
-      // tts/ ve ses-parca/ kapsayıcı klasörler: her yeni dosyayla mtime'ları tazelendiği için
-      // 48 saat sınırına hiç düşmüyor, içleri birikiyordu. İçindekiler tek tek yaşlandırılır.
-      if (ad === "tts" || ad === "ses-parca") {
-        try {
-          for (const alt of fs.readdirSync(p)) {
-            const q = path.join(p, alt);
-            try { if (fs.statSync(q).mtimeMs < sinir) fs.rmSync(q, { recursive: true, force: true }); } catch (e) {}
-          }
-        } catch (e) {}
-        continue;
-      }
-      try {
-        if (fs.statSync(p).mtimeMs >= sinir) continue;
-        // Kirası süren CapCut işi: operatörün açık bir draft'ı bu dosyalara bakıyor olabilir.
-        const m = metaOku(ad);
-        if (m && m.motor === "capcut" && Number(m.kiraSonu || 0) > Date.now()) continue;
-        if (m && m.motor === "capcut") {
-          // Sessizce silmek, sonradan "CapCut medyayı bulamıyor" gizemine dönüşüyor.
-          console.log("[capcut] medya kirası doldu → " + (m.projeAdi || ad) + " medyası siliniyor;"
-            + " projeyi yeniden kurmak gerekecek");
-        }
-        fs.rmSync(p, { recursive: true, force: true });
-      } catch (e) {}
-    }
-  } catch (e) {}
+    storageLastSweep={...storageManager.sweep(YUKLEME_DIR),time:Date.now()};
+    if(storageLastSweep.removed)console.log("[storage] removed "+storageLastSweep.removed+" abandoned temporary files ("+storageLastSweep.removedBytes+" bytes)");
+    return storageLastSweep;
+  }catch(e){console.warn("[storage] cleanup skipped:",e.message);return null;}
 }
 
 const sunucu = http.createServer(async (req, res) => {
@@ -830,7 +806,8 @@ const sunucu = http.createServer(async (req, res) => {
       // bagliOrigin doluysa extension gerçekten Origin gönderiyor demektir.
       cevap(res, 200, { ok: true, ffmpeg: !!surum, surum, ciktiDir: CIKTI_DIR,
         origin: { kati: KATI_ORIGIN, bagli: bagliOrigin || null, originsizOturum },
-        resources:yerelTts.resourceSnapshot() });
+        resources:yerelTts.resourceSnapshot(),
+        storage:{upload:storageManager.usage(YUKLEME_DIR),output:storageManager.usage(CIKTI_DIR),lastSweep:storageLastSweep} });
       return;
     }
     if (req.method === "GET" && url === "/session") {
