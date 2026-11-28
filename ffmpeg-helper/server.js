@@ -1390,7 +1390,14 @@ const sunucu = http.createServer(async (req, res) => {
           cevap(res, 200, { ok: true, yok: true });
           return;
         }
-        if (yerelTts.yerelTtsEskiMi(path.dirname(sesYolu), metin)) { cevap(res, 200, { ok: true, yok: true, eski: true }); return; }
+        if (yerelTts.yerelTtsEskiMi(path.dirname(sesYolu), metin,
+          veri.yerelTts && typeof veri.yerelTts==="object"?{
+            ttsMetin:veri.yerelTts.ttsMetin?String(veri.yerelTts.ttsMetin):null,
+            dil:/^[a-z]{2}$/.test(String(veri.dil||""))?veri.dil:"en",
+            ses:veri.yerelTts.ses?String(veri.yerelTts.ses):null,
+            dizin:veri.yerelTts.dizin?String(veri.yerelTts.dizin):undefined,
+            ayar:veri.yerelTts.ayar&&typeof veri.yerelTts.ayar==="object"?veri.yerelTts.ayar:{}
+          }:null)) { cevap(res, 200, { ok: true, yok: true, eski: true }); return; }
         const dil = /^[a-z]{2}$/.test(String(veri.dil || "")) ? veri.dil : "en";
         const klasor = path.dirname(sesYolu);
         const srtYolu = path.join(klasor, "harici-ses.srt");

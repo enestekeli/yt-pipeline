@@ -31,8 +31,11 @@ const jsonOku = (y) => { try { return JSON.parse(fs.readFileSync(y, "utf8")); } 
 // Job state and checkpoint commits use same-directory atomic rename.
 function atomikYaz(y, v) {
   const tmp = y + '.tmp-' + crypto.randomBytes(8).toString('hex');
-  try { fs.writeFileSync(tmp, JSON.stringify(v, null, 2), { encoding: 'utf8', flag: 'wx' }); fs.renameSync(tmp, y); }
-  finally { try { fs.unlinkSync(tmp); } catch (e) {} }
+  let fd;
+  try {
+    fd=fs.openSync(tmp,"wx",0o600);fs.writeFileSync(fd,JSON.stringify(v,null,2),"utf8");
+    fs.fsyncSync(fd);fs.closeSync(fd);fd=undefined;fs.renameSync(tmp,y);
+  }finally{if(fd!==undefined)fs.closeSync(fd);try{fs.unlinkSync(tmp);}catch(e){} }
 }
 const sha256 = (v) => crypto.createHash('sha256').update(v).digest('hex');
 function uretimKimligi(girdi, dizin) {
@@ -58,6 +61,13 @@ function checkpointOku(klasor, kimlik) {
     const s = sesImzasi(path.join(klasor, c.dosya));
     return s.boyut === c.boyut && s.sha256 === c.sha256 ? c : null;
   } catch (e) { return null; }
+}
+function cleanupCheckpoint(klasor,kimlik) {
+  const c=checkpointOku(klasor,kimlik);
+  if(!c)return;
+  // A validated final publication already exists and the job lease is held.
+  for(const n of ["yerel-tts.checkpoint.json",c.dosya,c.dosya.replace(/\.mp3$/,".metin.txt")])
+    try{fs.unlinkSync(path.join(klasor,n));}catch(_){}
 }
 const canli = pid => Number.isInteger(pid)&&pid>0&&!gpuLock.definitelyDead(pid);
 function lockRelease(lock) {try{gpuLock.release(lock);}catch(e){baseline.yaz("tts_lock_release_failed",{});}}
@@ -145,10 +155,11 @@ function baslaKilitli(girdi,klasor,jobLock) {
   const kimlik = uretimKimligi(girdi, dizin);
   if (calisan.has(klasor) || (d && ['ses', 'hizalama'].includes(d.asama) && d.pid !== process.pid && canli(d.pid))) return d || { asama: 'ses' };
   if (d && (d.uretimKimligi ? d.uretimKimligi === kimlik : d.metinHash === metinHash)) {
-    if (d.asama === "bitti" && finalGecerli(klasor,d)) return d;
+    if (d.asama === "bitti" && finalGecerli(klasor,d)) {cleanupCheckpoint(klasor,kimlik);return d;}
     if(d.yayinBekliyor && d.finalImza && d.uretimKimligi===kimlik && finalGecerli(klasor,d)){
       const done={...d,asama:"bitti",yayinBekliyor:false,bitti:Date.now(),zaman:Date.now()};
       atomikYaz(durumYolu,done);
+      cleanupCheckpoint(klasor,kimlik);
       baseline.yaz("tts_publication_recovered",{});
       return done;
     }
@@ -171,7 +182,10 @@ function baslaKilitli(girdi,klasor,jobLock) {
   }
   const durum = { asama: checkpoint ? "hizalama" : "ses", metinHash, uretimKimligi: kimlik, dil: girdi.dil, ses: girdi.ses, pid: process.pid, basladi: Date.now(), ilerleme: null };
   try { atomikYaz(durumYolu, durum); } catch (e) { gpuBirak(); throw e; }
-  const guncelle = (ek) => { Object.assign(durum, ek, { zaman: Date.now() }); atomikYaz(durumYolu, durum); };
+  const guncelle = (ek) => {
+    const next={...durum,...ek,zaman:Date.now()};
+    atomikYaz(durumYolu,next);Object.assign(durum,next);
+  };
   const olcumId = crypto.randomBytes(8).toString("hex");
   const baslangic = Date.now();
   let asama = durum.asama, asamaBaslangic = baslangic;
@@ -282,9 +296,14 @@ function hariciSesHazirDegilMi(klasor) {
   return d.asama==="bitti" && !!d.uretimKimligi && !finalGecerli(klasor,d);
 }
 
-function yerelTtsEskiMi(klasor, metin) {
+function yerelTtsEskiMi(klasor, metin, beklenen=null) {
   const k = jsonOku(path.join(klasor, "harici-ses.kaynak.json"));
-  return !!(k && k.kaynak === "yerel-tts" && k.metinHash !== hash(metin));
+  if(k?.kaynak!=="yerel-tts")return false;
+  if(k.metinHash!==hash(metin))return true;
+  // Only compare a full identity when both sides have one. Preserve legacy
+  // recordings and manual external audio without guessing their voice settings.
+  if(!beklenen||!k.uretimKimligi)return false;
+  return k.uretimKimligi!==uretimKimligi({...beklenen,metin},beklenen.dizin||VARSAYILAN_DIZIN);
 }
 
 module.exports = { hariciSesHazirDegilMi, uretimSuruyorMu, basla, durumOku, yerelTtsEskiMi, VARSAYILAN_DIZIN };

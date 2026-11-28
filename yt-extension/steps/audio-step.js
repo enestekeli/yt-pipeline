@@ -67,8 +67,12 @@ if (!job.ses_task_id && !(Array.isArray(job.ses_parcalar) && job.ses_parcalar.le
   const dil = (yerelAyar && /^[a-z]{2}$/.test(String(yerelAyar.dil || ""))) ? yerelAyar.dil
     : dilAd.startsWith("ispanyol") || dilAd.startsWith("span") || dilAd.startsWith("es") ? "es"
     : dilAd.startsWith("türk") || dilAd.startsWith("turk") ? "tr" : dilAd.startsWith("alm") || dilAd.startsWith("ger") ? "de" : "en";
+  const yerelGirdi=yerelAktif?{
+    metin:job.anlatim,ttsMetin:telaffuz.telaffuzUygula(job.anlatim,telaffuz.sozlukHazirla(ctxH.telaffuz)).metin,
+    dil,ses:yerelAyar.ses||null,dizin:yerelAyar.dizin||undefined,ayar:yerelAyar.ayar||{}
+  }:null;
   try {
-    if (ctxH.channelId) harici = await kanalIstemci.hariciSesAl(ctxH.channelId, kanalIstemci.isKlasorAdi(job), job.anlatim, dil);
+    if (ctxH.channelId) harici = await kanalIstemci.hariciSesAl(ctxH.channelId, kanalIstemci.isKlasorAdi(job), job.anlatim, dil,yerelGirdi);
   } catch (e) {
     // Yerel TTS açıkken sessizce GenAIPro'ya düşmek kredi harcatır: hata olarak dur.
     if (yerelAktif) throw new Error("YEREL_TTS: yardımcıya ulaşılamadı — " + (e && e.message ? e.message : e));
@@ -79,10 +83,8 @@ if (!job.ses_task_id && !(Array.isArray(job.ses_parcalar) && job.ses_parcalar.le
   // Burada yalnız başlat/durum sor. Bu yerel loopback isteği sağlayıcı kotası tüketmez;
   // kısa yoklama, biten TTS/Whisper sonucunun akışta 30 sn boşuna beklemesini önler.
   if (!harici && yerelAktif && ctxH.channelId) {
-    const telY = telaffuz.telaffuzUygula(job.anlatim, telaffuz.sozlukHazirla(ctxH.telaffuz));
     const d = await kanalIstemci.yerelTts(ctxH.channelId, kanalIstemci.isKlasorAdi(job), {
-      metin: job.anlatim, ttsMetin: telY.metin, dil, ses: yerelAyar.ses || null,
-      dizin: yerelAyar.dizin || undefined, ayar: yerelAyar.ayar || {}, yeniden: !!job.yerel_tts_yeniden,
+      ...yerelGirdi,yeniden:!!job.yerel_tts_yeniden,
     });
     delete job.yerel_tts_yeniden;
     if (d.asama === "hata") {

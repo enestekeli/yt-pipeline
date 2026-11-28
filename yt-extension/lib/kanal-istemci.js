@@ -186,12 +186,12 @@ export async function iceAktarOku(kanal, is, hedef) {
 
 // Dışarıdan alınan seslendirme: iş klasöründe harici-ses.* varsa helper onu senaryoya hizalar
 // (kelime düzeyi SRT) ve sesi döndürür. Dosya yoksa null. Hizalama uzun sürebilir (≤40 dk).
-export async function hariciSesAl(kanal, is, metin, dil) {
+export async function hariciSesAl(kanal, is, metin, dil, yerelTts=null) {
   const c = await cfg();
   const j = await istek(c, "/kanal/" + encodeURIComponent(kanal) + "/harici-ses", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ is, metin, dil }),
+    body: JSON.stringify({ is, metin, dil, ...(yerelTts?{yerelTts}:{}) }),
   }, 45 * 60 * 1000);
   if (j.yok) return null;
   const ikili = atob(String(j.sesB64 || ""));

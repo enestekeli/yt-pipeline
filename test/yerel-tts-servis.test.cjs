@@ -72,7 +72,7 @@ for (const service of [false, true]) {
 }
 
 
-for (const mode of ['resume', 'corrupt', 'missing', 'settings', 'text', 'restart', 'final-srt', 'final-audio', 'publish-restart', 'missing-state']) {
+for (const mode of ['resume', 'corrupt', 'missing', 'settings', 'text', 'restart', 'final-srt', 'final-audio', 'publish-restart', 'missing-state', 'publish-write-failure', 'voice-cache']) {
   test('Checkpoint recovery: ' + mode, async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ytp-checkpoint-'));
     const tts = path.join(home, 'Desktop', 'tts');
@@ -81,7 +81,13 @@ for (const mode of ['resume', 'corrupt', 'missing', 'settings', 'text', 'restart
     fs.mkdirSync(path.join(home, '.ytp-whisper', 'Scripts'), {recursive: true});
     fs.mkdirSync(job);
     for (const f of [path.join(tts, 'speak.py'), path.join(tts, '.venv', 'Scripts', 'python.exe'), path.join(home, '.ytp-whisper', 'Scripts', 'python.exe')]) fs.writeFileSync(f, '');
-    let ses = 0, whisper = 0;
+    let ses = 0, whisper = 0, failPublication=mode==='publish-write-failure';
+    const testFs={...fs,renameSync(from,to){
+      if(failPublication&&path.basename(to)==='yerel-tts.durum.json'&&JSON.parse(fs.readFileSync(from,'utf8')).asama==='bitti'){
+        failPublication=false;throw Error('simulated completed-state write failure');
+      }
+      return fs.renameSync(from,to);
+    }};
     const spawn = (exe, args) => {
       const p = new EventEmitter();
       p.stdout = new EventEmitter(); p.stderr = new EventEmitter();
@@ -100,7 +106,7 @@ for (const mode of ['resume', 'corrupt', 'missing', 'settings', 'text', 'restart
     };
     const load = () => {
       const context = {module:{exports:{}}, __dirname:path.resolve(__dirname,'../ffmpeg-helper'), process,
-        require(name) { if (name === './baseline.js') return {yaz(){}}; if(name==='./process-watchdog.js'||name==='./tts-lock.js')return require('../ffmpeg-helper/'+name.slice(2)); return name === 'child_process' ? {spawn} : name === 'os' ? {homedir:()=>home} : require(name); }};
+        require(name) { if(name==='fs')return testFs; if (name === './baseline.js') return {yaz(){}}; if(name==='./process-watchdog.js'||name==='./tts-lock.js')return require('../ffmpeg-helper/'+name.slice(2)); return name === 'child_process' ? {spawn} : name === 'os' ? {homedir:()=>home} : require(name); }};
       vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,'../ffmpeg-helper/yerel-tts.js'),'utf8'),context);
       return context.module.exports;
     };
@@ -127,7 +133,13 @@ for (const mode of ['resume', 'corrupt', 'missing', 'settings', 'text', 'restart
         fs.writeFileSync(path.join(job,'yerel-tts.durum.json'), JSON.stringify(d));
         api = load();
       }
-      api.basla({...g, yeniden:true}); await wait('bitti');
+      api.basla({...g, yeniden:true});
+      if(mode==='publish-write-failure'){
+        await wait('hata');assert.equal(api.durumOku(job).yayinBekliyor,true);
+        assert.equal(api.hariciSesHazirDegilMi(job),true);
+        api=load();assert.equal(api.basla(g).asama,'bitti');
+      }
+      await wait('bitti');
       assert.equal(ses,['corrupt','missing','settings','text'].includes(mode)?2:1);
       assert.equal(whisper,2);
       assert.equal(api.hariciSesHazirDegilMi(job),false);
@@ -139,6 +151,11 @@ for (const mode of ['resume', 'corrupt', 'missing', 'settings', 'text', 'restart
         fs.writeFileSync(path.join(job,"yerel-tts.durum.json"),JSON.stringify(d));
         api=load();assert.equal(api.basla(g).asama,"bitti");
         assert.equal(ses,1);assert.equal(whisper,2);
+      }
+      if(mode==='voice-cache'){
+        assert.equal(api.yerelTtsEskiMi(job,g.metin,g),false);
+        assert.equal(api.yerelTtsEskiMi(job,g.metin,{...g,ses:'different'}),true);
+        assert.equal(api.yerelTtsEskiMi(job,g.metin,{...g,ayar:{temperature:0.7}}),true);
       }
       if(mode==='missing-state'){
         fs.unlinkSync(path.join(job,"yerel-tts.durum.json"));
