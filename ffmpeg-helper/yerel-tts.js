@@ -22,6 +22,32 @@ const KILIT_ESKIME_MS = 3 * 60 * 60 * 1000;
 const hash = (s) => crypto.createHash("sha1").update(String(s).trim()).digest("hex").slice(0, 16);
 const jsonOku = (y) => { try { return JSON.parse(fs.readFileSync(y, "utf8")); } catch (e) { return null; } };
 const yaz = (y, v) => fs.writeFileSync(y, JSON.stringify(v, null, 2), "utf8");
+// Job state and checkpoint commits use same-directory atomic rename.
+function atomikYaz(y, v) {
+  const tmp = y + '.tmp-' + crypto.randomBytes(8).toString('hex');
+  try { fs.writeFileSync(tmp, JSON.stringify(v, null, 2), { encoding: 'utf8', flag: 'wx' }); fs.renameSync(tmp, y); }
+  finally { try { fs.unlinkSync(tmp); } catch (e) {} }
+}
+const sha256 = (v) => crypto.createHash('sha256').update(v).digest('hex');
+function uretimKimligi(girdi, dizin) {
+  const a = girdi.ayar || {};
+  return sha256(JSON.stringify([1, String(girdi.metin).trim(), String(girdi.ttsMetin || girdi.metin),
+    girdi.dil || 'en', girdi.ses || null, path.resolve(dizin),
+    ...['temperature', 'exaggeration', 'cfg'].map(k => Number.isFinite(Number(a[k])) ? String(a[k]) : null)]));
+}
+function sesImzasi(y) {
+  const st = fs.statSync(y);
+  if (!st.isFile() || st.size <= 0) throw new Error('YEREL_TTS: empty audio');
+  return { boyut: st.size, sha256: sha256(fs.readFileSync(y)) };
+}
+function checkpointOku(klasor, kimlik) {
+  const c = jsonOku(path.join(klasor, 'yerel-tts.checkpoint.json'));
+  if (!c || c.v !== 1 || c.kimlik !== kimlik || !/^yerel-tts\.[a-f0-9]{16}\.mp3$/.test(c.dosya)) return null;
+  try {
+    const s = sesImzasi(path.join(klasor, c.dosya));
+    return s.boyut === c.boyut && s.sha256 === c.sha256 ? c : null;
+  } catch (e) { return null; }
+}
 const canli = (pid) => { if (!pid) return false; try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
 
 function kilitAl(dizin, sahip) {
@@ -70,31 +96,37 @@ function basla(girdi) {
   const metinHash = hash(girdi.metin);
   const durumYolu = path.join(klasor, "yerel-tts.durum.json");
   const d = jsonOku(durumYolu);
-  if (d && d.metinHash === metinHash) {
+  const kimlik = uretimKimligi(girdi, dizin);
+  if (calisan.has(klasor) || (d && ['ses', 'hizalama'].includes(d.asama) && d.pid !== process.pid && canli(d.pid))) return d || { asama: 'ses' };
+  if (d && (d.uretimKimligi ? d.uretimKimligi === kimlik : d.metinHash === metinHash)) {
     if (d.asama === "bitti") return d;
-    if (["ses", "hizalama"].includes(d.asama) && (calisan.has(klasor) || canli(d.pid))) return d;
     if (d.asama === "hata" && !girdi.yeniden) return d;
   }
-  if (calisan.has(klasor)) return d || { asama: "ses" };
+  const checkpoint = checkpointOku(klasor, kimlik);
   const sahip = klasor;
-  const kilit = fs.existsSync(path.join(dizin, "local_service.py")) ? null : kilitAl(dizin, sahip);
+  const kilitGerekli = !checkpoint && !fs.existsSync(path.join(dizin, 'local_service.py'));
+  const kilit = kilitGerekli ? kilitAl(dizin, sahip) : null;
+  let kilitBizde = kilitGerekli && !kilit;
+  const gpuBirak = () => { if (kilitBizde) { kilitBizde = false; kilitBirak(dizin, sahip); } };
   if (kilit) {
-    const s = { asama: "sirada", metinHash, bekledigi: path.basename(kilit.sahip), zaman: Date.now() };
-    yaz(durumYolu, s);
+    const s = { asama: "sirada", metinHash, uretimKimligi: kimlik, bekledigi: path.basename(kilit.sahip), zaman: Date.now() };
+    atomikYaz(durumYolu, s);
     baseline.yaz("tts_gpu_wait", { sonuc: "sirada" });
     return s;
   }
-  const durum = { asama: "ses", metinHash, dil: girdi.dil, ses: girdi.ses, pid: process.pid, basladi: Date.now(), ilerleme: null };
-  yaz(durumYolu, durum);
-  const guncelle = (ek) => { Object.assign(durum, ek, { zaman: Date.now() }); yaz(durumYolu, durum); };
+  const durum = { asama: checkpoint ? "hizalama" : "ses", metinHash, uretimKimligi: kimlik, dil: girdi.dil, ses: girdi.ses, pid: process.pid, basladi: Date.now(), ilerleme: null };
+  try { atomikYaz(durumYolu, durum); } catch (e) { gpuBirak(); throw e; }
+  const guncelle = (ek) => { Object.assign(durum, ek, { zaman: Date.now() }); atomikYaz(durumYolu, durum); };
   const olcumId = crypto.randomBytes(8).toString("hex");
   const baslangic = Date.now();
-  let asama = "ses", asamaBaslangic = baslangic;
+  let asama = durum.asama, asamaBaslangic = baslangic;
   baseline.yaz("tts_start", { id: olcumId, karakter: String(girdi.metin).length });
   const is = (async () => {
-    const ttsYolu = path.join(klasor, "yerel-tts.metin.txt");
+    const checkpointYolu = path.join(klasor, 'yerel-tts.checkpoint.json');
+    const mp3 = path.join(klasor, checkpoint ? checkpoint.dosya : 'yerel-tts.' + olcumId + '.mp3');
+    if (!checkpoint) {
+    const ttsYolu = path.join(klasor, 'yerel-tts.' + olcumId + '.metin.txt');
     fs.writeFileSync(ttsYolu, girdi.ttsMetin || girdi.metin, "utf8");
-    const mp3 = path.join(klasor, "yerel-tts.mp3");
     const a = girdi.ayar || {};
     const args = [path.join(dizin, "speak.py"), "-f", ttsYolu, "-o", mp3, "--lang", girdi.dil || "en"];
     if (girdi.ses) args.push("--voice", girdi.ses);
@@ -106,31 +138,50 @@ function basla(girdi) {
       const m = l.match(/^\s*\[(\d+)\/(\d+)\]/);
       if (m && Date.now() - sonYaz > 5000) { sonYaz = Date.now(); guncelle({ ilerleme: `${m[1]}/${m[2]}` }); baseline.yaz("tts_progress", { id: olcumId, ilerleme: Number(m[1]), toplam: Number(m[2]) }); }
     });
-    if (!fs.existsSync(mp3)) throw new Error("yerel tts: ses dosyası oluşmadı");
-    // Eski dış ses varsa silinmez, yanına kaldırılır.
-    const ttsBitti = Date.now();
-    const hedef = path.join(klasor, "harici-ses.mp3");
-    for (const ad of fs.readdirSync(klasor)) {
-      if (/^harici-ses\.(mp3|mpeg|wav|m4a)$/i.test(ad)) fs.renameSync(path.join(klasor, ad), path.join(klasor, ad + ".eski-" + Date.now()));
+    const imza = sesImzasi(mp3);
+    // Check the audio container and stream before committing a reusable checkpoint.
+    const probe = JSON.parse(await calistir('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=codec_name:format=duration', '-of', 'json', mp3], __dirname));
+    if (!probe.streams?.some(s => s.codec_name === 'mp3') || !Number.isFinite(Number(probe.format?.duration)) || Number(probe.format.duration) <= 0) throw new Error('YEREL_TTS: invalid MP3');
+    const ttsDuvarSn = Math.round((Date.now() - durum.basladi) / 100) / 10;
+    atomikYaz(checkpointYolu, { v: 1, kimlik, dosya: path.basename(mp3), ...imza, ttsDuvarSn });
+    baseline.yaz('tts_stage_end', { id: olcumId, asama, sonuc: 'ok', sureMs: Date.now() - asamaBaslangic });
+    guncelle({ asama: 'hizalama', ilerleme: null, ttsDuvarSn });
+    } else {
+      guncelle({ ttsDuvarSn: checkpoint.ttsDuvarSn });
+      baseline.yaz('tts_checkpoint_resume', { id: olcumId, asama: 'hizalama' });
     }
-    fs.renameSync(mp3, hedef);
-    kilitBirak(dizin, sahip);
-    guncelle({ asama: "hizalama", ilerleme: null, ttsDuvarSn: Math.round((ttsBitti - durum.basladi) / 100) / 10 });
+    gpuBirak();
     const hizalamaBasladi = Date.now();
-    baseline.yaz("tts_stage_end", { id: olcumId, asama, sonuc: "ok", sureMs: Date.now() - asamaBaslangic });
-    asama = "hizalama"; asamaBaslangic = Date.now();
-    baseline.yaz("tts_stage_start", { id: olcumId, asama });
+    asama = 'hizalama'; asamaBaslangic = hizalamaBasladi;
+    baseline.yaz('tts_stage_start', { id: olcumId, asama });
     const orijinal = String(girdi.metin).trim();
-    const metinYolu = path.join(klasor, "harici-ses.metin.txt");
+    const metinYolu = path.join(klasor, 'yerel-hizalama.' + olcumId + '.txt');
     fs.writeFileSync(metinYolu, orijinal, "utf8");
-    const srt = path.join(klasor, "harici-ses.srt");
-    const cikti = await calistir(WHISPER_PY, ["-I", path.join(__dirname, "ses_hizala.py"), hedef, metinYolu, srt, girdi.dil || "en", "small"], __dirname);
+    const srt = path.join(klasor, 'yerel-hizalama.' + olcumId + '.srt');
+    const cikti = await calistir(WHISPER_PY, ["-I", path.join(__dirname, "ses_hizala.py"), mp3, metinYolu, srt, girdi.dil || "en", "small"], __dirname);
     const ozet = JSON.parse(String(cikti).trim().split(/\r?\n/).filter((x) => x.trim().startsWith("{")).pop());
     if (!ozet.ok) throw new Error("yerel tts: hizalama — " + (ozet.hata || "başarısız"));
-    yaz(path.join(klasor, "harici-ses.ozet.json"), ozet);
-    yaz(path.join(klasor, "harici-ses.kaynak.json"), { kaynak: "yerel-tts", metinHash, ses: girdi.ses, dil: girdi.dil, zaman: Date.now() });
+    if (!Number.isFinite(ozet.sure) || ozet.sure <= 0 || !Number.isFinite(ozet.eslesme) || ozet.eslesme < 0 || ozet.eslesme > 1 || !Number.isInteger(ozet.kelime) || ozet.kelime <= 0 || !/\d{2}:\d{2}:\d{2},\d{3}\s+-->/.test(fs.readFileSync(srt, 'utf8'))) throw new Error('YEREL_TTS: invalid alignment artifacts');
+    // Keep the verified private audio intact until final publication is committed.
+    // An incomplete job is fenced off by hariciSesHazirDegilMi.
+    const hedef = path.join(klasor, 'harici-ses.mp3');
+    const yayin = path.join(klasor, 'yerel-yayin.' + olcumId + '.mp3');
+    fs.copyFileSync(mp3, yayin);
+    for (const ad of fs.readdirSync(klasor)) {
+      if (/^harici-ses\.(mp3|mpeg|wav|m4a)$/i.test(ad)) fs.renameSync(path.join(klasor, ad), path.join(klasor, ad + '.eski-' + olcumId));
+    }
+    fs.renameSync(yayin, hedef);
+    // Preserve the audio's original generation mtime for the external cache freshness test.
+    const st = fs.statSync(mp3);
+    fs.utimesSync(hedef, st.atime, new Date(Math.min(st.mtimeMs, fs.statSync(srt).mtimeMs - 1000)));
+    fs.renameSync(metinYolu, path.join(klasor, 'harici-ses.metin.txt'));
+    fs.renameSync(srt, path.join(klasor, 'harici-ses.srt'));
+    atomikYaz(path.join(klasor, 'harici-ses.ozet.json'), ozet);
+    atomikYaz(path.join(klasor, 'harici-ses.kaynak.json'), { kaynak: 'yerel-tts', metinHash, uretimKimligi: kimlik, ses: girdi.ses, dil: girdi.dil, zaman: Date.now() });
     const bitti = Date.now();
     guncelle({ asama: "bitti", bitti, sure: ozet.sure, eslesme: ozet.eslesme, hizalamaSn: Math.round((bitti - hizalamaBasladi) / 100) / 10, toplamSn: Math.round((bitti - durum.basladi) / 100) / 10 });
+    // Cleanup only after the durable completed state has been published.
+    for (const y of [checkpointYolu, mp3, path.join(klasor, 'yerel-tts.' + olcumId + '.metin.txt')]) { try { fs.unlinkSync(y); } catch (e) {} }
     baseline.yaz("tts_stage_end", { id: olcumId, asama, sonuc: "ok", sureMs: Date.now() - asamaBaslangic });
     baseline.yaz("tts_end", { id: olcumId, sonuc: "ok", sureMs: Date.now() - baslangic, sesSn: ozet.sure, eslesme: ozet.eslesme });
   })().catch((e) => {
@@ -138,7 +189,7 @@ function basla(girdi) {
     baseline.yaz("tts_end", { id: olcumId, sonuc: "hata", sureMs: Date.now() - baslangic });
     guncelle({ asama: "hata", hata: String((e && e.message) || e).slice(0, 800) });
   })
-    .finally(() => { calisan.delete(klasor); kilitBirak(dizin, sahip); });
+    .finally(() => { calisan.delete(klasor); gpuBirak(); });
   calisan.set(klasor, is);
   return durum;
 }
@@ -148,9 +199,15 @@ function uretimSuruyorMu(klasor) {
   return calisan.has(klasor);
 }
 
+function hariciSesHazirDegilMi(klasor) {
+  if (uretimSuruyorMu(klasor)) return true;
+  const d = durumOku(klasor);
+  return !!(d && d.uretimKimligi && d.asama !== 'bitti');
+}
+
 function yerelTtsEskiMi(klasor, metin) {
   const k = jsonOku(path.join(klasor, "harici-ses.kaynak.json"));
   return !!(k && k.kaynak === "yerel-tts" && k.metinHash !== hash(metin));
 }
 
-module.exports = { uretimSuruyorMu, basla, durumOku, yerelTtsEskiMi, VARSAYILAN_DIZIN };
+module.exports = { hariciSesHazirDegilMi, uretimSuruyorMu, basla, durumOku, yerelTtsEskiMi, VARSAYILAN_DIZIN };
