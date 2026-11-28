@@ -59,7 +59,8 @@ function checkpointOku(klasor, kimlik) {
     return s.boyut === c.boyut && s.sha256 === c.sha256 ? c : null;
   } catch (e) { return null; }
 }
-const canli = (pid) => { if (!pid) return false; try { process.kill(pid, 0); return true; } catch (e) { return e.code === "EPERM"; } };
+const canli = pid => Number.isInteger(pid)&&pid>0&&!gpuLock.definitelyDead(pid);
+function lockRelease(lock) {try{gpuLock.release(lock);}catch(e){baseline.yaz("tts_lock_release_failed",{});}}
 
 function calistir(exe,args,cwd,satir,timeoutMs=60000) {
   return runChild(exe,args,cwd,{spawnFn:spawn,onLine:satir,timeoutMs,onTimeout:(type)=>{
@@ -123,7 +124,17 @@ function durumOku(klasor) {
 // Başlat ya da durumu döndür (idempotent). girdi: {klasor, metin, ttsMetin, dil, ses, dizin, ayar}
 function basla(girdi) {
   const klasor=fs.realpathSync(girdi.klasor);
-  if (!fs.existsSync(klasor)) throw new Error("yerel tts: iş klasörü yok: " + klasor);
+  if(calisan.has(klasor))return durumOku(klasor)||{asama:"ses"};
+  const jobLock=gpuLock.jobAcquire(klasor);
+  if(!jobLock.owner){
+    const d=durumOku(klasor),k=jobLock.busy;
+    if(!k?.token||!canli(k.pid))return {asama:"hata",hata:"YEREL_TTS_LOCK_UNCERTAIN: job lock owner cannot be safely recovered"};
+    return d&&["ses","hizalama"].includes(d.asama)?d:{asama:"sirada",bekledigi:"job owner"};
+  }
+  try{return baslaKilitli(girdi,klasor,jobLock);}
+  finally{if(!calisan.has(klasor))lockRelease(jobLock);}
+}
+function baslaKilitli(girdi,klasor,jobLock) {
   const dizin = girdi.dizin || VARSAYILAN_DIZIN;
   const py = path.join(dizin, ".venv", "Scripts", "python.exe");
   if (!fs.existsSync(path.join(dizin, "speak.py")) || !fs.existsSync(py)) throw new Error("yerel tts: " + dizin + " içinde speak.py / .venv yok");
@@ -135,20 +146,27 @@ function basla(girdi) {
   if (calisan.has(klasor) || (d && ['ses', 'hizalama'].includes(d.asama) && d.pid !== process.pid && canli(d.pid))) return d || { asama: 'ses' };
   if (d && (d.uretimKimligi ? d.uretimKimligi === kimlik : d.metinHash === metinHash)) {
     if (d.asama === "bitti" && finalGecerli(klasor,d)) return d;
+    if(d.yayinBekliyor && d.finalImza && d.uretimKimligi===kimlik && finalGecerli(klasor,d)){
+      const done={...d,asama:"bitti",yayinBekliyor:false,bitti:Date.now(),zaman:Date.now()};
+      atomikYaz(durumYolu,done);
+      baseline.yaz("tts_publication_recovered",{});
+      return done;
+    }
     if (d.asama === "hata" && !girdi.yeniden) return d;
   }
   const checkpoint = checkpointOku(klasor, kimlik) || (d?.asama==="bitti" ? finalSestenCheckpoint(klasor,d,kimlik):null);
   const sharedTts=fs.existsSync(path.join(dizin,"local_service.py"));
   const sharedWhisper=fs.existsSync(path.join(VARSAYILAN_DIZIN,"local_service.py"));
   const lock=!checkpoint&&!sharedTts?gpuLock.acquire(dizin,klasor):null;
-  const gpuBirak=()=>{if(lock?.owner)try{gpuLock.release(lock);}catch(e){baseline.yaz("tts_lock_release_failed",{});} };
+  let gpuReleased=false,gpuUncertain=false;
+  const gpuBirak=()=>{if(!gpuReleased&&!gpuUncertain&&lock?.owner){gpuReleased=true;lockRelease(lock);}};
   if(lock?.busy) {
     const kilit=lock.busy;
-    const alive=canli(kilit.pid);
+    const alive=canli(kilit.pid)&&!kilit.blocked;
     const s = { asama: alive?"sirada":"hata", metinHash, uretimKimligi: kimlik, bekledigi: path.basename(String(kilit.sahip||"unknown")), zaman: Date.now(),
       ...(!alive?{hata:"YEREL_TTS_LOCK_UNCERTAIN: verify no direct TTS process is running before removing .ytp-kilit"}:{}) };
     atomikYaz(durumYolu, s);
-    baseline.yaz("tts_gpu_wait", { sonuc: "sirada" });
+    baseline.yaz("tts_gpu_wait", { sonuc:s.asama });
     return s;
   }
   const durum = { asama: checkpoint ? "hizalama" : "ses", metinHash, uretimKimligi: kimlik, dil: girdi.dil, ses: girdi.ses, pid: process.pid, basladi: Date.now(), ilerleme: null };
@@ -171,10 +189,20 @@ function basla(girdi) {
       if (Number.isFinite(Number(a[k]))) args.push(bayrak, String(a[k]));
     }
     let sonYaz = 0;
-    await calistir(py, args, dizin, (l) => {
+    try {await calistir(py, args, dizin, (l) => {
       const m = l.match(/^\s*\[(\d+)\/(\d+)\]/);
       if (m && Date.now() - sonYaz > 5000) { sonYaz = Date.now(); guncelle({ ilerleme: `${m[1]}/${m[2]}` }); baseline.yaz("tts_progress", { id: olcumId, ilerleme: Number(m[1]), toplam: Number(m[2]) }); }
-    },sharedTts?SHARED_CLIENT_MS:DIRECT_TTS_MS);
+    },sharedTts?SHARED_CLIENT_MS:DIRECT_TTS_MS);}
+    catch(e){
+      // A Windows venv launcher may leave descendants after termination.
+      // Do not hand the GPU to another direct job until an operator verifies it.
+      if(lock?.owner&&e.terminationRequested){
+        gpuUncertain=true;
+        try{gpuLock.quarantine(lock,"direct child termination; descendants unverified");}catch(_){}
+        throw Error("YEREL_TTS_LOCK_UNCERTAIN: "+e.message);
+      }
+      throw e;
+    }
     const imza = sesImzasi(mp3);
     // Check the audio container and stream before committing a reusable checkpoint.
     const probe = JSON.parse(await calistir('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=codec_name:format=duration', '-of', 'json', mp3], __dirname));
@@ -201,9 +229,14 @@ function basla(girdi) {
     if (!Number.isFinite(ozet.sure) || ozet.sure <= 0 || !Number.isFinite(ozet.eslesme) || ozet.eslesme < 0 || ozet.eslesme > 1 || !Number.isInteger(ozet.kelime) || ozet.kelime <= 0 || !/\d{2}:\d{2}:\d{2},\d{3}\s+-->/.test(fs.readFileSync(srt, 'utf8'))) throw new Error('YEREL_TTS: invalid alignment artifacts');
     // Keep the verified private audio intact until final publication is committed.
     // An incomplete job is fenced off by hariciSesHazirDegilMi.
+    const finalImza={audio:sesImzasi(mp3).sha256,srt:sha256(fs.readFileSync(srt)),ozet:sha256(JSON.stringify(ozet,null,2))};
+    // Durable intent: a crash after all final renames but before completed state
+    // can be recovered without rerunning either model.
+    guncelle({yayinBekliyor:true,finalImza,sure:ozet.sure,eslesme:ozet.eslesme});
     const hedef = path.join(klasor, 'harici-ses.mp3');
     const yayin = path.join(klasor, 'yerel-yayin.' + olcumId + '.mp3');
     fs.copyFileSync(mp3, yayin);
+    if(sesImzasi(yayin).sha256!==finalImza.audio)throw Error("YEREL_TTS: publication copy mismatch");
     for (const ad of fs.readdirSync(klasor)) {
       if (/^harici-ses\.(mp3|mpeg|wav|m4a)$/i.test(ad)) fs.renameSync(path.join(klasor, ad), path.join(klasor, ad + '.eski-' + olcumId));
     }
@@ -216,10 +249,12 @@ function basla(girdi) {
     atomikYaz(path.join(klasor, 'harici-ses.ozet.json'), ozet);
     atomikYaz(path.join(klasor, 'harici-ses.kaynak.json'), { kaynak: 'yerel-tts', metinHash, uretimKimligi: kimlik, ses: girdi.ses, dil: girdi.dil, zaman: Date.now() });
     const bitti = Date.now();
-    const finalImza={audio:sesImzasi(hedef).sha256,srt:sha256(fs.readFileSync(path.join(klasor,"harici-ses.srt"))),ozet:sha256(fs.readFileSync(path.join(klasor,"harici-ses.ozet.json")))};
-    guncelle({ asama: "bitti", finalImza, bitti, sure: ozet.sure, eslesme: ozet.eslesme, hizalamaSn: Math.round((bitti - hizalamaBasladi) / 100) / 10, toplamSn: Math.round((bitti - durum.basladi) / 100) / 10 });
+    if(!finalGecerli(klasor,durum))throw Error("YEREL_TTS: publication validation failed");
+    guncelle({ asama: "bitti", yayinBekliyor:false, finalImza, bitti, sure: ozet.sure, eslesme: ozet.eslesme, hizalamaSn: Math.round((bitti - hizalamaBasladi) / 100) / 10, toplamSn: Math.round((bitti - durum.basladi) / 100) / 10 });
     // Cleanup only after the durable completed state has been published.
-    for (const y of [checkpointYolu, mp3, path.join(klasor, 'yerel-tts.' + olcumId + '.metin.txt')]) { try { fs.unlinkSync(y); } catch (e) {} }
+    // Only the inputs associated with this successful, verified attempt.
+    const inputForAudio=mp3.replace(/\.mp3$/,".metin.txt");
+    for (const y of [checkpointYolu,mp3,inputForAudio,path.join(klasor,'yerel-tts.'+olcumId+'.metin.txt')]) {try{fs.unlinkSync(y);}catch(e){} }
     baseline.yaz("tts_stage_end", { id: olcumId, asama, sonuc: "ok", sureMs: Date.now() - asamaBaslangic });
     baseline.yaz("tts_end", { id: olcumId, sonuc: "ok", sureMs: Date.now() - baslangic, sesSn: ozet.sure, eslesme: ozet.eslesme });
   })().catch((e) => {
@@ -228,7 +263,7 @@ function basla(girdi) {
     try{guncelle({ asama: "hata", hata: String((e && e.message) || e).slice(0, 800) });}
     catch(writeError){baseline.yaz("tts_state_write_failed",{});}
   })
-    .finally(() => { calisan.delete(klasor); gpuBirak(); });
+    .finally(() => { gpuBirak(); lockRelease(jobLock); calisan.delete(klasor); });
   calisan.set(klasor, is);
   return durum;
 }
@@ -239,9 +274,10 @@ function uretimSuruyorMu(klasor) {
 }
 
 function hariciSesHazirDegilMi(klasor) {
-  if (uretimSuruyorMu(klasor)) return true;
+  if (uretimSuruyorMu(klasor)||fs.existsSync(path.join(klasor,".ytp-job-lock")))return true;
   const d = durumOku(klasor);
-  if(!d)return false;
+  if(!d)return fs.existsSync(path.join(klasor,"yerel-tts.checkpoint.json"))||
+    jsonOku(path.join(klasor,"harici-ses.kaynak.json"))?.kaynak==="yerel-tts";
   if(d.uretimKimligi && d.asama!=="bitti")return true;
   return d.asama==="bitti" && !!d.uretimKimligi && !finalGecerli(klasor,d);
 }

@@ -87,7 +87,11 @@ if (!job.ses_task_id && !(Array.isArray(job.ses_parcalar) && job.ses_parcalar.le
     delete job.yerel_tts_yeniden;
     if (d.asama === "hata") {
       job.yerel_tts_yeniden = true; // yeniden_dene bir sonraki turda üretimi baştan başlatsın
-      throw new Error("YEREL_TTS: " + (d.hata || "üretim başarısız"));
+      const hata=String(d.hata||"üretim başarısız");
+      // A quarantined GPU or an uncertain watchdog outcome requires inspection,
+      // not repeated automatic production attempts.
+      if(/YEREL_TTS_LOCK_UNCERTAIN|YEREL_TTS_PROCESS_TIMEOUT/i.test(hata))throw new Error("YEREL_TTS_DURDU: "+hata);
+      throw new Error("YEREL_TTS: "+hata);
     }
     if (d.asama !== "bitti") {
       const ozet = d.asama === "sirada" ? `sırada (GPU'yu ${d.bekledigi || "başka iş"} kullanıyor)`

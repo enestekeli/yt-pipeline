@@ -72,7 +72,7 @@ for (const service of [false, true]) {
 }
 
 
-for (const mode of ['resume', 'corrupt', 'missing', 'settings', 'text', 'restart', 'final-srt', 'final-audio']) {
+for (const mode of ['resume', 'corrupt', 'missing', 'settings', 'text', 'restart', 'final-srt', 'final-audio', 'publish-restart', 'missing-state']) {
   test('Checkpoint recovery: ' + mode, async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ytp-checkpoint-'));
     const tts = path.join(home, 'Desktop', 'tts');
@@ -134,6 +134,16 @@ for (const mode of ['resume', 'corrupt', 'missing', 'settings', 'text', 'restart
       assert.equal(fs.existsSync(path.join(job,'yerel-tts.checkpoint.json')),false);
       assert.equal(fs.existsSync(path.join(job,'harici-ses.mp3')),true);
       assert.ok(fs.statSync(path.join(job,'harici-ses.srt')).mtimeMs > fs.statSync(path.join(job,'harici-ses.mp3')).mtimeMs);
+      if(mode==='publish-restart'){
+        const d=api.durumOku(job);d.asama="hizalama";d.yayinBekliyor=true;
+        fs.writeFileSync(path.join(job,"yerel-tts.durum.json"),JSON.stringify(d));
+        api=load();assert.equal(api.basla(g).asama,"bitti");
+        assert.equal(ses,1);assert.equal(whisper,2);
+      }
+      if(mode==='missing-state'){
+        fs.unlinkSync(path.join(job,"yerel-tts.durum.json"));
+        assert.equal(api.hariciSesHazirDegilMi(job),true);
+      }
       if(mode.startsWith('final-')){
         fs.writeFileSync(path.join(job,mode==='final-srt'?'harici-ses.srt':'harici-ses.mp3'),'corrupt-final');
         assert.equal(api.hariciSesHazirDegilMi(job),true);
