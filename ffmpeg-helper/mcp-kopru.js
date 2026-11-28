@@ -16,6 +16,7 @@
 const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
+const { isDeepStrictEqual } = require("node:util");
 const baseline = require("./baseline.js");
 
 const CLAUDE_AKTIF_MS = 15 * 60 * 1000; // bu süre içinde Claude geldiyse uzantı sık yoklar
@@ -68,8 +69,14 @@ function kopruOlustur({ simdi = () => Date.now() } = {}) {
     return new Promise((coz) => {
       const set = bekleyenler.get(id) || new Set();
       bekleyenler.set(id, set);
-      const zaman = setTimeout(() => { set.delete(coz); coz(); }, Math.min(ms, MAKS_BEKLEME_MS));
-      set.add(() => { clearTimeout(zaman); coz(); });
+      const uyandir = () => {
+        clearTimeout(zaman);
+        set.delete(uyandir);
+        if (!set.size && bekleyenler.get(id) === set) bekleyenler.delete(id);
+        coz();
+      };
+      const zaman = setTimeout(uyandir, Math.min(ms, MAKS_BEKLEME_MS));
+      set.add(uyandir);
     });
   }
 
@@ -136,7 +143,13 @@ function kopruOlustur({ simdi = () => Date.now() } = {}) {
     },
     sonucYaz(id, cevap) {
       sonUzanti = simdi();
-      return { ok: true, kabul: bitir(String(id || ""), cevap && typeof cevap === "object" ? cevap : { ok: false, hata: "boş cevap" }) };
+      const kimlik = String(id || "");
+      const k = komutlar.get(kimlik);
+      const sonuc = cevap && typeof cevap === "object" ? cevap : { ok: false, hata: "boş cevap" };
+      if (k && k.durum === "bitti" && isDeepStrictEqual(k.cevap, sonuc)) {
+        return { ok: true, kabul: false, tekrar: true };
+      }
+      return { ok: true, kabul: bitir(kimlik, sonuc) };
     },
   };
 }

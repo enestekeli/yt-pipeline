@@ -1394,13 +1394,14 @@ const mcpKoprusu = mcpKopru.kopruKur({
     const c = await helperCfg();
     const kanal = await kanalIstemci.aktifKanal().catch(() => "");
     // Uzun yoklamada istek bekleme süresi kadar açık kalır; zaman aşımı ondan uzun olmalı.
-    return helperApi(c, "/mcp/uzanti/komutlar", {
+    const r = await helperApi(c, "/mcp/uzanti/komutlar", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kanal, bekleMs }),
     }, bekleMs + 10000, "köprü");
+    return { ...r, hedef: { port: c.port || 8765 } };
   },
-  bildir: async (id, cevap) => {
-    const c = await helperCfg();
-    await helperApi(c, "/mcp/uzanti/sonuc", {
+  bildir: async (id, cevap, hedef) => {
+    const c = hedef || await helperCfg();
+    return helperApi(c, "/mcp/uzanti/sonuc", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, cevap }),
     }, 10000, "köprü");
   },
