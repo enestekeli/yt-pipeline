@@ -12,6 +12,7 @@ const fs = require("fs");
 const path = require("path");
 const os = require("os");
 const crypto = require("crypto");
+const { Buffer } = require("node:buffer");
 const { spawn } = require("child_process");
 const baseline = require("./baseline.js");
 const {runChild}=require("./process-watchdog.js");
