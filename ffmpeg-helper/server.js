@@ -25,7 +25,7 @@ const FFPROBE = process.env.FFPROBE || "ffprobe";
 const TOKEN = crypto.randomBytes(32).toString("hex");
 // Claude Code köprüsü (bkz. mcp-kopru.js): MCP sunucusunun anahtarı uzantınınkinden ayrı.
 const MCP_ANAHTAR = crypto.randomBytes(32).toString("hex");
-const mcpKopru = mcpKopruModul.kopruOlustur();
+let mcpKopru = require.main === module ? null : mcpKopruModul.kopruOlustur();
 const EXTENSION_ORIGIN = /^chrome-extension:\/\/[a-p]{32}$/;
 const ENV_EXTENSION_ID = String(process.env.EXTENSION_ID || "").trim();
 // Uzantı kimliği helper'ın kendi konumundan hesaplanır (bkz. uzanti-kimligi.js): manifest'te key
@@ -1496,6 +1496,7 @@ const sunucu = http.createServer(async (req, res) => {
       return;
     }
 
+    if (url.startsWith("/mcp/") && !mcpKopru) { cevap(res,503,{ok:false,hata:"MCP journal unavailable"}); return; }
     if (await mcpKopruModul.rota(req, res, url, {
       kopru: mcpKopru, mcpAnahtar: MCP_ANAHTAR, jsonOku, cevap,
       // Uzantının MCP'ye döndürdüğü her sonuçta diskteki anahtar değerleri maskelenir.
@@ -1518,6 +1519,8 @@ sunucu.on("error", (e) => {
 if (require.main === module) {
   sunucu.listen(PORT, "127.0.0.1", async () => {
     baseline.baslat();
+    try { mcpKopru = mcpKopruModul.kopruOlustur({journalDir:path.join(REPO_KOK,".mcp","journal-"+PORT)}); }
+    catch(e) { console.error("[mcp] Durable journal unavailable; MCP disabled:", e.message); }
     eskiYuklemeleriTemizle();
     const surum = await ffmpegSurum();
     console.log("YT Pipeline FFmpeg yardımcısı → http://127.0.0.1:" + PORT);
@@ -1525,6 +1528,7 @@ if (require.main === module) {
     console.log("Çıktı klasörü: " + CIKTI_DIR);
     console.log(surum ? ("FFmpeg: " + surum) : "⚠️ FFmpeg BULUNAMADI — winget install Gyan.FFmpeg");
     try {
+      if (!mcpKopru) throw Error("MCP journal unavailable");
       const dosya = mcpKopruModul.anahtarDosyasiYaz(REPO_KOK, PORT, MCP_ANAHTAR);
       console.log("Claude Code köprüsü hazır → " + dosya);
     } catch (e) { console.log("⚠️ Claude Code köprü anahtarı yazılamadı: " + e.message); }

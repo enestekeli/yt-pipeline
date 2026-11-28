@@ -42,6 +42,7 @@ import * as paralel from "./lib/paralel.js";
 import * as jobContext from "./lib/job-context.js";
 import * as diskDuzenleme from "./lib/disk-duzenleme.js";
 import * as mcpKopru from "./lib/mcp-kopru.js";
+import { outboxOlustur } from "./lib/mcp-outbox.js";
 import { cfg as helperCfg, api as helperApi } from "./adapters/helper-istemci.js";
 
 const MAX_DENEME = 3;   // aynı adımda hızlı deneme sayısı
@@ -1390,6 +1391,12 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
 // --- Claude Code köprüsü -------------------------------------------------------------------
 // Komutlar yerel yardımcının kuyruğundan alınır, mesajIsle'den geçer, sonuç geri yazılır.
 const mcpKoprusu = mcpKopru.kopruKur({
+  outbox: outboxOlustur({storage:{
+    getKeys: () => chrome.storage.local.getKeys ? chrome.storage.local.getKeys() : chrome.storage.local.get(null).then(Object.keys),
+    get: k => chrome.storage.local.get(k),
+    set: v => chrome.storage.local.set(v),
+    remove: k => chrome.storage.local.remove(k),
+  }}),
   al: async (bekleMs = 0) => {
     const c = await helperCfg();
     const kanal = await kanalIstemci.aktifKanal().catch(() => "");
@@ -1397,12 +1404,12 @@ const mcpKoprusu = mcpKopru.kopruKur({
     const r = await helperApi(c, "/mcp/uzanti/komutlar", {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kanal, bekleMs }),
     }, bekleMs + 10000, "köprü");
-    return { ...r, hedef: { port: c.port || 8765 } };
+    return { ...r, hedef: { port: c.port || 8765, ...(r.journalId?{journalId:r.journalId}:{}) } };
   },
   bildir: async (id, cevap, hedef) => {
     const c = hedef || await helperCfg();
     return helperApi(c, "/mcp/uzanti/sonuc", {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, cevap }),
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, cevap, journalId:hedef?.journalId }),
     }, 10000, "köprü");
   },
   calistir: (mesaj) => mcpKopru.komutCalistir(mesaj, {

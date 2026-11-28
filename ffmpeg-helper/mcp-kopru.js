@@ -8,7 +8,7 @@
 // (<repo>/.mcp/helper-<port>.json, .gitignore'da). Dosyayı okuyabilen yerel süreç zaten
 // kullanıcının kendisi; /session'ın Origin'siz isteğe verdiği anahtarla aynı tehdit modeli.
 //
-// Kuyruk RAM'de: yardımcı kapanınca bekleyen komutlar düşer, MCP tarafı zaman aşımı görür.
+// Durable journal is optional for isolated unit tests; the listening helper enables it.
 // Komut uzantıya BİR KEZ teslim edilir, tekrar gönderilmez: "yeni iş aç" gibi bir komutun iki
 // kez çalışması, hiç çalışmamasından kötü. Sonucu gelmeyen teslim edilmiş komut "kayıp"
 // sayılır; Claude durumu iş detayından kontrol eder.
@@ -18,6 +18,7 @@ const path = require("path");
 const crypto = require("crypto");
 const { isDeepStrictEqual } = require("node:util");
 const baseline = require("./baseline.js");
+const { journalAc } = require("./mcp-journal.js");
 
 const CLAUDE_AKTIF_MS = 15 * 60 * 1000; // bu süre içinde Claude geldiyse uzantı sık yoklar
 const KAYIP_MS = 20 * 60 * 1000;        // teslim edilip sonucu gelmeyen komut (en uzun araç bütçesi 15 dk'dan büyük)
@@ -28,8 +29,12 @@ const MAKS_BEKLEME_MS = 120 * 1000;
 // 30 sn boşta kalınca kapanıyor; her tur depo okuduğu için 25 sn'nin altında kalınır.
 const UZANTI_BEKLEME_MS = 25 * 1000;
 
-function kopruOlustur({ simdi = () => Date.now() } = {}) {
-  const komutlar = new Map(); // id → { id, mesaj, durum: bekliyor|alindi|bitti, cevap, olusma, alinma }
+function kopruOlustur({ simdi = () => Date.now(), journalDir = null } = {}) {
+  const journal = journalDir ? journalAc(journalDir) : null;
+  const komutlar = journal ? journal.records : new Map();
+  function kaydet(k) { if (journal) journal.put(k); komutlar.set(k.id,k); }
+  function sil(id) { if (journal) journal.remove(id); komutlar.delete(id); }
+  function mesajHash(m) { return crypto.createHash("sha256").update(JSON.stringify(m)).digest("hex"); } // id → { id, mesaj, durum: bekliyor|alindi|bitti, cevap, olusma, alinma }
   const bekleyenler = new Map(); // id → Set<resolve>
   const uzantiBekleyenler = new Set(); // komut gelince uyandırılacak uzun yoklamalar
   let sonClaude = 0;
@@ -42,22 +47,24 @@ function kopruOlustur({ simdi = () => Date.now() } = {}) {
       if (k.durum === "alindi" && t - k.alinma > KAYIP_MS) {
         bitir(id, { ok: false, kayip: true, hata: "uzantı komutu aldı ama sonuç bildirmedi (worker yeniden başlamış olabilir) — işin durumunu kontrol et, körlemesine tekrarlama" });
       }
-      if (k.durum === "bitti" && t - k.bitis > SAKLAMA_MS) komutlar.delete(id);
+      if (k.durum === "bitti" && t - k.bitis > SAKLAMA_MS) sil(id);
       // MCP tarafı (sunucu.js komut) enFazlaMs sonra "almadı" diye vazgeçiyor ve rehber tekrar
       // çağırtıyor; komut kuyrukta kalırsa Chrome açılınca İKİ kez çalışırdı (gorselDegistir,
       // kapakUret, konuEkle: kredi/ikinci iş). Süresi dolan teslim edilmez, kapanır.
       if (k.durum === "bekliyor" && k.sonGecerlilik && t > k.sonGecerlilik) {
         bitir(id, { ok: false, suresiDoldu: true, hata: "komut teslim edilmeden süresi doldu; uzantı gelince tekrar çağır" });
       }
-      if (k.durum === "bekliyor" && t - k.olusma > SAKLAMA_MS) komutlar.delete(id);
+      if (k.durum === "bekliyor" && t - k.olusma > SAKLAMA_MS) bitir(id, { ok:false, suresiDoldu:true, hata:"MCP command expired" });
     }
   }
 
   function bitir(id, cevap) {
     const k = komutlar.get(id);
     if (!k || k.durum === "bitti") return false;
-    k.durum = "bitti"; k.cevap = cevap; k.bitis = simdi();
-    baseline.yaz("mcp_end", { id, sonuc: cevap.kayip ? "kayip" : cevap.suresiDoldu ? "suresi_doldu" : cevap.ok ? "ok" : "hata", sureMs: k.bitis - k.olusma, ...(k.alinma != null ? { islemMs: k.bitis - k.alinma } : {}) });
+    const done = { ...k, durum:"bitti", cevap, bitis:simdi() };
+    delete done.mesaj;
+    kaydet(done);
+    baseline.yaz("mcp_end", { id, sonuc: cevap.kayip ? "kayip" : cevap.suresiDoldu ? "suresi_doldu" : cevap.ok ? "ok" : "hata", sureMs: done.bitis - done.olusma, ...(done.alinma != null ? { islemMs: done.bitis - done.alinma } : {}) });
     for (const coz of bekleyenler.get(id) || []) coz();
     bekleyenler.delete(id);
     return true;
@@ -92,15 +99,24 @@ function kopruOlustur({ simdi = () => Date.now() } = {}) {
 
   return {
     // --- MCP sunucusu (Claude) ---
-    async komutEkle(mesaj, bekleMs, enFazlaMs) {
+    async komutEkle(mesaj, bekleMs, enFazlaMs, istekId, journalId) {
       sonClaude = simdi();
       temizle();
       if (!mesaj || typeof mesaj !== "object" || typeof mesaj.tip !== "string") {
         return { ok: false, hata: "mesaj.tip gerekli" };
       }
-      const id = crypto.randomBytes(8).toString("hex");
-      const toplam = Number(enFazlaMs) > 0 ? Number(enFazlaMs) : 4 * 60 * 1000;
-      komutlar.set(id, { id, mesaj, durum: "bekliyor", olusma: simdi(), sonGecerlilik: simdi() + toplam + TESLIM_PAYI_MS });
+      if (istekId != null && (!journal || journalId !== journal.journalId || !/^[a-f0-9]{16}$/.test(istekId)))
+        return { ok:false, hata:"MCP journal identity or request ID mismatch" };
+      const id = istekId || crypto.randomBytes(8).toString("hex");
+      const mh = mesajHash(mesaj);
+      const existing = komutlar.get(id);
+      if (existing) {
+        if (existing.mesajHash !== mh) return { ok:false, hata:"MCP request ID reused with different payload" };
+        await sonucBekle(id, Number(bekleMs)||0);
+        return sonucGorunumu(id);
+      }
+      const toplam = Number(enFazlaMs) > 0 ? Math.min(Number(enFazlaMs), 30*60*1000) : 4 * 60 * 1000;
+      kaydet({ id, mesaj, mesajHash:mh, durum:"bekliyor", olusma:simdi(), sonGecerlilik:simdi()+toplam+(istekId?0:TESLIM_PAYI_MS) });
       baseline.yaz("mcp_enqueue", { id, bekleyen: [...komutlar.values()].filter(k => k.durum === "bekliyor").length });
       for (const uyandir of uzantiBekleyenler) uyandir();
       uzantiBekleyenler.clear();
@@ -115,7 +131,8 @@ function kopruOlustur({ simdi = () => Date.now() } = {}) {
     },
     durum() {
       sonClaude = simdi();
-      return { ok: true, kanal: uzantiKanal || null, uzanti_son_gorulme_sn: sonUzanti ? Math.round((simdi() - sonUzanti) / 1000) : null,
+      temizle();
+      return { ok: true, ...(journal ? {journalId:journal.journalId}:{}), kanal: uzantiKanal || null, uzanti_son_gorulme_sn: sonUzanti ? Math.round((simdi() - sonUzanti) / 1000) : null,
         bekleyen: [...komutlar.values()].filter((k) => k.durum !== "bitti").length };
     },
     // --- Uzantı ---
@@ -137,18 +154,27 @@ function kopruOlustur({ simdi = () => Date.now() } = {}) {
       if (typeof kanal === "string") uzantiKanal = kanal;
       temizle();
       const verilecek = [...komutlar.values()].filter((k) => k.durum === "bekliyor");
-      for (const k of verilecek) { k.durum = "alindi"; k.alinma = simdi(); baseline.yaz("mcp_deliver", { id: k.id, kuyrukMs: k.alinma - k.olusma }); }
-      return { ok: true, komutlar: verilecek.map((k) => ({ id: k.id, mesaj: k.mesaj })),
+      const teslim = [];
+      for (const k of verilecek) {
+        const next = {...k, durum:"alindi", alinma:simdi()};
+        delete next.mesaj;
+        try { kaydet(next); } catch (e) { if (!teslim.length) throw e; break; }
+        teslim.push({id:k.id, mesaj:k.mesaj});
+        baseline.yaz("mcp_deliver", {id:k.id,kuyrukMs:next.alinma-k.olusma});
+      }
+      return { ok:true, ...(journal?{journalId:journal.journalId}:{}), komutlar:teslim,
         claudeAktif: simdi() - sonClaude < CLAUDE_AKTIF_MS, uzunYoklama: true };
     },
-    sonucYaz(id, cevap) {
+    sonucYaz(id, cevap, journalId) {
       sonUzanti = simdi();
+      if (journalId != null && journalId !== journal?.journalId) return {ok:true,kabul:false};
       const kimlik = String(id || "");
       const k = komutlar.get(kimlik);
       const sonuc = cevap && typeof cevap === "object" ? cevap : { ok: false, hata: "boş cevap" };
       if (k && k.durum === "bitti" && isDeepStrictEqual(k.cevap, sonuc)) {
         return { ok: true, kabul: false, tekrar: true };
       }
+      if (!k || k.durum !== "alindi") return {ok:true,kabul:false};
       return { ok: true, kabul: bitir(kimlik, sonuc) };
     },
   };
@@ -202,7 +228,7 @@ async function rota(req, res, url, { kopru, mcpAnahtar, uzantiYetkili, jsonOku, 
     }
     if (req.method === "POST" && url === "/mcp/uzanti/sonuc") {
       const veri = await jsonOku(req);
-      cevap(res, 200, kopru.sonucYaz(veri.id, maskele(veri.cevap, gizliler())));
+      cevap(res, 200, kopru.sonucYaz(veri.id, maskele(veri.cevap, gizliler()), veri.journalId));
       return true;
     }
   }
@@ -214,11 +240,12 @@ async function rota(req, res, url, { kopru, mcpAnahtar, uzantiYetkili, jsonOku, 
     if (req.method === "GET" && url === "/mcp/claude/durum") { cevap(res, 200, kopru.durum()); return true; }
     if (req.method === "POST" && url === "/mcp/claude/komut") {
       const veri = await jsonOku(req);
-      cevap(res, 200, await kopru.komutEkle(veri.mesaj, veri.bekleMs, veri.enFazlaMs));
+      cevap(res, 200, await kopru.komutEkle(veri.mesaj, veri.bekleMs, veri.enFazlaMs, veri.istekId, veri.journalId));
       return true;
     }
     const m = url.match(/^\/mcp\/claude\/sonuc\/([a-f0-9]{16})$/);
     if (req.method === "GET" && m) {
+      if (sorgu.has("journal") && sorgu.get("journal") !== kopru.durum().journalId) { cevap(res,409,{ok:false,hata:"MCP journal identity mismatch"}); return true; }
       cevap(res, 200, await kopru.sonuc(m[1], Number(sorgu.get("bekle")) || 0));
       return true;
     }

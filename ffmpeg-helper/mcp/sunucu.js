@@ -10,6 +10,7 @@
 const fs = require("fs");
 const path = require("path");
 const readline = require("readline");
+const crypto = require("node:crypto");
 
 const REPO_KOK = path.join(__dirname, "..", "..");
 const zamanlama = require("../capcut/zamanlama.js");
@@ -31,12 +32,14 @@ async function istek(h, yol, secenekler = {}, timeoutMs = 150000) {
       ...secenekler, signal: ac.signal,
       headers: { "Content-Type": "application/json", Authorization: "Bearer " + h.anahtar, ...(secenekler.headers || {}) },
     });
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok || !j.ok) throw new Error(j.hata || "HTTP " + r.status);
+    let j;
+    try { j=await r.json(); } catch(e) { const err=new Error("Invalid helper response"); err.retryable=true; throw err; }
+    if (!r.ok || !j.ok) { const err=new Error(j.hata || "HTTP "+r.status); err.retryable=r.status===401||r.status>=500; throw err; }
     return j;
   } catch (e) {
-    if (e && e.name === "AbortError") throw new Error(`yardımcı (port ${h.port}) cevap vermedi`);
-    if (e && /fetch failed|ECONNREFUSED/i.test(String(e.message || e.cause))) throw new Error(`yardımcı (port ${h.port}) kapalı — start.bat açık mı?`);
+    if (e && (e.name === "AbortError" || /fetch failed|ECONNREFUSED|terminated/i.test(String(e.message || e.cause)))) {
+      const err=new Error("Helper transport interrupted (port "+h.port+")"); err.retryable=true; throw err;
+    }
     throw e;
   } finally { clearTimeout(zaman); }
 }
@@ -51,7 +54,7 @@ async function yardimcilar() {
     const h = { port: Number(k.port), anahtar: String(k.anahtar || "") };
     try {
       const durum = await istek(h, "/mcp/claude/durum", { method: "GET" }, 3000);
-      sonuc.push({ ...h, kanal: durum.kanal, uzanti_son_gorulme_sn: durum.uzanti_son_gorulme_sn });
+      sonuc.push({ ...h, kanal: durum.kanal, journalId:durum.journalId, uzanti_son_gorulme_sn: durum.uzanti_son_gorulme_sn });
     } catch (e) { /* kapalı ya da eski anahtar: yok say */ }
   }));
   return sonuc.sort((a, b) => a.port - b.port);
@@ -81,6 +84,7 @@ let onayBekleme = { aralikMs: 5000, tur: 18 };
 
 // Komutu kuyruğa bırakır ve sonucu bekler. Worker uyuyorsa teslim ~1 dk sürebilir.
 async function komut(h, mesaj, enFazlaMs = 4 * 60 * 1000) {
+  if (h.journalId) return kaliciKomut(h,mesaj,enFazlaMs);
   const bitis = Date.now() + enFazlaMs;
   let r = await istek(h, "/mcp/claude/komut", { method: "POST", body: JSON.stringify({ mesaj, bekleMs: Math.min(60000, enFazlaMs), enFazlaMs }) });
   while (!r.bitti && Date.now() < bitis) {
@@ -90,6 +94,42 @@ async function komut(h, mesaj, enFazlaMs = 4 * 60 * 1000) {
     throw new Error(`uzantı komutu ${Math.round(enFazlaMs / 1000)} sn içinde ${r.teslim ? "bitirmedi (işliyor olabilir — işin durumunu kontrol et, körlemesine tekrarlama)" : "almadı — Chrome ve uzantı açık mı?"}`);
   }
   return r.cevap;
+}
+
+// Reconnect only to the original durable journal, never to another channel/helper.
+async function kaliciKomut(h, mesaj, enFazlaMs) {
+  const id=crypto.randomBytes(8).toString("hex"), journalId=h.journalId;
+  const deadline=Date.now()+Math.min(enFazlaMs,30*60*1000);
+  let hedef={...h}, submitted=false, reconnect=false;
+  while(Date.now()<deadline) {
+    try {
+      if(reconnect) {
+        const k=h.anahtarYenile ? await h.anahtarYenile() : JSON.parse(fs.readFileSync(path.join(ANAHTAR_DIZIN,"helper-"+h.port+".json"),"utf8"));
+        if(Number(k.port)!==Number(h.port)) throw Error("MCP helper port mismatch");
+        hedef={...h,anahtar:String(k.anahtar||"")};
+        const state=await istek(hedef,"/mcp/claude/durum",{method:"GET"},Math.max(1,Math.min(3000,deadline-Date.now())));
+        if(state.journalId!==journalId) throw Error("MCP journal changed; command outcome unknown, do not replay: "+id);
+        reconnect=false;
+      }
+      const remaining=deadline-Date.now();
+      if(remaining<=0) break;
+      let r;
+      if(!submitted) {
+        r=await istek(hedef,"/mcp/claude/komut",{method:"POST",body:JSON.stringify({mesaj,bekleMs:0,enFazlaMs:remaining,istekId:id,journalId})},Math.min(5000,remaining));
+        submitted=true;
+      } else {
+        const wait=Math.min(20000,Math.max(0,remaining-100));
+        r=await istek(hedef,"/mcp/claude/sonuc/"+id+"?bekle="+wait+"&journal="+journalId,{method:"GET"},Math.max(1,Math.min(wait+2000,remaining)));
+      }
+      if(r.id!==id) throw Error("MCP request identity mismatch; do not replay: "+id);
+      if(r.bitti) return r.cevap;
+    } catch(e) {
+      if(!e.retryable && !["ENOENT","EACCES","EBUSY"].includes(e.code)) throw new Error(e.message+" (MCP id "+id+")");
+      reconnect=true;
+      await uyu(Math.min(500,Math.max(0,deadline-Date.now())));
+    }
+  }
+  throw Error("MCP command deadline exceeded; outcome unknown, inspect job before retrying (id "+id+")");
 }
 
 // Uzantı cevabı ok:false ise anlamlı hata metni.

@@ -1,0 +1,7 @@
+# MCP reliability (phase 2)
+- Helper uses a per-port journal under ignored .mcp/journal-PORT. Only the actual listening process opens it. Atomic per-record replace with file fsync; not a guarantee against power loss. Corruption disables MCP instead of recreating an empty journal. Do not delete the journal to recover an uncertain job.
+- Command is recorded before delivery. A delivered command is never redelivered on restart. A lost delivery acknowledgement is therefore ambiguous, not exactly-once execution. Inspect job before manual retry.
+- New clients use stable per-invocation IDs and verify the journal identity on reconnect. This does not deduplicate a new tool invocation. Old helper/client combinations retain legacy behavior.
+- Browser result outbox uses chrome.storage.local (128 records, 32 MiB target, one hour retention). Only results are retried; unacknowledged results survive worker recreation. Storage failures use bounded direct delivery and log a warning. Results may include job content: keep browser profile and .mcp private; never commit them. Helper masks configured secrets before storing results.
+- Completed records retained one hour; delivered without a result marked uncertain after 20 minutes. Pending commands expire. Journal bounded to 512 records/64 MiB. No auto retry of paid work. A result that arrives after a terminal loss/expiry is rejected.
+- Validate with npm test and real production idle-window restart. Do not start a second helper on the same port or reload an active extension.

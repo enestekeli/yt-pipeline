@@ -200,14 +200,25 @@ export async function komutCalistir(mesaj, { isle, tumJoblar, bul = null, loglar
 // alarmı bekliyordu (46 sn). Eski yardımcı uzunYoklama demez: o zaman eski aralıkla yoklanır.
 // Komutlar birbirini BEKLEMEZ: kareleri diske yazmak gibi dakikalar süren bir komut sürerken
 // iş durumu okumaları da cevaplanır (mesajIsle zaten panelden eşzamanlı mesaj alıyor).
-export function kopruKur({ al, bildir, calistir, aralikMs = 1500, uzunYoklamaMs = 20000, zamanla = setTimeout, bekle = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+export function kopruKur({ al, bildir, calistir, outbox = null, aralikMs = 1500, uzunYoklamaMs = 20000, zamanla = setTimeout, bekle = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
   let calisiyor = false;
   let zamanlayici = null;
   let uzunYoklama = false;
+  const running = new Set();
+  const flush = () => { if(outbox) outbox.flush(bildir).catch(e=>console.warn("[mcp] Outbox flush failed:", e.message)); };
   async function komutuIsle(k, hedef) {
+    const key = String(hedef?.port || "") + ":" + k.id;
+    if(running.has(key)) return;
+    running.add(key);
+    try {
+    if(outbox && (await outbox.list()).some(r=>r.id===k.id && r.port===Number(hedef?.port))) { flush(); return; }
     let cevap;
     try { cevap = await calistir(k.mesaj); }
     catch (e) { cevap = { ok: false, hata: String((e && e.message) || e) }; }
+    if(outbox) {
+      try { await outbox.put(k.id, cevap, hedef); flush(); return; }
+      catch(e) { console.warn("[mcp] Result could not be persisted; bounded direct delivery:", e.message); }
+    }
     // Retry only the result, never the command. Keep the original helper target.
     for (let deneme = 0; deneme < 3; deneme++) {
       try {
@@ -224,9 +235,12 @@ export function kopruKur({ al, bildir, calistir, aralikMs = 1500, uzunYoklamaMs 
         await bekle(deneme === 0 ? 1000 : 3000);
       }
     }
+    } catch(e) { console.warn("[mcp] Command processing stopped:", k.id, e.message); }
+    finally { running.delete(key); }
   }
   async function yokla() {
     if (calisiyor) return;
+    flush();
     calisiyor = true;
     let devam = false;
     try {
