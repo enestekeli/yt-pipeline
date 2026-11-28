@@ -239,6 +239,10 @@ function baslaKilitli(girdi,klasor,jobLock) {
     const srt = path.join(klasor, 'yerel-hizalama.' + olcumId + '.srt');
     const cikti = await calistir(WHISPER_PY, ["-I", path.join(__dirname, "ses_hizala.py"), mp3, metinYolu, srt, girdi.dil || "en", "small"], __dirname,undefined,sharedWhisper?SHARED_CLIENT_MS:DIRECT_WHISPER_MS);
     const ozet = JSON.parse(String(cikti).trim().split(/\r?\n/).filter((x) => x.trim().startsWith("{")).pop());
+    if(typeof ozet.whisper_cache==="boolean")baseline.yaz("whisper_performance",{
+      id:olcumId,sonuc:ozet.whisper_cache?"cache":"inference",decodeMs:ozet.decode_ms,
+      inferenceMs:ozet.inference_ms,alignMs:ozet.align_ms
+    });
     if (!ozet.ok) throw new Error("yerel tts: hizalama — " + (ozet.hata || "başarısız"));
     if (!Number.isFinite(ozet.sure) || ozet.sure <= 0 || !Number.isFinite(ozet.eslesme) || ozet.eslesme < 0 || ozet.eslesme > 1 || !Number.isInteger(ozet.kelime) || ozet.kelime <= 0 || !/\d{2}:\d{2}:\d{2},\d{3}\s+-->/.test(fs.readFileSync(srt, 'utf8'))) throw new Error('YEREL_TTS: invalid alignment artifacts');
     // Keep the verified private audio intact until final publication is committed.

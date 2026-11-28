@@ -186,18 +186,32 @@ export async function iceAktarOku(kanal, is, hedef) {
 
 // Dışarıdan alınan seslendirme: iş klasöründe harici-ses.* varsa helper onu senaryoya hizalar
 // (kelime düzeyi SRT) ve sesi döndürür. Dosya yoksa null. Hizalama uzun sürebilir (≤40 dk).
+export async function hariciSesCevabi(r) {
+  if(!String(r.headers?.get?.("Content-Type")||"").toLowerCase().startsWith("application/vnd.ytp.audio-v1"))
+    return r.json();
+  const body=await r.blob();
+  if(body.size<5)throw Error("harici ses: truncated binary response");
+  const n=new DataView(await body.slice(0,4).arrayBuffer()).getUint32(0,false);
+  if(n<2||n>8*1024*1024||4+n>=body.size)throw Error("harici ses: invalid binary metadata");
+  const j=JSON.parse(await body.slice(4,4+n).text());
+  return {...j,blob:body.slice(4+n,body.size,"audio/mpeg")};
+}
+
 export async function hariciSesAl(kanal, is, metin, dil, yerelTts=null) {
   const c = await cfg();
-  const j = await istek(c, "/kanal/" + encodeURIComponent(kanal) + "/harici-ses", {
+  const j = await api(c, "/kanal/" + encodeURIComponent(kanal) + "/harici-ses", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ is, metin, dil, ...(yerelTts?{yerelTts}:{}) }),
-  }, 45 * 60 * 1000);
+    body: JSON.stringify({ is, metin, dil, binary:1, ...(yerelTts?{yerelTts}:{}) }),
+  }, 45 * 60 * 1000,"kanal",hariciSesCevabi);
   if (j.yok) return null;
-  const ikili = atob(String(j.sesB64 || ""));
-  const bayt = new Uint8Array(ikili.length);
-  for (let i = 0; i < ikili.length; i++) bayt[i] = ikili.charCodeAt(i);
-  const blob = new Blob([bayt], { type: "audio/mpeg" });
+  let blob=j.blob;
+  if(!blob){
+    const ikili=atob(String(j.sesB64||""));
+    const bayt=new Uint8Array(ikili.length);
+    for(let i=0;i<ikili.length;i++)bayt[i]=ikili.charCodeAt(i);
+    blob=new Blob([bayt],{type:"audio/mpeg"});
+  }
   if (!blob.size || !j.srt) throw new Error("harici ses: helper boş döndü");
   return { blob, srt: j.srt, sure: j.sure, kelime: j.kelime, eslesme: j.eslesme, dosya: j.dosya };
 }

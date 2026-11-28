@@ -1436,9 +1436,32 @@ const sunucu = http.createServer(async (req, res) => {
           });
         }
         console.log("[harici-ses] " + m[1] + "/" + veri.is + " · " + ozet.kelime + " kelime · eşleşme " + ozet.eslesme + (taze ? " (önbellek)" : ""));
-        cevap(res, 200, { ok: true, sesB64: fs.readFileSync(mp3).toString("base64"), srt: fs.readFileSync(srtYolu, "utf8"),
-          sure: ozet.sure, kelime: ozet.kelime, eslesme: ozet.eslesme, dosya: path.basename(sesYolu) });
-      } catch (e) { cevap(res, 400, { ok: false, hata: String((e && e.message) || e) }); }
+        const meta={ok:true,srt:fs.readFileSync(srtYolu,"utf8"),sure:ozet.sure,kelime:ozet.kelime,eslesme:ozet.eslesme,dosya:path.basename(sesYolu)};
+        const transferStart=Date.now();
+        // Negotiated binary framing: uint32 BE JSON length, JSON UTF-8, raw MP3.
+        // Old extensions keep receiving the original JSON/base64 contract.
+        if(veri.binary===1){
+          const head=Buffer.from(JSON.stringify(meta),"utf8");
+          if(head.length>8*1024*1024)throw Error("harici ses: metadata too large");
+          const fd=await fs.promises.open(mp3,"r");
+          try {
+            const st=await fd.stat();
+            if(!st.isFile()||!st.size)throw Error("harici ses: empty MP3");
+            if(res.destroyed)return;
+            const prefix=Buffer.alloc(4);prefix.writeUInt32BE(head.length);
+            res.writeHead(200,{"Content-Type":"application/vnd.ytp.audio-v1","Cache-Control":"no-store",
+              "Content-Length":4+head.length+st.size});
+            res.write(prefix);res.write(head);
+            const {pipeline}=require("node:stream/promises");
+            await pipeline(fd.createReadStream({autoClose:false}),res);
+            baseline.yaz("audio_transfer",{sonuc:"binary",sureMs:Date.now()-transferStart,audioBytes:st.size});
+          }finally{await fd.close();}
+        }else{
+          const audio=fs.readFileSync(mp3);
+          cevap(res,200,{...meta,sesB64:audio.toString("base64")});
+          baseline.yaz("audio_transfer",{sonuc:"base64",sureMs:Date.now()-transferStart,audioBytes:audio.length});
+        }
+      } catch (e) { if(res.headersSent||res.destroyed){if(!res.destroyed)res.destroy();}else cevap(res, 400, { ok: false, hata: String((e && e.message) || e) }); }
       return;
     }
     // Yerel TTS (Masaüstü	ts, Chatterbox): arka planda üret + Whisper ile hizala; çağrı her

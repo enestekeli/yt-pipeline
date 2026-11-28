@@ -7,7 +7,8 @@ const { performance, monitorEventLoopDelay } = require("perf_hooks");
 
 const ALANLAR = new Set(["id", "asama", "sonuc", "sureMs", "kuyrukMs", "islemMs",
   "pid", "aktif", "bekleyen", "rss", "heap", "bosRam", "toplamRam", "cpuMs", "aralikMs",
-  "eventLoopP95Ms", "status", "ilerleme", "toplam", "eslesme", "sesSn", "karakter", "dropped"]);
+  "eventLoopP95Ms", "status", "ilerleme", "toplam", "eslesme", "sesSn", "karakter", "dropped",
+  "decodeMs","inferenceMs","alignMs","audioBytes"]);
 const METIN = new Set(["id", "asama", "sonuc"]);
 function satir(event, alanlar = {}) {
   const veri = { ts: new Date().toISOString(), event };

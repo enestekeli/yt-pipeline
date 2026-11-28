@@ -39,7 +39,7 @@ async function tokenAl(c) {
 // yetki sorunudur; sonsuz döngüye girmemek için orada durulur.
 // etiket: hatanın hangi motordan geldiğini gösterir. İki motor aynı istemciyi paylaştığı için
 // "HTTP 500" gibi bir mesajın kaynağı yoksa akış kaydından teşhis edilemiyor.
-export async function api(c, yol, secenekler = {}, timeoutMs = 60000, etiket = "") {
+export async function api(c, yol, secenekler = {}, timeoutMs = 60000, etiket = "", oku = null) {
   const on = etiket ? etiket + ": " : "";
   for (let deneme = 0; deneme < 2; deneme++) {
     const token = yetkiToken.get(taban(c)) || await tokenAl(c);
@@ -53,7 +53,7 @@ export async function api(c, yol, secenekler = {}, timeoutMs = 60000, etiket = "
       throw new Error("oturum: " + on + "yardımcıya bağlantı koptu — " + String((e && e.message) || e));
     }
     if (r.status === 401 && deneme === 0) { if(yetkiToken.get(taban(c))===token) yetkiToken.delete(taban(c)); continue; }
-    const j = await r.json().catch(() => ({}));
+    const j = r.ok && oku ? await oku(r) : await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) throw new Error(on + (j.hata || ("HTTP " + r.status)));
     return j;
   }

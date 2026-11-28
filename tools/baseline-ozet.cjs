@@ -19,6 +19,12 @@ for (const file of fs.readdirSync(dir).filter(x => /^helper-.*\.jsonl$/.test(x))
     if (e.event === "mcp_end") { add("MCP toplam ms / "+e.sonuc, e.sureMs); add("MCP islem ms / "+e.sonuc, e.islemMs); }
     if (e.event === "tts_stage_end" || e.event === "tts_end" || e.event === "http_end") add(e.event+" / "+(e.asama||"toplam")+" / "+e.sonuc+" ms",e.sureMs);
     if (e.event === "tts_end" && e.sonuc === "ok") { add("Whisper eslesme %",e.eslesme*100); if(e.sesSn>0)add("TTS+Whisper real-time factor",e.sureMs/1000/e.sesSn); }
+    if(e.event==="whisper_performance") {
+      add("Whisper decode ms / "+e.sonuc,e.decodeMs);
+      add("Whisper inference ms / "+e.sonuc,e.inferenceMs);
+      add("Whisper align ms / "+e.sonuc,e.alignMs);
+    }
+    if(e.event==="audio_transfer") { add("Audio transfer ms / "+e.sonuc,e.sureMs);add("Audio transfer MiB",e.audioBytes/1048576); }
     if (e.event === "helper_sample") { samples++; add("Helper RSS MiB", e.rss/1048576); add("Bos sistem RAM MiB",e.bosRam/1048576); add("Helper CPU % (tek cekirdek)",e.cpuMs/e.aralikMs*100); add("Event loop p95 ms", e.eventLoopP95Ms); }
   }
 }
