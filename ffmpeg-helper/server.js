@@ -1385,6 +1385,11 @@ const sunucu = http.createServer(async (req, res) => {
         const metin = String(veri.metin || "").trim();
         if (!metin) throw new Error("harici ses: senaryo metni boş");
         // Yerel TTS'in eski bir metinle ürettiği ses: senaryo değiştiyse kullanılmaz (yeniden üretilir).
+        if (yerelTts.uretimSuruyorMu(path.dirname(sesYolu))) {
+          baseline.yaz("harici_ses_yerel_bekle", {});
+          cevap(res, 200, { ok: true, yok: true });
+          return;
+        }
         if (yerelTts.yerelTtsEskiMi(path.dirname(sesYolu), metin)) { cevap(res, 200, { ok: true, yok: true, eski: true }); return; }
         const dil = /^[a-z]{2}$/.test(String(veri.dil || "")) ? veri.dil : "en";
         const klasor = path.dirname(sesYolu);

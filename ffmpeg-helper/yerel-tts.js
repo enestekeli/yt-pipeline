@@ -144,9 +144,13 @@ function basla(girdi) {
 }
 
 // Dış ses yolu için: dosya yerel TTS'ten geldiyse ve metin değiştiyse eski sesi kullanma.
+function uretimSuruyorMu(klasor) {
+  return calisan.has(klasor);
+}
+
 function yerelTtsEskiMi(klasor, metin) {
   const k = jsonOku(path.join(klasor, "harici-ses.kaynak.json"));
   return !!(k && k.kaynak === "yerel-tts" && k.metinHash !== hash(metin));
 }
 
-module.exports = { basla, durumOku, yerelTtsEskiMi, VARSAYILAN_DIZIN };
+module.exports = { uretimSuruyorMu, basla, durumOku, yerelTtsEskiMi, VARSAYILAN_DIZIN };
