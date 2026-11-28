@@ -3,6 +3,7 @@
 // override'lar ayarlar.promptlar altında saklanır. Boşsa aşağıdaki VARSAYILAN kullanılır.
 
 import { otoriteBloku, kurallariHazirla } from "./baslik-kontrol.js";
+import { gecmisBloku as kapakGecmisBloku } from "./kapak-kalip.js";
 import * as state from "./state.js";
 import * as format from "./format.js";
 
@@ -1101,7 +1102,7 @@ async function kanalDegerleri(ctx = null) {
     sahneTipiKuralBloku: f.sahneTipleriAktif
       ? " (TİP) tek harf: sahne tipleri bölümünde tanımlı A/B/C... harflerinden biri."
       : " Sahne harfi yazma; prompt doğal etiket + kadrajla başlasın.",
-    kapakFormuluBloku: blok(f.kapakFormulu, "KAPAK YAZISI KURALLARI"),
+    kapakFormuluBloku: blok(f.kapakFormulu, "KAPAK YAZISI KURALLARI") + kapakGecmisBloku(ctx && ctx.kapakGecmis),
     // Shorts. Kelime aralığı ve kapanış kanal ayarından; ayar yoksa genel varsayılan.
     shortsKelimeMin: Number(f.shortsKelimeMin) || 110,
     shortsKelimeMax: Number(f.shortsKelimeMax) || 140,

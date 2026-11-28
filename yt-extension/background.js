@@ -21,6 +21,7 @@ import { AKIS_DURUMLARI, TEST_ATLANAN_DURUMLAR, ONAY_DURUMLARI, BITMIS_DURUMLARI
 import * as artifact from "./lib/artifact.js";
 import * as gorselKontrol from "./lib/gorsel-kontrol.js";
 import * as promptlar from "./lib/promptlar.js";
+import * as kapakKalip from "./lib/kapak-kalip.js";
 import * as parsers from "./lib/parsers.js";
 import { adimaDon, montajTuruYenile, ekSahneEklenebilir, altyaziyaDonulebilir } from "./lib/rewind.js";
 import * as workflowEngine from "./lib/workflow-engine.js";
@@ -1258,7 +1259,7 @@ function mesajIsle(msg, sendResponse) {
       const ctx = await jobContext.olustur({ ...j, channelSnapshot: await state.sonradanIslemSnapshotu(j) });
       const fmt = ctx.format || {};
       const sablon = String(fmt.kapakGorselSablonu || "").trim();
-      if (!sablon) { cevapla({ ok: false, hata: "kanal profilinde kapak görsel şablonu yok (format.kapakGorselSablonu)" }); return; }
+      if (!sablon && !fmt.kapakGorselSablonlari) { cevapla({ ok: false, hata: "kanal profilinde kapak görsel şablonu yok (format.kapakGorselSablonlari / kapakGorselSablonu)" }); return; }
       const tumu = await state.acikJoblar();
       if (tumu.some((x) => ["FLOW_URETIM", "GORSEL_DEGISTIRME"].includes(x.durum))) {
         cevapla({ ok: false, hata: "Flow şu an video kareleri üretiyor; o bitince kapak üret" }); return;
@@ -1275,7 +1276,11 @@ function mesajIsle(msg, sendResponse) {
         if (!paketler.length) { cevapla({ ok: false, hata: "yayın paketi yok — önce A/B/C başlıklarını seç" }); return; }
         const eksik = paketler.map((p, i) => (String(p.kapakSahne || "").trim() ? null : ["A", "B", "C"][i] || i + 1)).filter(Boolean);
         if (eksik.length) { cevapla({ ok: false, hata: `kapak sahnesi eksik (${eksik.join(", ")}) — bu paketler kapak sahnesi alanından önce üretildi; başlık adımını yeniden çalıştır ya da paketlere kapakSahne yaz` }); return; }
-        const kapakPromptlari = paketler.map((p) => promptlar.doldur(sablon, { UST: p.kapakYazisi || "", ALT: p.kapakYazisi2 || "", SAHNE: p.kapakSahne }));
+        // K1–K6: paketin kalıbına göre kanal profilindeki kalıp şablonu; kalıp yoksa eski tek şablon.
+        const kurulan = paketler.map((p) => kapakKalip.kapakPromptuKur(fmt, p, promptlar.doldur));
+        const kurHata = kurulan.map((r, i) => (r.hata ? `${["A", "B", "C"][i] || i + 1}: ${r.hata}` : null)).filter(Boolean);
+        if (kurHata.length) { cevapla({ ok: false, hata: kurHata.join(" · ") }); return; }
+        const kapakPromptlari = kurulan.map((r) => r.prompt);
         paketSirasi = paketler.map((_, i) => i);
         j.kapak_uretim = { durum: "uretiliyor", uretimNo, baslangic: Date.now(), promptlar: kapakPromptlari, paketSirasi };
         await state.kaydet(j);

@@ -22,6 +22,8 @@
 
 const SERBEST = "-";
 
+import { kalipKontrol } from "./kapak-kalip.js";
+
 function derle(desen) {
   try { return desen ? new RegExp(desen, "i") : null; } catch (e) { return null; }
 }
@@ -133,6 +135,10 @@ export function oneriKontrol(oneri, secenekler = {}) {
     if (y.re.test(kapakMetni)) uyarilar.push({ seviye: "yasak", mesaj: `kapakta ${y.ad}` });
   }
   for (const u of kapakCevapKontrol(baslik, kapaklar)) uyarilar.push(u);
+  // Kapak kalıbı (K1–K6) — yalnız kanal profilinde kalıp şablonları varsa (bkz. lib/kapak-kalip.js).
+  if (secenekler.kalipAktif) {
+    for (const u of kalipKontrol(oneri, secenekler.kapakGecmis || [])) uyarilar.push(u);
+  }
   return { kalip, kapakKelime, uyarilar };
 }
 
