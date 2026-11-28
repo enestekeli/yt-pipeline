@@ -83,3 +83,18 @@ test("extension persistent result survives worker recreation without command rep
   await k2.yokla();for(let i=0;i<20;i++)await tick();
   assert.equal((await o.list()).length,0);assert.equal(runs,1);
 });
+
+test("abrupt process exit after delivery preserves uncertainty, not replay",async t=>{
+  const dir=fixture(t);
+  const modulePath=path.resolve(__dirname,"../ffmpeg-helper/mcp-kopru.js");
+  const child=require("node:child_process").spawnSync(process.execPath,["-e",`
+    const {kopruOlustur}=require(process.argv[1]);
+    (async()=>{const h=kopruOlustur({journalDir:process.argv[2]});
+      await h.komutEkle({tip:"konuEkle"},0,60000,"0123456789abcdef",h.durum().journalId);
+      h.komutlariVer();process.exit(77);
+    })().catch(()=>process.exit(1));`,modulePath,dir],{timeout:10000});
+  assert.equal(child.status,77,child.stderr?.toString());
+  const h=kopruOlustur({journalDir:dir});
+  assert.equal(h.komutlariVer().komutlar.length,0);
+  assert.equal((await h.sonuc(ID,0)).teslim,true);
+});

@@ -8,7 +8,7 @@
     "node": ">=18"
   },
   "scripts": {
-    "test": "node test/calistir.js && node --test test/mcp-transport.test.cjs test/mcp-outbox.test.cjs test/mcp-recovery.test.cjs test/yerel-tts-servis.test.cjs",
+    "test": "node test/calistir.js",
     "helper": "node ffmpeg-helper/server.js",
     "kontrol": "node test/calistir.js",
     "yt-analytics-oauth": "node tools/youtube-analytics-oauth.js",

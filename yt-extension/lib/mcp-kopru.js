@@ -211,7 +211,10 @@ export function kopruKur({ al, bildir, calistir, outbox = null, aralikMs = 1500,
     if(running.has(key)) return;
     running.add(key);
     try {
-    if(outbox && (await outbox.list()).some(r=>r.id===k.id && r.port===Number(hedef?.port))) { flush(); return; }
+    if(outbox) {
+      try { if((await outbox.list()).some(r=>r.id===k.id && r.port===Number(hedef?.port))) { flush(); return; } }
+      catch(e) { console.warn("[mcp] Outbox read failed:",e.message); }
+    }
     let cevap;
     try { cevap = await calistir(k.mesaj); }
     catch (e) { cevap = { ok: false, hata: String((e && e.message) || e) }; }

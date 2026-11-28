@@ -2,7 +2,9 @@ import baselineTestleri from "./baseline.test.js";
 // Tüm testleri koşar: `node test/calistir.js`
 // Harici bağımlılık yok; Node 18+ yeterli.
 
-import { ozet } from "./yardimci.js";
+import { ozet, test, grup } from "./yardimci.js";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import stateTestleri from "./state.test.js";
 import sunucuTestleri from "./sunucu.test.js";
 import ayristiriciTestleri from "./ayristirici.test.js";
@@ -55,6 +57,15 @@ const hepsi = [sozlesmeTestleri, orkestraTestleri, artifactTestleri, gorseldbTes
 
 hepsi.splice(hepsi.indexOf(claudeTestleri) + 1, 0, flowTestleri);
 hepsi.unshift(baselineTestleri);
+// Separate processes isolate the node:test suite from legacy global fetch/chrome stubs.
+grup("engine fault injection and transport regression");
+for (const name of ["mcp-transport.test.cjs","mcp-outbox.test.cjs","mcp-recovery.test.cjs","yerel-tts-servis.test.cjs"]) {
+  await test(name, () => {
+    const r=spawnSync(process.execPath,["--test",fileURLToPath(new URL(name,import.meta.url))],
+      {stdio:"inherit",timeout:60000});
+    if (r.error || r.status!==0) throw new Error(name+" failed: "+(r.error?.message||r.status||r.signal));
+  });
+}
 for (const calistir of hepsi) await calistir();
 
 process.exit(ozet() ? 0 : 1);

@@ -51,7 +51,7 @@ function kopruOlustur({ simdi = () => Date.now(), journalDir = null } = {}) {
       // MCP tarafı (sunucu.js komut) enFazlaMs sonra "almadı" diye vazgeçiyor ve rehber tekrar
       // çağırtıyor; komut kuyrukta kalırsa Chrome açılınca İKİ kez çalışırdı (gorselDegistir,
       // kapakUret, konuEkle: kredi/ikinci iş). Süresi dolan teslim edilmez, kapanır.
-      if (k.durum === "bekliyor" && k.sonGecerlilik && t > k.sonGecerlilik) {
+      if (k.durum === "bekliyor" && k.sonGecerlilik && t >= k.sonGecerlilik) {
         bitir(id, { ok: false, suresiDoldu: true, hata: "komut teslim edilmeden süresi doldu; uzantı gelince tekrar çağır" });
       }
       if (k.durum === "bekliyor" && t - k.olusma > SAKLAMA_MS) bitir(id, { ok:false, suresiDoldu:true, hata:"MCP command expired" });
