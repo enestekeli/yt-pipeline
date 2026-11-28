@@ -51,7 +51,7 @@ function baslat() {
     const histogram = monitorEventLoopDelay({ resolution: 20 });
     histogram.enable();
     let cpu = process.cpuUsage(), once = performance.now();
-    kayit.yaz("helper_start", { pid: process.pid });
+    kayit.yaz("helper_start", { pid: process.pid, asama:"engine-phase6-v1" });
     timer = setInterval(() => {
       try {
         const simdi = performance.now(), fark = process.cpuUsage(cpu), mem = process.memoryUsage();

@@ -60,7 +60,7 @@ hepsi.splice(hepsi.indexOf(claudeTestleri) + 1, 0, flowTestleri);
 hepsi.unshift(baselineTestleri,schedulerTestleri);
 // Separate processes isolate the node:test suite from legacy global fetch/chrome stubs.
 grup("engine fault injection and transport regression");
-for (const name of ["mcp-transport.test.cjs","mcp-outbox.test.cjs","mcp-recovery.test.cjs","yerel-tts-servis.test.cjs","tts-runtime.test.cjs","storage-manager.test.cjs"]) {
+for (const name of ["mcp-transport.test.cjs","mcp-outbox.test.cjs","mcp-recovery.test.cjs","yerel-tts-servis.test.cjs","tts-runtime.test.cjs","storage-manager.test.cjs","engine-stress.test.cjs"]) {
   await test(name, () => {
     const r=spawnSync(process.execPath,["--test",fileURLToPath(new URL(name,import.meta.url))],
       {stdio:"inherit",timeout:60000});
