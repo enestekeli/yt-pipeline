@@ -49,7 +49,7 @@ for (const service of [false, true]) {
       return p;
     };
     const context = { module: { exports: {} }, __dirname: path.resolve(__dirname, '../ffmpeg-helper'), process,
-      require(name) { if (name === './baseline.js') return { yaz() {} }; return name === 'child_process' ? { spawn } : name === 'os' ? { homedir: () => home } : require(name); } };
+      require(name) { if (name === './baseline.js') return { yaz() {} }; if(name==='./process-watchdog.js'||name==='./tts-lock.js')return require('../ffmpeg-helper/'+name.slice(2)); return name === 'child_process' ? { spawn } : name === 'os' ? { homedir: () => home } : require(name); } };
     vm.runInNewContext(fs.readFileSync(path.resolve(__dirname, '../ffmpeg-helper/yerel-tts.js'), 'utf8'), context);
     try {
       const api = context.module.exports;
@@ -72,7 +72,7 @@ for (const service of [false, true]) {
 }
 
 
-for (const mode of ['resume', 'corrupt', 'missing', 'settings', 'text', 'restart']) {
+for (const mode of ['resume', 'corrupt', 'missing', 'settings', 'text', 'restart', 'final-srt', 'final-audio']) {
   test('Checkpoint recovery: ' + mode, async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'ytp-checkpoint-'));
     const tts = path.join(home, 'Desktop', 'tts');
@@ -100,7 +100,7 @@ for (const mode of ['resume', 'corrupt', 'missing', 'settings', 'text', 'restart
     };
     const load = () => {
       const context = {module:{exports:{}}, __dirname:path.resolve(__dirname,'../ffmpeg-helper'), process,
-        require(name) { if (name === './baseline.js') return {yaz(){}}; return name === 'child_process' ? {spawn} : name === 'os' ? {homedir:()=>home} : require(name); }};
+        require(name) { if (name === './baseline.js') return {yaz(){}}; if(name==='./process-watchdog.js'||name==='./tts-lock.js')return require('../ffmpeg-helper/'+name.slice(2)); return name === 'child_process' ? {spawn} : name === 'os' ? {homedir:()=>home} : require(name); }};
       vm.runInNewContext(fs.readFileSync(path.resolve(__dirname,'../ffmpeg-helper/yerel-tts.js'),'utf8'),context);
       return context.module.exports;
     };
@@ -134,6 +134,14 @@ for (const mode of ['resume', 'corrupt', 'missing', 'settings', 'text', 'restart
       assert.equal(fs.existsSync(path.join(job,'yerel-tts.checkpoint.json')),false);
       assert.equal(fs.existsSync(path.join(job,'harici-ses.mp3')),true);
       assert.ok(fs.statSync(path.join(job,'harici-ses.srt')).mtimeMs > fs.statSync(path.join(job,'harici-ses.mp3')).mtimeMs);
+      if(mode.startsWith('final-')){
+        fs.writeFileSync(path.join(job,mode==='final-srt'?'harici-ses.srt':'harici-ses.mp3'),'corrupt-final');
+        assert.equal(api.hariciSesHazirDegilMi(job),true);
+        api.basla(g);await wait('bitti');
+        assert.equal(ses,mode==='final-srt'?1:2);
+        assert.equal(whisper,3);
+        assert.equal(api.hariciSesHazirDegilMi(job),false);
+      }
     } finally { fs.rmSync(home,{recursive:true,force:true}); }
   });
 }
