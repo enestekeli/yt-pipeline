@@ -109,6 +109,7 @@ export const ONAY_DURUMLARI = new Set(Object.keys(ONAY_GIRDISI));
 // Operatör girdisi bekleyen ve o girdiyi HENÜZ ALMAMIŞ iş "atıl"dır: tik ne yaparsa yapsın
 // ilerlemez, dolayısıyla kuyrukta atlanmalıdır. Girdi geldiği anda yeniden işlenebilir olur.
 export function atilBekliyor(job) {
+  if (job?.external_ai_wait) return true;
   // CapCut export beklemesi de operatörde: top onda, akış bu işte ilerleyemez. Sıradaki işler
   // bu yüzden beklemesin (export yoklaması tik'te ayrıca yapılır, bkz. background exportKuyruguYokla).
   if (job && job.durum === "FFMPEG_MONTAJ" && job.render_asama === "export_bekliyor") return true;
@@ -122,6 +123,7 @@ export function atilBekliyor(job) {
 // gönderirse background "bilinmeyen mesaj tipi" der ve kullanıcı sebebini göremez.
 export const MESAJ_TIPLERI = [
   "konuEkle",
+  "externalAiList", "externalAiAnswer", "externalAiBatch", "externalAiMode",
   "mcpDuzenle", // yalnız Claude köprüsü (lib/mcp-kopru.js): duzenle.json biçimiyle anında düzenleme
   "mcpGorselKaydet", // yalnız Claude köprüsü: görsel onayında kareleri iş klasörüne yazar
   "mcpKapakKaydet", "mcpProfilYenile", "mcpAnaliz", "mcpKisiKarti", // yalnız Claude köprüsü: üretilmiş kapakları iş klasörüne yazar (kapak-A-1.jpg)
