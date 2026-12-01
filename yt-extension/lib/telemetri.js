@@ -1,3 +1,4 @@
+import { bekliyorMu } from "./external-ai.js";
 // Üretim telemetrisi — SESSİZ kayıt. Arayüzü yok, otomatik karar vermez.
 //
 // Neden şimdi: ileride "hangi konfigürasyon daha iyi çalışıyor" sorusunu sormak
@@ -70,7 +71,7 @@ export async function olc(kayit, calistir) {
     await yaz({ ...kayit, sure: Date.now() - t0 }, kayit.ciktiCikar ? kayit.ciktiCikar(sonuc) : sonuc);
     return sonuc;
   } catch (e) {
-    await yaz({ ...kayit, sure: Date.now() - t0, hata: (e && e.message) || String(e) }, null);
+    if (!bekliyorMu(e)) await yaz({ ...kayit, sure: Date.now() - t0, hata: (e && e.message) || String(e) }, null);
     throw e;
   }
 }
