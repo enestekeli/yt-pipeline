@@ -35,6 +35,8 @@ sidebar.type = "button";
 sidebar.dataset.view = "external-ai";
 sidebar.append(el("span","","Dış AI ile yeni yayın"), el("b","","＋"));
 $("newTestJob").after(sidebar);
+$("newJob").querySelector("span").textContent = "Claude ile yeni yayın";
+$("newJob").title = "Otomatik Claude modu — abonelik ve oturum gerekir";
 
 const banner = el("section","ai-home-banner");
 banner.hidden = true;
@@ -60,7 +62,7 @@ $("promptsView").after(root);
 let jobs = [], currentId = null, records = [], filter = "pending", scope = "", selectedKey = null;
 let editorKey = null, editorAnswer = null, bulkFile = null, refreshSeq = 0, refreshTimer, noticeTimer;
 const drafts = new Map();
-let countKey = "";
+let countKey = "", jobSignature = "";
 const mcpCommand = '$server = Join-Path (Get-Location) "ffmpeg-helper\\mcp\\sunucu.js"\ncodex mcp add yt-pipeline -- node "$server"\ncodex mcp list';
 $("aiMcpCommand").textContent = mcpCommand;
 
@@ -200,12 +202,18 @@ function scheduleRefresh() {
 }
 export function syncExternalAI(nextJobs, selectedId) {
   jobs = nextJobs; currentId = selectedId;
+  // Log/Flow ilerlemesi görev listesi ve editör odağını gereksiz yere yeniden kurmasın.
+  const next = JSON.stringify([selectedId, ...jobs.filter(j => !terminal(j) && (j.external_ai || j.id === currentId))
+    .map(j => [j.id,jobName(j),!!j.external_ai,j.external_ai_revision || 0,j.external_ai_wait || "",j.durum])]);
+  if (next === jobSignature) return;
+  jobSignature = next;
   if (!root.hidden) renderQueue();
   else { updateCounts(); updateCurrent(); }
 }
 export function setExternalAIView(visible) {
+  const changed = root.hidden === visible;
   root.hidden = !visible;
-  if (visible) { renderQueue(); refresh(); }
+  if (visible && changed) { renderQueue(); refresh(); }
 }
 function download(data) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
