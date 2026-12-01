@@ -23,6 +23,8 @@ export async function olustur(job) {
     jobId: job && job.id,
     externalAI: !!job?.external_ai,
     externalRevision: job?.external_ai_revision || 0,
+    externalScript: job?.external_ai ? String(job.senaryo || "") : undefined,
+    externalQuality: job?.external_ai ? String(job.gemini_notu || "") : undefined,
     channelId: state.jobKanalId(job),
     channelRevision: (job && job.channelRevision) || null,
     channelConfigHash: (job && job.channelConfigHash) || null,
