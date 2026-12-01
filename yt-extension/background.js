@@ -1,3 +1,4 @@
+import * as externalAI from "./lib/external-ai.js";
 ﻿// Orkestratör. Tek desen: uyan → oku → BİR adım ilerlet → yaz → uyu.
 // Worker her an ölebilir; tüm durum chrome.storage'da (bkz. MIMARI.md 4.3).
 
@@ -401,9 +402,23 @@ function mesajIsle(msg, sendResponse) {
       // kurulum/başlangıçta ve dashboard "Yenile" ile okunuyordu, prompt değişince yeni işler eski
       // profili kullanıyordu (2026-10-18). Okunamazsa önbellek sürer, uyarı düşer.
       await kanalProfiliniTazele();
-      const job = await state.jobEkle(msg.konu, { testModu: !!msg.testModu });
+      const job = await state.jobEkle(msg.konu, { testModu: !!msg.testModu, externalAI: !!msg.externalAI });
       cevapla({ ok: true, id: job.id });
       ilerlet();
+    } else if (msg.tip === "externalAiList") {
+      const records = await externalAI.liste(msg.id || null);
+      cevapla({ ok: true, ...externalAI.paket(records), history: msg.history ? records.map(r=>({key:r.key,jobId:r.jobId,task:r.task,answered:!!r.answer})) : undefined });
+    } else if (msg.tip === "externalAiAnswer" || msg.tip === "externalAiBatch") {
+      const adet = msg.tip === "externalAiBatch" ? await externalAI.paketKaydet(msg.paket) : (await externalAI.cevapKaydet(msg.key, msg.answer), 1);
+      cevapla({ ok: true, adet });
+      ilerlet();
+    } else if (msg.tip === "externalAiMode") {
+      const j = await state.bul(msg.id);
+      if (!j || calisiyor.has(j.id) || montajMesgul(j)) { cevapla({ok:false,hata:"İş yok veya meşgul"}); return; }
+      j.external_ai = !!msg.enabled; delete j.external_ai_wait; j.claudeOturum = null; j.claude_senaryo_hash = null;
+      j.external_ai_revision = (j.external_ai_revision || 0) + 1;
+      if (j.durum === "HATA" && j.hata_durum && /claude|oturum|quota|external_ai/i.test(j.hata || "")) { j.durum = j.hata_durum; j.hata = null; j.deneme = 0; j.buyukDeneme = 0; }
+      await state.kaydet(j); cevapla({ok:true}); ilerlet();
     } else if (msg.tip === "tik") {
       await ilerlet();
       cevapla({ ok: true });
@@ -1196,7 +1211,7 @@ function mesajIsle(msg, sendResponse) {
           await log.bilgi("SHORTS", `${taslak.length} taslak uzun metinle karşılaştırılıyor (denetim turu)`, { jobId: j.id });
           denetlenmis = await adapter.shortsDenetle(j.senaryo, taslak, ctx);
           if (denetlenmis.length !== taslak.length) throw new Error(`denetim ${denetlenmis.length} taslak döndürdü, beklenen ${taslak.length}`);
-        } catch (e) { denetimHatasi = String((e && e.message) || e); denetlenmis = null; }
+        } catch (e) { if (externalAI.bekliyorMu(e)) throw e; denetimHatasi = String((e && e.message) || e); denetlenmis = null; }
         const liste = taslak.map((t, i) => {
           const d = denetlenmis ? denetlenmis[i] : null;
           const govde = parsers.shortsKapanisiAyikla(d ? d.metin : t.metin, kapanis);
@@ -2022,7 +2037,9 @@ async function tik() {
     // (tik başı) uygulanır. Liste yerinde güncellenir ki aktif iş seçimi bitmişi atlasın.
     for (const j of tumu) if (j.bitir_istendi && j.durum !== "TAMAM") await isiBitir(j, "operatör");
     // Aynı liste: aktifJob() depoyu ikinci kez okuyup her işi yeniden klonluyordu.
+    for (const j of tumu) if (j.external_ai_wait && await externalAI.cevapHazir(j.external_ai_wait)) { delete j.external_ai_wait; await state.kaydet(j); }
     const job = state.aktifJobSec(tumu);
+    if (job?.external_ai_wait) return;
     // Kapıdan sonra aktif iş değişmiş olabilir (düzenleme, isiBitir): frende yeniden bak.
     if (frende && !frendeSurebilirMi(job)) return;
     if (frende && !frendeBildirilen.has(job.id + job.durum)) {
@@ -2097,6 +2114,14 @@ async function tik() {
       // İz yalnızca sonucu BİLİNEN hatalarda temizlenir. Belirsizlikte korunur: sağlayıcı isteği
       // almış ve kredi harcamış olabilir, sonraki tik körlemesine tekrar etmemeli.
       if (sinif !== orkestra.SINIF.BELIRSIZ) delete job.op;
+      if (externalAI.bekliyorMu(e)) {
+        job.external_ai_wait = externalAI.bekleyenAnahtar(e);
+        job.hata = null; job.deneme = 0; job.buyukDeneme = 0;
+        if (await state.bul(job.id)) await state.kaydet(job);
+        await log.bilgi(oncekiDurum, "Dış AI cevabı bekleniyor: " + job.external_ai_wait, { jobId: job.id });
+        zincirle = true;
+        return;
+      }
 
       // TEK KARE yenilemesi (GORSEL_DEGISTIRME) sonucu bilinen bir hatayla düşerse iş HATA'ya
       // çekilmez: kare eski hâliyle durur, iş geldiği onay kapısına döner. Eskiden Flow reddi
@@ -2417,7 +2442,7 @@ async function adimIlerlet(job) {
       // "ikişerli kuyruk" varsayımını bütün iş için bozuyordu.
       const carpan = visualStep.promptCarpani(job);
       await log.bilgi("EK_GORSEL_YAZILIYOR", `Claude'dan ${adet} ek sahne isteniyor`, { jobId: job.id });
-      const r = await claude.ekGorselPromptYaz(job.senaryo, job.gorsel_promptlar, adet, job.claudeOturum, carpan);
+      const r = await claude.ekGorselPromptYaz(job.senaryo, job.gorsel_promptlar, adet, job.claudeOturum, carpan, await jobContext.olustur(job));
       const ctxEk = await jobContext.olustur(job);
       const eklenecekPromptlar = visualStep.flowPromptlariniCogalt(promptZenginlestir.promptlariZenginlestir(r.promptlar,
         { baglam: job.gorsel_promptlar || [], karakterler: promptZenginlestir.karakterleriBirlestir(ctxEk.karakterler, job.gecici_karakterler) }).promptlar, carpan);
