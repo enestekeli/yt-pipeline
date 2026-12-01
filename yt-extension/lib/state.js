@@ -270,6 +270,7 @@ export async function jobEkle(konu, secenekler = {}) {
     // Test modu İŞ ÜZERİNDE sabitlenir, ayardan okunmaz: deneme işi çalışırken ayar
     // değişirse akış ortasında yayın adımlarına dönmemeli (motor sabitlemesiyle aynı gerekçe).
     test_modu: !!secenekler.testModu,
+    external_ai: !!secenekler.externalAI,
     id: `job_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     konu,
     schemaVersion: SEMA_SURUMU,
@@ -325,6 +326,7 @@ export async function shortsIsiEkle(ana, taslak, sira) {
     channelConfigHash: hash,
     channelSnapshot: snapshot,
     test_modu: false,
+    external_ai: !!ana.external_ai,
     id: `job_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     tur: "shorts",
     ana_is_id: ana.id,
