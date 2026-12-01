@@ -21,6 +21,8 @@ export async function olustur(job) {
   }
   return {
     jobId: job && job.id,
+    externalAI: !!job?.external_ai,
+    externalRevision: job?.external_ai_revision || 0,
     channelId: state.jobKanalId(job),
     channelRevision: (job && job.channelRevision) || null,
     channelConfigHash: (job && job.channelConfigHash) || null,
