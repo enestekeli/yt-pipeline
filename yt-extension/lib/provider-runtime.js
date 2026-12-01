@@ -26,13 +26,13 @@ export async function forStep(adim, job) {
     adim,
     saglayici: secilen,
     provider: secilen,
-    etiket: saglayici.saglayiciEtiketi(secilen),
+    etiket: context.externalAI ? "Dış AI (MCP/dosya)" : saglayici.saglayiciEtiketi(secilen),
     adapter: adapterAl(secilen),
     session: oturumAl(job, secilen),
     oturum: oturumAl(job, secilen),
     context,
     ctx: context,
-    model
+    model: context.externalAI ? "external-ai" : model
   };
   runtime.oturumYaz = (oturum) => oturumYaz(job, secilen, oturum);
   return runtime;
