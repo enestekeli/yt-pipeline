@@ -6,7 +6,7 @@ Claude web aboneliği gerektirmeyen alternatif üretim yolu. İş açılırken m
 
 Chrome kontrol masasında **Manuel AI / MCP** bölümünü aç. İsteğe bağlı konuyu yaz ve **Yeni dış AI işi** de. Mevcut boşta olan bir işi de dış AI moduna alabilirsin. Bekleyen görevi yenile ve promptu/bağlamı kopyala ya da **AI görev dosyasını indir**. JSON dosyasını ChatGPT'ye yükle; AI'dan belirtilen cevap biçimini dosya olarak iste. **AI cevap paketini içe aktar** ile yükle. Tek cevap için TXT/MD/JSON yükleme veya metni yapıştırma da var.
 
-Dosya şeması: `{"version":1,"answers":[{"key":"externalAi.request.ytp_...","answer":"Ham AI cevabı"}]}`. Anahtarlar değişmemeli. Bir pakette birden fazla bekleyen iş yanıtlanabilir. Gelecekteki görevler mevcut çıktılara göre oluşur; örneğin açıklama bölümlerinin gerçek zamanları seslendirme/SRT sonrasında, sahne sayısı nihai senaryo uzunluğuna göre belli olur. Bu nedenle dosya aktarımı aşamalıdır; bütün gelecekteki görevlerin tek seferde içe aktarılması henüz desteklenmez.
+Dosya şeması: `{"version":1,"answers":[{"key":"externalAi.request.ytp_...","answer":"Ham AI cevabı"}]}`. Anahtarlar değişmemeli. Bir pakette birden fazla bekleyen iş yanıtlanabilir. Senaryo isteği beklerken indirilen toplu üretim dosyası kalite kontrolü, başlık/kapak paketleri ve Flow görsellerinin şablonlarını da taşır. AI aynı JSON dosyasına `futureAnswers: [{scriptKey,task,answer}]` ekleyebilir (`task`: `quality`, `titles`, `visual`). Bu cevaplar yalnızca nihai senaryo, kalite raporu ve kanal revizyonu eşleştiğinde kullanılır; senaryo değişirse yeni görev istenir. Operatör onayları korunur. Açıklama ve bölüm zamanları gerçek ses/SRT sonrasında ayrıca üretilir; gerçek araştırma ve konu seçimi gibi bağımlı adımlar önceden uydurulmaz.
 
 ## Codex (yerel MCP)
 
