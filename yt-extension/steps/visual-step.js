@@ -1,3 +1,4 @@
+import { bekliyorMu } from "../lib/external-ai.js";
 // Görsel prompt hazırlık adımı.
 //
 // Senaryodan storyboard/Flow promptlarını üretir, kare sayısını metinden hesaplar ve
@@ -102,7 +103,7 @@ export async function promptlariHazirla(job, runtime) {
       ciktiCikar: (x) => (x && x.promptlar || []).join(" | "),
     }));
   } catch (e) {
-    job._gorsel_format_hata = true;
+    if (!bekliyorMu(e)) job._gorsel_format_hata = true;
     throw e;
   }
 
