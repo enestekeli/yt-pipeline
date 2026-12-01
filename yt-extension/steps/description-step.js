@@ -1,3 +1,4 @@
+import { bekliyorMu } from "../lib/external-ai.js";
 // YouTube açıklaması ve bölümleme adımı.
 import * as log from "../lib/log.js";
 import * as artifact from "../lib/artifact.js";
@@ -27,7 +28,7 @@ export async function calistir(job, runtime) {
           (s, ctx) => { dil = String((ctx && ctx.format && ctx.format.dil) || ""); return providerRuntime.adapterAl(s).aciklamaUret(job.senaryo, job.gemini_notu, job.baslik, job.altyazi_srt, ctx); },
           (x) => x && x.aciklama));
       } catch (e) {
-        if (deneme >= ACIKLAMA_DENEME) throw e;
+        if (bekliyorMu(e) || deneme >= ACIKLAMA_DENEME) throw e;
         await log.uyari("ACIKLAMA_YAZILIYOR", `açıklama denemesi ${deneme}/${ACIKLAMA_DENEME} olmadı, ${Math.round(araMs / 1000)} sn sonra yeniden: ` + String((e && e.message) || e), { jobId: job.id });
         await bekle(araMs);
       }
@@ -73,6 +74,7 @@ export async function calistir(job, runtime) {
     artifact.uretildi(job, "aciklama", { senaryoRev: job.artifacts?.senaryo?.rev || 0, altyaziRev: job.artifacts?.altyazi?.rev || 0 });
     await log.basari("ACIKLAMA_YAZILIYOR", `açıklama hazır (${r.aciklama.length} karakter, ${bolumSayisi} bölüm, ${kaynakSayisi} kaynak)`, { jobId: job.id });
   } catch (e) {
+    if (bekliyorMu(e)) throw e;
     await log.uyari("ACIKLAMA_YAZILIYOR", "açıklama üretilemedi → elle yazılabilir, akış devam ediyor: " + String(e && e.message || e), { jobId: job.id });
   }
   job.onayIstendi = false;
