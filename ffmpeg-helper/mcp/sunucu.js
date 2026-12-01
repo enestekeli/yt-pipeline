@@ -212,7 +212,7 @@ const DETAY_ALANLARI = {
   aciklama: ["aciklama"],
   video: ["altyazi_stili", "video_health"],
 };
-const OZET_ALANLARI = ["id", "baslik", "durum", "karar", "hata", "hata_durum", "test", "gorsel", "render", "final_video", "guncellendi", "secilen_konu", "flow_belirsiz", "gorsel_carpan"];
+const OZET_ALANLARI = ["external_ai", "external_ai_wait", "id", "baslik", "durum", "karar", "hata", "hata_durum", "test", "gorsel", "render", "final_video", "guncellendi", "secilen_konu", "flow_belirsiz", "gorsel_carpan"];
 
 function detaySuz(is, alanlar, promptAraligi) {
   const out = {};
@@ -414,13 +414,38 @@ const ARACLAR = [
     description: "Yeni video işi açar (dashboard'daki 'Yeni yayın'). Konu verilmezse uzantı 15 konu önerisi üretir ve iş konu_sec kararında durur.",
     inputSchema: { type: "object", properties: {
       konu: { type: "string", description: "İsteğe bağlı sabit konu. Boş = öneri üretilsin." },
+      external_ai: { type: "boolean", description: "Claude aboneliği olmadan bütün AI görevlerini MCP veya dosya üzerinden yanıtla." },
       test: { type: "boolean", description: "Test işi: başlık paketi, açıklama ve kalite raporu atlanır (yayınlanmayacak deneme)." },
       ...KANAL } },
     async calistir(a) {
       const h = await secici(a.kanal);
-      const c = cevapOk(await komut(h, { tip: "konuEkle", konu: String(a.konu || ""), testModu: !!a.test }), "yeni_video");
+      const c = cevapOk(await komut(h, { tip: "konuEkle", konu: String(a.konu || ""), testModu: !!a.test, externalAI: !!a.external_ai }), "yeni_video");
       return { is_id: c.id, kanal: h.kanal, not: "İş açıldı. bekle ile ilk karar noktasını bekle." };
     },
+  },
+  {
+    name: "ai_istekleri",
+    description: "Dış AI işlerinin bekleyen gerçek promptlarını, kanal kurallarını ve önceki sohbet bağlamını getirir. Bir işte Claude yerine sen içerik üret. ai_cevap ile gönder. Çıktı biçimini aynen koru.",
+    inputSchema: {type:"object",properties:{...IS,...KANAL}},
+    async calistir(a) { const h=await secici(a.kanal); return cevapOk(await komut(h,{tip:"externalAiList",id:a.is_id}),"ai_istekleri"); }
+  },
+  {
+    name: "ai_cevap",
+    description: "Bekleyen AI isteğine ham model cevabını gönderir ve üretimi devam ettirir. JSON/marker/numaralı satırlar istekteki biçimde olmalı. Yeni görev çıkarsa ai_istekleri ile oku.",
+    inputSchema: {type:"object",properties:{key:{type:"string"},answer:{type:"string"},...KANAL},required:["key","answer"]},
+    async calistir(a) { const h=await secici(a.kanal); return cevapOk(await komut(h,{tip:"externalAiAnswer",key:a.key,answer:a.answer}),"ai_cevap"); }
+  },
+  {
+    name: "ai_paket",
+    description: "Birden çok AI isteğinin cevaplarını tek JSON paketiyle ekle. {version:1,answers:[{key,answer}]}",
+    inputSchema:{type:"object",properties:{paket:{type:"object"},...KANAL},required:["paket"]},
+    async calistir(a) { const h=await secici(a.kanal); return cevapOk(await komut(h,{tip:"externalAiBatch",paket:a.paket}),"ai_paket"); }
+  },
+  {
+    name: "ai_modu",
+    description: "Meşgul olmayan mevcut işte dış AI modunu aç/kapat. Açınca Claude yerine ai_istekleri ve ai_cevap kullanılır.",
+    inputSchema:{type:"object",properties:{...IS,enabled:{type:"boolean"},...KANAL},required:["is_id","enabled"]},
+    async calistir(a) { const h=await secici(a.kanal); return cevapOk(await komut(h,{tip:"externalAiMode",id:a.is_id,enabled:a.enabled}),"ai_modu"); }
   },
   {
     name: "konu_sec",
@@ -794,7 +819,7 @@ const REHBER = `YT Pipeline: Chrome uzantısının video üretim akışını yö
 
 "Yeni video oluştur" gibi bir istekte TAM OTOMATİK çalış, kullanıcıya soru sorma:
 1. Gerekirse kanallar ile kanalı belirle (tek kanal açıksa gerekmez). Başlamadan saglik_kontrol ve kredi: GenAIPro kredisi bir senaryoya (~25-30 bin) yetmiyorsa kullanıcıya baştan söyle.
-2. yeni_video → is_id al. Sonra döngü: bekle(is_id) → gelen "karar"a göre davran → tekrar bekle. İş listesi için isler sadece_aktif: true (bitmişler gelmez). 'karar: null' dönerse yeniden bekle çağır; "duraklatildi" derse ilerlet.
+2. Claude aboneliği yoksa yeni_video(external_ai:true) kullan. karar ai_cevap olduğunda ai_istekleri(is_id) ile görev ve kanal bağlamını al, cevabı kendin üret, ai_cevap(key,answer) ile teslim et. Sonra bekle döngüsüne dön.\n   yeni_video → is_id al. Sonra döngü: bekle(is_id) → gelen "karar"a göre davran → tekrar bekle. İş listesi için isler sadece_aktif: true (bitmişler gelmez). 'karar: null' dönerse yeniden bekle çağır; "duraklatildi" derse ilerlet.
 3. Kararlar:
    - konu_sec: is_detay(alanlar: ["konu_onerileri"]) ile 15 öneriyi oku. Kanalın profiline (kanallar/<kanal>/ klasöründeki ayarlar.json'daki kanalStil, analiz/strateji dosyaları) ve geçmiş videolara en uygun, en güçlü vaadi olanı seç → konu_sec. Hiçbiri uygun değilse bir kez konu_yenile.
    - kalite_karari: kalite_karari "duzelt" KULLANMA (senaryoyu baştan yazdırır). Bunun yerine: is_detay(alanlar: ["kalite_raporu", "senaryo"]) oku, raporu kanal klasöründeki analiz dersleriyle (kanallar/<kanal>/ altındaki analiz/ders dosyaları) birlikte uygula; her sorun için duzenle aracında hedefli "degistir" adımları ({alan: "senaryo", eski: tam bir kez geçen parça, yeni: düzeltilmiş hali}). is_detay cevabındaki ayet_kontrolu (kanalın gerçek İncil metnine karşı alıntı denetimi; rapor iş klasöründe 02e-ayet-kontrol.txt) KRİTİK satırlarını da aynı duzenle turunda düzelt. Bitince kalite_karari "devam".
@@ -818,7 +843,7 @@ Uzantı uyuyorsa komutların ulaşması ~1 dk sürebilir; bu normal.`;
 // tam rehber 3 bin karakteri aştığı için görsel onayı ve hata kuralları Claude'a hiç ulaşmıyordu.
 // Kısa talimat yalnız "önce rehberi oku" der; kuralların tamamı rehber aracında.
 const TALIMAT = `YT Pipeline: Chrome uzantısının video üretim akışını (konu → senaryo → kalite → başlık → görsel promptları → Flow görselleri → ses → montaj) yönetir.
-Video işiyle ilgili İLK işlemden önce rehber aracını çağır ve kurallarına uy: karar noktalarında ne yapılacağı (kalite raporunda "duzelt" kullanılmaz, görsel onayında kareler incelenir, ses onayından önce GenAIPro kredisi kontrol edilir) orada.
+Claude aboneliği yoksa yeni_video(external_ai:true); ai_cevap kararında ai_istekleri → içerik üret → ai_cevap → bekle. Video işiyle ilgili İLK işlemden önce rehber aracını çağır ve kurallarına uy: karar noktalarında ne yapılacağı (kalite raporunda "duzelt" kullanılmaz, görsel onayında kareler incelenir, ses onayından önce GenAIPro kredisi kontrol edilir) orada.
 "Yeni video oluştur" isteğinde TAM OTOMATİK çalış, kullanıcıya soru sorma: yeni_video → bekle → karar → bekle döngüsü; her kararda tek satır gerekçe yaz.`;
 
 ARACLAR.unshift({
