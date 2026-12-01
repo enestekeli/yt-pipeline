@@ -106,6 +106,8 @@ export function isDetayi(job) {
   }
   if (Array.isArray(job.gorsel_haric) && job.gorsel_haric.length) d.render_disi_kareler = job.gorsel_haric.map((i) => Number(i) + 1);
   if (job.aciklama) d.aciklama = job.aciklama;
+  if (job.shorts_taslaklari) d.shorts_taslaklari = job.shorts_taslaklari;
+  if (job.shorts_hata) d.shorts_hata = job.shorts_hata;
   if (job.aciklama_uyarisi) d.aciklama_uyarisi = job.aciklama_uyarisi;
   if (Array.isArray(job.essesli_uyarisi) && job.essesli_uyarisi.length) d.essesli_uyarisi = job.essesli_uyarisi;
   if (Array.isArray(job.ifade_uyarisi) && job.ifade_uyarisi.length) d.ifade_uyarisi = job.ifade_uyarisi;
