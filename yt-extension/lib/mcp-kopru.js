@@ -14,6 +14,7 @@
 // Claude'un gönderebileceği mesajlar. Bilerek DIŞARIDA kalanlar: iş/geçmiş silme, ayar ve
 // kanal profili yazma, konu geçmişini sıfırlama, test/probe mesajları — bunlar operatörün.
 export const MCP_IZINLI_MESAJLAR = Object.freeze([
+  "externalAiList", "externalAiAnswer", "externalAiBatch", "externalAiMode", "shortsIsAc",
   "mcpGorselKaydet", "konuEkle", "tik", "konuSec", "konuYenile", "baslikSec", "onayVer", "geminiOnayla", "geminiDuzelt",
   "mcpDuzenle", "gorselDegistir", "gorselDegistirToplu", "gorselKullanimi", "gorselPromptEkle", "gorselCapaYenile",
   "yenidenDene", "adimaDon", "renderIptal", "artifactYenile", "artifactKurtar", "saglikKontrol", "kredi",
@@ -23,6 +24,7 @@ export const MCP_IZINLI_MESAJLAR = Object.freeze([
 // İş şu an Claude'dan (ya da operatörden) ne bekliyor. null = akış kendi ilerliyor.
 export function kararNoktasi(job) {
   if (!job) return null;
+  if (job.external_ai_wait) return "ai_cevap";
   switch (job.durum) {
     case "ONAY_BEKLIYOR_KONU": return "konu_sec";
     case "ONAY_BEKLIYOR_BASLIK": return "baslik_sec";
@@ -52,6 +54,8 @@ export function isOzeti(job) {
     id: job.id,
     baslik: job.baslik || (job.secilen_konu && job.secilen_konu.baslik) || job.konu || null,
     durum: job.durum,
+    external_ai: !!job.external_ai,
+    external_ai_wait: job.external_ai_wait || undefined,
     karar: kararNoktasi(job),
     hata: job.hata || null,
     hata_durum: job.durum === "HATA" ? job.hata_durum || null : undefined,
@@ -102,6 +106,8 @@ export function isDetayi(job) {
   }
   if (Array.isArray(job.gorsel_haric) && job.gorsel_haric.length) d.render_disi_kareler = job.gorsel_haric.map((i) => Number(i) + 1);
   if (job.aciklama) d.aciklama = job.aciklama;
+  if (job.shorts_taslaklari) d.shorts_taslaklari = job.shorts_taslaklari;
+  if (job.shorts_hata) d.shorts_hata = job.shorts_hata;
   if (job.aciklama_uyarisi) d.aciklama_uyarisi = job.aciklama_uyarisi;
   if (Array.isArray(job.essesli_uyarisi) && job.essesli_uyarisi.length) d.essesli_uyarisi = job.essesli_uyarisi;
   if (Array.isArray(job.ifade_uyarisi) && job.ifade_uyarisi.length) d.ifade_uyarisi = job.ifade_uyarisi;

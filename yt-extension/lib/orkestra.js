@@ -35,7 +35,7 @@ const DESENLER = [
   // CAPCUT_ENGEL: sürüm uyumsuzluğu gibi tekrar denemenin değiştirmeyeceği montaj engeli; hemen durur.
   [SINIF.ENGEL, /FLOW_ENGEL|CAPCUT_ENGEL/i],
   [SINIF.SES_DURDUR, /SES_TASK_GECERSIZ|SES_ZAMAN_ASIMI|SES_ALTYAZI_YOK/i],
-  [SINIF.OTURUM, /oturum/i],
+  [SINIF.OTURUM, /EXTERNAL_AI_WAIT|oturum/i],
   [SINIF.KOTA, /quota|exhausted|resource has been exhausted|rate.?limit/i]
 ];
 

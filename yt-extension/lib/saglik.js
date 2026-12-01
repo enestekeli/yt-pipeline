@@ -139,7 +139,7 @@ async function kanalProfilSaglik() {
   }
 }
 
-async function kanalUretimAyarlariSaglik() {
+async function kanalUretimAyarlariSaglik(externalAI = false) {
   const t0 = Date.now();
   try {
     const a = await state.ayarlar();
@@ -163,7 +163,8 @@ async function kanalUretimAyarlariSaglik() {
     else notlar.push("Flow referansı aktif kanal dosyasından alınacak");
 
     const claudeAdimlari = kullanilanAdimlar(secimler, "claude");
-    if (claudeAdimlari.length) {
+    if (externalAI) notlar.push("Dış AI modu — Claude gerekli değil");
+    else if (claudeAdimlari.length) {
       const c = a.claude || {};
       if (bosMu(c.projectUrl) || bosMu(c.projectUuid)) {
         hatalar.push("Claude kullanan adımlar var ama Claude proje URL/UUID eksik: " + claudeAdimlari.join(", "));
@@ -190,14 +191,14 @@ async function kanalUretimAyarlariSaglik() {
 // Sonuç üç durumlu: ok+uyarısız (yeşil), ok+uyarı (sarı), başarısız (kırmızı).
 // SAĞLIK ile KAPASİTE ayrıdır: düşük TTS bakiyesi servisin bozuk olduğu anlamına gelmez,
 // o yüzden uyarı "tumu"yu düşürmez ama operatöre görünür.
-export async function hepsiniKontrolEt() {
+export async function hepsiniKontrolEt({ externalAI = false } = {}) {
   const t0 = Date.now();
   const kontroller = [
     kanalProfilSaglik(),
-    kanalUretimAyarlariSaglik(),
+    kanalUretimAyarlariSaglik(externalAI),
     ...SAGLAYICILAR.map(async (s) => {
     const b = Date.now();
-    const r = await zamanSinirli(Promise.resolve().then(s.calistir), s.ad);
+    const r = externalAI && s.anahtar === "claude" ? { ok: true, tani: "Dış AI modu — atlandı" } : await zamanSinirli(Promise.resolve().then(s.calistir), s.ad);
     return {
       anahtar: s.anahtar, ad: s.ad, adim: s.adim,
       ok: !!(r && r.ok), uyari: !!(r && r.uyari),

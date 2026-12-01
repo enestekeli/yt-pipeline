@@ -247,6 +247,7 @@ function downstreamRuntimeTemizle(job) {
 }
 
 function runtimeTemizle(job) {
+  if (job.external_ai) { delete job.external_ai_wait; job.external_ai_revision = (job.external_ai_revision || 0) + 1; job.claude_senaryo_hash = null; }
   job.deneme = 0;
   job.buyukDeneme = 0;
   job.hata = null;

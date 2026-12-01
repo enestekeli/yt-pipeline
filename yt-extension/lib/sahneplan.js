@@ -1,3 +1,4 @@
+import { bekliyorMu } from "./external-ai.js";
 // Sahne planı üretimi — SAĞLAYICIDAN BAĞIMSIZ.
 //
 // Bu mantık claude.js içinde yaşıyordu, ama aslında Claude'a özgü hiçbir yanı yok:
@@ -257,6 +258,7 @@ Apply the rules above and output ONLY the corrected JSON array:`;
           oncekiHata = sonuc.hata;
         }
       } catch (e) {
+        if (bekliyorMu(e)) throw e;
         oncekiHata = "istek hatası: " + (e?.message || String(e));
         console.warn("[scenePlan] deneme", deneme + 1, "hatası:", oncekiHata);
       }
@@ -271,6 +273,7 @@ Apply the rules above and output ONLY the corrected JSON array:`;
     if (onarildi) console.log("[scenePlan] süre ihlalleri onarıldı — sahne sınırları en yakın uygun cue'ya kaydırıldı");
     return { plan: capaPlaniBicimle(sonucArr), onarildi, hata: null, kaynak: "llm", capaNeden };
   } catch (e) {
+    if (bekliyorMu(e)) throw e;
     // Buraya düşmek beklenmedik bir çökme demek; sebebi yutulmasın, çağıran loglayabilsin.
     return { plan: null, onarildi: false, hata: "beklenmedik hata: " + (e?.message || String(e)) };
   }

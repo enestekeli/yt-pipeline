@@ -65,7 +65,7 @@ export async function calistir(job, runtime) {
 
   // Oturumu YALNIZCA Claude yazdıysa güncelle. Gemini'de oturum null döner ve bunu
   // körlemesine yazmak konu bulma adımında kurulan Claude sohbetini siler.
-  oturumYaz(job, senaryoSaglayici, r.oturum);
+  if (!job.external_ai) oturumYaz(job, senaryoSaglayici, r.oturum);
 
   // Kelime sayısı eskiden yalnızca loglanıyordu; yarım kalan bir cevap seslendirmeye kadar
   // ilerleyip kredi harcayabiliyordu. Claude yazdıysa aynı sohbette devam isteği gönderilir
@@ -77,7 +77,7 @@ export async function calistir(job, runtime) {
       const fmt = await format.formatOku(ctx);
       const hedef = Math.max(1, Number(fmt.kelimeMin) || 0);
       await log.uyari("SENARYO_YAZILIYOR", `metin kısa: ${kelime} kelime (min ${altSinir}) — aynı sohbette devam isteniyor`, { jobId: job.id });
-      const devam = await adapterAl(senaryoSaglayici).senaryoDevamEt(r.metin, kelime, hedef, r.oturum);
+      const devam = await adapterAl(senaryoSaglayici).senaryoDevamEt(r.metin, kelime, hedef, r.oturum, ctx);
       r.metin = devam.metin;
       r.oturum = devam.oturum;
       oturumYaz(job, senaryoSaglayici, devam.oturum);
@@ -90,6 +90,7 @@ export async function calistir(job, runtime) {
     }
   }
 
+  oturumYaz(job, senaryoSaglayici, r.oturum);
   job.senaryo = r.metin;
   delete job.senaryo_ham;
   artifact.senaryoRevGuncelle(job);
