@@ -1,4 +1,4 @@
-import "./external-ai-panel.js";
+import { syncExternalAI, setExternalAIView } from "./external-ai-panel.js";
 import * as gorseldb from "../lib/gorseldb.js";
 import { flowProjeCoz } from "../lib/flow-url.js";
 import * as promptlar from "../lib/promptlar.js";
@@ -77,12 +77,13 @@ const CAPCUT_ASAMA_METNI = {
   cikti_yaziliyor: ["Export yazılıyor", "CapCut dosyayı diske yazıyor"],
 };
 function durumMetni(job) {
+  if (job.external_ai && job.external_ai_wait) return ["AI cevabı bekliyor", "AI Stüdyo veya MCP üzerinden cevap gönder."];
   if (job.durum === "TAMAM" && job.elle_bitirildi) {
     const asama = (STATUS[job.elle_bitirildi.durum] || [job.elle_bitirildi.durum])[0];
     return ["Elle bitirildi", `${asama} aşamasında operatör bitirdi — kalan adımlar atlandı`];
   }
   const temel = STATUS[job.durum] || [job.durum, "Akış devam ediyor"];
-  if (job.durum !== "FFMPEG_MONTAJ") return temel;
+  if (job.durum !== "FFMPEG_MONTAJ") return job.external_ai ? temel.map(x => String(x).replace(/Claude/g, "Dış AI").replace("{saglayici}", "Dış AI")) : temel;
   if (job.render_motoru === "capcut") return CAPCUT_ASAMA_METNI[job.render_asama] || ["CapCut montajı", "Proje hazırlanıyor"];
   return ["Montaj", "CapCut projesi kuruluyor"];
 }
@@ -173,6 +174,7 @@ function setView(view) {
   $("dashboard").hidden = view !== "home" || !jobs.length;
   $("settingsView").hidden = view !== "settings";
   $("promptsView").hidden = view !== "prompts";
+  setExternalAIView(view === "external-ai");
   document.querySelectorAll("[data-view]").forEach((b) => b.classList.toggle("active", b.dataset.view === view));
   if (view === "settings") { ayarlariYukle(); kanalListesiYukle(); }
   if (view === "prompts") promptEkraniYukle();
@@ -698,7 +700,7 @@ async function renderGeminiGate(job) {
   const kritikler = satirlar.filter((s) => s.includes("[KRİTİK]"));
   const uyarilar = satirlar.filter((s) => s.includes("[UYARI]"));
   const karar = job.gemini_karar || (kritikler.length ? "DÜZELT" : "DEVAM");
-  const kaliteAdi = saglayici.saglayiciEtiketi(await saglayici.saglayiciAl("kalite"));
+  const kaliteAdi = job.external_ai ? "Dış AI" : saglayici.saglayiciEtiketi(await saglayici.saglayiciAl("kalite"));
   const duzeltAdi = saglayici.saglayiciEtiketi(await saglayici.saglayiciAl("senaryo"));
 
   $("geminiKritikSayi").textContent = kritikler.length;
@@ -1423,9 +1425,11 @@ function storyboardScroll() {
 async function render() {
   renderJobs();
   const job = jobs.find((j) => j.id === selectedId) || jobs[0];
-  if (!job) { setView(activeView); return; }
+  if (!job) { syncExternalAI(jobs, null); setView(activeView); return; }
   selectedId = job.id; renderJobs();
+  syncExternalAI(jobs, selectedId);
   if (activeView === "home") { $("emptyState").hidden = true; $("dashboard").hidden = false; }
+  if (activeView === "external-ai") return;
   const index = jobs.indexOf(job) + 1;
   const pct = progress(job);
   // {saglayici} yer tutucusu çalışma anında doldurulur: durum adları GEMINI_* kalsa da
@@ -1443,7 +1447,7 @@ async function render() {
   $("statusLabel").textContent = status[0]; $("statusDetail").textContent = gorselIlerleme(job)?.metin || status[1];
   const { duraksatildi = false, montajDurum = null } = await chrome.storage.local.get(["duraksatildi", "montajDurum"]);
   $("forceTick").textContent = duraksatildi ? "Devam ettir" : "Akışı şimdi ilerlet";
-  $("systemState").textContent = duraksatildi ? "Sistem durdu" : job.durum === "HATA" ? "Müdahale gerekiyor" : job.durum === "TAMAM" ? "Yayın hazır" : "Akış canlı";
+  $("systemState").textContent = duraksatildi ? "Sistem durdu" : job.durum === "HATA" ? "Müdahale gerekiyor" : job.external_ai_wait ? "AI cevabı bekleniyor" : job.durum === "TAMAM" ? "Yayın hazır" : "Akış canlı";
   $("lastUpdate").textContent = job.guncellendi ? `GÜNCEL ${new Date(job.guncellendi).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" })}` : "—";
   renderStaleBanner(job);
   renderPipeline(job); renderIdeas(job); renderSenaryo(job); renderContent(job); renderBaslikler(job);
@@ -1634,7 +1638,7 @@ async function saglikCalistir() {
     { ad: "YouTube Analytics", adim: "Growth Record metrikleri", bekliyor: true },
   ], true);
   try {
-    const r = await chrome.runtime.sendMessage({ tip: "saglikKontrol" });
+    const r = await chrome.runtime.sendMessage({ tip: "saglikKontrol", externalAI: !!jobs.find(j => j.id === selectedId)?.external_ai });
     if (kusak !== saglikKusak) return; // daha yeni bir kontrol başladı — bu sonuç bayat
     if (!r || !r.ok) throw new Error((r && r.hata) || "kontrol başarısız");
     saglikYaz(r.sonuclar, false);
@@ -2280,7 +2284,7 @@ $("exportKuyrukListe")?.addEventListener("click", async (ev) => {
     toast("Kopyalanamadı — adı elle al: " + btn.dataset.kopyala, true);
   }
 });
-document.querySelectorAll("[data-view]").forEach((btn) => btn.addEventListener("click", () => setView(btn.dataset.view)));
+document.querySelectorAll("[data-view]").forEach((btn) => btn.addEventListener("click", () => { setView(btn.dataset.view); if (btn.dataset.view === "home") render(); }));
 $("onerileriTemizleBtn")?.addEventListener("click", async () => {
   // Geri alınamaz ve sessiz bir etkisi var (liste Claude'a "bunları tekrarlama" diye
   // gidiyor), o yüzden ne olacağı açıkça yazılıyor.
