@@ -1,6 +1,17 @@
 // Persistent external model inbox; manual UI and MCP share the exact same contract.
 import { istekAnahtari } from "./sayfa-istek.js";
 export const PREFIX = "externalAi.request.";
+const PREFILL = "externalAi.prefill.";
+const FUTURE_TASKS = ["quality", "titles", "visual"];
+const prefillKey = (jobId, revision) => PREFILL + jobId + "." + revision;
+export function scriptText(raw) {
+  const m = String(raw || "").match(/###\s*METIN\s*###([\s\S]*?)(?:###\s*BITIS\s*###|$)/i);
+  return String(m ? m[1] : raw || "")
+    .replace(/^\s*[\*\-–—•#]+\s*/gm, "")
+    .replace(/[*_#`]/g, "")
+    .replace(/[–—]/g, " ")
+    .replace(/\n{3,}/g, "\n\n").trim();
+}
 export const BEKLE = "EXTERNAL_AI_WAIT";
 export const bekliyorMu = e => String(e?.message || e).includes(BEKLE);
 export const bekleyenAnahtar = e => String(e?.message || e).match(/EXTERNAL_AI_WAIT:\s*(externalAi\.request\.[a-z0-9_]+)/i)?.[1] || null;
@@ -14,7 +25,21 @@ export async function istek(mesaj, oturum, opts = {}) {
   const eski = (await chrome.storage.local.get(key))[key];
   if (eski && (eski.prompt !== mesaj || eski.parent !== parent || eski.jobId !== jobId)) throw new Error("External AI request collision");
   if (eski?.answer?.trim()) return { metin: eski.answer, oturum: { convId: "manual:" + jobId, parentId: key } };
-  if (!eski) await chrome.storage.local.set({[key]: { key, jobId, task: opts.task || "", prompt: mesaj, parent, context, web: !!opts.webArama, createdAt: Date.now(), answer: "" }});
+  const record = eski || { key, jobId, revision: ctx.externalRevision || 0, channelHash: ctx.channelConfigHash || null, task: opts.task || "", prompt: mesaj, parent, context, web: !!opts.webArama, createdAt: Date.now(), answer: "" };
+  // Prefill is scoped to the actual final narration and QC report. A rewrite or rewind invalidates it.
+  if (FUTURE_TASKS.includes(opts.task)) {
+    const pk = prefillKey(jobId, ctx.externalRevision || 0);
+    const p = (await chrome.storage.local.get(pk))[pk];
+    const entry = p?.answers?.[opts.task];
+    if (entry && (!entry.used || entry.used === key) && p.channelHash === (ctx.channelConfigHash || null)
+      && p.script === ctx.externalScript && (opts.task === "quality" || p.quality === ctx.externalQuality)) {
+      record.answer = entry.answer;
+      p.answers[opts.task] = {...entry, used:key};
+      await chrome.storage.local.set({[key]:record,[pk]:p});
+      return {metin:record.answer,oturum:{convId:"manual:"+jobId,parentId:key}};
+    }
+  }
+  if (!eski) await chrome.storage.local.set({[key]:record});
   throw new Error(BEKLE + ": " + key);
 }
 export async function liste(jobId = null) {
@@ -56,6 +81,25 @@ export async function paketKaydet(p) {
     if (!r) throw new Error("Bilinmeyen istek: "+x.key);
     updates[x.key] = {...r, answer:x.answer.trim()};
   }
+  const count = Object.keys(updates).length;
+  if (p.futureAnswers !== undefined) {
+    if (!Array.isArray(p.futureAnswers)) throw new Error("futureAnswers dizi olmalı");
+    const groups = new Map();
+    for (const x of p.futureAnswers) {
+      const r = updates[x.scriptKey];
+      if (!r || r.task !== "script" || !FUTURE_TASKS.includes(x.task) || typeof x.answer !== "string" || !x.answer.trim()) throw new Error("Gelecek görev, aynı paketteki senaryo isteğine bağlı olmalı");
+      const pk = prefillKey(r.jobId, r.revision || 0);
+      if (!groups.has(pk)) groups.set(pk,{script:scriptText(r.answer),channelHash:r.channelHash || null,answers:{}});
+      const g=groups.get(pk);
+      if (g.answers[x.task]) throw new Error("Tekrarlı gelecek görev");
+      g.answers[x.task]={answer:x.answer.trim()};
+    }
+    for (const [pk,g] of groups) {
+      g.quality=g.answers.quality?.answer || "";
+      if (!g.script || !/###KARAR:\s*DEVAM###/i.test(g.quality) || /\[KRİTİK\]/i.test(g.quality)) throw new Error("Toplu üretim paketi final senaryo ve temiz DEVAM kalite raporu içermeli; önce senaryoyu düzelt");
+      updates[pk]=g;
+    }
+  }
   await chrome.storage.local.set(updates);
-  return Object.keys(updates).length;
+  return count;
 }
