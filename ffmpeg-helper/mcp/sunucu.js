@@ -212,7 +212,7 @@ const DETAY_ALANLARI = {
   aciklama: ["aciklama"],
   video: ["altyazi_stili", "video_health"],
 };
-const OZET_ALANLARI = ["external_ai", "external_ai_wait", "id", "baslik", "durum", "karar", "hata", "hata_durum", "test", "gorsel", "render", "final_video", "guncellendi", "secilen_konu", "flow_belirsiz", "gorsel_carpan"];
+const OZET_ALANLARI = ["external_ai", "external_ai_wait", "id", "baslik", "durum", "karar", "hata", "hata_durum", "test", "gorsel", "render", "final_video", "guncellendi", "secilen_konu", "flow_belirsiz", "gorsel_carpan", "shorts_hata", "shorts_taslaklari"];
 
 function detaySuz(is, alanlar, promptAraligi) {
   const out = {};
@@ -446,6 +446,24 @@ const ARACLAR = [
     description: "Meşgul olmayan mevcut işte dış AI modunu aç/kapat. Açınca Claude yerine ai_istekleri ve ai_cevap kullanılır.",
     inputSchema:{type:"object",properties:{...IS,enabled:{type:"boolean"},...KANAL},required:["is_id","enabled"]},
     async calistir(a) { const h=await secici(a.kanal); return cevapOk(await komut(h,{tip:"externalAiMode",id:a.is_id,enabled:a.enabled}),"ai_modu"); }
+  },
+  {
+    name: "shorts_yaz",
+    description: "Tamamlanmış uzun videodan Shorts taslakları ister. Dış AI modunda ai_istekleri ile taslak ve denetim isteklerini yanıtla; her yanıttan sonra shorts_yaz aracını tekrar çağır. Ardından shorts_is_ac ile alt iş aç.",
+    inputSchema: {type:"object",properties:{...IS,adet:{type:"integer"},...KANAL},required:["is_id"]},
+    async calistir(a) { const h=await secici(a.kanal); return cevapOk(await komut(h,{tip:"shortsYaz",id:a.is_id,adet:a.adet}),"shorts_yaz"); }
+  },
+  {
+    name: "shorts_is_ac",
+    description: "Hazır Shorts taslağından dikey video işi açar; sıra 1'den başlar.",
+    inputSchema: {type:"object",properties:{...IS,sira:{type:"integer",minimum:1},...KANAL},required:["is_id","sira"]},
+    async calistir(a) { const h=await secici(a.kanal); return cevapOk(await komut(h,{tip:"shortsIsAc",id:a.is_id,sira:Number(a.sira)-1}),"shorts_is_ac"); }
+  },
+  {
+    name: "capa_yenile",
+    description: "Mevcut karelerin senaryodan zamanlama çapalarını yeniler. Dış AI modunda istek çıkarsa ai_cevap sonrası bu aracı tekrar çağır.",
+    inputSchema: {type:"object",properties:{...IS,...KANAL},required:["is_id"]},
+    async calistir(a) { const h=await secici(a.kanal); return cevapOk(await komut(h,{tip:"gorselCapaYenile",id:a.is_id}),"capa_yenile"); }
   },
   {
     name: "konu_sec",
@@ -806,10 +824,10 @@ const ARACLAR = [
   {
     name: "saglik_kontrol",
     description: "Sağlayıcıları (Claude, Flow, GenAIPro, yerel yardımcı) kredi harcamadan kontrol eder. Yeni videoya başlamadan önce çalıştırmak iyi olur.",
-    inputSchema: { type: "object", properties: { ...KANAL } },
+    inputSchema: { type: "object", properties: { external_ai: { type: "boolean", description: "Dış AI modunda Claude girişini kontrol etme." }, ...KANAL } },
     async calistir(a) {
       const h = await secici(a.kanal);
-      const c = cevapOk(await komut(h, { tip: "saglikKontrol" }, 6 * 60 * 1000), "saglik_kontrol");
+      const c = cevapOk(await komut(h, { tip: "saglikKontrol", externalAI: !!a.external_ai }, 6 * 60 * 1000), "saglik_kontrol");
       return { tumu_hazir: !!c.tumu, sonuclar: (c.sonuclar || []).map((s) => `${s.ok ? (s.uyari ? "⚠" : "✓") : "✕"} ${s.ad}: ${s.tani || ""}`) };
     },
   },
@@ -889,7 +907,7 @@ async function isle(m) {
   }
   if (method === "ping") return {};
   if (method === "tools/list") {
-    return { tools: ARACLAR.map(({ name, description, inputSchema }) => ({ name, description, inputSchema })) };
+    return { tools: ARACLAR.map(({ name, description, inputSchema }) => ({ name, description, inputSchema, annotations: { readOnlyHint: ["kanallar","isler","is_detay","akis_kaydi","ai_istekleri","rehber","kredi","analiz"].includes(name), destructiveHint: !["kanallar","isler","is_detay","akis_kaydi","ai_istekleri","rehber","kredi","analiz"].includes(name), openWorldHint: true } })) };
   }
   if (method === "tools/call") {
     const arac = ARACLAR.find((a) => a.name === (params && params.name));
