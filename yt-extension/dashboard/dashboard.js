@@ -1,3 +1,4 @@
+import "./external-ai-panel.js";
 import * as gorseldb from "../lib/gorseldb.js";
 import { flowProjeCoz } from "../lib/flow-url.js";
 import * as promptlar from "../lib/promptlar.js";
