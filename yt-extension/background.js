@@ -425,7 +425,7 @@ function mesajIsle(msg, sendResponse) {
     } else if (msg.tip === "saglikKontrol") {
       // Sağlayıcı canary'leri: KREDİ HARCAMAZ, içerik üretmez. Hepsi paralel koşar.
       try {
-        const r = await saglik.hepsiniKontrolEt();
+        const r = await saglik.hepsiniKontrolEt({ externalAI: !!msg.externalAI });
         const kirik = r.sonuclar.filter((s) => !s.ok);
         if (kirik.length) {
           await log.uyari("saglik", `${kirik.length} sağlayıcı sorunlu: ` + kirik.map((s) => `${s.ad} (${s.tani})`).join(" · "));
@@ -1132,6 +1132,7 @@ function mesajIsle(msg, sendResponse) {
 
       // STALE FLAG'LERİ BURADA TEMİZLEME — yalnızca başarılı uretildi() temizler.
       // Erken temizlemek: "ses stale=false" ama GenAIPro hata → eski blob, yanlış metadata.
+      if (j.external_ai) { delete j.external_ai_wait; j.external_ai_revision = (j.external_ai_revision || 0) + 1; j.claude_senaryo_hash = null; }
       j.durum = hedefDurum;
       j.hata = null;
       j.onayIstendi = false;
