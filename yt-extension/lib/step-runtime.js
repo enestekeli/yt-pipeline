@@ -86,7 +86,7 @@ export async function saglayiciCalistir(saglayiciRuntime, job, {
   const sonuc = await telemetri.olc({
     adim,
     jobId,
-    saglayici: secilenSaglayici,
+    saglayici: ctx?.externalAI ? "external-ai" : secilenSaglayici,
     model,
     promptSurum: imzaParcalari.length ? telemetri.promptSurumu(imzaParcalari.join("")) : "",
     ciktiCikar,
