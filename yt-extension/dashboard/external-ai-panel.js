@@ -10,8 +10,9 @@ const jobId=()=>document.querySelector(".job-item.active")?.dataset.job;
 button("Seçili işi dış AI moduna al",async()=>{if(!jobId())throw new Error("Önce iş seç");await send({tip:"externalAiMode",id:jobId(),enabled:true});await render();});
 button("Seçili işi Claude moduna al",async()=>{if(!jobId())throw new Error("Önce iş seç");await send({tip:"externalAiMode",id:jobId(),enabled:false});await render();});
 button("Bekleyen istekleri yenile",render);
-button("AI görev dosyasını indir",async()=>{
- const data=external.paket(await external.liste());
+button("AI görev / toplu üretim dosyasını indir",async()=>{
+ const data=await send({tip:"externalAiList",id:jobId()||null,master:true});
+ delete data.ok;
  if(!data.requests.length)throw new Error("Henüz bekleyen AI görevi yok");
  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
  const a=document.createElement("a");a.href=url;a.download="yt-pipeline-ai-gorevleri.json";a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
