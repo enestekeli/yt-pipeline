@@ -1,3 +1,4 @@
+import { qcGirdiBloku } from "./lib/content-intelligence.js";
 import * as externalAI from "./lib/external-ai.js";
 ﻿// Orkestratör. Tek desen: uyan → oku → BİR adım ilerlet → yaz → uyu.
 // Worker her an ölebilir; tüm durum chrome.storage'da (bkz. MIMARI.md 4.3).
@@ -407,7 +408,25 @@ function mesajIsle(msg, sendResponse) {
       ilerlet();
     } else if (msg.tip === "externalAiList") {
       const records = await externalAI.liste(msg.id || null);
-      cevapla({ ok: true, ...externalAI.paket(records), history: msg.history ? records.map(r=>({key:r.key,jobId:r.jobId,task:r.task,answered:!!r.answer})) : undefined });
+      const data = externalAI.paket(records);
+      if (msg.master) {
+        data.futureTasks = [];
+        for (const r of records.filter(x => !x.answer && x.task === "script")) {
+          const j = await state.bul(r.jobId);
+          if (!j?.external_ai || (j.external_ai_revision || 0) !== (r.revision || 0)) continue;
+          const ctx = await jobContext.olustur(j);
+          const f = ctx.format || {};
+          data.futureTasks.push({
+            scriptKey:r.key, jobId:r.jobId,
+            instructions:"First write the FINAL script from the script request. Review and correct it before saving. Return its raw answer in answers. Return raw answers for quality, titles and visual as futureAnswers:[{scriptKey,task,answer}]. Replace runtime placeholders with the FINAL script and its actual QC report. Do not invent channel history or sources. Quality must include ###KARAR: DEVAM### only after a real check. If you cannot resolve critical issues, return only the script answer and no futureAnswers.",
+            visualCountRule:"Count words in final spoken script. If kelimeBasinaKare is positive, use max(12,min(kareUst,round(words/kelimeBasinaKare))); otherwise use gorselAdet. Do not multiply by Flow x2; pipeline does that.",
+            format:{kelimeBasinaKare:f.kelimeBasinaKare,kareUst:format.kareUstSiniri(f),gorselAdet:f.gorselAdet},
+            templates:{quality:promptlar.doldur(await promptlar.al("geminiKontrol",ctx),{kanitBloku:qcGirdiBloku(j)}),titles:await promptlar.al("baslik",ctx),visual:await promptlar.al("gorsel",ctx)}
+          });
+        }
+        data.instructions += " If futureTasks are included, follow their instructions and add futureAnswers to the same JSON output. Chapters need the actual generated audio/SRT later.";
+      }
+      cevapla({ ok: true, ...data, history: msg.history ? records.map(r=>({key:r.key,jobId:r.jobId,task:r.task,answered:!!r.answer})) : undefined });
     } else if (msg.tip === "externalAiAnswer" || msg.tip === "externalAiBatch") {
       const adet = msg.tip === "externalAiBatch" ? await externalAI.paketKaydet(msg.paket) : (await externalAI.cevapKaydet(msg.key, msg.answer), 1);
       cevapla({ ok: true, adet });
