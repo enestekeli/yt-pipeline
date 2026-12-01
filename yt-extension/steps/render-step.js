@@ -1,3 +1,4 @@
+import { bekliyorMu } from "../lib/external-ai.js";
 // Montaj (render) adımı: video onay kapısı, sahne planı, FFmpeg ve CapCut motorları.
 //
 // Bu adım HATTIN SONU: bir MP4 doğrulanana kadar hiçbir dal işi TAMAM'a çekmez. Motor
@@ -93,7 +94,7 @@ export async function projeAdiBasligi(job, runtime) {
   try {
     const sr = await runtime.saglayiciCoz("baslik", job);
     const dil = String((sr.context && sr.context.format && sr.context.format.dil) || "").toLocaleLowerCase("tr");
-    const tr = dil.startsWith("türk") ? baslik : await sr.adapter.basligiTurkceyeCevir(baslik);
+    const tr = dil.startsWith("türk") || job.external_ai ? baslik : await sr.adapter.basligiTurkceyeCevir(baslik, sr.context);
     if (!tr) throw new Error("çeviri boş döndü");
     job.baslik_tr = { kaynak: baslik, metin: tr };
     if (tr !== baslik) await log.bilgi("FFMPEG_MONTAJ", `CapCut proje adı Türkçe başlıktan: "${tr}"`, { jobId: job.id });
@@ -368,8 +369,8 @@ export async function montajla(job, runtime) {
           // durur ve adapter sayfadaki isteği iptal eder. Eskiden buradaki Promise.race yalnız
           // sonucu yok sayıyor, kaybeden istek arka planda ikinci bir sohbet turu daha yakıyordu.
           const sonuc = await adimiCalistir("scenePlan", job, null,
-            (s) => providerRuntime.adapterAl(s).scenePlanOlustur(job.altyazi_srt, aktifPromptlar, aktifCapalar,
-              { minKlip: renderPlan.sahneMinKlip(job), zamanAsimiMs: SAHNE_PLANI_ZAMAN_ASIMI_MS,
+            (s, ctx) => providerRuntime.adapterAl(s).scenePlanOlustur(job.altyazi_srt, aktifPromptlar, aktifCapalar,
+              { ctx, minKlip: renderPlan.sahneMinKlip(job), zamanAsimiMs: SAHNE_PLANI_ZAMAN_ASIMI_MS,
                 kelimeZamanlari: Array.isArray(job.kelime_zamanlari) && job.kelime_zamanlari.length ? job.kelime_zamanlari : null }),
             (x) => x && x.plan ? JSON.stringify(x.plan.plan) : null,
             PROMPT_IMZASI).then((x) => x.sonuc);
@@ -404,6 +405,7 @@ export async function montajla(job, runtime) {
             await log.uyari("FFMPEG_MONTAJ", "scene plan yok → speech_aware_fallback timing: " + job.scene_plan_hatasi + (sonuc && sonuc.capaNeden ? " · çapa: " + sonuc.capaNeden : ""), { jobId: job.id });
           }
         } catch (e) {
+          if (bekliyorMu(e)) throw e;
           job.scene_plan_hatasi = String(e?.message || e);
           await log.uyari("FFMPEG_MONTAJ", "scene plan hatası → speech_aware_fallback timing: " + job.scene_plan_hatasi, { jobId: job.id });
         }
