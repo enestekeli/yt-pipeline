@@ -1,3 +1,4 @@
+import * as externalAI from "../lib/external-ai.js";
 // Bölüm 1 & 3 — claude.ai iç API'si üzerinden senaryo ve görsel prompt üretimi.
 // Saf fetch (Yol A, DOM'suz): sayfa bağlamında istek atılır, cookie'ler otomatik gider.
 // Proje bağlamı create_conversation_params.project_uuid ile sağlanır.
@@ -417,6 +418,8 @@ async function secim() {
 }
 
 async function gonder(mesaj, oturum, opts = {}) {
+  if (await externalAI.aktif()) return externalAI.istek(mesaj, oturum, opts);
+  if (oturum?.convId?.startsWith("manual:")) throw new Error("oturum: manuel sohbet için Manuel AI modunu yeniden açın");
   const cfg = await secim();
   const tabId = await claudeTabHazirla();
   const projectUuid = opts.projectContext === false ? null : (cfg.projectUuid || null);
@@ -443,6 +446,7 @@ async function gonder(mesaj, oturum, opts = {}) {
 // beklediğimiz şekli döndürüyor mu. Bunlardan biri değişirse senaryo adımı ilk çağrıda
 // patlıyor — üstelik akışın ortasında. Canary bunu ÖNCEDEN söyler.
 export async function saglik() {
+  if (await externalAI.aktif()) return { ok: true, tani: "Manuel AI modu" };
   try {
     const tabId = await claudeTabHazirla();
     const [enj] = await chrome.scripting.executeScript({ target: { tabId }, world: "MAIN", func: sayfadaClaudeSaglik });
